@@ -60,6 +60,7 @@ SOURCE_MODULES = (
     ('adt', 'adt/data'),
     ('adt', 'adt/indirect'),
     ('adt', 'adt/algorithms'),
+    ('adt', 'adt/graph'),
     ('matching', 'matching/clauses'),
     ('matching', 'matching/matcher'),
 )

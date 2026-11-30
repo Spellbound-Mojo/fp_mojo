@@ -141,18 +141,29 @@ def _hits[S: AnyType, A: AnyType, index: Int]() -> Bool:
     return k == _ANY or k == index
 
 
-def _applies[S: AnyType, A: AnyType](subject: S) -> Bool:
+@always_inline
+def _subject_tag[S: AnyType](subject: S) -> Int:
+    """Hoist a sum subject's active tag once before inline clause dispatch."""
+    comptime kind = _kind[S]()
+    comptime if _is_sum_kind[kind]():
+        return rebind[downcast[S, SumView]](subject).tag()
+    return 0
+
+
+@always_inline
+def _applies_tag[S: AnyType, A: AnyType](subject: S, tag: Int) -> Bool:
     comptime k = _selects[S, A]()
     comptime kind = _kind[S]()
     comptime if k == _ANY:
         return True
     elif _is_sum_kind[kind]():
-        return rebind[downcast[S, SumView]](subject).tag() == k
+        return tag == k
     else:
         var present = Bool(rebind[downcast[S, Boolable]](subject))
         return present if k == 0 else not present
 
 
+@always_inline
 def _view[S: AnyType, A: AnyType](subject: S, none: Pointer[NoneType, ImmUntrackedOrigin]) -> Pointer[A, ImmUntrackedOrigin]:
     """The clause argument for one subject: a stored constructor or value, or the subject itself."""
     comptime k = _selects[S, A]()
@@ -302,8 +313,20 @@ def _admit_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S
     return True
 
 
+def _guaranteed[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int]() -> Bool:
+    """Whether every case combination not settled before clause `j` is covered by clause `j`."""
+    comptime for i0 in range(_cases[S0]()):
+        comptime for i1 in range(_cases[S1]()):
+            comptime for i2 in range(_cases[S2]()):
+                comptime if not _settled[C, S0, S1, S2, j, i0, i1, i2]():
+                    comptime if not _covers[C, S0, S1, S2, j, i0, i1, i2]():
+                        return False
+    return True
+
+
 # ----------------------------------------------------------------- running
 
+@always_inline
 def _call_on[C: _ClauseSet, j: Int, E: Value, S0: AnyType, S1: AnyType, S2: AnyType](
     clauses: C, a: S0, b: S1, c: S2
 ) raises E -> C.Sig[j].Out:
@@ -320,13 +343,17 @@ def _call_on[C: _ClauseSet, j: Int, E: Value, S0: AnyType, S1: AnyType, S2: AnyT
             clauses, _view[S0, T.First](a, absent)[], _view[S1, T.Second](b, absent)[], _view[S2, T.Third](c, absent)[])
 
 
+@always_inline
 def _run_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S2: AnyType](
     a: S0, b: S1, c: S2, clauses: C
 ) raises E -> R:
     """Call the first clause that applies to every subject and does not decline."""
+    var tag0 = _subject_tag(a)
+    var tag1 = _subject_tag(b)
+    var tag2 = _subject_tag(c)
     comptime for j in range(C.count):
         comptime T = C.Sig[j]
-        if _applies[S0, T.First](a) and _applies[S1, T.Second](b) and _applies[S2, T.Third](c):
+        comptime if _guaranteed[C, S0, S1, S2, j]():
             var out = _call_on[C, j, E](clauses, a, b, c)
             comptime if conforms_to(T.Out, _Declinable):
                 var guarded = rebind_var[downcast[T.Out, _Declinable]](out^)
@@ -334,4 +361,17 @@ def _run_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S2:
                     return rebind_var[R](guarded^.take())
             else:
                 return rebind_var[R](out^)
+        else:
+            if (
+                _applies_tag[S0, T.First](a, tag0)
+                and _applies_tag[S1, T.Second](b, tag1)
+                and _applies_tag[S2, T.Third](c, tag2)
+            ):
+                var out = _call_on[C, j, E](clauses, a, b, c)
+                comptime if conforms_to(T.Out, _Declinable):
+                    var guarded = rebind_var[downcast[T.Out, _Declinable]](out^)
+                    if guarded.accepted():
+                        return rebind_var[R](guarded^.take())
+                else:
+                    return rebind_var[R](out^)
     abort("fp.match: no clause applies")

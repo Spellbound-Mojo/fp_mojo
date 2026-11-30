@@ -186,3 +186,176 @@ struct _LazyMemo[R: Value, Memo: Copyable & Deinitable, memoize: Bool](Movable):
             var p = rebind[Int](self._ptr)
             _memo_store_cold[Self.R, Self.Memo](p, key, value)
             self._ptr = rebind_var[_MemoWord[Self.memoize]](p)
+
+
+# ----------------------------------------------------------------- generation-stamped 2-word memo
+
+
+@always_inline
+def _gen_memo_slot(a: UInt64, b: UInt64, shift: Int) -> Int:
+    """Fast 2-word hash into a power-of-two table."""
+    var z = a * UInt64(0x9E3779B97F4A7C15) ^ b
+    return Int(((z ^ (z >> UInt64(30))) * _FIB_MULT) >> UInt64(shift))
+
+
+@always_inline
+def _next_pow2_at_least(n: Int, floor: Int = _MEMO_INIT_CAP) -> Tuple[Int, Int]:
+    """Return `(cap, shift)` where `cap = 2^(64 - shift) >= max(n, floor)`."""
+    var target = max(n, floor)
+    var cap = _MEMO_INIT_CAP
+    var shift = _MEMO_INIT_SHIFT
+    while cap < target and shift > 1:
+        cap *= 2
+        shift -= 1
+    return (cap, shift)
+
+
+@always_inline
+def _alloc_zero_stamps(cap: Int) -> Pointer[UInt32, MutUntrackedOrigin]:
+    var stamps = unsafe_alloc[UInt32](cap)
+    for i in range(cap):
+        stamps.unsafe_offset(i).unsafe_write(UInt32(0))
+    return stamps
+
+
+struct _GenMemoTable[V: Copyable & Deinitable](Movable):
+    """Reusable open-addressed 2-word `(UInt64, UInt64) -> V` table with O(1) generation clear.
+
+    Slot lifecycle:
+    - `_stamps[i] == 0`: slot never initialized (no live `V`).
+    - `_stamps[i] == _gen`: live entry for the current generation.
+    - `0 < _stamps[i] < _gen`: stale entry from an earlier generation; `_vals[i]`
+      still holds an initialized `V` and is destroyed before overwrite, grow, or
+      table deinit, keeping non-trivial `V` types leak- and ASAN-safe while
+      making `clear()` O(1).
+    """
+
+    var _ka: Pointer[UInt64, MutUntrackedOrigin]
+    var _kb: Pointer[UInt64, MutUntrackedOrigin]
+    var _vals: Pointer[Self.V, MutUntrackedOrigin]
+    var _stamps: Pointer[UInt32, MutUntrackedOrigin]
+    var _cap: Int
+    var _len: Int
+    var _shift: Int
+    var _gen: UInt32
+
+    def __init__(out self, initial_capacity: Int = _MEMO_INIT_CAP):
+        var cap_shift = _next_pow2_at_least(initial_capacity)
+        self._cap = cap_shift[0]
+        self._shift = cap_shift[1]
+        self._len = 0
+        self._gen = UInt32(1)
+        self._ka = unsafe_alloc[UInt64](self._cap)
+        self._kb = unsafe_alloc[UInt64](self._cap)
+        self._vals = unsafe_alloc[Self.V](self._cap, alignment=align_of[Self.V]())
+        self._stamps = _alloc_zero_stamps(self._cap)
+
+    def __deinit__(deinit self):
+        for i in range(self._cap):
+            if self._stamps.unsafe_offset(i)[] != UInt32(0):
+                self._vals.unsafe_offset(i).unsafe_deinit_pointee()
+        self._ka.unsafe_free()
+        self._kb.unsafe_free()
+        self._vals.unsafe_free()
+        self._stamps.unsafe_free()
+
+    @always_inline
+    def clear(mut self):
+        """Empty the table in O(1), keeping its backing capacity."""
+        self._len = 0
+        if self._gen < UInt32.MAX:
+            self._gen += UInt32(1)
+            return
+        self._hard_reset()
+
+    @no_inline
+    def _hard_reset(mut self):
+        for i in range(self._cap):
+            if self._stamps.unsafe_offset(i)[] != UInt32(0):
+                self._vals.unsafe_offset(i).unsafe_deinit_pointee()
+                self._stamps.unsafe_offset(i)[] = UInt32(0)
+        self._gen = UInt32(1)
+
+    @no_inline
+    def _grow(mut self):
+        var old_cap = self._cap
+        var old_ka = self._ka
+        var old_kb = self._kb
+        var old_vals = self._vals
+        var old_stamps = self._stamps
+        var old_gen = self._gen
+        var new_cap = old_cap * 2
+        var new_shift = self._shift - 1
+        var new_ka = unsafe_alloc[UInt64](new_cap)
+        var new_kb = unsafe_alloc[UInt64](new_cap)
+        var new_vals = unsafe_alloc[Self.V](new_cap, alignment=align_of[Self.V]())
+        var new_stamps = _alloc_zero_stamps(new_cap)
+        var mask = new_cap - 1
+        for i in range(old_cap):
+            var st = old_stamps.unsafe_offset(i)[]
+            if st == old_gen:
+                var ka = old_ka.unsafe_offset(i)[]
+                var kb = old_kb.unsafe_offset(i)[]
+                var idx = _gen_memo_slot(ka, kb, new_shift)
+                while new_stamps.unsafe_offset(idx)[] != UInt32(0):
+                    idx = (idx + 1) & mask
+                new_stamps.unsafe_offset(idx)[] = UInt32(1)
+                new_ka.unsafe_offset(idx)[] = ka
+                new_kb.unsafe_offset(idx)[] = kb
+                new_vals.unsafe_offset(idx).unsafe_write(old_vals.unsafe_offset(i).unsafe_take_pointee())
+            elif st != UInt32(0):
+                old_vals.unsafe_offset(i).unsafe_deinit_pointee()
+        old_ka.unsafe_free()
+        old_kb.unsafe_free()
+        old_vals.unsafe_free()
+        old_stamps.unsafe_free()
+        self._ka = new_ka
+        self._kb = new_kb
+        self._vals = new_vals
+        self._stamps = new_stamps
+        self._cap = new_cap
+        self._shift = new_shift
+        self._gen = UInt32(1)
+
+    @always_inline
+    def get(self, a: UInt64, b: UInt64) -> Optional[Self.V]:
+        var mask = self._cap - 1
+        var idx = _gen_memo_slot(a, b, self._shift)
+        var gen = self._gen
+        while self._stamps.unsafe_offset(idx)[] == gen:
+            if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
+                return Optional(self._vals.unsafe_offset(idx)[].copy())
+            idx = (idx + 1) & mask
+        return None
+
+    @always_inline
+    def contains(self, a: UInt64, b: UInt64) -> Bool:
+        var mask = self._cap - 1
+        var idx = _gen_memo_slot(a, b, self._shift)
+        var gen = self._gen
+        while self._stamps.unsafe_offset(idx)[] == gen:
+            if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
+                return True
+            idx = (idx + 1) & mask
+        return False
+
+    @always_inline
+    def put(mut self, a: UInt64, b: UInt64, var value: Self.V):
+        if self._len * 10 >= self._cap * 7:
+            self._grow()
+        var mask = self._cap - 1
+        var idx = _gen_memo_slot(a, b, self._shift)
+        var gen = self._gen
+        while self._stamps.unsafe_offset(idx)[] == gen:
+            if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
+                self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
+                self._vals.unsafe_offset(idx).unsafe_write(value^)
+                return
+            idx = (idx + 1) & mask
+        if self._stamps.unsafe_offset(idx)[] != UInt32(0):
+            self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
+        self._stamps.unsafe_offset(idx)[] = gen
+        self._ka.unsafe_offset(idx)[] = a
+        self._kb.unsafe_offset(idx)[] = b
+        self._vals.unsafe_offset(idx).unsafe_write(value^)
+        self._len += 1

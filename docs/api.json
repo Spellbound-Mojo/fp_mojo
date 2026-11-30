@@ -3,14 +3,46 @@
   "adt.BorrowVisitor": {
    "aliases": [
     {
-     "description": "The error type raised by `visit`; `Never` for a non-raising visitor.",
+     "description": "The error type raised by `visit` and `should_descend`; `Never` for a non-raising visitor.",
      "name": "Error"
     }
    ],
-   "description": "Implement `visit` generically over constructor structs `C: Value` and\nbranch on `C` at compile time (`comptime if C == ...`), or inspect fields\nreflectively. Payloads are never copied, so move-only fields are supported.\n`Error` defaults to `Never` for non-raising visitors; set `comptime Error`\nto propagate a typed error and short-circuit traversal on the first raise.",
+   "description": "Implement `visit` generically over constructor structs `C: Value` and\nbranch on `C` at compile time (`comptime if C == ...`), or inspect fields\nreflectively. Payloads are never copied, so move-only fields are supported.\nOverride `should_descend` to prune subtrees without visiting their children.\n`Error` defaults to `Never` for non-raising visitors; set `comptime Error`\nto propagate a typed error and short-circuit traversal on the first raise.",
    "fields": [],
    "kind": "trait",
    "methods": {
+    "should_descend": [
+     {
+      "args": [
+       {
+        "convention": "ref",
+        "description": "An immutable reference to the active constructor.",
+        "name": "payload",
+        "type": "C",
+        "variadic": false
+       }
+      ],
+      "description": "Called immediately after `visit(payload)` on constructors that have\nstructural child fields. The default returns `True` and optimizes away\nwhen not overridden.",
+      "error": "Self.Error",
+      "parameters": [
+       {
+        "description": "The active constructor's concrete type.",
+        "inferred": false,
+        "name": "C",
+        "type": "Value",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "returns": {
+       "doc": "True to visit structural children, False to prune this subtree.",
+       "type": "Bool"
+      },
+      "signature": "def should_descend[C: Value](mut self, ref payload: C) raises Self.Error -> Bool",
+      "summary": "Decide whether to descend into the structural children of `payload`."
+     }
+    ],
     "visit": [
      {
       "args": [
@@ -783,14 +815,46 @@
      "name": "Result"
     },
     {
-     "description": "The error type raised by `fold`; `Never` for a non-raising fold.",
+     "description": "The error type raised by `enter` and `fold`; `Never` for a non-raising fold.",
      "name": "Error"
     }
    ],
-   "description": "Child results arrive in declaration-order traversal of `Self.Child`,\n`List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.\nPayloads are never copied, so move-only fields are supported. `fold` takes\n`mut self` so stateful algebras need no unsafe interior mutability, and\n`Error` defaults to `Never` for non-raising folds.",
+   "description": "Child results arrive in declaration-order traversal of `Self.Child`,\n`List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.\nPayloads are never copied, so move-only fields are supported. `fold` takes\n`mut self` so stateful algebras need no interior mutability, and `Error`\ndefaults to `Never` for non-raising folds. Override `enter` to prune or\nshort-circuit subtrees before descending into their children.",
    "fields": [],
    "kind": "trait",
    "methods": {
+    "enter": [
+     {
+      "args": [
+       {
+        "convention": "ref",
+        "description": "An immutable reference to the active constructor.",
+        "name": "payload",
+        "type": "C",
+        "variadic": false
+       }
+      ],
+      "description": "Return `Optional(result)` to short-circuit this subtree without\ndescending into its children or calling `fold`, or `None` (the default)\nto descend normally. When not overridden, the default `None` return\ninlines and optimizes away.",
+      "error": "Self.Error",
+      "parameters": [
+       {
+        "description": "The active constructor's concrete type.",
+        "inferred": false,
+        "name": "C",
+        "type": "Value",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "returns": {
+       "doc": "An immediate result to prune this subtree, or `None` to descend.",
+       "type": "Optional[Self.Result]"
+      },
+      "signature": "def enter[C: Value](mut self, ref payload: C) raises Self.Error -> Optional[Self.Result]",
+      "summary": "Optional pre-order hook called before descending into a constructor's children."
+     }
+    ],
     "fold": [
      {
       "args": [
@@ -835,6 +899,371 @@
    "provider": "adt/algorithms",
    "signature": "trait FoldHandler",
    "summary": "Combines a borrowed constructor payload with its already-folded child results.",
+   "traits": []
+  },
+  "adt.GraphFoldHandler": {
+   "aliases": [
+    {
+     "description": "The node handle type matching `GraphView.Node`.",
+     "name": "Node"
+    },
+    {
+     "description": "The folded result type produced for every node.",
+     "name": "Result"
+    },
+    {
+     "description": "Top-down state propagated to children; `NoneType` for stateless folds.",
+     "name": "State"
+    },
+    {
+     "description": "The error type raised by `enter`, `child_state`, and `fold`; `Never` when infallible.",
+     "name": "Error"
+    }
+   ],
+   "description": "Override `enter` to short-circuit or prune subtrees before reading their\nchildren (for example using metadata flags or cached facts). For stateless\nfolds leave `State = NoneType` (the default); for context-dependent folds\n(such as binder depth or type environment) set `State`, `state_key`, and\n`child_state`.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "child_state": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The parent node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The parent's top-down state.",
+        "name": "state",
+        "type": "Self.State",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Zero-based child position.",
+        "name": "index",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The child node handle.",
+        "name": "child",
+        "type": "Self.Node",
+        "variadic": false
+       }
+      ],
+      "description": "Defaults to forwarding `state` unchanged.",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure.",
+      "returns": {
+       "doc": "The state for descending into `child`.",
+       "type": "Self.State"
+      },
+      "signature": "def child_state(self, node: Self.Node, state: Self.State, index: Int, child: Self.Node) raises Self.Error -> Self.State",
+      "summary": "Compute the top-down state passed to `child` at `index`."
+     }
+    ],
+    "enter": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The current node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The top-down state at `node`.",
+        "name": "state",
+        "type": "Self.State",
+        "variadic": false
+       }
+      ],
+      "description": "Return `Optional(result)` to prune this subtree immediately without\ncalling `child_count`, `child`, or `fold`, or `None` (the default) to\ndescend normally.",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "returns": {
+       "doc": "An immediate result to prune this subtree, or `None` to descend.",
+       "type": "Optional[Self.Result]"
+      },
+      "signature": "def enter(mut self, node: Self.Node, state: Self.State) raises Self.Error -> Optional[Self.Result]",
+      "summary": "Optional pre-order hook called before reading `node`'s children."
+     }
+    ],
+    "fold": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The current node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The top-down state at `node`.",
+        "name": "state",
+        "type": "Self.State",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Borrowed `Span` of folded child results in index order.",
+        "name": "children",
+        "type": "Span[Self.Result, _]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "returns": {
+       "doc": "The folded result for `node`.",
+       "type": "Self.Result"
+      },
+      "signature": "def fold(mut self, node: Self.Node, state: Self.State, children: Span[Self.Result, _]) raises Self.Error -> Self.Result",
+      "summary": "Combine `node`, its `state`, and its already-folded `children` into a result."
+     }
+    ],
+    "state_key": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The current top-down state.",
+        "name": "state",
+        "type": "Self.State",
+        "variadic": false
+       }
+      ],
+      "description": "Combined with `GraphView.node_key(node)` into a 2-word exact memo key\n`(state_key(state), node_key(node))`. Defaults to `0` for stateless folds.",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A `UInt64` uniquely identifying `state` for memoization.",
+       "type": "UInt64"
+      },
+      "signature": "def state_key(self, state: Self.State) -> UInt64",
+      "summary": "Return a `UInt64` memo-key component for `state`."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/graph",
+   "signature": "trait GraphFoldHandler",
+   "summary": "Bottom-up fold algebra over a `GraphView`, with optional pre-order pruning and propagated state.",
+   "traits": []
+  },
+  "adt.GraphScratch": {
+   "aliases": [],
+   "description": "Pass the same `GraphScratch` across repeated `dag_visit_memoized` or\n`dag_fold_memoized` calls to avoid heap allocation once warmed: `clear()`\nadvances a 32-bit generation counter in O(1) without freeing or zeroing the\nbacking arrays.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "capacity": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The allocated slot count (a power of two).",
+       "type": "Int"
+      },
+      "signature": "def capacity(self) -> Int",
+      "summary": "Return the current slot capacity of the memo table."
+     }
+    ],
+    "clear": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": null,
+      "signature": "def clear(mut self)",
+      "summary": "Clear all memo entries in O(1) while retaining allocated capacity."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The memoized value type (`UInt8` for `dag_visit_memoized`, or `H.Result` for `dag_fold_memoized`).",
+     "inferred": false,
+     "name": "V",
+     "type": "Copyable & Deinitable",
+     "variadic": false
+    }
+   ],
+   "provider": "adt/graph",
+   "signature": "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable)",
+   "summary": "Reusable generation-stamped memo workspace for zero-allocation-per-call DAG traversals.",
+   "traits": []
+  },
+  "adt.GraphView": {
+   "aliases": [
+    {
+     "description": "The lightweight node handle type (for example `Int`, `UInt32`, or `UInt64`).",
+     "name": "Node"
+    },
+    {
+     "description": "The error type raised by `child_count` and `child`; `Never` when reads cannot fail.",
+     "name": "Error"
+    }
+   ],
+   "description": "Unlike `InductiveUnion` (whose `ChildHandle.deref` is self-contained and\ninfallible), `GraphView` resolves lightweight copyable `Node` handles\nthrough the graph context itself and allows child reads to raise a typed\nerror (`Error`, defaulting to `Never`).",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "child": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The parent node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Zero-based child position.",
+        "name": "index",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` if reading the graph fails.",
+      "returns": {
+       "doc": "The child node handle.",
+       "type": "Self.Node"
+      },
+      "signature": "def child(self, node: Self.Node, index: Int) raises Self.Error -> Self.Node",
+      "summary": "Return the `index`-th child of `node` (`0 <= index < child_count(node)`)."
+     }
+    ],
+    "child_count": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The parent node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` if reading the graph fails.",
+      "returns": {
+       "doc": "The child count (>= 0).",
+       "type": "Int"
+      },
+      "signature": "def child_count(self, node: Self.Node) raises Self.Error -> Int",
+      "summary": "Return the number of outgoing structural children of `node`."
+     }
+    ],
+    "node_key": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A unique `UInt64` key identifying `node`.",
+       "type": "UInt64"
+      },
+      "signature": "def node_key(self, node: Self.Node) -> UInt64",
+      "summary": "Return a unique stable `UInt64` identity for `node` within this graph."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/graph",
+   "signature": "trait GraphView",
+   "summary": "Read-only view over an arena- or context-backed directed acyclic graph.",
+   "traits": []
+  },
+  "adt.GraphVisitor": {
+   "aliases": [
+    {
+     "description": "The node handle type matching `GraphView.Node`.",
+     "name": "Node"
+    },
+    {
+     "description": "The error type raised by `visit`; `Never` for a non-raising visitor.",
+     "name": "Error"
+    }
+   ],
+   "description": "",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "visit": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The current node handle.",
+        "name": "node",
+        "type": "Self.Node",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "returns": {
+       "doc": "True to descend into `node`'s children (left to right), False to prune this subtree.",
+       "type": "Bool"
+      },
+      "signature": "def visit(mut self, node: Self.Node) raises Self.Error -> Bool",
+      "summary": "Inspect `node` in pre-order and decide whether to descend into its children."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/graph",
+   "signature": "trait GraphVisitor",
+   "summary": "Pre-order visitor with pruning over a `GraphView`.",
    "traits": []
   },
   "adt.Identifiable": {
@@ -1355,7 +1784,7 @@
        "variadic": false
       }
      ],
-     "description": "Active constructors are passed to `visitor.visit` by immutable borrow without\ncopying payloads or child handles, so both move-only recursive types and\nshared DAGs work with zero reference-count traffic and zero per-node heap\nallocations. If `visitor.visit` raises, traversal stops immediately and\npropagates the error unchanged.",
+     "description": "Active constructors are passed to `visitor.visit` by immutable borrow without\ncopying payloads or child handles, using an inline small-buffer stack (zero\nheap allocation for depth <= 64). Override `visitor.should_descend` to prune\nsubtrees without visiting their children. If `visitor.visit` or\n`visitor.should_descend` raises, traversal stops immediately and propagates\nthe error unchanged.",
      "error": "downcast[V, BorrowVisitor].Error",
      "parameters": [
       {
@@ -1374,10 +1803,59 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`V.Error` if `visitor.visit` raises; nothing when `V.Error` is `Never`.",
+     "raises_doc": "`V.Error` if `visitor.visit` or `visitor.should_descend` raises; nothing when `V.Error` is `Never`.",
      "returns": null,
      "signature": "def borrowed_visit[S: InductiveUnion, V: BorrowVisitor](root: S, mut visitor: V) raises downcast[V, BorrowVisitor].Error",
      "summary": "Visit every node reachable from `root` in pre-order using constant native stack."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.borrowed_visit_memoized": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to visit, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The visitor receiving each distinct active constructor in pre-order.",
+       "name": "visitor",
+       "type": "V",
+       "variadic": false
+      }
+     ],
+     "description": "Shared `S.Child` handles (`shared()` is true) are recorded under\n`identity()` so each shared sub-DAG is visited at most once per invocation.\nUses the same borrowed inline-stack loop and `should_descend` pruning as\n`borrowed_visit`. Requires `S.Child` to conform to `Identifiable`.",
+     "error": "downcast[V, BorrowVisitor].Error",
+     "parameters": [
+      {
+       "description": "An `InductiveUnion` whose `Child` conforms to `Identifiable` and targets `S`.",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "The `BorrowVisitor` implementation.",
+       "inferred": false,
+       "name": "V",
+       "type": "BorrowVisitor",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`V.Error` if `visitor.visit` or `visitor.should_descend` raises; nothing when `V.Error` is `Never`.",
+     "returns": null,
+     "signature": "def borrowed_visit_memoized[S: InductiveUnion, V: BorrowVisitor](root: S, mut visitor: V) raises downcast[V, BorrowVisitor].Error",
+     "summary": "Visit every distinct node reachable from a shared `InductiveUnion` DAG in pre-order."
     }
    ],
    "provider": "adt/algorithms",
@@ -1404,7 +1882,7 @@
        "variadic": false
       }
      ],
-     "description": "Every structural child occurrence is folded in declaration order before\n`handler.fold` receives the parent's borrowed constructor and a `Span` of\nits child results. Traversal uses compact flat cursor frames (16 bytes for\nfixed-arity unions, 24 bytes with `List`/`Optional` children) of borrowed\npointers with zero reference-count traffic, zero per-node heap allocations,\nsingle-dispatch leaves, and a leaf-pruned resume loop. Both uniquely-owned\nmove-only trees and shared DAGs are supported.",
+     "description": "Every structural child occurrence is folded in declaration order before\n`handler.fold` receives the parent's borrowed constructor and a `Span` of\nits child results (unless `handler.enter` short-circuits the subtree).\nTraversal uses inline small-buffer stacks (zero heap allocation for depth <= 64)\nand compact flat cursor frames (16 bytes for fixed-arity unions, 24 bytes with\n`List`/`Optional` children) with zero reference-count traffic.",
      "error": "downcast[H, FoldHandler].Error",
      "parameters": [
       {
@@ -1423,7 +1901,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "raises_doc": "`H.Error` if `handler.enter` or `handler.fold` raises; nothing when `H.Error` is `Never`.",
      "returns": {
       "doc": "The folded result of `root`.",
       "type": "downcast[H, FoldHandler].Result"
@@ -1456,7 +1934,7 @@
        "variadic": false
       }
      ],
-     "description": "Uses the same borrowed flat-frame traversal as `bottom_up_fold` (24-byte\nfixed-arity or 32-byte general frames), caching results for shared\n`S.Child` handles (`shared()` is true) under `identity()` for the duration\nof this invocation. Works for both heap-root handles (`Node`) and\nstack-rooted inline sums whose children use `Indirect[Self]`. Requires\n`S.Child` to conform to `Identifiable` and `H.Result` to conform to\n`Copyable`.",
+     "description": "Uses the same borrowed inline-stack traversal as `bottom_up_fold` (24-byte\nfixed-arity or 32-byte general frames), caching results for shared\n`S.Child` handles (`shared()` is true) under `identity()` for the duration\nof this invocation. Works for both heap-root handles (`Node`) and\nstack-rooted inline sums whose children use `Indirect[Self]`. Requires\n`S.Child` to conform to `Identifiable` and `H.Result` to conform to\n`Copyable`.",
      "error": "downcast[H, FoldHandler].Error",
      "parameters": [
       {
@@ -1475,7 +1953,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "raises_doc": "`H.Error` if `handler.enter` or `handler.fold` raises; nothing when `H.Error` is `Never`.",
      "returns": {
       "doc": "The folded result of `root`.",
       "type": "downcast[H, FoldHandler].Result"
@@ -1527,7 +2005,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "raises_doc": "`H.Error` if `handler.enter` or `handler.fold` raises; nothing when `H.Error` is `Never`.",
      "returns": {
       "doc": "The folded result of `root`.",
       "type": "downcast[H, FoldHandler].Result"
@@ -1560,7 +2038,7 @@
        "variadic": false
       }
      ],
-     "description": "Shares the same borrowed flat-frame implementation as `bottom_up_fold`\nwithout consuming `handler`, avoiding interior mutability for stateful\nalgebras such as counters, interners, or diagnostic collectors.",
+     "description": "Shares the same borrowed inline-stack implementation as `bottom_up_fold`\nwithout consuming `handler`, avoiding interior mutability for stateful\nalgebras such as counters, interners, or diagnostic collectors.",
      "error": "downcast[H, FoldHandler].Error",
      "parameters": [
       {
@@ -1579,7 +2057,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "raises_doc": "`H.Error` if `handler.enter` or `handler.fold` raises; nothing when `H.Error` is `Never`.",
      "returns": {
       "doc": "The folded result of `root`.",
       "type": "downcast[H, FoldHandler].Result"
@@ -1589,6 +2067,408 @@
     }
    ],
    "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.dag_fold": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Top-down state at `root`.",
+       "name": "initial_state",
+       "type": "H.State",
+       "variadic": false
+      }
+     ],
+     "description": "Uses inline small-buffer stacks (zero heap allocation for depth <= 64).\nDoes not memoize shared nodes; use `dag_fold_memoized` for shared DAGs.",
+     "error": "_CommonError[G.Error, H.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "The `GraphFoldHandler` implementation (`H.Node` must equal `G.Node`).",
+       "inferred": false,
+       "name": "H",
+       "type": "GraphFoldHandler",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "returns": {
+      "doc": "The folded result for `root`.",
+      "type": "H.Result"
+     },
+     "signature": "def dag_fold[G: GraphView, H: GraphFoldHandler](graph: G, root: G.Node, mut handler: H, initial_state: H.State) raises _CommonError[G.Error, H.Error] -> H.Result",
+     "summary": "Fold `root` bottom-up over `graph` with propagated top-down state and pre-order pruning."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "_CommonError[G.Error, H.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "A stateless `GraphFoldHandler` (`H.State == NoneType`, `H.Node == G.Node`).",
+       "inferred": false,
+       "name": "H",
+       "type": "GraphFoldHandler",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "returns": {
+      "doc": "The folded result for `root`.",
+      "type": "H.Result"
+     },
+     "signature": "def dag_fold[G: GraphView, H: GraphFoldHandler](graph: G, root: G.Node, mut handler: H) raises _CommonError[G.Error, H.Error] -> H.Result where H.State == NoneType",
+     "summary": "Fold `root` bottom-up over `graph` for a stateless `GraphFoldHandler` (`State == NoneType`)."
+    }
+   ],
+   "provider": "adt/graph",
+   "summary": ""
+  },
+  "adt.dag_fold_memoized": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Top-down state at `root`.",
+       "name": "initial_state",
+       "type": "H.State",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "Reusable generation-stamped memo workspace.",
+       "name": "scratch",
+       "type": "GraphScratch[Memo]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "When True, retain entries already in `scratch` instead of clearing first.",
+       "name": "keep_memo",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "description": "Reuses `scratch` across calls with O(1) generation clearing and inline\nsmall-buffer stacks for zero heap allocation per call once warmed (depth <= 64).\nRequires `H.Result` to equal `Memo` (and therefore conform to `Copyable`).",
+     "error": "_CommonError[G.Error, H.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "The `GraphFoldHandler` implementation (`H.Node == G.Node`, `H.Result == Memo`).",
+       "inferred": false,
+       "name": "H",
+       "type": "GraphFoldHandler",
+       "variadic": false
+      },
+      {
+       "description": "The memoized result type stored in `scratch`.",
+       "inferred": false,
+       "name": "Memo",
+       "type": "Copyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "returns": {
+      "doc": "The folded result for `root`.",
+      "type": "H.Result"
+     },
+     "signature": "def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable](graph: G, root: G.Node, mut handler: H, initial_state: H.State, mut scratch: GraphScratch[Memo], keep_memo: Bool = False,) raises _CommonError[G.Error, H.Error] -> H.Result",
+     "summary": "Fold a shared `GraphView` DAG bottom-up with composite `(state_key, node_key)` memoization."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "Reusable generation-stamped memo workspace.",
+       "name": "scratch",
+       "type": "GraphScratch[Memo]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "When True, retain entries already in `scratch` instead of clearing first.",
+       "name": "keep_memo",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "_CommonError[G.Error, H.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "A stateless `GraphFoldHandler` (`H.State == NoneType`, `H.Node == G.Node`, `H.Result == Memo`).",
+       "inferred": false,
+       "name": "H",
+       "type": "GraphFoldHandler",
+       "variadic": false
+      },
+      {
+       "description": "The memoized result type stored in `scratch`.",
+       "inferred": false,
+       "name": "Memo",
+       "type": "Copyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "returns": {
+      "doc": "The folded result for `root`.",
+      "type": "H.Result"
+     },
+     "signature": "def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable](graph: G, root: G.Node, mut handler: H, mut scratch: GraphScratch[Memo], keep_memo: Bool = False,) raises _CommonError[G.Error, H.Error] -> H.Result where H.State == NoneType",
+     "summary": "Fold a shared `GraphView` DAG bottom-up for a stateless `GraphFoldHandler` (`State == NoneType`)."
+    }
+   ],
+   "provider": "adt/graph",
+   "summary": ""
+  },
+  "adt.dag_visit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The pre-order visitor, borrowed mutably.",
+       "name": "visitor",
+       "type": "V",
+       "variadic": false
+      }
+     ],
+     "description": "Uses an inline small-buffer stack (zero heap allocation for depth <= 64).\nReturning `False` from `visitor.visit` prunes the current node's children.",
+     "error": "_CommonError[G.Error, V.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "The `GraphVisitor` implementation (`V.Node` must equal `G.Node`).",
+       "inferred": false,
+       "name": "V",
+       "type": "GraphVisitor",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.",
+     "returns": null,
+     "signature": "def dag_visit[G: GraphView, V: GraphVisitor](graph: G, root: G.Node, mut visitor: V) raises _CommonError[G.Error, V.Error]",
+     "summary": "Visit nodes reachable from `root` in `graph` in left-to-right pre-order without memoization."
+    }
+   ],
+   "provider": "adt/graph",
+   "summary": ""
+  },
+  "adt.dag_visit_memoized": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The arena or graph view, borrowed.",
+       "name": "graph",
+       "type": "G",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Starting node handle.",
+       "name": "root",
+       "type": "G.Node",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The pre-order visitor, borrowed mutably.",
+       "name": "visitor",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "Reusable generation-stamped workspace.",
+       "name": "scratch",
+       "type": "GraphScratch[UInt8]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "When True, retain entries already in `scratch` instead of clearing first.",
+       "name": "keep_memo",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "description": "Uses `scratch` for O(1) generation-stamped deduplication by `graph.node_key`\nand an inline small-buffer stack, achieving zero heap allocations per call\nonce `scratch` is warmed and depth <= 64.",
+     "error": "_CommonError[G.Error, V.Error]",
+     "parameters": [
+      {
+       "description": "The `GraphView` implementation.",
+       "inferred": false,
+       "name": "G",
+       "type": "GraphView",
+       "variadic": false
+      },
+      {
+       "description": "The `GraphVisitor` implementation (`V.Node` must equal `G.Node`).",
+       "inferred": false,
+       "name": "V",
+       "type": "GraphVisitor",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.",
+     "returns": null,
+     "signature": "def dag_visit_memoized[G: GraphView, V: GraphVisitor](graph: G, root: G.Node, mut visitor: V, mut scratch: GraphScratch[UInt8], keep_memo: Bool = False,) raises _CommonError[G.Error, V.Error]",
+     "summary": "Visit every distinct node reachable from `root` in a shared `GraphView` DAG in pre-order."
+    }
+   ],
+   "provider": "adt/graph",
    "summary": ""
   },
   "adt.structural_eq": {
@@ -1612,7 +2492,7 @@
        "variadic": false
       }
      ],
-     "description": "Compares active constructor tags and all non-child fields (`Equatable`)\niteratively using borrowed pointers with zero reference-count traffic. When\n`S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit\nimmediately without descending into shared sub-DAGs (assuming reflexive\n`Equatable` non-child fields).",
+     "description": "Compares active constructor tags and all non-child fields (`Equatable`)\niteratively using borrowed pointers and an inline small-buffer stack with\nzero reference-count traffic. When `S` or `S.Child` conforms to\n`Identifiable`, equal identities short-circuit immediately without\ndescending into shared sub-DAGs (assuming reflexive `Equatable` non-child\nfields).",
      "error": "",
      "parameters": [
       {

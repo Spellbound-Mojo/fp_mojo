@@ -6,6 +6,12 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "should_descend": [
+     {
+      "sha256": "7fc12a6d57a11d2d121f7e0961fdbee03a95a989b486e2e208e1994b33aa4630",
+      "signature": "def should_descend[C: Value](mut self, ref payload: C) raises Self.Error -> Bool:"
+     }
+    ],
     "visit": [
      {
       "sha256": "5b81fb946de7748d0f3486f47bd72372cf6f35339ea952cae50bf0633bea964f",
@@ -178,6 +184,12 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "enter": [
+     {
+      "sha256": "ded22c530f4d4a3425ab86fdd1d61c932c69dc8211233b3cbd73822dc4dba5f3",
+      "signature": "def enter[C: Value](mut self, ref payload: C) raises Self.Error -> Optional[Self.Result]:"
+     }
+    ],
     "fold": [
      {
       "sha256": "261d637ffe245f599a69f7da8062470b1a6381516167f679091af43e9c66e028",
@@ -186,6 +198,102 @@
     ]
    },
    "provider": "adt/algorithms"
+  },
+  "adt.GraphFoldHandler": {
+   "declarations": [
+    "trait GraphFoldHandler:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "child_state": [
+     {
+      "sha256": "29d52d03f4ccafb2db6f8af8f8810079256fdf80d16ed3aba84d409524916e0a",
+      "signature": "def child_state( self, node: Self.Node, state: Self.State, index: Int, child: Self.Node ) raises Self.Error -> Self.State:"
+     }
+    ],
+    "enter": [
+     {
+      "sha256": "13062c31c37a7c36a2eb56c6c6e0bab0f056acae4f3b17a65944889c467e24cb",
+      "signature": "def enter(mut self, node: Self.Node, state: Self.State) raises Self.Error -> Optional[Self.Result]:"
+     }
+    ],
+    "fold": [
+     {
+      "sha256": "af5a043101b67d80b84947047cba137e3117eec0a6d7af210dfd7eda0f3f64c4",
+      "signature": "def fold( mut self, node: Self.Node, state: Self.State, children: Span[Self.Result, _] ) raises Self.Error -> Self.Result:"
+     }
+    ],
+    "state_key": [
+     {
+      "sha256": "77cd7f872d8ff747ca152f27919badbf94539c83f262607a316b39fbad8052b5",
+      "signature": "def state_key(self, state: Self.State) -> UInt64:"
+     }
+    ]
+   },
+   "provider": "adt/graph"
+  },
+  "adt.GraphScratch": {
+   "declarations": [
+    "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "capacity": [
+     {
+      "sha256": "6e903e7a3a6b5f9d171120153dee474f356f31a023d6ab3e72ee0cd897297fba",
+      "signature": "def capacity(self) -> Int:"
+     }
+    ],
+    "clear": [
+     {
+      "sha256": "b4ee651c84c9188fb1f36debeb646a3d2eea24a1ecf2ee744e85b823a0c9c12b",
+      "signature": "def clear(mut self):"
+     }
+    ]
+   },
+   "provider": "adt/graph"
+  },
+  "adt.GraphView": {
+   "declarations": [
+    "trait GraphView:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "child": [
+     {
+      "sha256": "da997c38da18a028a58db90a1fdb39a5747a2802740b7791838b7f3234992dae",
+      "signature": "def child(self, node: Self.Node, index: Int) raises Self.Error -> Self.Node:"
+     }
+    ],
+    "child_count": [
+     {
+      "sha256": "aa1b8153f846ccc5af5b621d81fc765bd1a214b6f202063d9d53b81f3193e7a1",
+      "signature": "def child_count(self, node: Self.Node) raises Self.Error -> Int:"
+     }
+    ],
+    "node_key": [
+     {
+      "sha256": "3c70789832340b528e4bf2b86bbe9f2b3cb47f1c73731d30d92af2686515dd84",
+      "signature": "def node_key(self, node: Self.Node) -> UInt64:"
+     }
+    ]
+   },
+   "provider": "adt/graph"
+  },
+  "adt.GraphVisitor": {
+   "declarations": [
+    "trait GraphVisitor:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "visit": [
+     {
+      "sha256": "4c41ebda8763c38d14ebf669f77b662252c84e6f2ac48799cb01407591128939",
+      "signature": "def visit(mut self, node: Self.Node) raises Self.Error -> Bool:"
+     }
+    ]
+   },
+   "provider": "adt/graph"
   },
   "adt.Identifiable": {
    "declarations": [
@@ -353,6 +461,16 @@
    ],
    "provider": "adt/algorithms"
   },
+  "adt.borrowed_visit_memoized": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "e7ec305f2e97211225e5b3086514f2e4cb0dba046ff47a5738937c82b6742920",
+     "signature": "def borrowed_visit_memoized[S: InductiveUnion, V: BorrowVisitor]( root: S, mut visitor: V ) raises downcast[V, BorrowVisitor].Error:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
   "adt.bottom_up_fold": {
    "kind": "function",
    "overloads": [
@@ -392,6 +510,54 @@
     }
    ],
    "provider": "adt/algorithms"
+  },
+  "adt.dag_fold": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "1a104739237bd0379f24f9df60b4bba52fe00e9e5d852eccf1a75efed05ea1fc",
+     "signature": "def dag_fold[G: GraphView, H: GraphFoldHandler]( graph: G, root: G.Node, mut handler: H, initial_state: H.State ) raises _CommonError[G.Error, H.Error] -> H.Result:"
+    },
+    {
+     "sha256": "6edb6c6abd322a1081c76d873304fcc6cbcfeab2b16cb5015c107ae89833c3f4",
+     "signature": "def dag_fold[G: GraphView, H: GraphFoldHandler]( graph: G, root: G.Node, mut handler: H ) raises _CommonError[G.Error, H.Error] -> H.Result where H.State == NoneType:"
+    }
+   ],
+   "provider": "adt/graph"
+  },
+  "adt.dag_fold_memoized": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "769e821da6efeda5ba63dd546cbe924e6b28f477cd5ad2e2ef231473337a9f7c",
+     "signature": "def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable]( graph: G, root: G.Node, mut handler: H, initial_state: H.State, mut scratch: GraphScratch[Memo], keep_memo: Bool = False, ) raises _CommonError[G.Error, H.Error] -> H.Result:"
+    },
+    {
+     "sha256": "9f2fdc01f46ad2e7fed9567aeb1ac11d8aa3079366d78d063b6ddb688ce74c8c",
+     "signature": "def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable]( graph: G, root: G.Node, mut handler: H, mut scratch: GraphScratch[Memo], keep_memo: Bool = False, ) raises _CommonError[G.Error, H.Error] -> H.Result where H.State == NoneType:"
+    }
+   ],
+   "provider": "adt/graph"
+  },
+  "adt.dag_visit": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "a963d22f58a5b55ae5a1f483af89f1109d96048cce7614a9c9727c68c6676b73",
+     "signature": "def dag_visit[G: GraphView, V: GraphVisitor]( graph: G, root: G.Node, mut visitor: V ) raises _CommonError[G.Error, V.Error]:"
+    }
+   ],
+   "provider": "adt/graph"
+  },
+  "adt.dag_visit_memoized": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "3a102198c082df24470bd3d2e32455edc932612c1353e81b8f6d6319f5b1ea01",
+     "signature": "def dag_visit_memoized[G: GraphView, V: GraphVisitor]( graph: G, root: G.Node, mut visitor: V, mut scratch: GraphScratch[UInt8], keep_memo: Bool = False, ) raises _CommonError[G.Error, V.Error]:"
+    }
+   ],
+   "provider": "adt/graph"
   },
   "adt.structural_eq": {
    "kind": "function",

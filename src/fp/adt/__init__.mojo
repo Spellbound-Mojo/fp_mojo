@@ -51,9 +51,20 @@ from .algorithms import (
     BorrowVisitor,
     FoldHandler,
     borrowed_visit,
+    borrowed_visit_memoized,
     bottom_up_fold,
     bottom_up_fold_memoized,
     bottom_up_fold_memoized_mut,
     bottom_up_fold_mut,
     structural_eq,
+)
+from .graph import (
+    GraphFoldHandler,
+    GraphScratch,
+    GraphView,
+    GraphVisitor,
+    dag_fold,
+    dag_fold_memoized,
+    dag_visit,
+    dag_visit_memoized,
 )

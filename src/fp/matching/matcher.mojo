@@ -88,6 +88,7 @@ def _rewrite[F: Data, C: _ClauseSet, //, E: Value](subject: Node[F], clauses: C)
         abort("fp.rewrite: the clauses were not admitted")
 
 
+@always_inline
 def _match_all[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, //, R: Value, E: Value](
     a: S0, b: S1, c: S2, clauses: C
 ) raises E -> R:

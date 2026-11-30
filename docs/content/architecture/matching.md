@@ -142,22 +142,30 @@ reflection-based iterative worklist teardown to `fp.adt._reclaim`:
 inline `Cases.Subject` of a `SumView`—and free descendants in constant native
 stack space.
 
-`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`,
-`bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, and `structural_eq`
-(`fp.adt.algorithms`) operate over any `InductiveUnion` without depending on
-`Node`, `Indirect`, or `Owned`. Traversal borrows each node through
-`ChildHandle.deref` using compact flat cursor frames (24 bytes without
-memoization and a zero-size memo placeholder, 32 bytes with memoization),
-single-dispatch leaves, and a leaf-pruned resume loop, producing zero
-reference-count traffic and zero per-node heap allocations across shared DAGs,
+`borrowed_visit`, `borrowed_visit_memoized`, `bottom_up_fold`,
+`bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`,
+and `structural_eq` (`fp.adt.algorithms`) operate over any `InductiveUnion`
+without depending on `Node`, `Indirect`, or `Owned`. Traversal borrows each node
+through `ChildHandle.deref` using inline small-buffer stacks (`_SmallStack`,
+zero heap allocation for depth ≤ 64) and compact flat cursor frames (16/24 bytes
+fixed-arity, 24/32 bytes general), single-dispatch leaves, and a leaf-pruned
+resume loop, producing zero reference-count traffic across shared DAGs,
 stack-rooted inline sums, and uniquely-owned move-only trees alike.
-`BorrowVisitor` and `FoldHandler` default `Error = Never` and propagate typed
-errors (`raises Self.Error`) immediately while unwinding partial results cleanly;
-`FoldHandler.fold` takes `mut self` so stateful algebras need no interior
-mutability. `structural_eq` compares active tags and `Equatable` non-child
-fields iteratively and short-circuits equal `Identifiable` handles in constant
-time. Non-owning arena handles require borrowing the arena context
-(`ref[arena]`) and stay outside the self-contained `ChildHandle` signature.
+`BorrowVisitor` (with optional `should_descend` pruning) and `FoldHandler` (with
+optional `enter` pre-order short-circuiting) default `Error = Never` and
+propagate typed errors (`raises Self.Error`) immediately while unwinding partial
+results cleanly; `FoldHandler.fold` takes `mut self` so stateful algebras need
+no interior mutability. `structural_eq` compares active tags and `Equatable`
+non-child fields iteratively and short-circuits equal `Identifiable` handles in
+constant time.
+
+For arena- or context-backed DAGs whose nodes are non-owning handles requiring
+external context and potentially fallible reads, `fp.adt.graph` provides
+`GraphView`, `GraphVisitor`, `GraphFoldHandler` (with `enter` pruning and
+optional top-down `State` / `child_state` / `state_key`), and reusable
+`GraphScratch` (O(1) generation-stamped 2-word `(state_key, node_key)` memo
+table) powering `dag_visit`, `dag_visit_memoized`, `dag_fold`, and
+`dag_fold_memoized` with zero heap allocation per call once warmed (depth ≤ 64).
 
 ## Matching
 

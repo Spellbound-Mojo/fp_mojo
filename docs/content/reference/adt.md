@@ -9,9 +9,16 @@ to `SumView` and support exhaustive pattern matching through
 For generic libraries over arbitrary recursive types—including ordinary
 recursive structs and sums using `Indirect` (shared) or `Owned` (uniquely
 owned, move-only) without `Data.Layer[R]`—conform to `InductiveUnion` and use
-`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`,
-`bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, or `structural_eq`.
-Types that also provide a `Data.Layer[R]` family conform to `LayeredInductive`.
+`borrowed_visit`, `borrowed_visit_memoized`, `bottom_up_fold`,
+`bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`,
+or `structural_eq`. Types that also provide a `Data.Layer[R]` family conform to
+`LayeredInductive`.
+
+For arena- or context-backed DAGs whose nodes are lightweight non-owning handles
+(such as integer indices or columnar store references) where reading children
+requires external context and may raise, conform to `GraphView` and use
+`GraphScratch` with `dag_visit`, `dag_visit_memoized`, `dag_fold`, and
+`dag_fold_memoized`.
 
 The tutorial covers [algebraic data and pattern matching](../tutorial/matching.md),
 [storage in place](../tutorial/choices.md) and

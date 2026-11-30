@@ -185,9 +185,11 @@ struct Cases[*Ts: Value](CaseList):
         Returns:
             The zero-based index of the active constructor.
         """
-        comptime for i in range(Self.count):
-            if subject.isa[Self.Case[i]]():
-                return i
+        comptime if Self.count > 0:
+            comptime for i in range(Self.count - 1):
+                if subject.isa[Self.Case[i]]():
+                    return i
+            return Self.count - 1
         abort("Cases.tag: no active constructor")
 
     @staticmethod
