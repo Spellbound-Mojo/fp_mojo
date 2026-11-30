@@ -1,11 +1,32 @@
 {
  "exports": {
+  "adt.BorrowVisitor": {
+   "declarations": [
+    "trait BorrowVisitor:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "visit": [
+     {
+      "sha256": "5b81fb946de7748d0f3486f47bd72372cf6f35339ea952cae50bf0633bea964f",
+      "signature": "def visit[C: Value](mut self, ref payload: C) raises Self.Error:"
+     }
+    ]
+   },
+   "provider": "adt/algorithms"
+  },
   "adt.CaseList": {
    "declarations": [
     "trait CaseList:"
    ],
    "kind": "type or alias",
    "methods": {
+    "borrow": [
+     {
+      "sha256": "c0687b4c4c37f6dcc321135132e5fc996f1ac01f80c1d14ffa5da031642975aa",
+      "signature": "def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]:"
+     }
+    ],
     "get": [
      {
       "sha256": "766381feba6200ab541afff81c6660b9cae33e87a45fe0fca71d1edbbebc2c1e",
@@ -24,6 +45,18 @@
       "signature": "def make[i: Int](var value: Self.Case[i]) -> Self.Subject:"
      }
     ],
+    "project": [
+     {
+      "sha256": "a4298b44b45aef63fde9cf5413ca37868f480a257c899f9ba3ac1b634c044929",
+      "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "d073bc993562347071ea7e372b4317dea9697e4a6d4783ae10012be3b444c88e",
+      "signature": "def tag(subject: Self.Subject) -> Int:"
+     }
+    ],
     "take": [
      {
       "sha256": "39bfb9e7af064182a8e7c4ea3a609e60d5d210ad5d8929b57a193587a71a3d75",
@@ -31,7 +64,7 @@
      }
     ]
    },
-   "provider": "adt/data"
+   "provider": "adt/protocols"
   },
   "adt.Cases": {
    "declarations": [
@@ -39,6 +72,12 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "borrow": [
+     {
+      "sha256": "c0687b4c4c37f6dcc321135132e5fc996f1ac01f80c1d14ffa5da031642975aa",
+      "signature": "def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]:"
+     }
+    ],
     "get": [
      {
       "sha256": "766381feba6200ab541afff81c6660b9cae33e87a45fe0fca71d1edbbebc2c1e",
@@ -57,6 +96,18 @@
       "signature": "def make[i: Int](var value: Self.Case[i]) -> Self.Subject:"
      }
     ],
+    "project": [
+     {
+      "sha256": "a4298b44b45aef63fde9cf5413ca37868f480a257c899f9ba3ac1b634c044929",
+      "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "d073bc993562347071ea7e372b4317dea9697e4a6d4783ae10012be3b444c88e",
+      "signature": "def tag(subject: Self.Subject) -> Int:"
+     }
+    ],
     "take": [
      {
       "sha256": "39bfb9e7af064182a8e7c4ea3a609e60d5d210ad5d8929b57a193587a71a3d75",
@@ -64,7 +115,22 @@
      }
     ]
    },
-   "provider": "adt/data"
+   "provider": "adt/protocols"
+  },
+  "adt.ChildHandle": {
+   "declarations": [
+    "trait ChildHandle(Movable, Deinitable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "deref": [
+     {
+      "sha256": "475bcc674c7182e173ce1d7718f62d22cce73499212d8493e873fc56005138cd",
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:"
+     }
+    ]
+   },
+   "provider": "adt/protocols"
   },
   "adt.Choice": {
    "declarations": [
@@ -72,10 +138,22 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "get": [
+     {
+      "sha256": "dfa2e75e9e6dfeeda87b8f552e4cbe70186486281e6316b41df0d33832090234",
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:"
+     }
+    ],
     "isa": [
      {
       "sha256": "6c78e068da3d9bd12c5e43e670824804fcbfcae04d7478f5d5cbe2660d39cfa9",
       "signature": "def isa[C: AnyType](self) -> Bool:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "5fc0147cfa84622e3c7e3cfe2e2caed1462075954ac44c9527a2d2c2f97c82c4",
+      "signature": "def tag(self) -> Int:"
      }
     ],
     "unwrap": [
@@ -92,29 +170,238 @@
     "trait Data:"
    ],
    "kind": "type or alias",
-   "provider": "adt/data"
+   "provider": "adt/protocols"
   },
-  "adt.Node": {
+  "adt.FoldHandler": {
    "declarations": [
-    "struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):"
+    "trait FoldHandler:"
    ],
    "kind": "type or alias",
    "methods": {
+    "fold": [
+     {
+      "sha256": "261d637ffe245f599a69f7da8062470b1a6381516167f679091af43e9c66e028",
+      "signature": "def fold[C: Value](mut self, ref payload: C, children: Span[Self.Result, _]) raises Self.Error -> Self.Result:"
+     }
+    ]
+   },
+   "provider": "adt/algorithms"
+  },
+  "adt.Identifiable": {
+   "declarations": [
+    "trait Identifiable:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "identity": [
+     {
+      "sha256": "d44ffe78de52dd5b98cf9f810503261640978300435fbcccf36f385e159fb774",
+      "signature": "def identity(self) -> Int:"
+     }
+    ],
+    "shared": [
+     {
+      "sha256": "2eec746882a0e1e55d6bd960e6bf11f5e46978f19e5c247d42874f5cdf291ea3",
+      "signature": "def shared(self) -> Bool:"
+     }
+    ]
+   },
+   "provider": "adt/protocols"
+  },
+  "adt.Indirect": {
+   "declarations": [
+    "struct Indirect[T: Value]("
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "deref": [
+     {
+      "sha256": "475bcc674c7182e173ce1d7718f62d22cce73499212d8493e873fc56005138cd",
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:"
+     }
+    ],
+    "identity": [
+     {
+      "sha256": "d44ffe78de52dd5b98cf9f810503261640978300435fbcccf36f385e159fb774",
+      "signature": "def identity(self) -> Int:"
+     }
+    ],
+    "shared": [
+     {
+      "sha256": "2eec746882a0e1e55d6bd960e6bf11f5e46978f19e5c247d42874f5cdf291ea3",
+      "signature": "def shared(self) -> Bool:"
+     }
+    ]
+   },
+   "provider": "adt/indirect"
+  },
+  "adt.InductiveUnion": {
+   "declarations": [
+    "trait InductiveUnion(SumView):"
+   ],
+   "kind": "type or alias",
+   "provider": "adt/protocols"
+  },
+  "adt.LayeredInductive": {
+   "declarations": [
+    "trait LayeredInductive(InductiveUnion):"
+   ],
+   "kind": "type or alias",
+   "provider": "adt/protocols"
+  },
+  "adt.Node": {
+   "declarations": [
+    "struct Node[F: Data]("
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "deref": [
+     {
+      "sha256": "475bcc674c7182e173ce1d7718f62d22cce73499212d8493e873fc56005138cd",
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:"
+     }
+    ],
+    "get": [
+     {
+      "sha256": "dfa2e75e9e6dfeeda87b8f552e4cbe70186486281e6316b41df0d33832090234",
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:"
+     }
+    ],
+    "identity": [
+     {
+      "sha256": "d44ffe78de52dd5b98cf9f810503261640978300435fbcccf36f385e159fb774",
+      "signature": "def identity(self) -> Int:"
+     }
+    ],
     "isa": [
      {
       "sha256": "6c78e068da3d9bd12c5e43e670824804fcbfcae04d7478f5d5cbe2660d39cfa9",
       "signature": "def isa[C: AnyType](self) -> Bool:"
      }
+    ],
+    "shared": [
+     {
+      "sha256": "2eec746882a0e1e55d6bd960e6bf11f5e46978f19e5c247d42874f5cdf291ea3",
+      "signature": "def shared(self) -> Bool:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "5fc0147cfa84622e3c7e3cfe2e2caed1462075954ac44c9527a2d2c2f97c82c4",
+      "signature": "def tag(self) -> Int:"
+     }
     ]
    },
    "provider": "adt/data"
+  },
+  "adt.Owned": {
+   "declarations": [
+    "struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "deref": [
+     {
+      "sha256": "475bcc674c7182e173ce1d7718f62d22cce73499212d8493e873fc56005138cd",
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:"
+     }
+    ],
+    "take": [
+     {
+      "sha256": "929fa868cd664c53405749877bac8ab7818eff71938d21a8c3fe7256f00098a7",
+      "signature": "def take(deinit self) -> Self.T:"
+     }
+    ]
+   },
+   "provider": "adt/indirect"
+  },
+  "adt.SumView": {
+   "declarations": [
+    "trait SumView:"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "get": [
+     {
+      "sha256": "dfa2e75e9e6dfeeda87b8f552e4cbe70186486281e6316b41df0d33832090234",
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "5fc0147cfa84622e3c7e3cfe2e2caed1462075954ac44c9527a2d2c2f97c82c4",
+      "signature": "def tag(self) -> Int:"
+     }
+    ]
+   },
+   "provider": "adt/protocols"
   },
   "adt.Value": {
    "declarations": [
     "comptime Value = Movable & Deinitable"
    ],
    "kind": "type or alias",
-   "provider": "adt/data"
+   "provider": "adt/protocols"
+  },
+  "adt.borrowed_visit": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "7aa1c349179a7365040a740695a6ae718e2592503dd918bf5e4aa98d0cb1227c",
+     "signature": "def borrowed_visit[S: InductiveUnion, V: BorrowVisitor]( root: S, mut visitor: V ) raises downcast[V, BorrowVisitor].Error:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
+  "adt.bottom_up_fold": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "d33c306fc657bcbce75ada7545289a61197568e9cc6c6a3be362b7467929e15f",
+     "signature": "def bottom_up_fold[S: InductiveUnion, H: FoldHandler & Deinitable]( root: S, var handler: H ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
+  "adt.bottom_up_fold_memoized": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "46712eb0edb6c23b4fa93b5ad245eb340b3bcf702112bbd216cf2059b27a76f3",
+     "signature": "def bottom_up_fold_memoized[S: InductiveUnion, H: FoldHandler & Deinitable]( root: S, var handler: H ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
+  "adt.bottom_up_fold_memoized_mut": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "0055d6e298e901330f2b3b196c1c6189b74a81fcf10ae9aedb1e28359f3bb06d",
+     "signature": "def bottom_up_fold_memoized_mut[S: InductiveUnion, H: FoldHandler]( root: S, mut handler: H ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
+  "adt.bottom_up_fold_mut": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "ef8f6b7d6f7544c541b2f2b704929c305de9d08816709fc1a29843b3639d25b8",
+     "signature": "def bottom_up_fold_mut[S: InductiveUnion, H: FoldHandler]( root: S, mut handler: H ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:"
+    }
+   ],
+   "provider": "adt/algorithms"
+  },
+  "adt.structural_eq": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "e2788dafc046e28c6a01af8334cf1e06a50e6f3b78dbdae6b845deded006f4cd",
+     "signature": "def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:"
+    }
+   ],
+   "provider": "adt/algorithms"
   },
   "algebra.Accumulate": {
    "declarations": [
@@ -3619,6 +3906,12 @@
       "signature": "def followed_by[C: Thunk, o: ImmOrigin](deinit self, ref[o] function: C) raises _SharedThunkRef[C, o].Error -> _SharedThunkRef[C, o].Out where _SharedThunkRef[C, o].Out == Result[downcast[_SharedThunkRef[C, o].Out, _ResultType].Value, Self.E]:"
      }
     ],
+    "get": [
+     {
+      "sha256": "dfa2e75e9e6dfeeda87b8f552e4cbe70186486281e6316b41df0d33832090234",
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:"
+     }
+    ],
     "get_or": [
      {
       "sha256": "875bde932757542de525fcdaa5229408c5b51c9797ba2d26f9a55dc5cd60c8e6",
@@ -4079,6 +4372,12 @@
      {
       "sha256": "14614083b9b3d6428858cd3cbc84cded81ea9fa7f833784aca5764fad6ca092a",
       "signature": "def swap(deinit self) -> Result[Self.E, Self.T]:"
+     }
+    ],
+    "tag": [
+     {
+      "sha256": "5fc0147cfa84622e3c7e3cfe2e2caed1462075954ac44c9527a2d2c2f97c82c4",
+      "signature": "def tag(self) -> Int:"
      }
     ],
     "tap_err": [

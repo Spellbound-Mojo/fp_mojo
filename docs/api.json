@@ -1,5 +1,52 @@
 {
  "entries": {
+  "adt.BorrowVisitor": {
+   "aliases": [
+    {
+     "description": "The error type raised by `visit`; `Never` for a non-raising visitor.",
+     "name": "Error"
+    }
+   ],
+   "description": "Implement `visit` generically over constructor structs `C: Value` and\nbranch on `C` at compile time (`comptime if C == ...`), or inspect fields\nreflectively. Payloads are never copied, so move-only fields are supported.\n`Error` defaults to `Never` for non-raising visitors; set `comptime Error`\nto propagate a typed error and short-circuit traversal on the first raise.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "visit": [
+     {
+      "args": [
+       {
+        "convention": "ref",
+        "description": "An immutable reference to the active constructor.",
+        "name": "payload",
+        "type": "C",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [
+       {
+        "description": "The active constructor's concrete type.",
+        "inferred": false,
+        "name": "C",
+        "type": "Value",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "returns": null,
+      "signature": "def visit[C: Value](mut self, ref payload: C) raises Self.Error",
+      "summary": "Inspect one active constructor by immutable borrow."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/algorithms",
+   "signature": "trait BorrowVisitor",
+   "summary": "Receives each active constructor of an `InductiveUnion` by immutable borrow.",
+   "traits": []
+  },
   "adt.CaseList": {
    "aliases": [
     {
@@ -19,6 +66,45 @@
    "fields": [],
    "kind": "trait",
    "methods": {
+    "borrow": [
+     {
+      "args": [
+       {
+        "convention": "ref[o]",
+        "description": "The stored value, borrowed immutably.",
+        "name": "subject",
+        "type": "Self.Subject",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's position.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the stored constructor.",
+       "type": "ref[o] Self.Case[i]"
+      },
+      "signature": "def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]",
+      "summary": "Borrow constructor `i` immutably with the subject's borrow origin."
+     }
+    ],
     "get": [
      {
       "args": [
@@ -113,6 +199,76 @@
       },
       "signature": "def make[i: Int](var value: Self.Case[i]) -> Self.Subject",
       "summary": "Store constructor `i`."
+     }
+    ],
+    "project": [
+     {
+      "args": [
+       {
+        "convention": "ref[o]",
+        "description": "The owning struct, borrowed immutably.",
+        "name": "owner",
+        "type": "T",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The owning struct type storing a `Self.Subject` field inline.",
+        "inferred": true,
+        "name": "T",
+        "type": "AnyType",
+        "variadic": false
+       },
+       {
+        "description": "The immutable origin of the `owner` borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's position.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to constructor `i` bound to `o`.",
+       "type": "ref[o] Self.Case[i]"
+      },
+      "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]",
+      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline."
+     }
+    ],
+    "tag": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The stored value.",
+        "name": "subject",
+        "type": "Self.Subject",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based index of the active constructor.",
+       "type": "Int"
+      },
+      "signature": "def tag(subject: Self.Subject) -> Int",
+      "summary": "Return the declaration-order index of the active constructor in `subject`."
      }
     ],
     "take": [
@@ -149,7 +305,7 @@
     ]
    },
    "parameters": [],
-   "provider": "adt/data",
+   "provider": "adt/protocols",
    "signature": "trait CaseList",
    "summary": "The constructors of a data type in declaration order; implemented by `Cases`.",
    "traits": []
@@ -173,6 +329,45 @@
    "fields": [],
    "kind": "struct",
    "methods": {
+    "borrow": [
+     {
+      "args": [
+       {
+        "convention": "ref[o]",
+        "description": "The stored value, borrowed immutably.",
+        "name": "subject",
+        "type": "Self.Subject",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's position.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the stored constructor.",
+       "type": "ref[o] Self.Case[i]"
+      },
+      "signature": "def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]",
+      "summary": "Borrow constructor `i` immutably with the subject's borrow origin."
+     }
+    ],
     "get": [
      {
       "args": [
@@ -267,6 +462,76 @@
       },
       "signature": "def make[i: Int](var value: Self.Case[i]) -> Self.Subject",
       "summary": "Store constructor `i`."
+     }
+    ],
+    "project": [
+     {
+      "args": [
+       {
+        "convention": "ref[o]",
+        "description": "The owning struct, borrowed immutably.",
+        "name": "owner",
+        "type": "T",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The owning struct type storing a `Self.Subject` field inline.",
+        "inferred": true,
+        "name": "T",
+        "type": "AnyType",
+        "variadic": false
+       },
+       {
+        "description": "The immutable origin of the `owner` borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's position.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to constructor `i` bound to `o`.",
+       "type": "ref[o] Self.Case[i]"
+      },
+      "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]",
+      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline."
+     }
+    ],
+    "tag": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The stored value.",
+        "name": "subject",
+        "type": "Self.Subject",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based index of the active constructor.",
+       "type": "Int"
+      },
+      "signature": "def tag(subject: Self.Subject) -> Int",
+      "summary": "Return the declaration-order index of the active constructor in `subject`."
      }
     ],
     "take": [
@@ -304,25 +569,71 @@
    },
    "parameters": [
     {
-     "description": "The constructor structs; recursive fields use the layer's `R`.",
+     "description": "The constructor structs; recursive fields use the layer's `R` or a `ChildHandle`.",
      "inferred": false,
      "name": "Ts",
      "type": "Value",
      "variadic": true
     }
    ],
-   "provider": "adt/data",
+   "provider": "adt/protocols",
    "signature": "struct Cases[*Ts: Value](CaseList)",
    "summary": "The constructors of a data type, in declaration order.",
    "traits": [
     "CaseList"
    ]
   },
+  "adt.ChildHandle": {
+   "aliases": [
+    {
+     "description": "The recursive value stored behind this handle.",
+     "name": "Target"
+    }
+   ],
+   "description": "Conforming types mark structural child positions inside recursive\nconstructors and expose immutable target access tied to the handle's borrow\norigin, even when the handle binding itself is mutable. Both shared\n(`Node`, `Indirect`) and uniquely-owned move-only handles can conform.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "deref": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the handle borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the target value.",
+       "type": "ref[o] Self.Target"
+      },
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target",
+      "summary": "Borrow the target value immutably with the handle's borrow origin."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/protocols",
+   "signature": "trait ChildHandle(Movable, Deinitable)",
+   "summary": "A recognizable handle to a structural recursive child, borrowed immutably.",
+   "traits": []
+  },
   "adt.Choice": {
    "aliases": [
     {
      "description": "The constructors.",
      "name": "Layer"
+    },
+    {
+     "description": "The constructors, implementing `SumView`.",
+     "name": "Cases"
     },
     {
      "description": "The data type.",
@@ -333,6 +644,37 @@
    "fields": [],
    "kind": "struct",
    "methods": {
+    "get": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's declaration-order index.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the stored constructor.",
+       "type": "ref[o] Self.Cases.Case[i]"
+      },
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]",
+      "summary": "Borrow constructor `i` immutably; the value must hold constructor `i`."
+     }
+    ],
     "isa": [
      {
       "args": [],
@@ -355,6 +697,22 @@
       },
       "signature": "def isa[C: AnyType](self) -> Bool",
       "summary": "Whether the value is constructor `C`."
+     }
+    ],
+    "tag": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based constructor index.",
+       "type": "Int"
+      },
+      "signature": "def tag(self) -> Int",
+      "summary": "Return the declaration-order index of the active constructor."
      }
     ],
     "unwrap": [
@@ -392,11 +750,12 @@
     }
    ],
    "provider": "adt/data",
-   "signature": "struct Choice[F: Data](_ChoiceType, Movable, Copyable where conforms_to(F.Layer[Node[F]].Subject, Copyable), ImplicitlyCopyable where conforms_to(F.Layer[Node[F]].Subject, ImplicitlyCopyable),)",
+   "signature": "struct Choice[F: Data](SumView, _ChoiceType, Movable, Copyable where conforms_to(F.Layer[Node[F]].Subject, Copyable), ImplicitlyCopyable where conforms_to(F.Layer[Node[F]].Subject, ImplicitlyCopyable),)",
    "summary": "A value of a non-recursive data type `F`, stored in place: one of its constructors.",
    "traits": [
     "Copyable",
     "ImplicitlyCopyable",
+    "SumView",
     "_ChoiceType"
    ]
   },
@@ -412,10 +771,243 @@
    "kind": "trait",
    "methods": {},
    "parameters": [],
-   "provider": "adt/data",
+   "provider": "adt/protocols",
    "signature": "trait Data",
    "summary": "An algebraic data type: its constructors, with recursive positions typed by `R`.",
    "traits": []
+  },
+  "adt.FoldHandler": {
+   "aliases": [
+    {
+     "description": "The folded result type produced for every node.",
+     "name": "Result"
+    },
+    {
+     "description": "The error type raised by `fold`; `Never` for a non-raising fold.",
+     "name": "Error"
+    }
+   ],
+   "description": "Child results arrive in declaration-order traversal of `Self.Child`,\n`List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.\nPayloads are never copied, so move-only fields are supported. `fold` takes\n`mut self` so stateful algebras need no unsafe interior mutability, and\n`Error` defaults to `Never` for non-raising folds.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "fold": [
+     {
+      "args": [
+       {
+        "convention": "ref",
+        "description": "An immutable reference to the active constructor.",
+        "name": "payload",
+        "type": "C",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The folded results of this constructor's structural children, in order.",
+        "name": "children",
+        "type": "Span[Self.Result, _]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [
+       {
+        "description": "The active constructor's concrete type.",
+        "inferred": false,
+        "name": "C",
+        "type": "Value",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "returns": {
+       "doc": "The folded result for this node.",
+       "type": "Self.Result"
+      },
+      "signature": "def fold[C: Value](mut self, ref payload: C, children: Span[Self.Result, _]) raises Self.Error -> Self.Result",
+      "summary": "Compute a node's result from its borrowed constructor and child results."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/algorithms",
+   "signature": "trait FoldHandler",
+   "summary": "Combines a borrowed constructor payload with its already-folded child results.",
+   "traits": []
+  },
+  "adt.Identifiable": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "identity": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An integer identifying the underlying allocation.",
+       "type": "Int"
+      },
+      "signature": "def identity(self) -> Int",
+      "summary": "Return a stable allocation identity while this handle remains alive."
+     }
+    ],
+    "shared": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True when the allocation has more than one live owner.",
+       "type": "Bool"
+      },
+      "signature": "def shared(self) -> Bool",
+      "summary": "Report whether another handle currently refers to the same allocation."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/protocols",
+   "signature": "trait Identifiable",
+   "summary": "A shared handle with a stable allocation identity while live.",
+   "traits": []
+  },
+  "adt.Indirect": {
+   "aliases": [
+    {
+     "description": "The stored target value type.",
+     "name": "Target"
+    }
+   ],
+   "description": "`Indirect[T]` stores `T` behind a single atomic-refcounted allocation and\nimplements `ChildHandle` and `Identifiable`. Its `deref` method binds the\nreturned reference to an immutable borrow origin so a mutable `Indirect`\nbinding cannot mutate its shared target.\n\nWhen `T` contains `Indirect[T]`, `List[Indirect[T]]`, or\n`Optional[Indirect[T]]` fields\u2014either directly on a recursive struct or\ninside the unique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals\nchild handles via compile-time reflection and releases last-reference\ndescendants in a loop, so deep chains and repeated-child DAGs tear down in\nconstant native stack space without allocating a work list when children\nremain shared elsewhere.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "deref": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the target value.",
+       "type": "ref[o] Self.Target"
+      },
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target",
+      "summary": "Borrow the stored target immutably with the handle's borrow origin."
+     }
+    ],
+    "identity": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The allocation address of the cell.",
+       "type": "Int"
+      },
+      "signature": "def identity(self) -> Int",
+      "summary": "Return the stable address of the shared allocation while alive."
+     }
+    ],
+    "shared": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True when the atomic reference count exceeds one.",
+       "type": "Bool"
+      },
+      "signature": "def shared(self) -> Bool",
+      "summary": "Report whether another handle currently shares this allocation."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The stored target value type.",
+     "inferred": false,
+     "name": "T",
+     "type": "Value",
+     "variadic": false
+    }
+   ],
+   "provider": "adt/indirect",
+   "signature": "struct Indirect[T: Value](ChildHandle, Identifiable, _ReclaimableHandle, ImplicitlyCopyable, Movable,)",
+   "summary": "A recognizable shared owning handle to a recursive value with iterative teardown.",
+   "traits": [
+    "ChildHandle",
+    "Copyable",
+    "Identifiable",
+    "ImplicitlyCopyable",
+    "_ReclaimableHandle"
+   ]
+  },
+  "adt.InductiveUnion": {
+   "aliases": [
+    {
+     "description": "The `ChildHandle` type stored in recursive child positions.",
+     "name": "Child"
+    }
+   ],
+   "description": "This is the base (Tier 1) inductive protocol: it requires neither\n`Copyable` nor `Data.Layer[R]`, so ordinary move-only recursive sums using\n`Indirect[Self]`, uniquely-owned `Box`-style handles, and `Node[F]` can all\nconform directly. Compile-time reflection discovers structural children in\nfields of type `Self.Child`, `List[Self.Child]`, and `Optional[Self.Child]`,\nand borrows each child via `ChildHandle.deref` (requiring\n`Self.Child.Target == Self`).",
+   "fields": [],
+   "kind": "trait",
+   "methods": {},
+   "parameters": [],
+   "provider": "adt/protocols",
+   "signature": "trait InductiveUnion(SumView)",
+   "summary": "A finite recursive sum value whose structural children are recognizable `ChildHandle`s.",
+   "traits": [
+    "SumView"
+   ]
+  },
+  "adt.LayeredInductive": {
+   "aliases": [
+    {
+     "description": "The `Data` declaration supplying `Layer[R]`.",
+     "name": "Of"
+    }
+   ],
+   "description": "This Tier 2 refinement connects `InductiveUnion` to `Data.Layer[R]` for\noperations that replace recursive fields with folded results, such as\ntyped folded clauses in `fp.match` and `fp.rewrite`.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {},
+   "parameters": [],
+   "provider": "adt/protocols",
+   "signature": "trait LayeredInductive(InductiveUnion)",
+   "summary": "An inductive value that also exposes a `Data` one-layer family `Of.Layer[R]`.",
+   "traits": [
+    "InductiveUnion",
+    "SumView"
+   ]
   },
   "adt.Node": {
    "aliases": [
@@ -424,14 +1016,97 @@
      "name": "Layer"
     },
     {
+     "description": "The stored constructors, implementing `SumView`.",
+     "name": "Cases"
+    },
+    {
+     "description": "The structural child handle type, implementing `InductiveUnion`.",
+     "name": "Child"
+    },
+    {
+     "description": "The target value type, implementing `ChildHandle`.",
+     "name": "Target"
+    },
+    {
      "description": "The data type.",
      "name": "Of"
     }
    ],
-   "description": "A Node can only refer to Nodes that already exist and cannot change after\nconstruction, so a Node and everything it reaches form a finite acyclic\ngraph. Copying a Node shares it in constant time. Each Node stores its\nheight, the longest path to a leaf, and is released in a loop, so values of\nany depth can be built and dropped.\n\nA value is one allocation holding an atomic reference count, its height and\nits one constructor. At most 4,294,967,295 handles may refer to one value,\nand a value may be at most that many levels high; exceeding either aborts.",
+   "description": "A Node can only refer to Nodes that already exist and cannot change after\nconstruction, so a Node and everything it reaches form a finite acyclic\ngraph. Copying a Node shares it in constant time. Each Node stores its\nheight, the longest path to a leaf, and is released in a loop, so values of\nany depth can be built and dropped.\n\nA value is one allocation holding an atomic reference count, its height and\nits one constructor. At most 4,294,967,295 handles may refer to one value,\nand a value may be at most 2,147,483,647 levels high; exceeding either aborts.",
    "fields": [],
    "kind": "struct",
    "methods": {
+    "deref": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to `self`.",
+       "type": "ref[o] Self.Target"
+      },
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target",
+      "summary": "Borrow this `Node` immutably, implementing `ChildHandle`."
+     }
+    ],
+    "get": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's declaration-order index.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the stored constructor.",
+       "type": "ref[o] Self.Cases.Case[i]"
+      },
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]",
+      "summary": "Borrow stored constructor `i` immutably; the value must hold constructor `i`."
+     }
+    ],
+    "identity": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The stable allocation address.",
+       "type": "Int"
+      },
+      "signature": "def identity(self) -> Int",
+      "summary": "Return the cell address identifying this allocation while live."
+     }
+    ],
     "isa": [
      {
       "args": [],
@@ -455,6 +1130,38 @@
       "signature": "def isa[C: AnyType](self) -> Bool",
       "summary": "Whether the value is constructor `C` (with Node children)."
      }
+    ],
+    "shared": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True when the reference count exceeds one.",
+       "type": "Bool"
+      },
+      "signature": "def shared(self) -> Bool",
+      "summary": "Report whether another handle currently shares this allocation."
+     }
+    ],
+    "tag": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based constructor index.",
+       "type": "Int"
+      },
+      "signature": "def tag(self) -> Int",
+      "summary": "Return the declaration-order index of the active constructor."
+     }
     ]
    },
    "parameters": [
@@ -467,13 +1174,153 @@
     }
    ],
    "provider": "adt/data",
-   "signature": "struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType)",
+   "signature": "struct Node[F: Data](LayeredInductive, ChildHandle, Identifiable, _ReclaimableHandle, ImplicitlyCopyable, Movable, _NodeType,)",
    "summary": "An immutable value of data type `F`: one constructor whose recursive fields hold Nodes.",
    "traits": [
+    "ChildHandle",
     "Copyable",
+    "Identifiable",
     "ImplicitlyCopyable",
-    "_NodeType"
+    "InductiveUnion",
+    "LayeredInductive",
+    "SumView",
+    "_NodeType",
+    "_ReclaimableHandle"
    ]
+  },
+  "adt.Owned": {
+   "aliases": [
+    {
+     "description": "The stored target value type.",
+     "name": "Target"
+    }
+   ],
+   "description": "`Owned[T]` allocates `T` directly on the heap with no reference-count\nheader, conforms to `ChildHandle` with immutable origin-preserving `deref`,\nand supports consuming extraction with `take()`.\n\nWhen `T` contains `Owned[T]`, `List[Owned[T]]`, or `Optional[Owned[T]]`\nfields\u2014either directly on a recursive struct or inside the unique inline\n`Cases.Subject` of a `SumView`\u2014`__deinit__` steals child handles via\ncompile-time reflection and frees descendants in a loop in constant native\nstack space with zero atomic operations.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "deref": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the target value.",
+       "type": "ref[o] Self.Target"
+      },
+      "signature": "def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target",
+      "summary": "Borrow the stored target immutably with the handle's borrow origin."
+     }
+    ],
+    "take": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The stored value, moved out.",
+       "type": "Self.T"
+      },
+      "signature": "def take(deinit self) -> Self.T",
+      "summary": "Consume this handle, move out the stored value, and free the allocation."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The stored target value type.",
+     "inferred": false,
+     "name": "T",
+     "type": "Value",
+     "variadic": false
+    }
+   ],
+   "provider": "adt/indirect",
+   "signature": "struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable)",
+   "summary": "A uniquely-owned, move-only recursive handle with iterative teardown and zero refcount overhead.",
+   "traits": [
+    "ChildHandle",
+    "_ReclaimableHandle"
+   ]
+  },
+  "adt.SumView": {
+   "aliases": [
+    {
+     "description": "The constructors in declaration order.",
+     "name": "Cases"
+    }
+   ],
+   "description": "`SumView` requires no copying, heap allocation, or `Data.Layer[R]` family.\nBoth `Node` and `Choice` conform directly, and user-defined sums that\nconform participate in `fp.match` and generic inspection.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "get": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor's declaration-order index in `Self.Cases`.",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the stored constructor.",
+       "type": "ref[o] Self.Cases.Case[i]"
+      },
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]",
+      "summary": "Borrow constructor `i` immutably; the value must hold constructor `i`."
+     }
+    ],
+    "tag": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based index of the active constructor in `Self.Cases`.",
+       "type": "Int"
+      },
+      "signature": "def tag(self) -> Int",
+      "summary": "Return the declaration-order index of the active constructor."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "adt/protocols",
+   "signature": "trait SumView",
+   "summary": "A sum value whose active constructor can be identified and borrowed immutably.",
+   "traits": []
   },
   "adt.Value": {
    "aliases": [],
@@ -482,10 +1329,312 @@
    "kind": "alias",
    "methods": {},
    "parameters": [],
-   "provider": "adt/data",
+   "provider": "adt/protocols",
    "signature": "comptime Value = Movable & Deinitable",
    "summary": "The bound for constructor fields and results: values that can be moved and destroyed.",
    "traits": []
+  },
+  "adt.borrowed_visit": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to visit, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The visitor receiving each active constructor in pre-order.",
+       "name": "visitor",
+       "type": "V",
+       "variadic": false
+      }
+     ],
+     "description": "Active constructors are passed to `visitor.visit` by immutable borrow without\ncopying payloads or child handles, so both move-only recursive types and\nshared DAGs work with zero reference-count traffic and zero per-node heap\nallocations. If `visitor.visit` raises, traversal stops immediately and\npropagates the error unchanged.",
+     "error": "downcast[V, BorrowVisitor].Error",
+     "parameters": [
+      {
+       "description": "The `InductiveUnion` value type (`S.Child.Target` must equal `S`).",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "The `BorrowVisitor` implementation.",
+       "inferred": false,
+       "name": "V",
+       "type": "BorrowVisitor",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`V.Error` if `visitor.visit` raises; nothing when `V.Error` is `Never`.",
+     "returns": null,
+     "signature": "def borrowed_visit[S: InductiveUnion, V: BorrowVisitor](root: S, mut visitor: V) raises downcast[V, BorrowVisitor].Error",
+     "summary": "Visit every node reachable from `root` in pre-order using constant native stack."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.bottom_up_fold": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to fold, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "The fold algebra, moved in (convenient for stateless or temporary handlers).",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      }
+     ],
+     "description": "Every structural child occurrence is folded in declaration order before\n`handler.fold` receives the parent's borrowed constructor and a `Span` of\nits child results. Traversal uses compact flat cursor frames (16 bytes for\nfixed-arity unions, 24 bytes with `List`/`Optional` children) of borrowed\npointers with zero reference-count traffic, zero per-node heap allocations,\nsingle-dispatch leaves, and a leaf-pruned resume loop. Both uniquely-owned\nmove-only trees and shared DAGs are supported.",
+     "error": "downcast[H, FoldHandler].Error",
+     "parameters": [
+      {
+       "description": "The `InductiveUnion` value type (`S.Child.Target` must equal `S`).",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "The `FoldHandler` implementation.",
+       "inferred": false,
+       "name": "H",
+       "type": "FoldHandler & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "returns": {
+      "doc": "The folded result of `root`.",
+      "type": "downcast[H, FoldHandler].Result"
+     },
+     "signature": "def bottom_up_fold[S: InductiveUnion, H: FoldHandler & Deinitable](root: S, var handler: H) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result",
+     "summary": "Fold `root` bottom-up in constant native stack space, consuming an owned `handler`."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.bottom_up_fold_memoized": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to fold, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "The fold algebra, moved in.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      }
+     ],
+     "description": "Uses the same borrowed flat-frame traversal as `bottom_up_fold` (24-byte\nfixed-arity or 32-byte general frames), caching results for shared\n`S.Child` handles (`shared()` is true) under `identity()` for the duration\nof this invocation. Works for both heap-root handles (`Node`) and\nstack-rooted inline sums whose children use `Indirect[Self]`. Requires\n`S.Child` to conform to `Identifiable` and `H.Result` to conform to\n`Copyable`.",
+     "error": "downcast[H, FoldHandler].Error",
+     "parameters": [
+      {
+       "description": "An `InductiveUnion` whose `Child` conforms to `Identifiable` and targets `S`.",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "A `FoldHandler` whose `Result` conforms to `Copyable`.",
+       "inferred": false,
+       "name": "H",
+       "type": "FoldHandler & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "returns": {
+      "doc": "The folded result of `root`.",
+      "type": "downcast[H, FoldHandler].Result"
+     },
+     "signature": "def bottom_up_fold_memoized[S: InductiveUnion, H: FoldHandler & Deinitable](root: S, var handler: H) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result",
+     "summary": "Fold a shared `InductiveUnion` DAG bottom-up, evaluating each shared child at most once."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.bottom_up_fold_memoized_mut": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to fold, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      }
+     ],
+     "description": "Shares the same implementation and requirements as\n`bottom_up_fold_memoized`, borrowing `handler` mutably. Note that shared\nchildren are folded at most once per invocation, so handler side effects\nrun once per cached shared node rather than once per structural occurrence.",
+     "error": "downcast[H, FoldHandler].Error",
+     "parameters": [
+      {
+       "description": "An `InductiveUnion` whose `Child` conforms to `Identifiable` and targets `S`.",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "A `FoldHandler` whose `Result` conforms to `Copyable`.",
+       "inferred": false,
+       "name": "H",
+       "type": "FoldHandler",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "returns": {
+      "doc": "The folded result of `root`.",
+      "type": "downcast[H, FoldHandler].Result"
+     },
+     "signature": "def bottom_up_fold_memoized_mut[S: InductiveUnion, H: FoldHandler](root: S, mut handler: H) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result",
+     "summary": "Memoized bottom-up DAG fold with a mutable `handler` whose state remains observable afterward."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.bottom_up_fold_mut": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The root value to fold, borrowed.",
+       "name": "root",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "The fold algebra, borrowed mutably.",
+       "name": "handler",
+       "type": "H",
+       "variadic": false
+      }
+     ],
+     "description": "Shares the same borrowed flat-frame implementation as `bottom_up_fold`\nwithout consuming `handler`, avoiding interior mutability for stateful\nalgebras such as counters, interners, or diagnostic collectors.",
+     "error": "downcast[H, FoldHandler].Error",
+     "parameters": [
+      {
+       "description": "The `InductiveUnion` value type (`S.Child.Target` must equal `S`).",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      },
+      {
+       "description": "The `FoldHandler` implementation.",
+       "inferred": false,
+       "name": "H",
+       "type": "FoldHandler",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "`H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.",
+     "returns": {
+      "doc": "The folded result of `root`.",
+      "type": "downcast[H, FoldHandler].Result"
+     },
+     "signature": "def bottom_up_fold_mut[S: InductiveUnion, H: FoldHandler](root: S, mut handler: H) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result",
+     "summary": "Fold `root` bottom-up with a mutable `handler` so caller-visible state survives the fold."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
+  },
+  "adt.structural_eq": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "The first value, borrowed.",
+       "name": "a",
+       "type": "S",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The second value, borrowed.",
+       "name": "b",
+       "type": "S",
+       "variadic": false
+      }
+     ],
+     "description": "Compares active constructor tags and all non-child fields (`Equatable`)\niteratively using borrowed pointers with zero reference-count traffic. When\n`S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit\nimmediately without descending into shared sub-DAGs.",
+     "error": "",
+     "parameters": [
+      {
+       "description": "An `InductiveUnion` (`S.Child.Target == S`) whose non-child fields conform to `Equatable`.",
+       "inferred": false,
+       "name": "S",
+       "type": "InductiveUnion",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "True when `a` and `b` are structurally equal.",
+      "type": "Bool"
+     },
+     "signature": "def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool",
+     "summary": "Compare two `InductiveUnion` values structurally in constant native stack space."
+    }
+   ],
+   "provider": "adt/algorithms",
+   "summary": ""
   },
   "algebra.Accumulate": {
    "aliases": [
@@ -25337,6 +26486,10 @@
      "name": "Error"
     },
     {
+     "description": "The two constructors `Ok[T]` and `Err[E]`, implementing `SumView`.",
+     "name": "Cases"
+    },
+    {
      "description": "",
      "name": "Of"
     }
@@ -31317,6 +32470,37 @@
       },
       "signature": "def followed_by[C: Thunk, o: ImmOrigin](deinit self, ref[o] function: C) raises _SharedThunkRef[C, o].Error -> _SharedThunkRef[C, o].Out where _SharedThunkRef[C, o].Out == Result[downcast[_SharedThunkRef[C, o].Out, _ResultType].Value, Self.E]",
       "summary": "On success, call a zero-argument factory and return its Result."
+     }
+    ],
+    "get": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The immutable origin of the borrow.",
+        "inferred": true,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "The constructor index (`0` or `1`).",
+        "inferred": false,
+        "name": "i",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An immutable reference to the active constructor.",
+       "type": "ref[o] Self.Cases.Case[i]"
+      },
+      "signature": "def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]",
+      "summary": "Borrow constructor `i` immutably (`0` for `Ok`, `1` for `Err`), implementing `SumView`."
      }
     ],
     "get_or": [
@@ -37919,6 +39103,22 @@
       "summary": "Exchange success and stored failure, moving the active payload."
      }
     ],
+    "tag": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The zero-based active constructor index in `Self.Cases`.",
+       "type": "Int"
+      },
+      "signature": "def tag(self) -> Int",
+      "summary": "Return 0 when `Ok` and 1 when `Err`, implementing `SumView`."
+     }
+    ],
     "tap_err": [
      {
       "args": [
@@ -38507,10 +39707,11 @@
     }
    ],
    "provider": "data/_result",
-   "signature": "struct Result[T: Movable & Deinitable, E: Movable & Deinitable](_ResultType, _ChoiceType, Movable, Copyable where conforms_to(T, Copyable) and conforms_to(E, Copyable))",
+   "signature": "struct Result[T: Movable & Deinitable, E: Movable & Deinitable](SumView, _ResultType, _ChoiceType, Movable, Copyable where conforms_to(T, Copyable) and conforms_to(E, Copyable))",
    "summary": "A success value `Ok[T]` or a stored failure `Err[E]`, held in place in a native `Variant`.",
    "traits": [
     "Copyable",
+    "SumView",
     "_ChoiceType",
     "_ResultType"
    ]
@@ -274194,7 +275395,7 @@
  },
  "packages": {
   "adt": {
-   "description": "A data type lists its constructors, ordinary structs, in a `Cases`; a\nconstructor field that holds a value of the same type has the layer's\nparameter `R`, `List[R]` or `Optional[R]`:\n\n```text\nstruct Expr(Data):\n    comptime Layer[R: Value] = Cases[Num, Add[R], If[R, R]]\n```\n\nA value holds one constructor, and comes in two kinds:\n\n- `Node[F]` is immutable and shared: copying it shares it in constant time. A\n  node can only refer to nodes that already exist, so a value is a finite\n  acyclic graph. Recursive data needs it; each node is one allocation.\n- `Choice[F]` is owned and stored in place, in a native `Variant`, with no\n  allocation, for a type with no recursive field. Copying it copies the\n  constructor.\n\nA constructor converts to either implicitly. `fp.match` matches both, and\n`fp.rewrite` transforms nodes.",
+   "description": "A data type lists its constructors, ordinary structs, in a `Cases`; a\nconstructor field that holds a value of the same type has the layer's\nparameter `R`, `List[R]` or `Optional[R]`:\n\n```text\nstruct Expr(Data):\n    comptime Layer[R: Value] = Cases[Num, Add[R], If[R, R]]\n```\n\nA value holds one constructor, and comes in two kinds:\n\n- `Node[F]` is immutable and shared: copying it shares it in constant time. A\n  node can only refer to nodes that already exist, so a value is a finite\n  acyclic graph. Recursive data needs it; each node is one allocation.\n- `Choice[F]` is owned and stored in place, in a native `Variant`, with no\n  allocation, for a type with no recursive field. Copying it copies the\n  constructor.\n\nA constructor converts to either implicitly. `fp.match` matches both, and\n`fp.rewrite` transforms nodes.\n\nFor generic libraries over arbitrary recursive ADTs, `SumView`, `ChildHandle`,\n`Identifiable`, and `InductiveUnion` expose immutable borrowed case projection\nand structural child discovery without requiring `Copyable` or `Data.Layer[R]`,\nwhile `LayeredInductive` refines `InductiveUnion` with `Data.Layer[R]`.\n`Indirect` (shared, reference-counted) and `Owned` (uniquely owned, move-only,\nzero atomic overhead) provide recognizable child handles with reflection-based\niterative teardown for ordinary recursive structs and sums. `borrowed_visit`,\n`bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`,\n`bottom_up_fold_memoized_mut`, and `structural_eq` operate iteratively by\nborrow over any `InductiveUnion` in constant native stack space with typed\nerror propagation.",
    "summary": "Algebraic data types declared from your own structs, and their values."
   },
   "algebra": {

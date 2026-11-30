@@ -1,0 +1,399 @@
+"""Core algebraic and inductive sum-type protocols.
+
+These traits define pure structural contracts without prescribing storage
+representation, reference counting, or copyability:
+
+- `CaseList` and `Cases`: closed constructor lists backed by native `Variant`.
+- `SumView`: active-constructor tag and immutable origin-preserving borrow.
+- `ChildHandle`: recognizable recursive child pointer with immutable `deref`.
+- `Identifiable`: optional stable allocation identity and sharing check.
+- `InductiveUnion`: Tier 1 structural recursion contract (`SumView` + `Child: ChildHandle`),
+  with no `Copyable` or `Data.Layer[R]` requirement.
+- `Data` and `LayeredInductive`: Tier 2 one-layer constructor family `Layer[R]`
+  for typed folded clauses and bottom-up rewriting.
+"""
+from std.os import abort
+from std.utils import Variant
+
+comptime Value = Movable & Deinitable
+"""The bound for constructor fields and results: values that can be moved and destroyed."""
+
+
+def _subject_field_of[Owner: AnyType, Subject: AnyType]() -> Int:
+    """Index of the unique inline `Subject` field inside `Owner`: `-1` if absent, `-2` if ambiguous."""
+    var found = -1
+    comptime Fs = reflect[Owner].field_types()
+    comptime for f in range(reflect[Owner].field_count()):
+        comptime if Fs[f] == Subject:
+            if found >= 0:
+                return -2
+            found = f
+    return found
+
+
+trait CaseList:
+    """The constructors of a data type in declaration order; implemented by `Cases`."""
+
+    comptime Subject: Value
+    """The stored value: one constructor at a time."""
+    comptime count: Int
+    """The number of constructors."""
+    comptime Case[i: Int]: Value
+    """The constructor at position `i`."""
+
+    @staticmethod
+    def is_case[i: Int](subject: Self.Subject) -> Bool:
+        """Whether `subject` holds constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            True when `subject` holds constructor `i`.
+        """
+        ...
+
+    @staticmethod
+    def tag(subject: Self.Subject) -> Int:
+        """Return the declaration-order index of the active constructor in `subject`.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            The zero-based index of the active constructor.
+        """
+        ...
+
+    @staticmethod
+    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
+        """The constructor `subject` holds; it must be constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            A reference to the stored constructor.
+        """
+        ...
+
+    @staticmethod
+    def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]:
+        """Borrow constructor `i` immutably with the subject's borrow origin.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value, borrowed immutably.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        ...
+
+    @staticmethod
+    def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:
+        """Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline.
+
+        Parameters:
+            T: The owning struct type storing a `Self.Subject` field inline.
+            o: The immutable origin of the `owner` borrow.
+            i: The constructor's position.
+
+        Args:
+            owner: The owning struct, borrowed immutably.
+
+        Returns:
+            An immutable reference to constructor `i` bound to `o`.
+        """
+        ...
+
+    @staticmethod
+    def make[i: Int](var value: Self.Case[i]) -> Self.Subject:
+        """Store constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            value: The constructor, moved in.
+
+        Returns:
+            The stored value.
+        """
+        ...
+
+    @staticmethod
+    def take[i: Int](var subject: Self.Subject) -> Self.Case[i]:
+        """Move out the constructor `subject` holds; it must be constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value, consumed.
+
+        Returns:
+            The constructor, moved out.
+        """
+        ...
+
+
+struct Cases[*Ts: Value](CaseList):
+    """The constructors of a data type, in declaration order.
+
+    Parameters:
+        Ts: The constructor structs; recursive fields use the layer's `R` or a `ChildHandle`.
+    """
+
+    comptime Subject = Variant[*Self.Ts]
+    comptime count = Variant[*Self.Ts].Ts.length
+    comptime Case[i: Int]: Value = Self.Ts[i]
+
+    @staticmethod
+    @always_inline
+    def is_case[i: Int](subject: Self.Subject) -> Bool:
+        """Whether `subject` holds constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            True when `subject` holds constructor `i`.
+        """
+        return subject.isa[Self.Case[i]]()
+
+    @staticmethod
+    @always_inline
+    def tag(subject: Self.Subject) -> Int:
+        """Return the declaration-order index of the active constructor in `subject`.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            The zero-based index of the active constructor.
+        """
+        comptime for i in range(Self.count):
+            if subject.isa[Self.Case[i]]():
+                return i
+        abort("Cases.tag: no active constructor")
+
+    @staticmethod
+    @always_inline
+    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
+        """The constructor `subject` holds; it must be constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value.
+
+        Returns:
+            A reference to the stored constructor.
+        """
+        return subject.unsafe_get[Self.Case[i]]()
+
+    @staticmethod
+    @always_inline
+    def borrow[o: ImmOrigin, //, i: Int](ref[o] subject: Self.Subject) -> ref[o] Self.Case[i]:
+        """Borrow constructor `i` immutably with the subject's borrow origin.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value, borrowed immutably.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        debug_assert[assert_mode="safe"](subject.isa[Self.Case[i]](), "Cases.borrow: wrong constructor")
+        return Pointer(to=subject.unsafe_get[Self.Case[i]]()).as_imm().unsafe_origin_cast[o]()[]
+
+    @staticmethod
+    @always_inline
+    def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:
+        """Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline.
+
+        Parameters:
+            T: The owning struct type storing a `Self.Subject` field inline.
+            o: The immutable origin of the `owner` borrow.
+            i: The constructor's position.
+
+        Args:
+            owner: The owning struct, borrowed immutably.
+
+        Returns:
+            An immutable reference to constructor `i` bound to `o`.
+        """
+        comptime f = _subject_field_of[T, Self.Subject]()
+        comptime assert f != -1, "Cases.project: owner stores no inline Cases.Subject field"
+        comptime assert f != -2, "Cases.project: owner stores more than one inline Cases.Subject field"
+        comptime if f >= 0:
+            ref subject = rebind[Self.Subject](reflect[T].field_ref[f](owner))
+            debug_assert[assert_mode="safe"](subject.isa[Self.Case[i]](), "Cases.project: wrong constructor")
+            return Pointer(to=subject.unsafe_get[Self.Case[i]]()).as_imm().unsafe_origin_cast[o]()[]
+        else:
+            abort("Cases.project: invalid inline Cases.Subject field")
+
+    @staticmethod
+    @always_inline
+    def make[i: Int](var value: Self.Case[i]) -> Self.Subject:
+        """Store constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            value: The constructor, moved in.
+
+        Returns:
+            The stored value.
+        """
+        return Self.Subject(value^)
+
+    @staticmethod
+    @always_inline
+    def take[i: Int](var subject: Self.Subject) -> Self.Case[i]:
+        """Move out the constructor `subject` holds; it must be constructor `i`.
+
+        Parameters:
+            i: The constructor's position.
+
+        Args:
+            subject: The stored value, consumed.
+
+        Returns:
+            The constructor, moved out.
+        """
+        return subject^.unwrap[Self.Case[i]]()
+
+
+trait Data:
+    """An algebraic data type: its constructors, with recursive positions typed by `R`.
+
+    A recursive position is a field of type `R`, `List[R]` or `Optional[R]`. A
+    constructor may take several type parameters, so that a clause can treat its
+    fields differently; the layer passes `R` to each.
+    """
+
+    comptime Layer[R: Value]: CaseList
+    """The constructors with every recursive position filled by `R`."""
+
+
+trait ChildHandle(Movable, Deinitable):
+    """A recognizable handle to a structural recursive child, borrowed immutably.
+
+    Conforming types mark structural child positions inside recursive
+    constructors and expose immutable target access tied to the handle's borrow
+    origin, even when the handle binding itself is mutable. Both shared
+    (`Node`, `Indirect`) and uniquely-owned move-only handles can conform.
+    """
+
+    comptime Target: Value
+    """The recursive value stored behind this handle."""
+
+    def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        """Borrow the target value immutably with the handle's borrow origin.
+
+        Parameters:
+            o: The immutable origin of the handle borrow.
+
+        Returns:
+            An immutable reference to the target value.
+        """
+        ...
+
+
+trait SumView:
+    """A sum value whose active constructor can be identified and borrowed immutably.
+
+    `SumView` requires no copying, heap allocation, or `Data.Layer[R]` family.
+    Both `Node` and `Choice` conform directly, and user-defined sums that
+    conform participate in `fp.match` and generic inspection.
+    """
+
+    comptime Cases: CaseList
+    """The constructors in declaration order."""
+
+    def tag(self) -> Int:
+        """Return the declaration-order index of the active constructor.
+
+        Returns:
+            The zero-based index of the active constructor in `Self.Cases`.
+        """
+        ...
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow constructor `i` immutably; the value must hold constructor `i`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's declaration-order index in `Self.Cases`.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        ...
+
+
+trait Identifiable:
+    """A shared handle with a stable allocation identity while live."""
+
+    def identity(self) -> Int:
+        """Return a stable allocation identity while this handle remains alive.
+
+        Returns:
+            An integer identifying the underlying allocation.
+        """
+        ...
+
+    def shared(self) -> Bool:
+        """Report whether another handle currently refers to the same allocation.
+
+        Returns:
+            True when the allocation has more than one live owner.
+        """
+        ...
+
+
+trait InductiveUnion(SumView):
+    """A finite recursive sum value whose structural children are recognizable `ChildHandle`s.
+
+    This is the base (Tier 1) inductive protocol: it requires neither
+    `Copyable` nor `Data.Layer[R]`, so ordinary move-only recursive sums using
+    `Indirect[Self]`, uniquely-owned `Box`-style handles, and `Node[F]` can all
+    conform directly. Compile-time reflection discovers structural children in
+    fields of type `Self.Child`, `List[Self.Child]`, and `Optional[Self.Child]`,
+    and borrows each child via `ChildHandle.deref` (requiring
+    `Self.Child.Target == Self`).
+    """
+
+    comptime Child: ChildHandle
+    """The `ChildHandle` type stored in recursive child positions."""
+
+
+trait LayeredInductive(InductiveUnion):
+    """An inductive value that also exposes a `Data` one-layer family `Of.Layer[R]`.
+
+    This Tier 2 refinement connects `InductiveUnion` to `Data.Layer[R]` for
+    operations that replace recursive fields with folded results, such as
+    typed folded clauses in `fp.match` and `fp.rewrite`.
+    """
+
+    comptime Of: Data
+    """The `Data` declaration supplying `Layer[R]`."""

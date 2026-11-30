@@ -13,8 +13,9 @@ constructors that change.
 """
 from std.os import abort
 from std.builtin.rebind import downcast
-from fp.adt.data import Value, Data, Node, _NodeType
-from fp.matching._engine import _ClauseSet, _Cons, _Nil, _Absent, _Sig1, _Sig2, _Sig3, _Pick, _NoResult, _admit, _run
+from fp.adt.protocols import Data, Value
+from fp.adt.data import Node, _NodeType
+from fp.matching._engine import _ClauseSet, _Cons, _Nil, _Absent, _Sig1, _Sig2, _Sig3, _Pick, _NoResult, _admit, _run, _raw_single
 from fp.matching._inline import _Context, _admit_inline, _run_inline
 from fp._internal.errors import _NativeError, _CommonError
 
@@ -50,6 +51,7 @@ def _push3[A: AnyType, B: AnyType, C: AnyType, O: Value, E: AnyType, Rest: _Clau
 # clause types directly: deriving them from the clause set instead takes the
 # compiler time exponential in the clause count.
 
+@always_inline
 def _match[S: AnyType, C: _ClauseSet, X: AnyType, //, R: Value, E: Value](
     subject: S, clauses: C, context: X
 ) raises E -> R:
@@ -58,7 +60,17 @@ def _match[S: AnyType, C: _ClauseSet, X: AnyType, //, R: Value, E: Value](
         comptime F = downcast[S, _NodeType].Of
         comptime admitted = _admit[F, C, R, E, X, False]()
         comptime if admitted:
-            return _run[F, C, R, E, X, False](rebind[Node[F]](subject), clauses, context)
+            comptime if _raw_single[F, C, R]():
+                comptime if X == _Absent:
+                    return _run_inline[C, R, E, Node[F], _Absent, _Absent](
+                        rebind[Node[F]](subject), _Absent(), _Absent(), clauses
+                    )
+                else:
+                    return _run_inline[C, R, E, Node[F], _Context[X], _Absent](
+                        rebind[Node[F]](subject), _Context[X](context), _Absent(), clauses
+                    )
+            else:
+                return _run[F, C, R, E, X, False](rebind[Node[F]](subject), clauses, context)
         else:
             abort("fp.match: the clauses were not admitted")
     elif X == _Absent:
@@ -67,6 +79,7 @@ def _match[S: AnyType, C: _ClauseSet, X: AnyType, //, R: Value, E: Value](
         return _match_all[R, E](subject, _Context[X](context), _Absent(), clauses)
 
 
+@always_inline
 def _rewrite[F: Data, C: _ClauseSet, //, E: Value](subject: Node[F], clauses: C) raises E -> Node[F]:
     comptime admitted = _admit[F, C, Node[F], E, _Absent, True]()
     comptime if admitted:
@@ -128,6 +141,7 @@ comptime _Result16[O0: Value, O1: Value, O2: Value, O3: Value, O4: Value, O5: Va
 comptime _Error16[E0: AnyType, E1: AnyType, E2: AnyType, E3: AnyType, E4: AnyType, E5: AnyType, E6: AnyType, E7: AnyType, E8: AnyType, E9: AnyType, E10: AnyType, E11: AnyType, E12: AnyType, E13: AnyType, E14: AnyType, E15: AnyType]: Value = _CommonError[_NativeError[E0], _CommonError[_NativeError[E1], _CommonError[_NativeError[E2], _CommonError[_NativeError[E3], _CommonError[_NativeError[E4], _CommonError[_NativeError[E5], _CommonError[_NativeError[E6], _CommonError[_NativeError[E7], _CommonError[_NativeError[E8], _CommonError[_NativeError[E9], _CommonError[_NativeError[E10], _CommonError[_NativeError[E11], _CommonError[_NativeError[E12], _CommonError[_NativeError[E13], _CommonError[_NativeError[E14], _CommonError[_NativeError[E15], Never]]]]]]]]]]]]]]]]
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -172,6 +186,7 @@ def `match`[
     return _match[_Result1[O0], _Error1[E0]](subject, _push1(f0, _Nil()), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -186,6 +201,7 @@ def `match`[
     return _match[_Result2[O0, O1], _Error2[E0, E1]](subject, _push1(f0, _push1(f1, _Nil())), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -202,6 +218,7 @@ def `match`[
     return _match[_Result3[O0, O1, O2], _Error3[E0, E1, E2]](subject, _push1(f0, _push1(f1, _push1(f2, _Nil()))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -220,6 +237,7 @@ def `match`[
     return _match[_Result4[O0, O1, O2, O3], _Error4[E0, E1, E2, E3]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _Nil())))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -240,6 +258,7 @@ def `match`[
     return _match[_Result5[O0, O1, O2, O3, O4], _Error5[E0, E1, E2, E3, E4]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _Nil()))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -262,6 +281,7 @@ def `match`[
     return _match[_Result6[O0, O1, O2, O3, O4, O5], _Error6[E0, E1, E2, E3, E4, E5]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _Nil())))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -286,6 +306,7 @@ def `match`[
     return _match[_Result7[O0, O1, O2, O3, O4, O5, O6], _Error7[E0, E1, E2, E3, E4, E5, E6]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _Nil()))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -312,6 +333,7 @@ def `match`[
     return _match[_Result8[O0, O1, O2, O3, O4, O5, O6, O7], _Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _Nil())))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -340,6 +362,7 @@ def `match`[
     return _match[_Result9[O0, O1, O2, O3, O4, O5, O6, O7, O8], _Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _Nil()))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -370,6 +393,7 @@ def `match`[
     return _match[_Result10[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9], _Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _Nil())))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -402,6 +426,7 @@ def `match`[
     return _match[_Result11[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10], _Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _Nil()))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -436,6 +461,7 @@ def `match`[
     return _match[_Result12[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11], _Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _Nil())))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -472,6 +498,7 @@ def `match`[
     return _match[_Result13[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12], _Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _Nil()))))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -510,6 +537,7 @@ def `match`[
     return _match[_Result14[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13], _Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _Nil())))))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -550,6 +578,7 @@ def `match`[
     return _match[_Result15[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14], _Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _push1(f14, _Nil()))))))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -592,6 +621,7 @@ def `match`[
     return _match[_Result16[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14, O15], _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _push1(f14, _push1(f15, _Nil())))))))))))))))), _Absent())
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -629,6 +659,7 @@ def `match`[
     return _match[_Result1[O0], _Error1[E0]](subject, _push2(f0, _Nil()), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -645,6 +676,7 @@ def `match`[
     return _match[_Result2[O0, O1], _Error2[E0, E1]](subject, _push2(f0, _push2(f1, _Nil())), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -663,6 +695,7 @@ def `match`[
     return _match[_Result3[O0, O1, O2], _Error3[E0, E1, E2]](subject, _push2(f0, _push2(f1, _push2(f2, _Nil()))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -683,6 +716,7 @@ def `match`[
     return _match[_Result4[O0, O1, O2, O3], _Error4[E0, E1, E2, E3]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _Nil())))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -705,6 +739,7 @@ def `match`[
     return _match[_Result5[O0, O1, O2, O3, O4], _Error5[E0, E1, E2, E3, E4]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _Nil()))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -729,6 +764,7 @@ def `match`[
     return _match[_Result6[O0, O1, O2, O3, O4, O5], _Error6[E0, E1, E2, E3, E4, E5]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _Nil())))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -755,6 +791,7 @@ def `match`[
     return _match[_Result7[O0, O1, O2, O3, O4, O5, O6], _Error7[E0, E1, E2, E3, E4, E5, E6]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _Nil()))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -783,6 +820,7 @@ def `match`[
     return _match[_Result8[O0, O1, O2, O3, O4, O5, O6, O7], _Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _Nil())))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -813,6 +851,7 @@ def `match`[
     return _match[_Result9[O0, O1, O2, O3, O4, O5, O6, O7, O8], _Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _Nil()))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -845,6 +884,7 @@ def `match`[
     return _match[_Result10[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9], _Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _Nil())))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -879,6 +919,7 @@ def `match`[
     return _match[_Result11[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10], _Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _Nil()))))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -915,6 +956,7 @@ def `match`[
     return _match[_Result12[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11], _Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _Nil())))))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -953,6 +995,7 @@ def `match`[
     return _match[_Result13[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12], _Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _Nil()))))))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -993,6 +1036,7 @@ def `match`[
     return _match[_Result14[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13], _Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _Nil())))))))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1035,6 +1079,7 @@ def `match`[
     return _match[_Result15[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14], _Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _push2(f14, _Nil()))))))))))))))), context)
 
 
+@always_inline
 def `match`[
     S: AnyType, X: AnyType,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1079,6 +1124,7 @@ def `match`[
     return _match[_Result16[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14, O15], _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subject, _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _push2(f14, _push2(f15, _Nil())))))))))))))))), context)
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1116,6 +1162,7 @@ def `match`[
     return _match_all[_Result1[O0], _Error1[E0]](subjects[0], subjects[1], _Absent(), _push2(f0, _Nil()))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1130,6 +1177,7 @@ def `match`[
     return _match_all[_Result2[O0, O1], _Error2[E0, E1]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _Nil())))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1146,6 +1194,7 @@ def `match`[
     return _match_all[_Result3[O0, O1, O2], _Error3[E0, E1, E2]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _Nil()))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1164,6 +1213,7 @@ def `match`[
     return _match_all[_Result4[O0, O1, O2, O3], _Error4[E0, E1, E2, E3]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _Nil())))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1184,6 +1234,7 @@ def `match`[
     return _match_all[_Result5[O0, O1, O2, O3, O4], _Error5[E0, E1, E2, E3, E4]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _Nil()))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1206,6 +1257,7 @@ def `match`[
     return _match_all[_Result6[O0, O1, O2, O3, O4, O5], _Error6[E0, E1, E2, E3, E4, E5]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _Nil())))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1230,6 +1282,7 @@ def `match`[
     return _match_all[_Result7[O0, O1, O2, O3, O4, O5, O6], _Error7[E0, E1, E2, E3, E4, E5, E6]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _Nil()))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1256,6 +1309,7 @@ def `match`[
     return _match_all[_Result8[O0, O1, O2, O3, O4, O5, O6, O7], _Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _Nil())))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1284,6 +1338,7 @@ def `match`[
     return _match_all[_Result9[O0, O1, O2, O3, O4, O5, O6, O7, O8], _Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _Nil()))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1314,6 +1369,7 @@ def `match`[
     return _match_all[_Result10[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9], _Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _Nil())))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1346,6 +1402,7 @@ def `match`[
     return _match_all[_Result11[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10], _Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _Nil()))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1380,6 +1437,7 @@ def `match`[
     return _match_all[_Result12[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11], _Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _Nil())))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1416,6 +1474,7 @@ def `match`[
     return _match_all[_Result13[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12], _Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _Nil()))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1454,6 +1513,7 @@ def `match`[
     return _match_all[_Result14[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13], _Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _Nil())))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1494,6 +1554,7 @@ def `match`[
     return _match_all[_Result15[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14], _Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _push2(f14, _Nil()))))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable,
     A0: AnyType, B0: AnyType, O0: Value, E0: AnyType,
@@ -1536,6 +1597,7 @@ def `match`[
     return _match_all[_Result16[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14, O15], _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subjects[0], subjects[1], _Absent(), _push2(f0, _push2(f1, _push2(f2, _push2(f3, _push2(f4, _push2(f5, _push2(f6, _push2(f7, _push2(f8, _push2(f9, _push2(f10, _push2(f11, _push2(f12, _push2(f13, _push2(f14, _push2(f15, _Nil())))))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1571,6 +1633,7 @@ def `match`[
     return _match_all[_Result1[O0], _Error1[E0]](subjects[0], subjects[1], subjects[2], _push3(f0, _Nil()))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1585,6 +1648,7 @@ def `match`[
     return _match_all[_Result2[O0, O1], _Error2[E0, E1]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _Nil())))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1601,6 +1665,7 @@ def `match`[
     return _match_all[_Result3[O0, O1, O2], _Error3[E0, E1, E2]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _Nil()))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1619,6 +1684,7 @@ def `match`[
     return _match_all[_Result4[O0, O1, O2, O3], _Error4[E0, E1, E2, E3]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _Nil())))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1639,6 +1705,7 @@ def `match`[
     return _match_all[_Result5[O0, O1, O2, O3, O4], _Error5[E0, E1, E2, E3, E4]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _Nil()))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1661,6 +1728,7 @@ def `match`[
     return _match_all[_Result6[O0, O1, O2, O3, O4, O5], _Error6[E0, E1, E2, E3, E4, E5]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _Nil())))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1685,6 +1753,7 @@ def `match`[
     return _match_all[_Result7[O0, O1, O2, O3, O4, O5, O6], _Error7[E0, E1, E2, E3, E4, E5, E6]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _Nil()))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1711,6 +1780,7 @@ def `match`[
     return _match_all[_Result8[O0, O1, O2, O3, O4, O5, O6, O7], _Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _Nil())))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1739,6 +1809,7 @@ def `match`[
     return _match_all[_Result9[O0, O1, O2, O3, O4, O5, O6, O7, O8], _Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _Nil()))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1769,6 +1840,7 @@ def `match`[
     return _match_all[_Result10[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9], _Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _Nil())))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1801,6 +1873,7 @@ def `match`[
     return _match_all[_Result11[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10], _Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _Nil()))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1835,6 +1908,7 @@ def `match`[
     return _match_all[_Result12[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11], _Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _push3(f11, _Nil())))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1871,6 +1945,7 @@ def `match`[
     return _match_all[_Result13[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12], _Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _push3(f11, _push3(f12, _Nil()))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1909,6 +1984,7 @@ def `match`[
     return _match_all[_Result14[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13], _Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _push3(f11, _push3(f12, _push3(f13, _Nil())))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1949,6 +2025,7 @@ def `match`[
     return _match_all[_Result15[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14], _Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _push3(f11, _push3(f12, _push3(f13, _push3(f14, _Nil()))))))))))))))))
 
 
+@always_inline
 def `match`[
     S0: Movable, S1: Movable, S2: Movable,
     A0: AnyType, B0: AnyType, C0: AnyType, O0: Value, E0: AnyType,
@@ -1991,6 +2068,7 @@ def `match`[
     return _match_all[_Result16[O0, O1, O2, O3, O4, O5, O6, O7, O8, O9, O10, O11, O12, O13, O14, O15], _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subjects[0], subjects[1], subjects[2], _push3(f0, _push3(f1, _push3(f2, _push3(f3, _push3(f4, _push3(f5, _push3(f6, _push3(f7, _push3(f8, _push3(f9, _push3(f10, _push3(f11, _push3(f12, _push3(f13, _push3(f14, _push3(f15, _Nil())))))))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2026,6 +2104,7 @@ def rewrite[
     return _rewrite[_Error1[E0]](subject, _push1(f0, _Nil()))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2040,6 +2119,7 @@ def rewrite[
     return _rewrite[_Error2[E0, E1]](subject, _push1(f0, _push1(f1, _Nil())))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2056,6 +2136,7 @@ def rewrite[
     return _rewrite[_Error3[E0, E1, E2]](subject, _push1(f0, _push1(f1, _push1(f2, _Nil()))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2074,6 +2155,7 @@ def rewrite[
     return _rewrite[_Error4[E0, E1, E2, E3]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _Nil())))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2094,6 +2176,7 @@ def rewrite[
     return _rewrite[_Error5[E0, E1, E2, E3, E4]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _Nil()))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2116,6 +2199,7 @@ def rewrite[
     return _rewrite[_Error6[E0, E1, E2, E3, E4, E5]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _Nil())))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2140,6 +2224,7 @@ def rewrite[
     return _rewrite[_Error7[E0, E1, E2, E3, E4, E5, E6]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _Nil()))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2166,6 +2251,7 @@ def rewrite[
     return _rewrite[_Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _Nil())))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2194,6 +2280,7 @@ def rewrite[
     return _rewrite[_Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _Nil()))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2224,6 +2311,7 @@ def rewrite[
     return _rewrite[_Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _Nil())))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2256,6 +2344,7 @@ def rewrite[
     return _rewrite[_Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _Nil()))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2290,6 +2379,7 @@ def rewrite[
     return _rewrite[_Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _Nil())))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2326,6 +2416,7 @@ def rewrite[
     return _rewrite[_Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _Nil()))))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2364,6 +2455,7 @@ def rewrite[
     return _rewrite[_Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _Nil())))))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,
@@ -2404,6 +2496,7 @@ def rewrite[
     return _rewrite[_Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _push1(f14, _Nil()))))))))))))))))
 
 
+@always_inline
 def rewrite[
     F: Data,
     A0: AnyType, O0: Value, E0: AnyType,

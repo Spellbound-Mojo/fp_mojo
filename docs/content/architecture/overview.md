@@ -25,7 +25,7 @@ write `fp.match(...)`.
 | `fp.functions` | Eager pipelines, function composition, argument flipping and partial application | `pipeline`, `_stages`, `composition`, `flipped`, `partial` |
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
-| `fp.adt` | Algebraic and inductive data types: shared `Node`s and `Choice`s stored in place (`Data`, `Cases`, `Node`, `Choice`) | `data` |
+| `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
 | `fp.algebra.contracts` | Operation contracts (`MapContract` and others) for generic wrappers | Re-exports from the algebra modules that own each operation |
@@ -95,9 +95,14 @@ Higher packages compose that implementation and add only their own behavior.
 | Mechanism | Owner | Consumers |
 |---|---|---|
 | Exact error compatibility, native error propagation and a callback's normalized error (`_NativeError`, `_forward`) | `_internal.errors` | Invocation, Result folds, match clauses and `when` |
-| Declared data: constructors, recursive positions, stored values and their release | `adt.data` (`Data`, `Cases`, `Node`, `Choice`) | Matching, rewriting, `Result`, `ControlFlow`, user code |
+| Core algebraic and inductive contracts (`Data`, `Cases`, `SumView`, `ChildHandle`, `Identifiable`, `InductiveUnion`, `LayeredInductive`) | `adt.protocols` | `adt.data`, `adt.indirect`, `adt.algorithms`, matching, `Result`, `ControlFlow`, `Ior`, user code |
+| Shared child-shape classification, atomic reference counting and iterative worklist release | `adt._reclaim` | `Node`, `Indirect`, `Owned`, `adt.algorithms`, matching |
+| Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
+| Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
+| Recognizable recursive handles (`Indirect` shared, `Owned` move-only) | `adt.indirect` | Non-`Layer[R]` recursive structs and sums |
+| Generic borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `adt.algorithms` | Any `InductiveUnion` (`Node`, `Indirect` sums, or move-only `Owned` trees) |
 | Clause sets, admission and the loop that matches a `Node` | `matching._engine` | `match` on a `Node`, with or without a context, and `rewrite`; the matcher for other subjects reuses its clause sets and calls |
-| Subjects that are not Nodes: their cases, the clause argument for each, and admission | `matching._inline` | `match` on a `Choice`, `Result`, `ControlFlow`, `Optional` or other value, and on several values |
+| Subjects that are not recursive `Node`s: unified `SumView` projection, `Optional`, values and tuples | `matching._inline` | `match` on a `Choice`, `Result`, `ControlFlow`, `Ior`, raw `Node`, user `SumView`, `Optional` or other value, and on several values |
 | Fixed-arity callback invocation mode | `Unary`/`Binary`/`Thunk` with `call_once` and `call_repeated`; error-adapting helpers in `callables._receiver` | Algebra instances, deferred effects, traversal, iteration and control callbacks, Result transformations, compositions |
 | Sequential consuming terminal loop | `iteration._terminal` with `data.ControlFlow` and `iteration._advance` | Folds, reductions, `collect_list`, `find`, `any`, `all` |
 | Iteration sources (an iterator as it is, or a consumed owned collection) | `iteration._advance` (`_Source`, `_source`) | Every public iteration entry point, and `flatten` for inner values |

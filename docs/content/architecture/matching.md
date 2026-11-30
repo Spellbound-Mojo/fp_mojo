@@ -61,23 +61,27 @@ var e: E = Add(x, E(Add(x, x)))        # x is shared
   `Equatable`.
 - **Height.** Each node stores its height, the longest path to a leaf, computed
   once at construction.
-- **Destruction** runs in a loop, so dropping a value a million levels deep does
-  not recurse. The loop holds the children of each value it releases; a value
-  whose children are all shared elsewhere, including every value the loop
-  itself releases, is released without allocating. Dropping a value allocates
-  at most one work list.
+- **Destruction** runs in a loop, so dropping a value a million levels deep—including
+  repeated-child DAGs such as `Add(x, x)`, duplicate `List[Node]` elements, or
+  mixed `Optional[Node]` links—does not recurse. When a cell's reference count
+  reaches zero, each child handle is detached without incrementing its reference
+  count and released directly; only children whose atomic release transitions to
+  the last reference enter the work list. A non-recursive `Data` type frees its
+  cell directly at compile time, and a node whose children remain shared
+  elsewhere allocates no work list. Non-child payload fields and `List` buffers
+  run their ordinary destructors once.
 - **Cost.** One allocation per node, holding a 32-bit atomic reference count,
-  the 32-bit height and the node's own constructor, not space for the largest
-  one: about 24 bytes per node of a binary tree whose leaves hold an `Int`.
-  For a data type of at most 16 constructors the handle records which
-  constructor it holds, so inspecting a node's constructor reads no memory; a
-  wider type records it in the node. Copying increments the count, and
-  releasing the only handle to a value skips the atomic decrement. Building,
-  traversing and releasing a tree of 262,143 nodes takes 0.4–0.7× the time of
-  hand-written `ArcPointer` cells
+  a 31-bit height plus a 1-bit conservative internal-sharing flag (`MAY_SHARE`),
+  and the node's own constructor, not space for the largest one: about 24 bytes
+  per node of a binary tree whose leaves hold an `Int`. For a data type of at
+  most 16 constructors the handle records which constructor it holds, so
+  inspecting a node's constructor reads no memory; a wider type records it in
+  the node. Copying increments the count, and releasing the only handle to a
+  value skips the atomic decrement. Building, traversing and releasing a tree of
+  262,143 nodes takes 0.5–0.8× the time of hand-written `ArcPointer` cells
   ([`node_*` benchmarks](../contributing/benchmarks.md#runtime-benchmarks)).
 - **Limits.** At most 4,294,967,295 handles may refer to one value, and a value
-  may be at most that many levels high; exceeding either aborts.
+  may be at most 2,147,483,647 levels high; exceeding either aborts.
 
 ## Values stored in place
 
@@ -104,6 +108,56 @@ var s: Choice[Shape] = Circle(1.0)
 `Result[T, E]` (`Ok[T]` or `Err[E]`) and `ControlFlow[B, C]` (`Break[B]` or
 `Continue[C]`) are stored the same way. A `Node` of a non-recursive type is
 still valid, when sharing is wanted.
+
+## Two-tier inductive protocol
+
+Generic traversals, visitors, serializers and folds should not require every
+recursive type to store its nodes in `Node[F]` or parameterize every constructor
+by `R`. `fp.adt` therefore separates the structural contract into two tiers:
+
+| Tier / capability | Trait | Purpose |
+|---|---|---|
+| Base sum projection | `SumView` | Exposes `Cases: CaseList`, `tag()`, and `get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]`. No `Copyable`, allocation, or `Layer[R]` requirement. `Cases.tag` and `Cases.project[i](self)` (which enforces at compile time that the owner stores a unique inline `Cases.Subject` field) implement `SumView` for inline `Variant` sums with zero unsafe code. Implemented directly by `Node`, `Choice`, `Result`, `ControlFlow`, and `Ior`, and dispatched uniformly through one `SumView` path in `fp.match`. |
+| Recognizable child handle | `ChildHandle` | Marks structural child fields and exposes immutable `deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target`. Implemented by `Node`, `Indirect`, `Owned`, and custom handles. |
+| Tier 1 inductive union | `InductiveUnion(SumView)` | Names `Child: ChildHandle` (`Child.Target == Self`), enabling compile-time discovery of `Child`, `List[Child]`, and `Optional[Child]` positions with neither `Copyable` nor `Data.Layer[R]`. |
+| Tier 2 layered family | `LayeredInductive(InductiveUnion)` | Associates `Of: Data` (`Of.Layer[R]`) for typed folded clauses and bottom-up rewriting. Implemented by `Node`. |
+| Allocation identity | `Identifiable` | Exposes `identity()` and `shared()` on shared handles (`Node`, `Indirect`) for identity checks, memoization, and pointer-short-circuiting equality without forcing every `SumView` or uniquely-owned tree to be reference-counted. |
+
+The explicit immutable origin `[o: ImmOrigin, //]` prevents a mutable handle
+binding from mutating shared or boxed storage through `get` or `deref`. Mojo
+1.2's `std.builtin.enum_like.EnumLike._unsafe_get_enum_payload` preserves
+receiver mutability and therefore remains unsuitable as the public immutable
+view of a shared handle.
+
+`fp.adt.indirect` provides two recognizable recursive handles that delegate
+reflection-based iterative worklist teardown to `fp.adt._reclaim`:
+
+- `Indirect[T]`: shared atomic-refcounted smart pointer (`ChildHandle`,
+  `Identifiable`, `ImplicitlyCopyable`).
+- `Owned[T]`: uniquely-owned move-only smart pointer (`ChildHandle`, `Movable`)
+  with zero reference-count header or atomic operations and consuming `take()`.
+
+`Node`, `Indirect`, and `Owned` all steal `Child`, `List[Child]`, and
+`Optional[Child]` fields—directly on recursive structs or inside the unique
+inline `Cases.Subject` of a `SumView`—and free descendants in constant native
+stack space.
+
+`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`,
+`bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, and `structural_eq`
+(`fp.adt.algorithms`) operate over any `InductiveUnion` without depending on
+`Node`, `Indirect`, or `Owned`. Traversal borrows each node through
+`ChildHandle.deref` using compact flat cursor frames (24 bytes without
+memoization and a zero-size memo placeholder, 32 bytes with memoization),
+single-dispatch leaves, and a leaf-pruned resume loop, producing zero
+reference-count traffic and zero per-node heap allocations across shared DAGs,
+stack-rooted inline sums, and uniquely-owned move-only trees alike.
+`BorrowVisitor` and `FoldHandler` default `Error = Never` and propagate typed
+errors (`raises Self.Error`) immediately while unwinding partial results cleanly;
+`FoldHandler.fold` takes `mut self` so stateful algebras need no interior
+mutability. `structural_eq` compares active tags and `Equatable` non-child
+fields iteratively and short-circuits equal `Identifiable` handles in constant
+time. Non-owning arena handles require borrowing the arena context
+(`ref[arena]`) and stay outside the self-contained `ChildHandle` signature.
 
 ## Matching
 
@@ -140,14 +194,14 @@ catch-alls are tried in the order written; the first that applies is used.
 Clauses for different constructors may come in any order.
 
 **Subjects that are not Nodes.** The subject may also be a value stored in
-place (`Choice`, `Result`, `ControlFlow`), whose clauses take a constructor or
-the whole type, or a standard `Optional[T]`, whose clauses take `T` for a present
-value, `NoneType` for an absent one, or `Optional[T]`. A clause receives a
-reference to the stored constructor or value, so nothing is copied, and guards,
-context, errors and admission work as for a `Node`. There is nothing to
-evaluate first and nothing to continue with, so evaluated fields and `Next` are
-for `Node` subjects only. Any other value can be a subject too, matched by
-clauses that take its type.
+place (`Choice`, `Result`, `ControlFlow`), any user type conforming to
+`SumView`, whose clauses take a constructor or the whole type, or a standard
+`Optional[T]`, whose clauses take `T` for a present value, `NoneType` for an
+absent one, or `Optional[T]`. A clause receives a reference to the stored
+constructor or value, so nothing is copied, and guards, context, errors and
+admission work as for a `Node`. There is nothing to evaluate first and nothing
+to continue with, so evaluated fields and `Next` are for `Node` subjects only.
+Any other value can be a subject too, matched by clauses that take its type.
 
 **Context.** `fp.match(subject, clauses..., context=value)` passes the same
 borrowed value to every clause as a second parameter, for data a clause needs
@@ -236,22 +290,61 @@ and the position where its children's results begin on the value stack.
 - A declining `when` clause receives copies, so the results stay for the next
   clause, which evaluates only the fields not evaluated yet.
 
-A subject that is not a `Node`, and a tuple of subjects, needs no loop: the
-clauses are tried in order against each component's case, and the first that
-applies, and does not decline, is called with references into the subjects.
+A subject that is not a `Node`, a tuple of subjects, and any single-`Node` match
+whose admitted clauses neither fold any recursive field nor return `Next` (and
+match stored constructors or the whole `Node` directly) need no traversal loop:
+the clauses are tried in order against each component's case through the inline
+borrowed dispatcher, allocating no frame stack or memo table.
+
+For recursive `Node` matches, the engine lowers statically after admission into
+one of two flat iterative loops:
+
+- **Fixed-arity fast path (`_run_fast`)**: selected automatically whenever there
+  is no `rewrite`, no `Next`, no `fp.when` guards, and every folded field is a
+  direct `Node[F]` child. Uses `root._height()` to bound both stacks upfront
+  (inline stack storage for `height <= 64`, one exact heap allocation above
+  that, with zero capacity checks or reallocations inside the loop), packs the
+  child-ordinal bit into bit 3 of the 16-byte-aligned raw handle word (8 bytes
+  per frame with single-nibble state dispatch when unmemoized with `K ≤ 8` and
+  arity `≤ 2`; 16-byte frames otherwise), evaluates leaf children inline
+  without pushing frames, and passes the most recent child result through a
+  local accumulator register (`acc`) so unary nodes and chains perform zero
+  value-stack traffic.
+- **General loop (`_run_general`)**: handles guards, `Next`, `List`/`Optional`
+  folded fields, and `rewrite`, hoisting `Next` continuation dispatch out of
+  `_start` and pruning non-suspending constructors from `_advance`.
+
+Memoization uses two complementary mechanisms shared with `fp.adt.algorithms`
+via `fp.adt._memo`:
+
+- **Zero-cost strict-tree proof (`MAY_SHARE`)**: because `Node[F]` is immutable
+  and acyclic, any node reachable via two paths from `root` has a lowest common
+  ancestor whose construction observed either `count > 1` on a direct child or
+  `MAY_SHARE` on a child. Checking `root._may_share()` once at entry runs
+  strict trees on the completely unmemoized fast loop with zero per-node
+  refcount reads (matches with `Next` stay memoized because a continuation can
+  jump to an external DAG).
+- **Out-of-line `_MemoTable` (`_LazyMemo`)**: when `MAY_SHARE` is set, the loop
+  holds only an 8-byte null pointer until the first shared node is stored,
+  calling `@no_inline` helpers backed by an append-only Fibonacci-hashed
+  open-addressed pointer table rather than inlining `std.collections.Dict`.
 
 Constructor dispatch, field movement and argument construction are generated
-from the clause types; no pattern is interpreted at run time. The cost per value
-is one dispatch, the evaluated fields, the clause call and, when the result type
-is `Copyable`, one reference-count read to detect sharing.
+from the clause types, and `@always_inline` on the forwarding match wrappers
+devirtualizes literal clause lambdas into the loop; no pattern is interpreted at
+run time.
 
 With clauses that do almost nothing, on an x86-64 host
-(`tests/benchmarks/bench_match.mojo`, Mojo 1.2.0, O3):
+(`tests/benchmarks/bench_match.mojo` and `tests/benchmarks/bench_node.mojo`,
+Mojo 1.2.0, AOT `-O3`):
 
 | Value | Hand-written recursion | `fp.match` |
 |---|---|---|
-| Balanced tree, 9,556 values | 1× (about 1.2 ns per value) | about 4× |
-| Chain 10,000 deep | 1× (about 3.4 ns per value) | about 3.5× |
+| Large binary tree, 262,143 values (`match_large`) | 1× (about 1.4 ns per value) | about 1.17× |
+| Balanced tree, 9,556 values (`match_balanced`) | 1× (about 1.2 ns per value) | about 1.03–1.07× |
+| Chain 10,000 deep (`match_chain`) | 1× (about 8.5 ns per value) | about 0.35× (2.9× faster) |
+| 32 path-copy revisions of 65,535 values (`node_revisions`, shared DAG memo) | 1× (`ArcPointer` + rec) | about 0.95× (faster than native) |
+| Balanced rewrite, 9,556 values (`rewrite_balanced`) | 1× | about 1.2× |
 
 Hand-written recursion over a `Node` reads each value's constructor from its
 handle and its fields from one small cell, so it costs about a nanosecond per

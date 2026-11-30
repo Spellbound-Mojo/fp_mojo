@@ -1,191 +1,39 @@
-"""Algebraic data types and their immutable, shared recursive values."""
+"""Compact shared `Node[F]` and inline `Choice[F]` algebraic data representations."""
+from std.atomic import Atomic, Ordering
+from std.builtin.rebind import rebind_var
 from std.memory.alloc import unsafe_alloc
-from std.atomic import Atomic, Ordering, fence
-from std.sys.info import align_of
 from std.os import abort
-from std.utils import Variant
-from std.builtin.rebind import rebind_var, downcast
-
-comptime Value = Movable & Deinitable
-"""The bound for constructor fields and results: values that can be moved and destroyed."""
-
-
-trait CaseList:
-    """The constructors of a data type in declaration order; implemented by `Cases`."""
-
-    comptime Subject: Value
-    """The stored value: one constructor at a time."""
-    comptime count: Int
-    """The number of constructors."""
-    comptime Case[i: Int]: Value
-    """The constructor at position `i`."""
-
-    @staticmethod
-    def is_case[i: Int](subject: Self.Subject) -> Bool:
-        """Whether `subject` holds constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value.
-
-        Returns:
-            True when `subject` holds constructor `i`.
-        """
-        ...
-
-    @staticmethod
-    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
-        """The constructor `subject` holds; it must be constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value.
-
-        Returns:
-            A reference to the stored constructor.
-        """
-        ...
-
-    @staticmethod
-    def make[i: Int](var value: Self.Case[i]) -> Self.Subject:
-        """Store constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            value: The constructor, moved in.
-
-        Returns:
-            The stored value.
-        """
-        ...
-
-    @staticmethod
-    def take[i: Int](var subject: Self.Subject) -> Self.Case[i]:
-        """Move out the constructor `subject` holds; it must be constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value, consumed.
-
-        Returns:
-            The constructor, moved out.
-        """
-        ...
-
-
-struct Cases[*Ts: Value](CaseList):
-    """The constructors of a data type, in declaration order.
-
-    Parameters:
-        Ts: The constructor structs; recursive fields use the layer's `R`.
-    """
-
-    comptime Subject = Variant[*Self.Ts]
-    comptime count = Variant[*Self.Ts].Ts.length
-    comptime Case[i: Int]: Value = Self.Ts[i]
-
-    @staticmethod
-    @always_inline
-    def is_case[i: Int](subject: Self.Subject) -> Bool:
-        """Whether `subject` holds constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value.
-
-        Returns:
-            True when `subject` holds constructor `i`.
-        """
-        return subject.isa[Self.Case[i]]()
-
-    @staticmethod
-    @always_inline
-    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
-        """The constructor `subject` holds; it must be constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value.
-
-        Returns:
-            A reference to the stored constructor.
-        """
-        return subject.unsafe_get[Self.Case[i]]()
-
-    @staticmethod
-    @always_inline
-    def make[i: Int](var value: Self.Case[i]) -> Self.Subject:
-        """Store constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            value: The constructor, moved in.
-
-        Returns:
-            The stored value.
-        """
-        return Self.Subject(value^)
-
-    @staticmethod
-    @always_inline
-    def take[i: Int](var subject: Self.Subject) -> Self.Case[i]:
-        """Move out the constructor `subject` holds; it must be constructor `i`.
-
-        Parameters:
-            i: The constructor's position.
-
-        Args:
-            subject: The stored value, consumed.
-
-        Returns:
-            The constructor, moved out.
-        """
-        return subject^.unwrap[Self.Case[i]]()
-
-
-trait Data:
-    """An algebraic data type: its constructors, with recursive positions typed by `R`.
-
-    A recursive position is a field of type `R`, `List[R]` or `Optional[R]`. A
-    constructor may take several type parameters, so that a clause can treat its
-    fields differently; the layer passes `R` to each.
-    """
-
-    comptime Layer[R: Value]: CaseList
-    """The constructors with every recursive position filled by `R`."""
+from std.sys.info import align_of
+from fp.adt.protocols import (
+    CaseList,
+    Cases,
+    ChildHandle,
+    Data,
+    Identifiable,
+    InductiveUnion,
+    LayeredInductive,
+    SumView,
+    Value,
+)
+from fp.adt._reclaim import (
+    _FIELD,
+    _MANY,
+    _MAYBE,
+    _ONE,
+    _ReclaimableHandle,
+    _drain_worklist,
+    _release_count,
+    _retain_count,
+    _shape_of,
+    _steal_fields,
+)
 
 
 # ----------------------------------------------------------------- shapes
 
-comptime _FIELD = 0
-comptime _ONE = 1
-comptime _MANY = 2
-comptime _MAYBE = 3
-
-
 def _shape[F: Data, T: AnyType]() -> Int:
-    """How a stored field of type `T` holds children."""
-    comptime if T == Node[F]:
-        return _ONE
-    elif T == List[Node[F]]:
-        return _MANY
-    elif T == Optional[Node[F]]:
-        return _MAYBE
-    return _FIELD
+    """How a stored field of type `T` holds `Node[F]` children."""
+    return _shape_of[Node[F], T]()
 
 
 struct _Probe(Movable):
@@ -221,56 +69,51 @@ def _admit_data[F: Data]() -> Bool:
     return True
 
 
-def _height[F: Data, C: AnyType](value: C) -> Int:
-    var height = 0
+comptime _MAY_SHARE_BIT = UInt32(1) << 31
+"""Bit 31 of `_Header.height`: conservatively set whenever any internal descendant may be shared."""
+comptime _HEIGHT_MASK = _MAY_SHARE_BIT - 1
+"""Bits 0..30 of `_Header.height`: up to 2,147,483,647 levels."""
+comptime _MAX_HEIGHT = Int(_HEIGHT_MASK)
+
+
+@always_inline
+def _accumulate_child[F: Data](child: Node[F], mut best: Int, mut may_share: Bool):
+    """Read height and sharing status from one child's 8-byte header in a single word load."""
+    var hdr = child._header()
+    var hw = hdr[].height
+    var h = Int(hw & _HEIGHT_MASK)
+    if h > best:
+        best = h
+    if (hw & _MAY_SHARE_BIT) != 0 or hdr[].count.load[ordering=Ordering.RELAXED]() > 1:
+        may_share = True
+
+
+def _header_word[F: Data, C: AnyType](value: C) -> UInt32:
+    """Encode `(height, may_share)` for a new `Node[F]` holding `value`.
+
+    Because `Node[F]` is immutable and acyclic, any node reachable via two
+    distinct paths from a root has a lowest common ancestor whose construction
+    observed either `count > 1` on a direct child or `_MAY_SHARE_BIT` on a
+    child. Consequently `_MAY_SHARE_BIT == 0` guarantees the subgraph is a
+    strict tree with zero internal sharing.
+    """
+    var best = 0
+    var may_share = False
     comptime Fs = reflect[C].field_types()
     comptime for f in range(reflect[C].field_count()):
         comptime shape = _shape[F, Fs[f]]()
         comptime if shape == _ONE:
-            height = max(height, rebind[Node[F]](reflect[C].field_ref[f](value))._height())
+            _accumulate_child[F](rebind[Node[F]](reflect[C].field_ref[f](value)), best, may_share)
         elif shape == _MANY:
             for item in rebind[List[Node[F]]](reflect[C].field_ref[f](value)):
-                height = max(height, item._height())
+                _accumulate_child[F](item, best, may_share)
         elif shape == _MAYBE:
             ref item = rebind[Optional[Node[F]]](reflect[C].field_ref[f](value))
             if item:
-                height = max(height, item.value()._height())
-    return height + 1
-
-
-def _sole_owner[F: Data, C: AnyType](value: C) -> Bool:
-    """Whether `value` holds a child that no other handle shares."""
-    comptime Fs = reflect[C].field_types()
-    comptime for f in range(reflect[C].field_count()):
-        comptime shape = _shape[F, Fs[f]]()
-        comptime if shape == _ONE:
-            if rebind[Node[F]](reflect[C].field_ref[f](value))._unique():
-                return True
-        elif shape == _MANY:
-            for item in rebind[List[Node[F]]](reflect[C].field_ref[f](value)):
-                if item._unique():
-                    return True
-        elif shape == _MAYBE:
-            ref item = rebind[Optional[Node[F]]](reflect[C].field_ref[f](value))
-            if item and item.value()._unique():
-                return True
-    return False
-
-
-def _collect[F: Data, C: AnyType](value: C, mut into: List[Node[F]]):
-    """Append the children of `value`, sharing them."""
-    comptime Fs = reflect[C].field_types()
-    comptime for f in range(reflect[C].field_count()):
-        comptime shape = _shape[F, Fs[f]]()
-        comptime if shape == _ONE:
-            into.append(rebind[Node[F]](reflect[C].field_ref[f](value)))
-        elif shape == _MANY:
-            for item in rebind[List[Node[F]]](reflect[C].field_ref[f](value)):
-                into.append(item)
-        elif shape == _MAYBE:
-            ref item = rebind[Optional[Node[F]]](reflect[C].field_ref[f](value))
-            if item:
-                into.append(item.value())
+                _accumulate_child[F](item.unsafe_value(), best, may_share)
+    if best >= _MAX_HEIGHT:
+        abort("Node: a value may be at most 2,147,483,647 levels high")
+    return UInt32(best + 1) | (_MAY_SHARE_BIT if may_share else UInt32(0))
 
 
 # ----------------------------------------------------------------- cells
@@ -286,19 +129,17 @@ comptime _TAG_BITS = 4
 """The low handle bits that hold the constructor's index."""
 comptime _TAG_MASK = (1 << _TAG_BITS) - 1
 comptime _CELL_ALIGN = 1 << _TAG_BITS
-comptime _MAX_COUNT = Int(UInt32.MAX)
-"""The most handles one value can have, and the greatest height."""
 
 
 struct _Header(Movable):
-    """The start of every cell: the reference count and the height."""
+    """The start of every cell: the reference count and the encoded (height, may_share) word."""
 
     var count: Atomic[UInt32]
     var height: UInt32
 
-    def __init__(out self, height: Int):
+    def __init__(out self, height_word: UInt32):
         self.count = Atomic[UInt32](1)
-        self.height = UInt32(height)
+        self.height = height_word
 
 
 struct _CellOf[C: Value](Movable):
@@ -307,8 +148,8 @@ struct _CellOf[C: Value](Movable):
     var header: _Header
     var value: Self.C
 
-    def __init__(out self, height: Int, var value: Self.C):
-        self.header = _Header(height)
+    def __init__(out self, height_word: UInt32, var value: Self.C):
+        self.header = _Header(height_word)
         self.value = value^
 
 
@@ -318,8 +159,8 @@ struct _TaggedHeader(Movable):
     var header: _Header
     var tag: Int
 
-    def __init__(out self, height: Int, tag: Int):
-        self.header = _Header(height)
+    def __init__(out self, height_word: UInt32, tag: Int):
+        self.header = _Header(height_word)
         self.tag = tag
 
 
@@ -329,8 +170,8 @@ struct _TaggedCellOf[C: Value](Movable):
     var head: _TaggedHeader
     var value: Self.C
 
-    def __init__(out self, height: Int, tag: Int, var value: Self.C):
-        self.head = _TaggedHeader(height, tag)
+    def __init__(out self, height_word: UInt32, tag: Int, var value: Self.C):
+        self.head = _TaggedHeader(height_word, tag)
         self.value = value^
 
 
@@ -341,25 +182,32 @@ def _tags_in_handle[F: Data]() -> Bool:
 
 @always_inline
 def _drop_reference(header: Pointer[_Header, MutUntrackedOrigin]) -> Bool:
-    """Drop one reference; True when it was the last, so the caller owns the cell.
-
-    A count of one seen by the holder of a reference cannot change: no other
-    handle exists to copy it. The ACQUIRE load (or fence) orders every earlier
-    release of the value before its destruction.
-    """
-    if header[].count.load[ordering=Ordering.ACQUIRE]() == 1:
-        return True
-    if header[].count.fetch_sub[ordering=Ordering.RELEASE](1) != 1:
-        return False
-    fence[ordering=Ordering.ACQUIRE]()
-    return True
+    """Drop one reference on a `Node` cell header."""
+    return _release_count(Pointer(to=header[].count).unsafe_origin_cast[MutUntrackedOrigin]())
 
 
-def _free_cell[F: Data](node: Node[F]):
-    """Destroy the constructor in `node`'s cell and free the cell; `node` held the last reference."""
+@always_inline
+def _header_at(bits: Int) -> Pointer[_Header, MutUntrackedOrigin]:
+    return Pointer[_Header, MutUntrackedOrigin](unsafe_from_address=_address_of(bits))
+
+
+@always_inline
+def _tag_of[F: Data](bits: Int) -> Int:
+    comptime if _tags_in_handle[F]():
+        return bits & _TAG_MASK
+    return Pointer[_TaggedHeader, MutUntrackedOrigin](unsafe_from_address=_address_of(bits))[].tag
+
+
+@always_inline
+def _address_of(bits: Int) -> Int:
+    return bits & ~_TAG_MASK
+
+
+def _free_cell[F: Data](bits: Int):
+    """Destroy the constructor in `bits`' cell and free the last-reference cell."""
     comptime S = F.Layer[Node[F]]
-    var tag = node._tag()
-    var address = node._address()
+    var tag = _tag_of[F](bits)
+    var address = _address_of(bits)
     comptime for i in range(S.count):
         if tag == i:
             comptime if _tags_in_handle[F]():
@@ -379,7 +227,15 @@ trait _NodeType:
     comptime Of: Data
 
 
-struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
+struct Node[F: Data](
+    LayeredInductive,
+    ChildHandle,
+    Identifiable,
+    _ReclaimableHandle,
+    ImplicitlyCopyable,
+    Movable,
+    _NodeType,
+):
     """An immutable value of data type `F`: one constructor whose recursive fields hold Nodes.
 
     A Node can only refer to Nodes that already exist and cannot change after
@@ -390,7 +246,7 @@ struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
 
     A value is one allocation holding an atomic reference count, its height and
     its one constructor. At most 4,294,967,295 handles may refer to one value,
-    and a value may be at most that many levels high; exceeding either aborts.
+    and a value may be at most 2,147,483,647 levels high; exceeding either aborts.
 
     Parameters:
         F: The data type.
@@ -398,6 +254,12 @@ struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
 
     comptime Layer = Self.F.Layer[Node[Self.F]]
     """The stored constructors, with recursive fields holding Nodes."""
+    comptime Cases = Self.F.Layer[Node[Self.F]]
+    """The stored constructors, implementing `SumView`."""
+    comptime Child = Node[Self.F]
+    """The structural child handle type, implementing `InductiveUnion`."""
+    comptime Target = Node[Self.F]
+    """The target value type, implementing `ChildHandle`."""
     comptime Of: Data = Self.F
     """The data type."""
     var _bits: Int
@@ -419,69 +281,102 @@ struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
             "Node: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
             + " with Node children")
         comptime Stored = Self.Layer.Case[i]
-        var height = _height[Self.F](value)
-        if height > _MAX_COUNT:
-            abort("Node: a value may be at most 4,294,967,295 levels high")
+        var hw = _header_word[Self.F](value)
         comptime if _tags_in_handle[Self.F]():
             var cell = unsafe_alloc[_CellOf[Stored]](1, alignment=max(_CELL_ALIGN, align_of[_CellOf[Stored]]()))
-            cell.unsafe_write(_CellOf[Stored](height, rebind_var[Stored](value^)))
+            cell.unsafe_write(_CellOf[Stored](hw, rebind_var[Stored](value^)))
             self._bits = Int(cell) | i
         else:
             var cell = unsafe_alloc[_TaggedCellOf[Stored]](1, alignment=max(_CELL_ALIGN, align_of[_TaggedCellOf[Stored]]()))
-            cell.unsafe_write(_TaggedCellOf[Stored](height, i, rebind_var[Stored](value^)))
+            cell.unsafe_write(_TaggedCellOf[Stored](hw, i, rebind_var[Stored](value^)))
             self._bits = Int(cell)
 
     def __init__(out self, *, copy: Self):
         """Share `copy`."""
-        if copy._header()[].count.fetch_add[ordering=Ordering.RELAXED](1) == UInt32(_MAX_COUNT):
-            abort("Node: more than 4,294,967,295 handles to one value")
+        _retain_count(Pointer(to=copy._header()[].count).unsafe_origin_cast[MutUntrackedOrigin]())
         self._bits = copy._bits
 
     def __deinit__(deinit self):
-        """Release the value; children it alone owned are released in a loop, not recursively."""
+        """Release the value; stolen child references are released in a loop."""
+        if self._bits == 0:
+            return
         if not _drop_reference(self._header()):
             return
-        if not _owns_child[Self.F](self):
-            # Releasing the cell only shares its children. This is also how a
-            # value the loop below releases ends: the loop already holds its
-            # children, so no second work list is allocated per value.
-            _free_cell[Self.F](self)
+        comptime if _recursive_field[Self.F]() == "":
+            _free_cell[Self.F](self._bits)
             return
-        var pending = List[Node[Self.F]]()
-        _collect_children[Self.F](self, pending)
-        _free_cell[Self.F](self)
-        while pending:
-            var node = pending.pop()
-            if node._unique():
-                _collect_children[Self.F](node, pending)
-            # `node` is released here; its children are still held by `pending`,
-            # so its own release only shares them and does not descend.
+        _drain_worklist[Self](self._bits)
+
+    @always_inline
+    def _steal_raw(mut self) -> Int:
+        var bits = self._bits
+        self._bits = 0
+        return bits
+
+    @always_inline
+    def _into_raw(deinit self) -> Int:
+        """Consume a handle without releasing its reference."""
+        return self._bits
+
+    @staticmethod
+    @always_inline
+    def _drop_raw(raw: Int) -> Bool:
+        if raw == 0:
+            return False
+        return _drop_reference(_header_at(raw))
+
+    @staticmethod
+    def _steal_cell(raw: Int, mut pending: List[Int]):
+        comptime S = Self.F.Layer[Node[Self.F]]
+        var tag = _tag_of[Self.F](raw)
+        var address = _address_of(raw)
+        comptime for i in range(S.count):
+            if tag == i:
+                comptime if _tags_in_handle[Self.F]():
+                    var cell = Pointer[_CellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
+                    _steal_fields[Self](cell[].value, pending)
+                    cell.unsafe_deinit_pointee()
+                    cell.unsafe_free()
+                else:
+                    var cell = Pointer[_TaggedCellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
+                    _steal_fields[Self](cell[].value, pending)
+                    cell.unsafe_deinit_pointee()
+                    cell.unsafe_free()
+                return
 
     @always_inline
     def _header(self) -> Pointer[_Header, MutUntrackedOrigin]:
-        return Pointer[_Header, MutUntrackedOrigin](unsafe_from_address=self._bits & ~_TAG_MASK)
+        return _header_at(self._bits)
 
     @always_inline
     def _tag(self) -> Int:
         """The index of the constructor the value holds."""
-        comptime if _tags_in_handle[Self.F]():
-            return self._bits & _TAG_MASK
-        else:
-            return Pointer[_TaggedHeader, MutUntrackedOrigin](unsafe_from_address=self._bits)[].tag
+        return _tag_of[Self.F](self._bits)
 
     @always_inline
     def _address(self) -> Int:
         """The cell's address: the value's identity."""
-        return self._bits & ~_TAG_MASK
+        return _address_of(self._bits)
 
     @always_inline
     def _height(self) -> Int:
-        return Int(self._header()[].height)
+        return Int(self._header()[].height & _HEIGHT_MASK)
 
     @always_inline
-    def _unique(self) -> Bool:
-        """Whether this handle is the only reference."""
-        return self._header()[].count.load[ordering=Ordering.ACQUIRE]() == 1
+    def _may_share(self) -> Bool:
+        """Whether any internal descendant may be shared (False proves strict tree)."""
+        return (self._header()[].height & _MAY_SHARE_BIT) != 0
+
+    @always_inline
+    def _raw_bits(self) -> Int:
+        """Borrowed raw handle bits without modifying reference counts."""
+        return self._bits
+
+    @staticmethod
+    @always_inline
+    def _borrow_raw(ref raw: Int) -> ref[raw] Self:
+        """View a borrowed raw handle word as a `Node[F]` without touching reference counts."""
+        return Pointer(to=raw).unsafe_bitcast[Self]()[]
 
     @always_inline
     def _shared(self) -> Bool:
@@ -489,14 +384,66 @@ struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
         return self._header()[].count.load[ordering=Ordering.RELAXED]() > 1
 
     @always_inline
+    def tag(self) -> Int:
+        """Return the declaration-order index of the active constructor.
+
+        Returns:
+            The zero-based constructor index.
+        """
+        return self._tag()
+
+    @always_inline
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow stored constructor `i` immutably; the value must hold constructor `i`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's declaration-order index.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        comptime if _tags_in_handle[Self.F]():
+            var cell = Pointer[_CellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
+            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
+        else:
+            var cell = Pointer[_TaggedCellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
+            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
+
+    @always_inline
+    def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        """Borrow this `Node` immutably, implementing `ChildHandle`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+
+        Returns:
+            An immutable reference to `self`.
+        """
+        return self
+
+    @always_inline
+    def identity(self) -> Int:
+        """Return the cell address identifying this allocation while live.
+
+        Returns:
+            The stable allocation address.
+        """
+        return self._address()
+
+    @always_inline
+    def shared(self) -> Bool:
+        """Report whether another handle currently shares this allocation.
+
+        Returns:
+            True when the reference count exceeds one.
+        """
+        return self._shared()
+
+    @always_inline
     def _get[i: Int](self) -> ref[self] Self.Layer.Case[i]:
         """The stored constructor `i`; the value must hold it."""
-        comptime if _tags_in_handle[Self.F]():
-            var cell = Pointer[_CellOf[Self.Layer.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
-            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[origin_of(self)]()[]
-        else:
-            var cell = Pointer[_TaggedCellOf[Self.Layer.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
-            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[origin_of(self)]()[]
+        return self.get[i]()
 
     def isa[C: AnyType](self) -> Bool:
         """Whether the value is constructor `C` (with Node children).
@@ -546,25 +493,6 @@ struct Node[F: Data](ImplicitlyCopyable, Movable, _NodeType):
         return self._address() == other._address()
 
 
-def _collect_children[F: Data](node: Node[F], mut into: List[Node[F]]):
-    comptime S = F.Layer[Node[F]]
-    var tag = node._tag()
-    comptime for i in range(S.count):
-        if tag == i:
-            _collect[F](node._get[i](), into)
-            return
-
-
-def _owns_child[F: Data](node: Node[F]) -> Bool:
-    """Whether the stored constructor holds a child that no other handle shares."""
-    comptime S = F.Layer[Node[F]]
-    var tag = node._tag()
-    comptime for i in range(S.count):
-        if tag == i:
-            return _sole_owner[F](node._get[i]())
-    return False
-
-
 # ----------------------------------------------------------------- inline values
 
 def _recursive_field[F: Data]() -> String:
@@ -591,32 +519,19 @@ def _admit_choice[F: Data]() -> Bool:
 
 
 trait _ChoiceType:
-    """A value that holds one constructor of a non-recursive data type in place.
+    """A value that holds one constructor of a non-recursive `Data` type in place.
 
-    The value stores the constructor in its one field of type
-    `Of.Layer[Node[Of]].Subject`, a native `Variant`; `_layer` reaches it.
+    Conforming types (`Choice`, `Result`) also implement `SumView` for
+    active-constructor inspection.
     """
 
     comptime Of: Data
 
 
-def _layer_field[S: AnyType, L: AnyType]() -> Int:
-    comptime for f in range(reflect[S].field_count()):
-        comptime if reflect[S].field_types()[f] == L:
-            return f
-    return -1
-
-
-def _layer[F: Data, S: AnyType](ref subject: S) -> ref[subject] F.Layer[Node[F]].Subject:
-    """The stored constructor of an inline value of data type `F`."""
-    comptime L = F.Layer[Node[F]].Subject
-    comptime f = _layer_field[S, L]()
-    comptime assert f >= 0, reflect[S].name() + " stores no " + reflect[L].name()
-    return rebind[L](reflect[S].field_ref[f](subject))
-
-
 struct Choice[F: Data](
-    _ChoiceType, Movable,
+    SumView,
+    _ChoiceType,
+    Movable,
     Copyable where conforms_to(F.Layer[Node[F]].Subject, Copyable),
     ImplicitlyCopyable where conforms_to(F.Layer[Node[F]].Subject, ImplicitlyCopyable),
 ):
@@ -633,6 +548,8 @@ struct Choice[F: Data](
 
     comptime Layer = Self.F.Layer[Node[Self.F]]
     """The constructors."""
+    comptime Cases = Self.F.Layer[Node[Self.F]]
+    """The constructors, implementing `SumView`."""
     comptime Of: Data = Self.F
     """The data type."""
     var _value: Self.Layer.Subject
@@ -651,6 +568,28 @@ struct Choice[F: Data](
         comptime i = _index[Self.Layer, C]()
         comptime assert i >= 0, "Choice: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
         self._value = Self.Layer.make[i](rebind_var[Self.Layer.Case[i]](value^))
+
+    @always_inline
+    def tag(self) -> Int:
+        """Return the declaration-order index of the active constructor.
+
+        Returns:
+            The zero-based constructor index.
+        """
+        return Self.Cases.tag(self._value)
+
+    @always_inline
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow constructor `i` immutably; the value must hold constructor `i`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's declaration-order index.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        return Self.Cases.project[i](self)
 
     def isa[C: AnyType](self) -> Bool:
         """Whether the value is constructor `C`.

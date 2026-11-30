@@ -383,7 +383,7 @@ def match_overloads():
                 call = '_rewrite[%s](subject, %s)' % (error, push)
             name = 'rewrite' if form == 'rewrite' else '`match`'
             doc = full if n == 1 else short % n
-            out.append('\n\ndef %s[\n    %s,\n    %s,\n    //\n](\n    %s,\n    %s%s\n) raises %s -> %s:\n'
+            out.append('\n\n@always_inline\ndef %s[\n    %s,\n    %s,\n    //\n](\n    %s,\n    %s%s\n) raises %s -> %s:\n'
                        '    """%s"""\n    return %s\n'
                        % (name, ', '.join(leading), ',\n    '.join(decls), subjects, ',\n    '.join(functions),
                           trailing, error, returns, doc, call))

@@ -9,7 +9,8 @@ from fp.callables.protocols import Binary
 from fp.callables._identity import Identity
 from fp.callables.protocols import Unary, OnceUnary, UnaryContract, BorrowCallable
 from fp.callables.invoke import call_once, invoke_borrowed, invoke_borrowed_once, _OnceUnaryAvailable, _OnceBorrowAvailable
-from fp.adt.data import Cases, Data, Value, _ChoiceType
+from fp.adt.protocols import Cases, Data, SumView, Value
+from fp.adt.data import _ChoiceType
 from std.builtin.rebind import rebind_var, downcast
 from fp._internal.errors import _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables.protocols import BorrowCallContract, ThunkContract, Thunk
@@ -76,7 +77,7 @@ struct _ResultCases[T: Movable & Deinitable, E: Movable & Deinitable](Data):
 
 
 struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
-    _ResultType, _ChoiceType, Movable, Copyable where conforms_to(T, Copyable) and conforms_to(E, Copyable)
+    SumView, _ResultType, _ChoiceType, Movable, Copyable where conforms_to(T, Copyable) and conforms_to(E, Copyable)
 ):
     """A success value `Ok[T]` or a stored failure `Err[E]`, held in place in a native `Variant`.
 
@@ -112,8 +113,32 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
     """
     comptime Value = Self.T
     comptime Error = Self.E
+    comptime Cases = Cases[Ok[Self.T], Err[Self.E]]
+    """The two constructors `Ok[T]` and `Err[E]`, implementing `SumView`."""
     comptime Of: Data = _ResultCases[Self.T, Self.E]
     var _value: Cases[Ok[Self.T], Err[Self.E]].Subject
+
+    @always_inline
+    def tag(self) -> Int:
+        """Return 0 when `Ok` and 1 when `Err`, implementing `SumView`.
+
+        Returns:
+            The zero-based active constructor index in `Self.Cases`.
+        """
+        return Self.Cases.tag(self._value)
+
+    @always_inline
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow constructor `i` immutably (`0` for `Ok`, `1` for `Err`), implementing `SumView`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor index (`0` or `1`).
+
+        Returns:
+            An immutable reference to the active constructor.
+        """
+        return Self.Cases.project[i](self)
 
     @always_inline
     @implicit

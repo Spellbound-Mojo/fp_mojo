@@ -16,9 +16,10 @@ clause arguments are references into the subjects.
 """
 from std.builtin.rebind import rebind_var, downcast
 from std.os import abort
-from fp.adt.data import Value, Data, Node, _NodeType, _ChoiceType, _layer
+from fp.adt.protocols import SumView, Value
+from fp.adt.data import _NodeType, _ChoiceType, _index
 from fp.matching.clauses import _Continuation, _Declinable
-from fp.matching._engine import _ClauseSet, _Absent, _Inner, _call, _name, _guarded, _first_constructor
+from fp.matching._engine import _ClauseSet, _Absent, _Inner, _call, _name, _guarded
 from fp._internal.errors import _ErrorCompatible
 
 
@@ -43,6 +44,7 @@ comptime _NODE = 1
 comptime _CHOICE = 2
 comptime _OPTIONAL = 3
 comptime _CONTEXT = 4
+comptime _SUM = 5
 
 comptime _ANY = -1     # A parameter that takes every case.
 comptime _NONE = -2    # A parameter that takes no case of the subject.
@@ -63,18 +65,20 @@ def _kind[S: AnyType]() -> Int:
         return _CONTEXT
     elif _is_optional[S]():
         return _OPTIONAL
+    elif conforms_to(S, SumView):
+        return _SUM
     return _PLAIN
+
+
+def _is_sum_kind[kind: Int]() -> Bool:
+    return kind == _NODE or kind == _CHOICE or kind == _SUM
 
 
 def _cases[S: AnyType]() -> Int:
     """How many cases a subject of type `S` distinguishes."""
     comptime kind = _kind[S]()
-    comptime if kind == _NODE:
-        comptime F = downcast[S, _NodeType].Of
-        return F.Layer[Node[F]].count
-    elif kind == _CHOICE:
-        comptime F = downcast[S, _ChoiceType].Of
-        return F.Layer[Node[F]].count
+    comptime if _is_sum_kind[kind]():
+        return downcast[S, SumView].Cases.count
     elif kind == _OPTIONAL:
         return 2
     return 1
@@ -83,20 +87,11 @@ def _cases[S: AnyType]() -> Int:
 def _selects[S: AnyType, A: AnyType]() -> Int:
     """The case a parameter of type `A` takes in a subject of type `S`: an index, `_ANY` or `_NONE`."""
     comptime kind = _kind[S]()
-    comptime if kind == _NODE:
-        comptime F = downcast[S, _NodeType].Of
-        comptime if A == Node[F]:
-            return _ANY
-        comptime k = _first_constructor[F, A]()
-        comptime if k >= 0 and A == F.Layer[Node[F]].Case[k]:
-            return k
-        return _NONE
-    elif kind == _CHOICE:
-        comptime F = downcast[S, _ChoiceType].Of
+    comptime if _is_sum_kind[kind]():
         comptime if A == S:
             return _ANY
-        comptime k = _first_constructor[F, A]()
-        comptime if k >= 0 and A == F.Layer[Node[F]].Case[k]:
+        comptime k = _index[downcast[S, SumView].Cases, A]()
+        comptime if k >= 0:
             return k
         return _NONE
     elif kind == _OPTIONAL:
@@ -131,6 +126,8 @@ def _expected[S: AnyType]() -> String:
         return "a constructor as stored, or the whole Node type"
     elif kind == _CHOICE:
         return "a constructor of its data type, or its whole type"
+    elif kind == _SUM:
+        return "a constructor of its sum type, or its whole type"
     elif kind == _OPTIONAL:
         return "the type of a present value, NoneType for an absent one, or the whole Optional"
     elif kind == _CONTEXT:
@@ -149,12 +146,8 @@ def _applies[S: AnyType, A: AnyType](subject: S) -> Bool:
     comptime kind = _kind[S]()
     comptime if k == _ANY:
         return True
-    elif kind == _NODE:
-        comptime F = downcast[S, _NodeType].Of
-        return rebind[Node[F]](subject)._tag() == k
-    elif kind == _CHOICE:
-        comptime F = downcast[S, _ChoiceType].Of
-        return F.Layer[Node[F]].is_case[k](_layer[F](subject))
+    elif _is_sum_kind[kind]():
+        return rebind[downcast[S, SumView]](subject).tag() == k
     else:
         var present = Bool(rebind[downcast[S, Boolable]](subject))
         return present if k == 0 else not present
@@ -168,13 +161,8 @@ def _view[S: AnyType, A: AnyType](subject: S, none: Pointer[NoneType, ImmUntrack
         return rebind[Pointer[A, ImmUntrackedOrigin]](rebind[_Context[A]](subject).value)
     elif k == _ANY:
         return Pointer(to=rebind[A](subject)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
-    elif kind == _NODE:
-        comptime F = downcast[S, _NodeType].Of
-        ref stored = rebind[Node[F]](subject)._get[k]()
-        return Pointer(to=rebind[A](stored)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
-    elif kind == _CHOICE:
-        comptime F = downcast[S, _ChoiceType].Of
-        ref stored = F.Layer[Node[F]].get[k](_layer[F](subject))
+    elif _is_sum_kind[kind]():
+        ref stored = rebind[downcast[S, SumView]](subject).get[k]()
         return Pointer(to=rebind[A](stored)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
     elif k == 0:
         ref present = rebind[Optional[A]](subject).unsafe_value()
@@ -185,12 +173,8 @@ def _view[S: AnyType, A: AnyType](subject: S, none: Pointer[NoneType, ImmUntrack
 
 def _case_name[S: AnyType, index: Int]() -> String:
     comptime kind = _kind[S]()
-    comptime if kind == _NODE:
-        comptime F = downcast[S, _NodeType].Of
-        return String(reflect[F.Layer[Node[F]].Case[index]].base_name())
-    elif kind == _CHOICE:
-        comptime F = downcast[S, _ChoiceType].Of
-        return String(reflect[F.Layer[Node[F]].Case[index]].base_name())
+    comptime if _is_sum_kind[kind]():
+        return String(reflect[downcast[S, SumView].Cases.Case[index]].base_name())
     elif kind == _OPTIONAL:
         return "a present value" if index == 0 else "None"
     return _name[S]()
@@ -199,7 +183,7 @@ def _case_name[S: AnyType, index: Int]() -> String:
 def _single_case_name[S: AnyType, index: Int]() -> String:
     """A case of a single subject, for a diagnostic."""
     comptime kind = _kind[S]()
-    comptime if kind == _NODE or kind == _CHOICE:
+    comptime if _is_sum_kind[kind]():
         return "constructor " + _case_name[S, index]()
     elif kind == _OPTIONAL:
         return _case_name[S, index]()

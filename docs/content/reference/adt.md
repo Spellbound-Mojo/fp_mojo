@@ -2,8 +2,16 @@
 
 `fp.adt` defines algebraic and inductive data types from ordinary Mojo structs.
 Use `Choice` to store a non-recursive sum type in place, or `Node` for shared
-values and recursive structures such as expression trees. Both support
-exhaustive pattern matching through [fp.matching](matching.md).
+values and recursive structures such as expression trees. Both conform directly
+to `SumView` and support exhaustive pattern matching through
+[fp.matching](matching.md).
+
+For generic libraries over arbitrary recursive types—including ordinary
+recursive structs and sums using `Indirect` (shared) or `Owned` (uniquely
+owned, move-only) without `Data.Layer[R]`—conform to `InductiveUnion` and use
+`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`,
+`bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, or `structural_eq`.
+Types that also provide a `Data.Layer[R]` family conform to `LayeredInductive`.
 
 The tutorial covers [algebraic data and pattern matching](../tutorial/matching.md),
 [storage in place](../tutorial/choices.md) and

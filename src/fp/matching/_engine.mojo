@@ -9,10 +9,15 @@ guarded clause keeps the results it had evaluated, so no child is evaluated
 twice for one value.
 """
 from std.memory import MaybeUninit
+from std.memory.alloc import unsafe_alloc
 from std.builtin.rebind import rebind_var, downcast
-from std.collections import Dict
 from std.os import abort
-from fp.adt.data import Value, Data, Node, _shape, _FIELD, _ONE, _MANY, _MAYBE, _admit_data
+from std.sys.info import align_of, size_of
+from fp._internal.native_collections import _unsafe_drop, _unsafe_pop
+from fp.adt.protocols import Data, Value
+from fp.adt._reclaim import _FIELD, _ONE, _MANY, _MAYBE
+from fp.adt._memo import _LazyMemo, _NoMemo
+from fp.adt.data import Node, _shape, _admit_data
 from fp.matching.clauses import Next, _Continuation, _Declinable
 from fp._internal.errors import _ErrorCompatible, _forward
 
@@ -291,6 +296,30 @@ def _takes[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int]() ->
     return False
 
 
+def _can_suspend[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int]() -> Bool:
+    """Whether constructor `i` can suspend awaiting a folded child."""
+    comptime for t in range(_candidates[F, C, rewrite, i]()):
+        comptime if _takes[F, C, R, rewrite, i, t]():
+            return True
+    return False
+
+
+def _raw_single[F: Data, C: _ClauseSet, R: Value]() -> Bool:
+    """Whether a single-`Node` match neither folds any child nor continues with `Next`."""
+    comptime if _any_continuation[C]():
+        return False
+    comptime S = F.Layer[Node[F]]
+    comptime for i in range(S.count):
+        comptime if _can_suspend[F, C, R, False, i]():
+            return False
+        comptime for t in range(_candidates[F, C, False, i]()):
+            comptime j = _candidate[F, C, False, i, t]()
+            comptime A = C.Sig[j].First
+            comptime if not (A == Node[F] or A == S.Case[i]):
+                return False
+    return True
+
+
 def _new_at[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
     """Whether candidate `t` is the first to take field `f` evaluated, so evaluates it."""
     comptime if not _folds[F, C, R, rewrite, i, t, f]():
@@ -323,6 +352,24 @@ def _offset[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: 
     abort("fp.match: field not evaluated")
 
 
+@always_inline
+def _copy_unfolded_fields[
+    o: MutOrigin, //, F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType
+](stored: F.Layer[Node[F]].Case[i], memory: Pointer[UInt8, o]):
+    """Copy every non-folded field of `stored` into the uninitialized clause argument at `memory`."""
+    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime In = reflect[Stored].field_types()
+    comptime Want = reflect[A].field_types()
+    comptime for f in range(reflect[Stored].field_count()):
+        comptime if not _folds[F, C, R, rewrite, i, t, f]():
+            comptime T = downcast[Want[f], Movable]
+            comptime assert conforms_to(In[f], Copyable), (
+                "fp.match: field " + String(reflect[Stored].field_names()[f]) + " of " + reflect[Stored].base_name()
+                + " is copied into the clause argument and must be Copyable")
+            var target = memory.unsafe_offset(reflect[A].field_offset[index=f]()).unsafe_bitcast[T]()
+            target.unsafe_write(rebind_var[T](rebind[downcast[In[f], Copyable]](reflect[Stored].field_ref[f](stored)).copy()))
+
+
 def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType, keep: Bool](
     value: F.Layer[Node[F]].Case[i], mut values: List[R], base: Int
 ) -> downcast[A, Value]:
@@ -339,14 +386,7 @@ def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
-    comptime for f in range(fields):
-        comptime if not _folds[F, C, R, rewrite, i, t, f]():
-            comptime T = downcast[Want[f], Movable]
-            comptime assert conforms_to(In[f], Copyable), (
-                "fp.match: field " + String(reflect[Stored].field_names()[f]) + " of " + reflect[Stored].base_name()
-                + " is copied into the clause argument and must be Copyable")
-            var target = memory.unsafe_offset(reflect[A].field_offset[index=f]()).unsafe_bitcast[T]()
-            target.unsafe_write(rebind_var[T](rebind[downcast[In[f], Copyable]](reflect[Stored].field_ref[f](value)).copy()))
+    _copy_unfolded_fields[F, C, R, rewrite, i, t, A](value, memory)
     comptime if keep:
         comptime assert conforms_to(R, Copyable), "fp.match: a guarded clause that evaluates fields needs a Copyable result"
         comptime for f in range(fields):
@@ -379,22 +419,22 @@ def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A
                         comptime shape = _shape[F, In[g]]()
                         var target = memory.unsafe_offset(reflect[A].field_offset[index=g]()).unsafe_bitcast[T]()
                         comptime if shape == _ONE:
-                            target.unsafe_write(rebind_var[T](values.pop()))
+                            target.unsafe_write(rebind_var[T](_unsafe_pop(values)))
                         elif shape == _MANY:
                             var count = _size[F, Stored, g](value)
                             var items = List[R](capacity=count)
                             for _ in range(count):
-                                items.append(values.pop())
+                                items.append(_unsafe_pop(values))
                             items.reverse()
                             target.unsafe_write(rebind_var[T](items^))
                         else:
                             var item = Optional[R]()
                             if _size[F, Stored, g](value) > 0:
-                                item = Optional[R](values.pop())
+                                item = Optional[R](_unsafe_pop(values))
                             target.unsafe_write(rebind_var[T](item^))
                     else:
                         for _ in range(_size[F, Stored, g](value)):
-                            _ = values.pop()
+                            _unsafe_drop(values)
     return slot^.unsafe_assume_init()
 
 
@@ -417,6 +457,14 @@ def _applies[F: Data, C: _ClauseSet, i: Int, j: Int]() -> Bool:
 
 def _guarded[C: _ClauseSet, j: Int]() -> Bool:
     return conforms_to(C.Sig[j].Out, _Declinable)
+
+
+def _any_continuation[C: _ClauseSet]() -> Bool:
+    """Whether any clause in `C` can return `Next`."""
+    comptime for j in range(C.count):
+        comptime if conforms_to(_Inner[C.Sig[j].Out], _Continuation):
+            return True
+    return False
 
 
 def _covered[F: Data, C: _ClauseSet, i: Int]() -> Bool:
@@ -490,6 +538,562 @@ def _first_constructor[F: Data, A: AnyType]() -> Int:
     return -1
 
 
+def _any_guard[C: _ClauseSet]() -> Bool:
+    """Whether any clause in `C` is guarded (`fp.when`)."""
+    comptime for j in range(C.count):
+        comptime if _guarded[C, j]():
+            return True
+    return False
+
+
+def _folded_arity[F: Data, C: _ClauseSet, R: Value, i: Int]() -> Int:
+    """Number of folded fields of constructor `i`'s unique unguarded clause."""
+    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime fields = reflect[Stored].field_count()
+    var count = 0
+    comptime for f in range(fields):
+        comptime if _folds[F, C, R, False, i, 0, f]():
+            count += 1
+    return count
+
+
+def _folded_field_at[F: Data, C: _ClauseSet, R: Value, i: Int, ord: Int]() -> Int:
+    """Field index of the `ord`-th folded `_ONE` field of constructor `i`."""
+    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime fields = reflect[Stored].field_count()
+    var seen = 0
+    comptime for f in range(fields):
+        comptime if _folds[F, C, R, False, i, 0, f]():
+            if seen == ord:
+                return f
+            seen += 1
+    return -1
+
+
+def _fast_fold_eligible[F: Data, C: _ClauseSet, R: Value, rewrite: Bool]() -> Bool:
+    """Whether `_run` can lower into the 16-byte raw-handle fast-fold engine.
+
+    Eligible whenever there is no `rewrite`, no `Next`, no `fp.when` guards,
+    and every folded recursive field is a direct `_ONE` child (non-folded
+    `List[Node]`/`Optional[Node]` fields remain eligible).
+    """
+    comptime if rewrite or _any_continuation[C]() or _any_guard[C]():
+        return False
+    comptime S = F.Layer[Node[F]]
+    comptime for i in range(S.count):
+        comptime Stored = S.Case[i]
+        comptime In = reflect[Stored].field_types()
+        comptime fields = reflect[Stored].field_count()
+        var folded = 0
+        comptime for f in range(fields):
+            comptime if _folds[F, C, R, False, i, 0, f]():
+                comptime if _shape[F, In[f]]() != _ONE:
+                    return False
+                folded += 1
+        if folded > 255:
+            return False
+    return True
+
+
+def _leaf_mask[F: Data, C: _ClauseSet, R: Value]() -> UInt64:
+    """Bitmask of constructors with zero folded fields (for `S.count <= 64`)."""
+    comptime S = F.Layer[Node[F]]
+    var mask = UInt64(0)
+    comptime for i in range(S.count):
+        comptime if i < 64 and _folded_arity[F, C, R, i]() == 0:
+            mask |= UInt64(1) << UInt64(i)
+    return mask
+
+
+@always_inline
+def _is_leaf_tag[F: Data, C: _ClauseSet, R: Value](tag: Int) -> Bool:
+    comptime S = F.Layer[Node[F]]
+    comptime if S.count <= 64:
+        comptime mask = _leaf_mask[F, C, R]()
+        return ((mask >> UInt64(tag)) & UInt64(1)) != 0
+    comptime for i in range(S.count):
+        if tag == i:
+            return _folded_arity[F, C, R, i]() == 0
+    return False
+
+
+comptime _INLINE_DEPTH = 64
+comptime _PACKED_SECOND_BIT = 8
+comptime _PACKED_TAG_MASK = 7
+
+
+def _max_folded_arity[F: Data, C: _ClauseSet, R: Value]() -> Int:
+    """Maximum number of folded fields across all constructors of `F`."""
+    comptime S = F.Layer[Node[F]]
+    var best = 0
+    comptime for i in range(S.count):
+        comptime a = _folded_arity[F, C, R, i]()
+        if a > best:
+            best = a
+    return best
+
+
+def _val_inline_cap[R: Value, max_arity: Int]() -> Int:
+    """Inline stack slot count for `_run_fast` values (capped at <= 2 KB on the native stack)."""
+    comptime if max_arity <= 1:
+        return 0
+    comptime sz = size_of[R]()
+    comptime if sz == 0:
+        return 0
+    elif sz <= 32:
+        return _INLINE_DEPTH
+    elif sz <= 2048:
+        return 2048 // sz
+    return 0
+
+
+struct _ExactStack[T: Value, inline_cap: Int]:
+    """Pinned height-bounded stack: inline stack slab when `max_len <= inline_cap`, else one exact heap alloc.
+
+    Because `Node._height()` mathematically bounds both stack depths in `_run_fast`,
+    `push` performs zero capacity checks and zero reallocations. Non-`Movable` so
+    `_ptr` into `_inline` remains valid for the stack's entire lifetime; `__deinit__`
+    destroys all initialized slots `0.._len` and frees `_ptr` if heap-allocated.
+    """
+
+    comptime _Align = max(1, align_of[Self.T]())
+    comptime _ElemStride = max(Self._Align, ((size_of[Self.T]() + Self._Align - 1) // Self._Align) * Self._Align)
+    comptime _Words = max(1, (Self.inline_cap * Self._ElemStride) // Self._Align)
+    var _inline: Array[SIMD[DType.uint8, Self._Align], Self._Words]
+    var _ptr: Pointer[Self.T, MutUntrackedOrigin]
+    var _len: Int
+    var _heap: Bool
+
+    @always_inline
+    def __init__(out self, max_len: Int):
+        self._inline = Array[SIMD[DType.uint8, Self._Align], Self._Words](uninitialized=True)
+        self._len = 0
+        comptime if size_of[Self.T]() == 0:
+            self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
+            self._heap = False
+        else:
+            if max_len <= Self.inline_cap:
+                self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
+                self._heap = False
+            else:
+                self._ptr = unsafe_alloc[Self.T](max_len, alignment=align_of[Self.T]())
+                self._heap = True
+
+    @always_inline
+    def __deinit__(deinit self):
+        for i in range(self._len):
+            self._ptr.unsafe_offset(i).unsafe_deinit_pointee()
+        if self._heap:
+            self._ptr.unsafe_free()
+
+    @always_inline
+    def push(mut self, var value: Self.T):
+        self._ptr.unsafe_offset(self._len).unsafe_write(value^)
+        self._len += 1
+
+    @always_inline
+    def pop(mut self) -> Self.T:
+        self._len -= 1
+        return self._ptr.unsafe_offset(self._len).unsafe_take_pointee()
+
+    @always_inline
+    def drop(mut self):
+        self._len -= 1
+        self._ptr.unsafe_offset(self._len).unsafe_deinit_pointee()
+
+    @always_inline
+    def top(mut self) -> ref[self] Self.T:
+        return self._ptr.unsafe_offset(self._len - 1).unsafe_origin_cast[origin_of(self)]()[]
+
+    @always_inline
+    def __bool__(self) -> Bool:
+        return self._len > 0
+
+
+struct _FastFrame(Movable):
+    """Compact 16-byte frame for fixed-arity unguarded folds without `Next`.
+
+    Used when `memoize == True`, `S.count > 8`, or `max_folded_arity > 2`.
+    Unmemoized folds with `S.count <= 8` and `max_folded_arity <= 2` pack the
+    1-bit child-ordinal flag into bit 3 of the 16-byte-aligned raw handle word
+    (`_FrameSlot[True] = Int`, 8 bytes/frame).
+    """
+
+    var raw: Int
+    var field: UInt8
+    var shared: Bool
+
+    @always_inline
+    def __init__(out self, raw: Int, field: UInt8, shared: Bool):
+        self.raw = raw
+        self.field = field
+        self.shared = shared
+
+
+comptime _FrameSlot[packed: Bool]: Value = Int if packed else _FastFrame
+
+
+@always_inline
+def _push_fast_frame[packed: Bool, frame_cap: Int](
+    mut frames: _ExactStack[_FrameSlot[packed], frame_cap], cur_raw: Int, is_shared: Bool
+):
+    comptime if packed:
+        frames.push(rebind_var[_FrameSlot[packed]](cur_raw))
+    else:
+        frames.push(rebind_var[_FrameSlot[packed]](_FastFrame(cur_raw, UInt8(1), is_shared)))
+
+
+@always_inline
+def _eval_leaf_case[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int](
+    node: Node[F], clauses: C, context: X
+) raises E -> R:
+    """Evaluate a 0-folded-child constructor directly without touching `values`."""
+    comptime j = _candidate[F, C, False, i, 0]()
+    comptime A = C.Sig[j].First
+    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime if A == Node[F]:
+        return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](node), context))
+    elif A == Stored:
+        return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](node._get[i]()), context))
+    else:
+        comptime assert conforms_to(A, Value), "fp.match: a clause parameter that constructs a value must be Movable"
+        var slot = MaybeUninit[downcast[A, Value]]()
+        var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
+        _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+        var arg = slot^.unsafe_assume_init()
+        return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](arg), context))
+
+
+@always_inline
+def _eval_leaf_dispatch[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType](
+    node: Node[F], tag: Int, clauses: C, context: X
+) raises E -> R:
+    comptime S = F.Layer[Node[F]]
+    comptime for i in range(S.count):
+        comptime if _folded_arity[F, C, R, i]() == 0:
+            if tag == i:
+                return _eval_leaf_case[F, C, R, E, X, i](node, clauses, context)
+    abort("fp.match: invalid leaf tag")
+
+
+def _suspending_count[F: Data, C: _ClauseSet, R: Value]() -> Int:
+    """Count of constructors with at least one folded field."""
+    comptime S = F.Layer[Node[F]]
+    var count = 0
+    comptime for i in range(S.count):
+        comptime if _folded_arity[F, C, R, i]() > 0:
+            count += 1
+    return count
+
+
+def _last_suspending_case[F: Data, C: _ClauseSet, R: Value]() -> Int:
+    """Highest-index constructor with `_folded_arity > 0` (the unconditional `else` arm on unwind)."""
+    comptime S = F.Layer[Node[F]]
+    var last = -1
+    comptime for i in range(S.count):
+        comptime if _folded_arity[F, C, R, i]() > 0:
+            last = i
+    return last
+
+
+@always_inline
+def _invoke_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int, val_cap: Int](
+    node: Node[F], mut values: _ExactStack[R, val_cap], var last: R, clauses: C, context: X
+) raises E -> R:
+    """Build constructor `i`'s folded argument using `last` (acc register) + top `arity - 1` values."""
+    comptime j = _candidate[F, C, False, i, 0]()
+    comptime A = C.Sig[j].First
+    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime Want = reflect[A].field_types()
+    comptime fields = reflect[Stored].field_count()
+    comptime last_f = _folded_field_at[F, C, R, i, _folded_arity[F, C, R, i]() - 1]()
+    comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
+    var slot = MaybeUninit[downcast[A, Value]]()
+    var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
+    _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+    comptime for gr in range(fields):
+        comptime g = fields - 1 - gr
+        comptime if g != last_f and _folds[F, C, R, False, i, 0, g]():
+            comptime T = downcast[Want[g], Movable]
+            var target = memory.unsafe_offset(reflect[A].field_offset[index=g]()).unsafe_bitcast[T]()
+            target.unsafe_write(rebind_var[T](values.pop()))
+    comptime LastT = downcast[Want[last_f], Movable]
+    memory.unsafe_offset(reflect[A].field_offset[index=last_f]()).unsafe_bitcast[LastT]().unsafe_write(
+        rebind_var[LastT](last^)
+    )
+    var arg = slot^.unsafe_assume_init()
+    return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](arg), context))
+
+
+@always_inline
+def _invoke_fast_pair[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int](
+    node: Node[F], var prev: R, var last: R, clauses: C, context: X
+) raises E -> R:
+    """Build a binary folded constructor's argument straight from `(prev, last)` with zero `values` touch."""
+    comptime j = _candidate[F, C, False, i, 0]()
+    comptime A = C.Sig[j].First
+    comptime Want = reflect[A].field_types()
+    comptime first_f = _folded_field_at[F, C, R, i, 0]()
+    comptime last_f = _folded_field_at[F, C, R, i, 1]()
+    comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
+    var slot = MaybeUninit[downcast[A, Value]]()
+    var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
+    _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+    comptime FirstT = downcast[Want[first_f], Movable]
+    memory.unsafe_offset(reflect[A].field_offset[index=first_f]()).unsafe_bitcast[FirstT]().unsafe_write(
+        rebind_var[FirstT](prev^)
+    )
+    comptime LastT = downcast[Want[last_f], Movable]
+    memory.unsafe_offset(reflect[A].field_offset[index=last_f]()).unsafe_bitcast[LastT]().unsafe_write(
+        rebind_var[LastT](last^)
+    )
+    var arg = slot^.unsafe_assume_init()
+    return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](arg), context))
+
+
+@always_inline
+def _descend_fast[
+    F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType,
+    Memo: Copyable & Deinitable, memoize: Bool, packed: Bool, frame_cap: Int,
+](
+    mut cur_raw: Int,
+    mut frames: _ExactStack[_FrameSlot[packed], frame_cap],
+    mut memo: _LazyMemo[R, Memo, memoize],
+    clauses: C,
+    context: X,
+) raises E -> R:
+    """Descend from `cur_raw` until a leaf or memo hit produces an `R` directly."""
+    comptime S = F.Layer[Node[F]]
+    while True:
+        ref node = Node[F]._borrow_raw(cur_raw)
+        var is_shared = False
+        comptime if memoize:
+            if node._shared():
+                var known = memo.lookup(node._address())
+                if known:
+                    return known.take()
+                is_shared = True
+        var tag = node._tag()
+        comptime for i in range(S.count):
+            var hit = True
+            comptime if i + 1 < S.count:
+                hit = (tag == i)
+            if hit:
+                comptime arity = _folded_arity[F, C, R, i]()
+                comptime if arity == 0:
+                    var res = _eval_leaf_case[F, C, R, E, X, i](node, clauses, context)
+                    comptime if memoize:
+                        if is_shared:
+                            memo.store(node._address(), res)
+                    return res^
+                else:
+                    comptime f0 = _folded_field_at[F, C, R, i, 0]()
+                    var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f0](node._get[i]()))._raw_bits()
+                    _push_fast_frame[packed, frame_cap](frames, cur_raw, is_shared)
+                    cur_raw = next_raw
+                break
+
+
+@always_inline
+def _eval_leaf_memoized[
+    F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool
+](
+    rnode: Node[F],
+    rtag: Int,
+    mut memo: _LazyMemo[R, Memo, memoize],
+    clauses: C,
+    context: X,
+) raises E -> R:
+    comptime if memoize:
+        if rnode._shared():
+            var known = memo.lookup(rnode._address())
+            if known:
+                return known.take()
+            var val = _eval_leaf_dispatch[F, C, R, E, X](rnode, rtag, clauses, context)
+            memo.store(rnode._address(), val)
+            return val^
+    return _eval_leaf_dispatch[F, C, R, E, X](rnode, rtag, clauses, context)
+
+
+@always_inline
+def _complete_fast_frame[
+    F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, packed: Bool, frame_cap: Int
+](
+    mut frames: _ExactStack[_FrameSlot[packed], frame_cap],
+    mut memo: _LazyMemo[R, Memo, memoize],
+    var res: R,
+) -> R:
+    comptime if memoize and not packed:
+        ref top = rebind[_FastFrame](frames.top())
+        if top.shared:
+            memo.store(Node[F]._borrow_raw(top.raw)._address(), res)
+    frames.drop()
+    return res^
+
+
+@always_inline
+def _unwind_fast[
+    F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType,
+    Memo: Copyable & Deinitable, memoize: Bool, packed: Bool, frame_cap: Int, val_cap: Int,
+](
+    mut frames: _ExactStack[_FrameSlot[packed], frame_cap],
+    mut values: _ExactStack[R, val_cap],
+    var acc: R,
+    mut cur_raw: Int,
+    mut memo: _LazyMemo[R, Memo, memoize],
+    clauses: C,
+    context: X,
+) raises E -> Optional[R]:
+    """Unwind completed ancestor frames in-place without `Optional` per step; returns `None` on descent."""
+    comptime S = F.Layer[Node[F]]
+    comptime susp_count = _suspending_count[F, C, R]()
+    comptime last_susp = _last_suspending_case[F, C, R]()
+    while frames:
+        comptime if packed and susp_count > 1:
+            var word = rebind[Int](frames.top())
+            var state = word & 15
+            var p_raw = word & ~_PACKED_SECOND_BIT
+            ref pnode = Node[F]._borrow_raw(p_raw)
+            comptime for i in range(S.count):
+                comptime arity = _folded_arity[F, C, R, i]()
+                comptime if arity == 1:
+                    var hit = True
+                    comptime if i != last_susp:
+                        hit = (state == i)
+                    if hit:
+                        var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
+                        frames.drop()
+                        acc = res^
+                        break
+                elif arity == 2:
+                    if state == i:
+                        comptime f1 = _folded_field_at[F, C, R, i, 1]()
+                        var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f1](pnode._get[i]()))._raw_bits()
+                        ref rnode = Node[F]._borrow_raw(next_raw)
+                        var rtag = rnode._tag()
+                        if _is_leaf_tag[F, C, R](rtag):
+                            var r_val = _eval_leaf_dispatch[F, C, R, E, X](rnode, rtag, clauses, context)
+                            var res = _invoke_fast_pair[F, C, R, E, X, i](pnode, acc^, r_val^, clauses, context)
+                            frames.drop()
+                            acc = res^
+                            break
+                        values.push(acc^)
+                        rebind[Int](frames.top()) = word | _PACKED_SECOND_BIT
+                        cur_raw = next_raw
+                        return None
+                    var hit_second = True
+                    comptime if i != last_susp:
+                        hit_second = (state == (i | _PACKED_SECOND_BIT))
+                    if hit_second:
+                        var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
+                        frames.drop()
+                        acc = res^
+                        break
+        else:
+            var p_raw: Int
+            var tag: Int
+            var is_first_binary: Bool
+            comptime if packed:
+                var word = rebind[Int](frames.top())
+                tag = last_susp
+                is_first_binary = (word & _PACKED_SECOND_BIT) == 0
+                p_raw = word & ~_PACKED_SECOND_BIT
+            else:
+                ref top = rebind[_FastFrame](frames.top())
+                p_raw = top.raw
+                tag = Node[F]._borrow_raw(p_raw)._tag()
+                is_first_binary = top.field == 1
+            ref pnode = Node[F]._borrow_raw(p_raw)
+            comptime for i in range(S.count):
+                comptime if _folded_arity[F, C, R, i]() > 0:
+                    var hit = True
+                    comptime if i != last_susp:
+                        hit = (tag == i)
+                    if hit:
+                        comptime arity = _folded_arity[F, C, R, i]()
+                        comptime if arity == 1:
+                            var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
+                            acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
+                        elif arity == 2:
+                            if is_first_binary:
+                                comptime f1 = _folded_field_at[F, C, R, i, 1]()
+                                var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f1](pnode._get[i]()))._raw_bits()
+                                ref rnode = Node[F]._borrow_raw(next_raw)
+                                var rtag = rnode._tag()
+                                if _is_leaf_tag[F, C, R](rtag):
+                                    var r_val = _eval_leaf_memoized[F, C, R, E, X, Memo, memoize](
+                                        rnode, rtag, memo, clauses, context
+                                    )
+                                    var res = _invoke_fast_pair[F, C, R, E, X, i](pnode, acc^, r_val^, clauses, context)
+                                    acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
+                                else:
+                                    values.push(acc^)
+                                    comptime if packed:
+                                        rebind[Int](frames.top()) |= _PACKED_SECOND_BIT
+                                    else:
+                                        rebind[_FastFrame](frames.top()).field = UInt8(2)
+                                    cur_raw = next_raw
+                                    return None
+                            else:
+                                var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
+                                acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
+                        else:
+                            var next_ord = Int(rebind[_FastFrame](frames.top()).field)
+                            if next_ord < arity:
+                                var next_raw = 0
+                                comptime for ord in range(1, arity):
+                                    if next_ord == ord:
+                                        comptime fk = _folded_field_at[F, C, R, i, ord]()
+                                        next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[fk](pnode._get[i]()))._raw_bits()
+                                ref rnode = Node[F]._borrow_raw(next_raw)
+                                var rtag = rnode._tag()
+                                if next_ord == arity - 1 and _is_leaf_tag[F, C, R](rtag):
+                                    var r_val = _eval_leaf_memoized[F, C, R, E, X, Memo, memoize](
+                                        rnode, rtag, memo, clauses, context
+                                    )
+                                    values.push(acc^)
+                                    var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, r_val^, clauses, context)
+                                    acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
+                                else:
+                                    values.push(acc^)
+                                    rebind[_FastFrame](frames.top()).field = UInt8(next_ord + 1)
+                                    cur_raw = next_raw
+                                    return None
+                            else:
+                                var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
+                                acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
+                        break
+    return Optional(acc^)
+
+
+@always_inline
+def _run_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool](
+    root: Node[F], clauses: C, context: X
+) raises E -> R:
+    """Height-bounded raw-handle fold loop with packed 8B/16B frames, inline unwind, and `acc` register."""
+    comptime S = F.Layer[Node[F]]
+    comptime max_arity = _max_folded_arity[F, C, R]()
+    comptime packed = (not memoize) and S.count <= 8 and max_arity <= 2
+    comptime frame_cap = _INLINE_DEPTH if max_arity > 0 else 0
+    comptime val_cap = _val_inline_cap[R, max_arity]()
+    var h = root._height()
+    var max_frames = h - 1 if max_arity > 0 else 0
+    var max_values = (max_arity - 1) * max_frames if max_arity > 1 else 0
+    var frames = _ExactStack[_FrameSlot[packed], frame_cap](max_frames)
+    var values = _ExactStack[R, val_cap](max_values)
+    var memo = _LazyMemo[R, Memo, memoize]()
+    var cur_raw = root._raw_bits()
+    while True:
+        var acc = _descend_fast[F, C, R, E, X, Memo, memoize, packed, frame_cap](
+            cur_raw, frames, memo, clauses, context
+        )
+        var done = _unwind_fast[F, C, R, E, X, Memo, memoize, packed, frame_cap, val_cap](
+            frames, values, acc^, cur_raw, memo, clauses, context
+        )
+        if done:
+            return done.take()
+
+
 # ----------------------------------------------------------------- the loop
 
 struct _Frame[F: Data](Movable):
@@ -529,12 +1133,6 @@ def _node_of[F: Data](frame: _Frame[F], owned: List[Node[F]]) -> Pointer[Node[F]
     return frame.handle
 
 
-@always_inline
-def _key[F: Data](node: Node[F]) -> Int:
-    """The memo key of a shared value: the address of its cell."""
-    return node._address()
-
-
 # What a frame's steps produced.
 comptime _CHILD = 1   # It needs the child in `child` evaluated first.
 comptime _DONE = 2    # Its result is on top of the value stack.
@@ -561,7 +1159,7 @@ comptime _KNOWN = 4   # A shared value already matched: its result is on the val
 
 @always_inline
 def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool](
-    mut frame: _Frame[F], mut values: List[R], memo: Dict[Int, Memo], mut owned: List[Node[F]], clauses: C, context: X,
+    mut frame: _Frame[F], mut values: List[R], memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Start a frame and run its first steps, dispatching on its constructor once.
@@ -573,34 +1171,40 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
     comptime S = F.Layer[Node[F]]
     comptime if memoize:
         if frame.handle[]._shared():
-            var known = memo.get(_key(frame.handle[]))
+            var known = memo.lookup(frame.handle[]._address())
             if known:
-                values.append(rebind_var[R](known.take()))
+                values.append(known.take())
                 return _KNOWN
             frame.shared = True
     var tag = frame.handle[]._tag()
     frame.base = len(values)
+    var outcome = -1
     comptime for i in range(S.count):
         if tag == i:
             frame.ctor = UInt16(i)
             frame.pc = Int32(_step_after[F, C, R, rewrite, i, 0, -1]())
-            var outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
-            if outcome != _AGAIN:
-                return outcome
-            return _advance[F, C, R, E, X, rewrite](frame, values, owned, clauses, context, child)
-    abort("fp.match: no active constructor")
+            outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+    if outcome < 0:
+        abort("fp.match: no active constructor")
+    comptime has_next = _any_continuation[C]()
+    comptime if has_next:
+        if outcome != _AGAIN:
+            return outcome
+        return _advance[F, C, R, E, X, rewrite](frame, values, owned, clauses, context, child)
+    else:
+        return outcome
 
 
 @always_inline
 def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool](
-    frame: _Frame[F], values: List[R], mut memo: Dict[Int, Memo], mut owned: List[Node[F]]
+    frame: _Frame[F], values: List[R], mut memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]]
 ):
     """A frame completed: remember a shared value's result and release an owned value."""
     comptime if memoize:
         if frame.shared:
-            memo[_key(frame.handle[])] = rebind[Memo](values.unsafe_get(len(values) - 1)).copy()
+            memo.store(frame.handle[]._address(), values.unsafe_get(len(values) - 1))
     if frame.owned:
-        _ = owned.pop()
+        _unsafe_drop(owned)
 
 
 def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool](
@@ -741,29 +1345,31 @@ def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bo
 ) raises E -> Int:
     """Step a frame until it needs a child or completes; `Next` may change its constructor."""
     comptime S = F.Layer[Node[F]]
+    comptime has_next = _any_continuation[C]()
     while True:
         var outcome = _AGAIN
         comptime for i in range(S.count):
-            if Int(frame.ctor) == i:
-                outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+            comptime if has_next:
+                if Int(frame.ctor) == i:
+                    outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
+            else:
+                comptime if _can_suspend[F, C, R, rewrite, i]():
+                    if Int(frame.ctor) == i:
+                        outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
         if outcome != _AGAIN:
             return outcome
+        comptime if not has_next:
+            abort("fp.match: unreachable continuation")
 
 
-def _run[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool](root: Node[F], clauses: C, context: X) raises E -> R:
-    """Match `root` with `clauses` in one loop; see the module docstring.
-
-    The frame on top of the stack steps until it needs a child. The child is
-    started and stepped at once: if it completes, as a leaf does, its result is
-    on the value stack and the parent continues; otherwise it is pushed and the
-    descent continues with the child it needs.
-    """
-    comptime memoize = conforms_to(R, Copyable)
-    comptime Memo = downcast[R, Copyable & Deinitable] if memoize else Int
+def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool](
+    root: Node[F], clauses: C, context: X
+) raises E -> R:
+    """General iterative matching loop handling guards, `Next`, `List`/`Optional` folds, and `rewrite`."""
     var frames = List[_Frame[F]](capacity=32)
     var values = List[R](capacity=32)
     var owned = List[Node[F]]()
-    var memo = Dict[Int, Memo]()
+    var memo = _LazyMemo[R, Memo, memoize]()
     var child = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
     while True:
         # Descend from `child` until a value completes in place.
@@ -779,8 +1385,27 @@ def _run[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool](
         # Continue the frames above it until one needs another child.
         while True:
             if not frames:
-                return values.pop()
+                return _unsafe_pop(values)
             if _advance[F, C, R, E, X, rewrite](frames.unsafe_get(len(frames) - 1), values, owned, clauses, context, child) == _CHILD:
                 break
-            var frame = frames.pop()
+            var frame = _unsafe_pop(frames)
             _finish[F, R, Memo, memoize](frame, values, memo, owned)
+
+
+@always_inline
+def _run[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool](root: Node[F], clauses: C, context: X) raises E -> R:
+    """Match `root` with `clauses` in one loop, specializing on compile-time invariants and `MAY_SHARE`."""
+    comptime memoize = conforms_to(R, Copyable)
+    comptime Memo = downcast[R, Copyable & Deinitable] if memoize else _NoMemo
+    comptime if _fast_fold_eligible[F, C, R, rewrite]():
+        comptime if memoize:
+            if not root._may_share():
+                return _run_fast[F, C, R, E, X, _NoMemo, False](root, clauses, context)
+            return _run_fast[F, C, R, E, X, Memo, True](root, clauses, context)
+        else:
+            return _run_fast[F, C, R, E, X, _NoMemo, False](root, clauses, context)
+    comptime if memoize and not _any_continuation[C]():
+        if not root._may_share():
+            return _run_general[F, C, R, E, X, _NoMemo, False, rewrite](root, clauses, context)
+        return _run_general[F, C, R, E, X, Memo, True, rewrite](root, clauses, context)
+    return _run_general[F, C, R, E, X, Memo, memoize, rewrite](root, clauses, context)

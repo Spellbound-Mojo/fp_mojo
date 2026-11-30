@@ -1,0 +1,935 @@
+"""Generic Tier 1 inductive algorithms over any `InductiveUnion`.
+
+These algorithms depend only on `fp.adt.protocols` and private traversal/memo
+helpers: they have no knowledge of `Node`, `Choice`, `Indirect`, or `Owned`.
+Traversal borrows nodes directly through `ChildHandle.deref` without copying
+handles or touching reference counts, so uniquely-owned move-only trees and
+shared DAGs are both supported in constant native stack space with compact flat
+cursor frames and typed error propagation.
+"""
+from std.builtin.rebind import downcast, rebind_var
+from std.os import abort
+from fp._internal.native_collections import _unsafe_drop, _unsafe_pop
+from fp.adt.protocols import Identifiable, InductiveUnion, Value
+from fp.adt._memo import _LazyMemo, _MemoWord, _NoMemo
+from fp.adt._reclaim import _FIELD, _MANY, _MAYBE, _ONE, _has_child_fields, _shape_of
+
+
+trait BorrowVisitor:
+    """Receives each active constructor of an `InductiveUnion` by immutable borrow.
+
+    Implement `visit` generically over constructor structs `C: Value` and
+    branch on `C` at compile time (`comptime if C == ...`), or inspect fields
+    reflectively. Payloads are never copied, so move-only fields are supported.
+    `Error` defaults to `Never` for non-raising visitors; set `comptime Error`
+    to propagate a typed error and short-circuit traversal on the first raise.
+    """
+
+    comptime Error: Value = Never
+    """The error type raised by `visit`; `Never` for a non-raising visitor."""
+
+    def visit[C: Value](mut self, ref payload: C) raises Self.Error:
+        """Inspect one active constructor by immutable borrow.
+
+        Parameters:
+            C: The active constructor's concrete type.
+
+        Args:
+            payload: An immutable reference to the active constructor.
+
+        Raises:
+            `Self.Error` on failure, stopping traversal immediately.
+        """
+        ...
+
+
+trait FoldHandler:
+    """Combines a borrowed constructor payload with its already-folded child results.
+
+    Child results arrive in declaration-order traversal of `Self.Child`,
+    `List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.
+    Payloads are never copied, so move-only fields are supported. `fold` takes
+    `mut self` so stateful algebras need no unsafe interior mutability, and
+    `Error` defaults to `Never` for non-raising folds.
+    """
+
+    comptime Result: Value
+    """The folded result type produced for every node."""
+    comptime Error: Value = Never
+    """The error type raised by `fold`; `Never` for a non-raising fold."""
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Self.Result, _]) raises Self.Error -> Self.Result:
+        """Compute a node's result from its borrowed constructor and child results.
+
+        Parameters:
+            C: The active constructor's concrete type.
+
+        Args:
+            payload: An immutable reference to the active constructor.
+            children: The folded results of this constructor's structural children, in order.
+
+        Returns:
+            The folded result for this node.
+
+        Raises:
+            `Self.Error` on failure, unwinding pending frames and partial results.
+        """
+        ...
+
+
+# ----------------------------------------------------------------- borrowed flat traversal
+
+@always_inline
+def _deref_ptr[S: InductiveUnion](ref child: S.Child) -> Pointer[S, ImmUntrackedOrigin]:
+    """Borrow the target `S` behind `child` without copying handles or updating refcounts."""
+    return Pointer(to=rebind[S](child.deref())).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+
+
+@always_inline
+def _push_children_reversed[S: InductiveUnion, C: AnyType](
+    ref payload: C, mut pending: List[Pointer[S, ImmUntrackedOrigin]]
+):
+    """Push borrowed pointers to structural children in reverse order for left-to-right DFS."""
+    comptime fields = reflect[C].field_types()
+    comptime count = reflect[C].field_count()
+    comptime for fr in range(count):
+        comptime f = count - 1 - fr
+        comptime shape = _shape_of[S.Child, fields[f]]()
+        comptime if shape == _ONE:
+            pending.append(_deref_ptr[S](rebind[S.Child](reflect[C].field_ref[f](payload))))
+        elif shape == _MANY:
+            ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
+            var idx = len(items)
+            while idx > 0:
+                idx -= 1
+                pending.append(_deref_ptr[S](items.unsafe_get(idx)))
+        elif shape == _MAYBE:
+            ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
+            if maybe:
+                pending.append(_deref_ptr[S](maybe.unsafe_value()))
+
+
+def borrowed_visit[S: InductiveUnion, V: BorrowVisitor](
+    root: S, mut visitor: V
+) raises downcast[V, BorrowVisitor].Error:
+    """Visit every node reachable from `root` in pre-order using constant native stack.
+
+    Active constructors are passed to `visitor.visit` by immutable borrow without
+    copying payloads or child handles, so both move-only recursive types and
+    shared DAGs work with zero reference-count traffic and zero per-node heap
+    allocations. If `visitor.visit` raises, traversal stops immediately and
+    propagates the error unchanged.
+
+    Parameters:
+        S: The `InductiveUnion` value type (`S.Child.Target` must equal `S`).
+        V: The `BorrowVisitor` implementation.
+
+    Args:
+        root: The root value to visit, borrowed.
+        visitor: The visitor receiving each active constructor in pre-order.
+
+    Raises:
+        `V.Error` if `visitor.visit` raises; nothing when `V.Error` is `Never`.
+    """
+    comptime admitted = S.Child.Target == S
+    comptime assert admitted, "borrowed_visit: InductiveUnion.Child.Target must equal Self"
+    comptime if admitted:
+        var pending = List[Pointer[S, ImmUntrackedOrigin]](capacity=32)
+        pending.append(Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]())
+        while pending:
+            var node = _unsafe_pop(pending)
+            var tag = node[].tag()
+            comptime for i in range(S.Cases.count):
+                if tag == i:
+                    ref payload = node[].get[i]()
+                    visitor.visit(payload)
+                    _push_children_reversed[S](payload, pending)
+                    break
+
+
+# ----------------------------------------------------------------- compact fold frames
+
+def _case_one_arity[S: InductiveUnion, i: Int]() -> Int:
+    """Count of `_ONE` child fields in constructor `i`."""
+    comptime C = S.Cases.Case[i]
+    comptime Fs = reflect[C].field_types()
+    var n = 0
+    comptime for f in range(reflect[C].field_count()):
+        comptime if _shape_of[S.Child, Fs[f]]() == _ONE:
+            n += 1
+    return n
+
+
+def _case_one_field_at[S: InductiveUnion, i: Int, ord: Int]() -> Int:
+    """Field index of the `ord`-th `_ONE` child field in constructor `i`."""
+    comptime C = S.Cases.Case[i]
+    comptime Fs = reflect[C].field_types()
+    var seen = 0
+    comptime for f in range(reflect[C].field_count()):
+        comptime if _shape_of[S.Child, Fs[f]]() == _ONE:
+            if seen == ord:
+                return f
+            seen += 1
+    return -1
+
+
+def _is_fixed_arity_union[S: InductiveUnion]() -> Bool:
+    """Whether every constructor of `S` has only direct `_ONE` child fields (no `List`/`Optional`)."""
+    comptime for i in range(S.Cases.count):
+        comptime C = S.Cases.Case[i]
+        comptime Fs = reflect[C].field_types()
+        var ones = 0
+        comptime for f in range(reflect[C].field_count()):
+            comptime shape = _shape_of[S.Child, Fs[f]]()
+            comptime if shape == _MANY or shape == _MAYBE:
+                return False
+            elif shape == _ONE:
+                ones += 1
+        if ones > 255:
+            return False
+    return True
+
+
+def _union_leaf_mask[S: InductiveUnion]() -> UInt64:
+    """Bitmask of leaf constructors (zero child fields) for `S.Cases.count <= 64`."""
+    var mask = UInt64(0)
+    comptime for i in range(S.Cases.count):
+        comptime if i < 64 and _case_one_arity[S, i]() == 0:
+            mask |= UInt64(1) << UInt64(i)
+    return mask
+
+
+@always_inline
+def _is_union_leaf_tag[S: InductiveUnion](tag: Int) -> Bool:
+    comptime if S.Cases.count <= 64:
+        comptime mask = _union_leaf_mask[S]()
+        return ((mask >> UInt64(tag)) & UInt64(1)) != 0
+    comptime for i in range(S.Cases.count):
+        if tag == i:
+            return _case_one_arity[S, i]() == 0
+    return False
+
+
+struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
+    """Compact fixed-arity fold frame: 16 bytes unmemoized, 24 bytes memoized."""
+
+    var node: Pointer[Self.S, ImmUntrackedOrigin]
+    var ctor: UInt16
+    var ord: UInt8
+    var memo_key: _MemoWord[Self.memoize]
+
+    @always_inline
+    def __init__(
+        out self,
+        node: Pointer[Self.S, ImmUntrackedOrigin],
+        ctor: Int,
+        ord: Int,
+        memo_key: Int,
+    ):
+        self.node = node
+        self.ctor = UInt16(ctor)
+        self.ord = UInt8(ord)
+        comptime if Self.memoize:
+            self.memo_key = rebind_var[_MemoWord[Self.memoize]](memo_key)
+        else:
+            self.memo_key = rebind_var[_MemoWord[Self.memoize]](_NoMemo())
+
+
+def _union_suspending_count[S: InductiveUnion]() -> Int:
+    """Count of non-leaf constructors in `S` (for tag-dispatch elision on resume)."""
+    var count = 0
+    comptime for i in range(S.Cases.count):
+        comptime if _case_one_arity[S, i]() > 0:
+            count += 1
+    return count
+
+
+def _union_only_suspending[S: InductiveUnion]() -> Int:
+    comptime for i in range(S.Cases.count):
+        comptime if _case_one_arity[S, i]() > 0:
+            return i
+    return -1
+
+
+@always_inline
+def _fold_leaf_dispatch[S: InductiveUnion, H: FoldHandler](
+    node: Pointer[S, ImmUntrackedOrigin],
+    tag: Int,
+    mut handler: H,
+    results: List[downcast[H, FoldHandler].Result],
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    comptime for i in range(S.Cases.count):
+        comptime if _case_one_arity[S, i]() == 0:
+            if tag == i:
+                return handler.fold(node[].get[i](), Span(results)[0:0])
+    abort("InductiveUnion: invalid leaf tag")
+
+
+@always_inline
+def _descend_fixed[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
+](
+    mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_key: Int,
+    mut frames: List[_FastFoldFrame[S, memoize]],
+    results: List[downcast[H, FoldHandler].Result],
+    mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
+    mut handler: H,
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Descend from `current` until a leaf or memo hit produces an `R` directly."""
+    while True:
+        comptime if memoize:
+            if current_key != 0:
+                var cached = memo.lookup(current_key)
+                if cached:
+                    return cached.take()
+        var ctor = current[].tag()
+        var matched = False
+        comptime for i in range(S.Cases.count):
+            if ctor == i:
+                matched = True
+                ref payload = current[].get[i]()
+                comptime arity = _case_one_arity[S, i]()
+                comptime if arity == 0:
+                    var res = handler.fold(payload, Span(results)[0:0])
+                    comptime if memoize:
+                        if current_key != 0:
+                            memo.store(current_key, res)
+                    return res^
+                else:
+                    comptime f0 = _case_one_field_at[S, i, 0]()
+                    var next_node = current
+                    var next_key = 0
+                    _record_child[S, memoize](
+                        rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[f0](payload)),
+                        next_node,
+                        next_key,
+                    )
+                    frames.append(_FastFoldFrame[S, memoize](current, ctor, 1, current_key))
+                    current = next_node
+                    current_key = next_key
+                break
+        if not matched:
+            abort("InductiveUnion: invalid case tag")
+
+
+@always_inline
+def _fold_leaf_memoized[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
+](
+    node: Pointer[S, ImmUntrackedOrigin],
+    tag: Int,
+    key: Int,
+    mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
+    mut handler: H,
+    results: List[downcast[H, FoldHandler].Result],
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    comptime if memoize:
+        if key != 0:
+            var cached = memo.lookup(key)
+            if cached:
+                return cached.take()
+            var val = _fold_leaf_dispatch[S, H](node, tag, handler, results)
+            memo.store(key, val)
+            return val^
+    return _fold_leaf_dispatch[S, H](node, tag, handler, results)
+
+
+@always_inline
+def _complete_fixed_frame[
+    S: InductiveUnion, R: Value, Memo: Copyable & Deinitable, memoize: Bool
+](
+    mut frames: List[_FastFoldFrame[S, memoize]],
+    mut memo: _LazyMemo[R, Memo, memoize],
+    var res: R,
+) -> Optional[R]:
+    comptime if memoize:
+        var key = rebind[Int](frames.unsafe_get(len(frames) - 1).memo_key)
+        if key != 0:
+            memo.store(key, res)
+    _unsafe_drop(frames)
+    return Optional(res^)
+
+
+@always_inline
+def _resume_fixed_case[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool, i: Int
+](
+    mut frames: List[_FastFoldFrame[S, memoize]],
+    mut results: List[downcast[H, FoldHandler].Result],
+    var acc: downcast[H, FoldHandler].Result,
+    mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_key: Int,
+    mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
+    mut handler: H,
+) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
+    comptime R = downcast[H, FoldHandler].Result
+    comptime arity = _case_one_arity[S, i]()
+    ref top = frames.unsafe_get(len(frames) - 1)
+    ref payload = top.node[].get[i]()
+    comptime if arity == 1:
+        var one: Array[R, 1] = [acc^]
+        var res = handler.fold(payload, Span(one))
+        return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
+    elif arity == 2:
+        if top.ord == 1:
+            comptime f1 = _case_one_field_at[S, i, 1]()
+            var next_node = current
+            var next_key = 0
+            _record_child[S, memoize](
+                rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[f1](payload)),
+                next_node,
+                next_key,
+            )
+            var next_tag = next_node[].tag()
+            if _is_union_leaf_tag[S](next_tag):
+                var r_val = _fold_leaf_memoized[S, H, Memo, memoize](
+                    next_node, next_tag, next_key, memo, handler, results
+                )
+                var pair: Array[R, 2] = [acc^, r_val^]
+                var res = handler.fold(payload, Span(pair))
+                return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
+            results.append(acc^)
+            top.ord = UInt8(2)
+            current = next_node
+            current_key = next_key
+            return None
+        var l_val = _unsafe_pop(results)
+        var pair: Array[R, 2] = [l_val^, acc^]
+        var res = handler.fold(payload, Span(pair))
+        return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
+    else:
+        var next_ord = Int(top.ord)
+        if next_ord < arity:
+            var next_node = current
+            var next_key = 0
+            comptime for ord in range(1, arity):
+                if next_ord == ord:
+                    comptime fk = _case_one_field_at[S, i, ord]()
+                    _record_child[S, memoize](
+                        rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[fk](payload)),
+                        next_node,
+                        next_key,
+                    )
+            var next_tag = next_node[].tag()
+            if next_ord == arity - 1 and _is_union_leaf_tag[S](next_tag):
+                var r_val = _fold_leaf_memoized[S, H, Memo, memoize](
+                    next_node, next_tag, next_key, memo, handler, results
+                )
+                var base = len(results) - (arity - 2)
+                results.append(acc^)
+                results.append(r_val^)
+                var res = handler.fold(payload, Span(results)[base:])
+                results.shrink(base)
+                return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
+            results.append(acc^)
+            top.ord = UInt8(next_ord + 1)
+            current = next_node
+            current_key = next_key
+            return None
+        var base = len(results) - (arity - 1)
+        results.append(acc^)
+        var res = handler.fold(payload, Span(results)[base:])
+        results.shrink(base)
+        return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
+
+
+@always_inline
+def _resume_fixed_step[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
+](
+    mut frames: List[_FastFoldFrame[S, memoize]],
+    mut results: List[downcast[H, FoldHandler].Result],
+    var acc: downcast[H, FoldHandler].Result,
+    mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_key: Int,
+    mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
+    mut handler: H,
+) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
+    """Advance the top fixed-arity fold frame, eliding tag dispatch when only one constructor suspends."""
+    comptime if _union_suspending_count[S]() == 1:
+        comptime only = _union_only_suspending[S]()
+        return _resume_fixed_case[S, H, Memo, memoize, only](
+            frames, results, acc^, current, current_key, memo, handler
+        )
+    var ctor = Int(frames.unsafe_get(len(frames) - 1).ctor)
+    comptime for i in range(S.Cases.count):
+        comptime if _case_one_arity[S, i]() > 0:
+            if ctor == i:
+                return _resume_fixed_case[S, H, Memo, memoize, i](
+                    frames, results, acc^, current, current_key, memo, handler
+                )
+    abort("InductiveUnion: invalid suspended frame tag")
+
+
+def _bottom_up_fold_fixed[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
+](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """16B/24B fixed-arity fold loop with unchecked pop, inline right-leaf fast path, and `acc` register."""
+    comptime R = downcast[H, FoldHandler].Result
+    var frames = List[_FastFoldFrame[S, memoize]](capacity=32)
+    var results = List[R](capacity=32)
+    var memo = _LazyMemo[R, Memo, memoize]()
+    var current = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    var current_key = 0
+    while True:
+        var acc = _descend_fixed[S, H, Memo, memoize](current, current_key, frames, results, memo, handler)
+        while True:
+            if not frames:
+                return acc^
+            var done = _resume_fixed_step[S, H, Memo, memoize](
+                frames, results, acc^, current, current_key, memo, handler
+            )
+            if not done:
+                break
+            acc = done.take()
+
+
+struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
+    """Compact flat cursor frame: 24 bytes without memoization, 32 bytes with memoization."""
+
+    var node: Pointer[Self.S, ImmUntrackedOrigin]
+    var base: Int
+    var sub: UInt32
+    var ctor: UInt16
+    var field: UInt16
+    var memo_key: _MemoWord[Self.memoize]
+
+    @always_inline
+    def __init__(
+        out self,
+        node: Pointer[Self.S, ImmUntrackedOrigin],
+        ctor: Int,
+        field: Int,
+        sub: Int,
+        base: Int,
+        memo_key: Int,
+    ):
+        self.node = node
+        self.base = base
+        self.sub = UInt32(sub)
+        self.ctor = UInt16(ctor)
+        self.field = UInt16(field)
+        comptime if Self.memoize:
+            self.memo_key = rebind_var[_MemoWord[Self.memoize]](memo_key)
+        else:
+            self.memo_key = rebind_var[_MemoWord[Self.memoize]](_NoMemo())
+
+
+@always_inline
+def _record_child[S: InductiveUnion, memoize: Bool](
+    ref child: S.Child,
+    mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_key: Int,
+):
+    out_node = _deref_ptr[S](child)
+    comptime if memoize:
+        ref ident = rebind[downcast[S.Child, Identifiable]](child)
+        out_key = ident.identity() if ident.shared() else 0
+    else:
+        out_key = 0
+
+
+@always_inline
+def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool](
+    ref payload: C,
+    mut field: Int,
+    mut sub: Int,
+    mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_key: Int,
+) -> Bool:
+    """Advance `(field, sub)` to the next structural child of `payload`."""
+    comptime fields = reflect[C].field_types()
+    comptime count = reflect[C].field_count()
+    comptime for f in range(count):
+        comptime shape = _shape_of[S.Child, fields[f]]()
+        comptime if shape == _ONE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                _record_child[S, memoize](rebind[S.Child](reflect[C].field_ref[f](payload)), out_node, out_key)
+                return True
+        elif shape == _MANY:
+            if field <= f:
+                ref items = rebind[List[S.Child]](reflect[C].field_ref[f](payload))
+                if field < f:
+                    field = f
+                    sub = 0
+                if sub < len(items):
+                    _record_child[S, memoize](items.unsafe_get(sub), out_node, out_key)
+                    sub += 1
+                    return True
+                field = f + 1
+                sub = 0
+        elif shape == _MAYBE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
+                if maybe:
+                    _record_child[S, memoize](maybe.unsafe_value(), out_node, out_key)
+                    return True
+    field = count
+    sub = 0
+    return False
+
+
+@always_inline
+def _resume_step[S: InductiveUnion, H: FoldHandler, memoize: Bool](
+    mut top: _FoldFrame[S, memoize],
+    mut handler: H,
+    results: List[downcast[H, FoldHandler].Result],
+    mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_key: Int,
+) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
+    """Resume a non-leaf ancestor frame in one dispatch: either advance to its next child or fold it."""
+    var ctor = Int(top.ctor)
+    var field = Int(top.field)
+    var sub = Int(top.sub)
+    comptime for i in range(S.Cases.count):
+        comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
+            if ctor == i:
+                ref payload = top.node[].get[i]()
+                if _next_child_in_case[S, S.Cases.Case[i], memoize](payload, field, sub, out_node, out_key):
+                    top.field = UInt16(field)
+                    top.sub = UInt32(sub)
+                    return None
+                return Optional(handler.fold(payload, Span(results)[top.base:]))
+    abort("InductiveUnion: invalid suspended frame tag")
+
+
+def _bottom_up_fold_impl[
+    S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
+](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Canonical flat-frame bottom-up fold loop: fixed-arity fast path or general cursor loop."""
+    comptime if _is_fixed_arity_union[S]():
+        return _bottom_up_fold_fixed[S, H, Memo, memoize](root, handler)
+    comptime R = downcast[H, FoldHandler].Result
+    var frames = List[_FoldFrame[S, memoize]](capacity=32)
+    var results = List[R](capacity=32)
+    var memo = _LazyMemo[R, Memo, memoize]()
+    var current = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    var current_key = 0
+    var next_node = current
+    var next_key = 0
+    while True:
+        # Descend until a memo hit or leaf completes in a single constructor dispatch.
+        while True:
+            comptime if memoize:
+                if current_key != 0:
+                    var cached = memo.lookup(current_key)
+                    if cached:
+                        results.append(cached.take())
+                        break
+            var ctor = current[].tag()
+            var base = len(results)
+            var pushed = False
+            var matched = False
+            comptime for i in range(S.Cases.count):
+                if ctor == i:
+                    matched = True
+                    ref payload = current[].get[i]()
+                    comptime if not _has_child_fields[S.Child, S.Cases.Case[i]]():
+                        var res = handler.fold(payload, Span(results)[base:])
+                        comptime if memoize:
+                            if current_key != 0:
+                                memo.store(current_key, res)
+                        results.append(res^)
+                    else:
+                        var field = 0
+                        var sub = 0
+                        if _next_child_in_case[S, S.Cases.Case[i], memoize](payload, field, sub, next_node, next_key):
+                            frames.append(_FoldFrame[S, memoize](current, ctor, field, sub, base, current_key))
+                            current = next_node
+                            current_key = next_key
+                            pushed = True
+                        else:
+                            var res = handler.fold(payload, Span(results)[base:])
+                            comptime if memoize:
+                                if current_key != 0:
+                                    memo.store(current_key, res)
+                            results.append(res^)
+                    break
+            if not matched:
+                abort("InductiveUnion: invalid case tag")
+            if not pushed:
+                break
+        # Resume non-leaf ancestors until one demands another child or the root completes.
+        while True:
+            if not frames:
+                return _unsafe_pop(results)
+            ref top = frames.unsafe_get(len(frames) - 1)
+            var maybe_res = _resume_step[S, H, memoize](top, handler, results, next_node, next_key)
+            if not maybe_res:
+                current = next_node
+                current_key = next_key
+                break
+            var res = maybe_res.take()
+            comptime if memoize:
+                var key = rebind[Int](top.memo_key)
+                if key != 0:
+                    memo.store(key, res)
+            var base = top.base
+            _unsafe_drop(frames)
+            results.shrink(base)
+            results.append(res^)
+
+
+@always_inline
+def _fold_unmemoized[S: InductiveUnion, H: FoldHandler, caller: String](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    comptime admitted = S.Child.Target == S
+    comptime assert admitted, caller + ": InductiveUnion.Child.Target must equal Self"
+    comptime if admitted:
+        return _bottom_up_fold_impl[S, H, _NoMemo, False](root, handler)
+    else:
+        abort(caller + ": InductiveUnion.Child.Target must equal Self")
+
+
+@always_inline
+def _fold_memoized[S: InductiveUnion, H: FoldHandler, caller: String](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    comptime target_ok = S.Child.Target == S
+    comptime assert target_ok, caller + ": InductiveUnion.Child.Target must equal Self"
+    comptime ident_ok = conforms_to(S.Child, Identifiable)
+    comptime assert ident_ok, caller + ": InductiveUnion.Child must conform to Identifiable"
+    comptime copy_ok = conforms_to(downcast[H, FoldHandler].Result, Copyable)
+    comptime assert copy_ok, caller + ": FoldHandler.Result must be Copyable"
+    comptime if target_ok and ident_ok and copy_ok:
+        comptime Memo = downcast[downcast[H, FoldHandler].Result, Copyable & Deinitable]
+        return _bottom_up_fold_impl[S, H, Memo, True](root, handler)
+    else:
+        abort(caller + ": requirements not satisfied")
+
+
+def bottom_up_fold[S: InductiveUnion, H: FoldHandler & Deinitable](
+    root: S, var handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Fold `root` bottom-up in constant native stack space, consuming an owned `handler`.
+
+    Every structural child occurrence is folded in declaration order before
+    `handler.fold` receives the parent's borrowed constructor and a `Span` of
+    its child results. Traversal uses compact flat cursor frames (16 bytes for
+    fixed-arity unions, 24 bytes with `List`/`Optional` children) of borrowed
+    pointers with zero reference-count traffic, zero per-node heap allocations,
+    single-dispatch leaves, and a leaf-pruned resume loop. Both uniquely-owned
+    move-only trees and shared DAGs are supported.
+
+    Parameters:
+        S: The `InductiveUnion` value type (`S.Child.Target` must equal `S`).
+        H: The `FoldHandler` implementation.
+
+    Args:
+        root: The root value to fold, borrowed.
+        handler: The fold algebra, moved in (convenient for stateless or temporary handlers).
+
+    Returns:
+        The folded result of `root`.
+
+    Raises:
+        `H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.
+    """
+    return _fold_unmemoized[S, H, "bottom_up_fold"](root, handler)
+
+
+def bottom_up_fold_mut[S: InductiveUnion, H: FoldHandler](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Fold `root` bottom-up with a mutable `handler` so caller-visible state survives the fold.
+
+    Shares the same borrowed flat-frame implementation as `bottom_up_fold`
+    without consuming `handler`, avoiding interior mutability for stateful
+    algebras such as counters, interners, or diagnostic collectors.
+
+    Parameters:
+        S: The `InductiveUnion` value type (`S.Child.Target` must equal `S`).
+        H: The `FoldHandler` implementation.
+
+    Args:
+        root: The root value to fold, borrowed.
+        handler: The fold algebra, borrowed mutably.
+
+    Returns:
+        The folded result of `root`.
+
+    Raises:
+        `H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.
+    """
+    return _fold_unmemoized[S, H, "bottom_up_fold_mut"](root, handler)
+
+
+def bottom_up_fold_memoized[S: InductiveUnion, H: FoldHandler & Deinitable](
+    root: S, var handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Fold a shared `InductiveUnion` DAG bottom-up, evaluating each shared child at most once.
+
+    Uses the same borrowed flat-frame traversal as `bottom_up_fold` (24-byte
+    fixed-arity or 32-byte general frames), caching results for shared
+    `S.Child` handles (`shared()` is true) under `identity()` for the duration
+    of this invocation. Works for both heap-root handles (`Node`) and
+    stack-rooted inline sums whose children use `Indirect[Self]`. Requires
+    `S.Child` to conform to `Identifiable` and `H.Result` to conform to
+    `Copyable`.
+
+    Parameters:
+        S: An `InductiveUnion` whose `Child` conforms to `Identifiable` and targets `S`.
+        H: A `FoldHandler` whose `Result` conforms to `Copyable`.
+
+    Args:
+        root: The root value to fold, borrowed.
+        handler: The fold algebra, moved in.
+
+    Returns:
+        The folded result of `root`.
+
+    Raises:
+        `H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.
+    """
+    return _fold_memoized[S, H, "bottom_up_fold_memoized"](root, handler)
+
+
+def bottom_up_fold_memoized_mut[S: InductiveUnion, H: FoldHandler](
+    root: S, mut handler: H
+) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
+    """Memoized bottom-up DAG fold with a mutable `handler` whose state remains observable afterward.
+
+    Shares the same implementation and requirements as
+    `bottom_up_fold_memoized`, borrowing `handler` mutably. Note that shared
+    children are folded at most once per invocation, so handler side effects
+    run once per cached shared node rather than once per structural occurrence.
+
+    Parameters:
+        S: An `InductiveUnion` whose `Child` conforms to `Identifiable` and targets `S`.
+        H: A `FoldHandler` whose `Result` conforms to `Copyable`.
+
+    Args:
+        root: The root value to fold, borrowed.
+        handler: The fold algebra, borrowed mutably.
+
+    Returns:
+        The folded result of `root`.
+
+    Raises:
+        `H.Error` if `handler.fold` raises; nothing when `H.Error` is `Never`.
+    """
+    return _fold_memoized[S, H, "bottom_up_fold_memoized_mut"](root, handler)
+
+
+# ----------------------------------------------------------------- structural equality
+
+def _all_non_child_fields_equatable[S: InductiveUnion]() -> Bool:
+    """Whether every non-child field across all constructors of `S` conforms to `Equatable`."""
+    comptime for i in range(S.Cases.count):
+        comptime C = S.Cases.Case[i]
+        comptime Fs = reflect[C].field_types()
+        comptime for f in range(reflect[C].field_count()):
+            comptime if _shape_of[S.Child, Fs[f]]() == _FIELD:
+                comptime if not conforms_to(Fs[f], Equatable):
+                    return False
+    return True
+
+
+@always_inline
+def _push_child_pair[S: InductiveUnion](
+    ref ca: S.Child,
+    ref cb: S.Child,
+    mut pending: List[Tuple[Pointer[S, ImmUntrackedOrigin], Pointer[S, ImmUntrackedOrigin]]],
+):
+    comptime if conforms_to(S.Child, Identifiable):
+        if rebind[downcast[S.Child, Identifiable]](ca).identity() == rebind[downcast[S.Child, Identifiable]](cb).identity():
+            return
+    pending.append((_deref_ptr[S](ca), _deref_ptr[S](cb)))
+
+
+@always_inline
+def _compare_case[S: InductiveUnion, C: AnyType](
+    ref a: C,
+    ref b: C,
+    mut pending: List[Tuple[Pointer[S, ImmUntrackedOrigin], Pointer[S, ImmUntrackedOrigin]]],
+) -> Bool:
+    """Compare non-child fields of `C` and enqueue child pairs (short-circuiting identical handles)."""
+    comptime Fs = reflect[C].field_types()
+    comptime for f in range(reflect[C].field_count()):
+        comptime shape = _shape_of[S.Child, Fs[f]]()
+        comptime if shape == _FIELD:
+            comptime Eq = downcast[Fs[f], Equatable]
+            if rebind[Eq](reflect[C].field_ref[f](a)) != rebind[Eq](reflect[C].field_ref[f](b)):
+                return False
+        elif shape == _ONE:
+            _push_child_pair[S](
+                rebind[S.Child](reflect[C].field_ref[f](a)),
+                rebind[S.Child](reflect[C].field_ref[f](b)),
+                pending,
+            )
+        elif shape == _MANY:
+            ref la = rebind[List[S.Child]](reflect[C].field_ref[f](a))
+            ref lb = rebind[List[S.Child]](reflect[C].field_ref[f](b))
+            if len(la) != len(lb):
+                return False
+            for k in range(len(la)):
+                _push_child_pair[S](la.unsafe_get(k), lb.unsafe_get(k), pending)
+        elif shape == _MAYBE:
+            ref ma = rebind[Optional[S.Child]](reflect[C].field_ref[f](a))
+            ref mb = rebind[Optional[S.Child]](reflect[C].field_ref[f](b))
+            if Bool(ma) != Bool(mb):
+                return False
+            if ma:
+                _push_child_pair[S](ma.unsafe_value(), mb.unsafe_value(), pending)
+    return True
+
+
+def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:
+    """Compare two `InductiveUnion` values structurally in constant native stack space.
+
+    Compares active constructor tags and all non-child fields (`Equatable`)
+    iteratively using borrowed pointers with zero reference-count traffic. When
+    `S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit
+    immediately without descending into shared sub-DAGs.
+
+    Parameters:
+        S: An `InductiveUnion` (`S.Child.Target == S`) whose non-child fields conform to `Equatable`.
+
+    Args:
+        a: The first value, borrowed.
+        b: The second value, borrowed.
+
+    Returns:
+        True when `a` and `b` are structurally equal.
+    """
+    comptime target_ok = S.Child.Target == S
+    comptime assert target_ok, "structural_eq: InductiveUnion.Child.Target must equal Self"
+    comptime eq_ok = _all_non_child_fields_equatable[S]()
+    comptime assert eq_ok, "structural_eq: every non-child constructor field must conform to Equatable"
+    comptime if target_ok and eq_ok:
+        comptime if conforms_to(S, Identifiable):
+            if rebind[downcast[S, Identifiable]](a).identity() == rebind[downcast[S, Identifiable]](b).identity():
+                return True
+        var pa0 = Pointer(to=a).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var pb0 = Pointer(to=b).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+        if pa0 == pb0:
+            return True
+        var pending = List[Tuple[Pointer[S, ImmUntrackedOrigin], Pointer[S, ImmUntrackedOrigin]]](capacity=32)
+        pending.append((pa0, pb0))
+        while pending:
+            var pair = _unsafe_pop(pending)
+            var pa = pair[0]
+            var pb = pair[1]
+            if pa == pb:
+                continue
+            var tag_a = pa[].tag()
+            if tag_a != pb[].tag():
+                return False
+            comptime for i in range(S.Cases.count):
+                if tag_a == i:
+                    if not _compare_case[S](pa[].get[i](), pb[].get[i](), pending):
+                        return False
+                    break
+        return True
+    else:
+        abort("structural_eq: requirements not satisfied")

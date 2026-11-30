@@ -56,7 +56,10 @@ SOURCE_MODULES = (
     ('data', 'data/non_empty_list'),
     ('data', 'data/control'),
     ('data', 'data/ior'),
+    ('adt', 'adt/protocols'),
     ('adt', 'adt/data'),
+    ('adt', 'adt/indirect'),
+    ('adt', 'adt/algorithms'),
     ('matching', 'matching/clauses'),
     ('matching', 'matching/matcher'),
 )

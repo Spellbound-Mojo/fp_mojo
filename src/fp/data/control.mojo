@@ -1,6 +1,7 @@
 """Early termination values: `Break` or `Continue`, stored in place."""
 
-from fp.adt.data import Cases, Choice, Data, Value
+from fp.adt.protocols import Cases, Data, Value
+from fp.adt.data import Choice
 
 
 @fieldwise_init

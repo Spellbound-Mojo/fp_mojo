@@ -20,6 +20,40 @@ A value holds one constructor, and comes in two kinds:
 
 A constructor converts to either implicitly. `fp.match` matches both, and
 `fp.rewrite` transforms nodes.
+
+For generic libraries over arbitrary recursive ADTs, `SumView`, `ChildHandle`,
+`Identifiable`, and `InductiveUnion` expose immutable borrowed case projection
+and structural child discovery without requiring `Copyable` or `Data.Layer[R]`,
+while `LayeredInductive` refines `InductiveUnion` with `Data.Layer[R]`.
+`Indirect` (shared, reference-counted) and `Owned` (uniquely owned, move-only,
+zero atomic overhead) provide recognizable child handles with reflection-based
+iterative teardown for ordinary recursive structs and sums. `borrowed_visit`,
+`bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`,
+`bottom_up_fold_memoized_mut`, and `structural_eq` operate iteratively by
+borrow over any `InductiveUnion` in constant native stack space with typed
+error propagation.
 """
 
-from .data import Cases, CaseList, Choice, Data, Node, Value
+from .protocols import (
+    CaseList,
+    Cases,
+    ChildHandle,
+    Data,
+    Identifiable,
+    InductiveUnion,
+    LayeredInductive,
+    SumView,
+    Value,
+)
+from .data import Choice, Node
+from .indirect import Indirect, Owned
+from .algorithms import (
+    BorrowVisitor,
+    FoldHandler,
+    borrowed_visit,
+    bottom_up_fold,
+    bottom_up_fold_memoized,
+    bottom_up_fold_memoized_mut,
+    bottom_up_fold_mut,
+    structural_eq,
+)
