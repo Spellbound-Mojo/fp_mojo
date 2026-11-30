@@ -247,6 +247,9 @@ struct Node[F: Data](
     A value is one allocation holding an atomic reference count, its height and
     its one constructor. At most 4,294,967,295 handles may refer to one value,
     and a value may be at most 2,147,483,647 levels high; exceeding either aborts.
+    Because recursive child handles are detached before a constructor's
+    destructor runs during iterative release, a custom `__deinit__` on a
+    constructor must not inspect or copy its recursive `Node` child fields.
 
     Parameters:
         F: The data type.
@@ -393,6 +396,15 @@ struct Node[F: Data](
         return self._tag()
 
     @always_inline
+    def _get_unchecked[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        comptime if _tags_in_handle[Self.F]():
+            var cell = Pointer[_CellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
+            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
+        else:
+            var cell = Pointer[_TaggedCellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
+            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
+
+    @always_inline
     def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
         """Borrow stored constructor `i` immutably; the value must hold constructor `i`.
 
@@ -403,12 +415,8 @@ struct Node[F: Data](
         Returns:
             An immutable reference to the stored constructor.
         """
-        comptime if _tags_in_handle[Self.F]():
-            var cell = Pointer[_CellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
-            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
-        else:
-            var cell = Pointer[_TaggedCellOf[Self.Cases.Case[i]], MutUntrackedOrigin](unsafe_from_address=self._address())
-            return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
+        debug_assert[assert_mode="safe"](self._tag() == i, "Node.get: wrong constructor")
+        return self._get_unchecked[i]()
 
     @always_inline
     def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
@@ -443,7 +451,7 @@ struct Node[F: Data](
     @always_inline
     def _get[i: Int](self) -> ref[self] Self.Layer.Case[i]:
         """The stored constructor `i`; the value must hold it."""
-        return self.get[i]()
+        return self._get_unchecked[i]()
 
     def isa[C: AnyType](self) -> Bool:
         """Whether the value is constructor `C` (with Node children).

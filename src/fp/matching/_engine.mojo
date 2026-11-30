@@ -1196,13 +1196,19 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
 
 
 @always_inline
-def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool](
-    frame: _Frame[F], values: List[R], mut memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]]
+def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_next: Bool](
+    frame: _Frame[F], values: List[R], mut memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], mut pinned: List[Node[F]]
 ):
     """A frame completed: remember a shared value's result and release an owned value."""
     comptime if memoize:
         if frame.shared:
             memo.store(frame.handle[]._address(), values.unsafe_get(len(values) - 1))
+            # While inside an owned `Next` subtree, pin any cached cell until
+            # the match ends so dropping `owned` cannot free and reuse its
+            # address for a different ephemeral `Next` node (ABA).
+            comptime if has_next:
+                if owned:
+                    pinned.append(frame.handle[].copy())
     if frame.owned:
         _unsafe_drop(owned)
 
@@ -1366,9 +1372,11 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
     root: Node[F], clauses: C, context: X
 ) raises E -> R:
     """General iterative matching loop handling guards, `Next`, `List`/`Optional` folds, and `rewrite`."""
+    comptime has_next = _any_continuation[C]()
     var frames = List[_Frame[F]](capacity=32)
     var values = List[R](capacity=32)
     var owned = List[Node[F]]()
+    var pinned = List[Node[F]]()
     var memo = _LazyMemo[R, Memo, memoize]()
     var child = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
     while True:
@@ -1379,7 +1387,7 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
             if outcome == _KNOWN:
                 break
             if outcome == _DONE:
-                _finish[F, R, Memo, memoize](sub, values, memo, owned)
+                _finish[F, R, Memo, memoize, has_next](sub, values, memo, owned, pinned)
                 break
             frames.append(sub^)
         # Continue the frames above it until one needs another child.
@@ -1389,7 +1397,7 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
             if _advance[F, C, R, E, X, rewrite](frames.unsafe_get(len(frames) - 1), values, owned, clauses, context, child) == _CHILD:
                 break
             var frame = _unsafe_pop(frames)
-            _finish[F, R, Memo, memoize](frame, values, memo, owned)
+            _finish[F, R, Memo, memoize, has_next](frame, values, memo, owned, pinned)
 
 
 @always_inline

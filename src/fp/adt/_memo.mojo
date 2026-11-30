@@ -16,8 +16,9 @@ comptime _FIB_MULT = UInt64(11400714819323198485)
 
 @always_inline
 def _memo_slot(key: Int, shift: Int) -> Int:
-    """Fibonacci-multiply hash on 16-byte-aligned non-zero cell addresses."""
-    return Int((UInt64(key >> 4) * _FIB_MULT) >> UInt64(shift))
+    """Fibonacci-multiply hash mixing low and shifted bits for both aligned pointers and integer IDs."""
+    var k = UInt64(key)
+    return Int(((k ^ (k >> UInt64(4))) * _FIB_MULT) >> UInt64(shift))
 
 
 @always_inline
@@ -41,13 +42,14 @@ comptime _MemoWord[memoize: Bool]: Value = Int if memoize else _NoMemo
 
 
 struct _MemoTable[V: Copyable & Deinitable](Movable):
-    """Append-only open-addressed table keyed by non-zero cell addresses."""
+    """Append-only open-addressed table keyed by arbitrary `Int` identities (including `0`)."""
 
     var _keys: Pointer[Int, MutUntrackedOrigin]
     var _vals: Pointer[Self.V, MutUntrackedOrigin]
     var _cap: Int
     var _len: Int
     var _shift: Int
+    var _zero: Optional[Self.V]
 
     def __init__(out self):
         self._cap = _MEMO_INIT_CAP
@@ -55,6 +57,7 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         self._shift = _MEMO_INIT_SHIFT
         self._keys = _alloc_zero_keys(_MEMO_INIT_CAP)
         self._vals = unsafe_alloc[Self.V](_MEMO_INIT_CAP, alignment=align_of[Self.V]())
+        self._zero = None
 
     def __deinit__(deinit self):
         for i in range(self._cap):
@@ -88,17 +91,24 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         self._shift = new_shift
 
     def get(self, key: Int) -> Optional[Self.V]:
+        if key == 0:
+            if self._zero:
+                return Optional(self._zero.unsafe_value().copy())
+            return None
         var mask = self._cap - 1
         var idx = _memo_slot(key, self._shift)
         while True:
             var k = self._keys.unsafe_offset(idx)[]
-            if k == key:
-                return Optional(self._vals.unsafe_offset(idx)[].copy())
             if k == 0:
                 return None
+            if k == key:
+                return Optional(self._vals.unsafe_offset(idx)[].copy())
             idx = (idx + 1) & mask
 
     def put(mut self, key: Int, var value: Self.V):
+        if key == 0:
+            self._zero = Optional(value^)
+            return
         if self._len * 10 >= self._cap * 7:
             self._grow()
         var mask = self._cap - 1

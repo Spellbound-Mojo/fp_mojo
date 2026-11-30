@@ -139,12 +139,16 @@ def borrowed_visit[S: InductiveUnion, V: BorrowVisitor](
         while pending:
             var node = _unsafe_pop(pending)
             var tag = node[].tag()
+            var matched = False
             comptime for i in range(S.Cases.count):
                 if tag == i:
+                    matched = True
                     ref payload = node[].get[i]()
                     visitor.visit(payload)
                     _push_children_reversed[S](payload, pending)
                     break
+            if not matched:
+                abort("InductiveUnion: invalid case tag")
 
 
 # ----------------------------------------------------------------- compact fold frames
@@ -201,13 +205,18 @@ def _union_leaf_mask[S: InductiveUnion]() -> UInt64:
 
 @always_inline
 def _is_union_leaf_tag[S: InductiveUnion](tag: Int) -> Bool:
+    if tag < 0 or tag >= S.Cases.count:
+        abort("InductiveUnion: invalid case tag")
     comptime if S.Cases.count <= 64:
         comptime mask = _union_leaf_mask[S]()
         return ((mask >> UInt64(tag)) & UInt64(1)) != 0
     comptime for i in range(S.Cases.count):
         if tag == i:
             return _case_one_arity[S, i]() == 0
-    return False
+    abort("InductiveUnion: invalid case tag")
+
+
+comptime _MemoFlag[memoize: Bool]: Value = Bool if memoize else _NoMemo
 
 
 struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
@@ -216,6 +225,7 @@ struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
     var node: Pointer[Self.S, ImmUntrackedOrigin]
     var ctor: UInt16
     var ord: UInt8
+    var has_memo: Bool
     var memo_key: _MemoWord[Self.memoize]
 
     @always_inline
@@ -224,11 +234,13 @@ struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
         node: Pointer[Self.S, ImmUntrackedOrigin],
         ctor: Int,
         ord: Int,
+        has_memo: Bool,
         memo_key: Int,
     ):
         self.node = node
         self.ctor = UInt16(ctor)
         self.ord = UInt8(ord)
+        self.has_memo = has_memo
         comptime if Self.memoize:
             self.memo_key = rebind_var[_MemoWord[Self.memoize]](memo_key)
         else:
@@ -270,6 +282,7 @@ def _descend_fixed[
     S: InductiveUnion, H: FoldHandler, Memo: Copyable & Deinitable, memoize: Bool
 ](
     mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_has_key: Bool,
     mut current_key: Int,
     mut frames: List[_FastFoldFrame[S, memoize]],
     results: List[downcast[H, FoldHandler].Result],
@@ -279,7 +292,7 @@ def _descend_fixed[
     """Descend from `current` until a leaf or memo hit produces an `R` directly."""
     while True:
         comptime if memoize:
-            if current_key != 0:
+            if current_has_key:
                 var cached = memo.lookup(current_key)
                 if cached:
                     return cached.take()
@@ -293,20 +306,23 @@ def _descend_fixed[
                 comptime if arity == 0:
                     var res = handler.fold(payload, Span(results)[0:0])
                     comptime if memoize:
-                        if current_key != 0:
+                        if current_has_key:
                             memo.store(current_key, res)
                     return res^
                 else:
                     comptime f0 = _case_one_field_at[S, i, 0]()
                     var next_node = current
+                    var next_has_key = False
                     var next_key = 0
                     _record_child[S, memoize](
                         rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[f0](payload)),
                         next_node,
+                        next_has_key,
                         next_key,
                     )
-                    frames.append(_FastFoldFrame[S, memoize](current, ctor, 1, current_key))
+                    frames.append(_FastFoldFrame[S, memoize](current, ctor, 1, current_has_key, current_key))
                     current = next_node
+                    current_has_key = next_has_key
                     current_key = next_key
                 break
         if not matched:
@@ -319,13 +335,14 @@ def _fold_leaf_memoized[
 ](
     node: Pointer[S, ImmUntrackedOrigin],
     tag: Int,
+    has_key: Bool,
     key: Int,
     mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
     mut handler: H,
     results: List[downcast[H, FoldHandler].Result],
 ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
     comptime if memoize:
-        if key != 0:
+        if has_key:
             var cached = memo.lookup(key)
             if cached:
                 return cached.take()
@@ -344,9 +361,9 @@ def _complete_fixed_frame[
     var res: R,
 ) -> Optional[R]:
     comptime if memoize:
-        var key = rebind[Int](frames.unsafe_get(len(frames) - 1).memo_key)
-        if key != 0:
-            memo.store(key, res)
+        ref top = frames.unsafe_get(len(frames) - 1)
+        if top.has_memo:
+            memo.store(rebind[Int](top.memo_key), res)
     _unsafe_drop(frames)
     return Optional(res^)
 
@@ -359,6 +376,7 @@ def _resume_fixed_case[
     mut results: List[downcast[H, FoldHandler].Result],
     var acc: downcast[H, FoldHandler].Result,
     mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_has_key: Bool,
     mut current_key: Int,
     mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
     mut handler: H,
@@ -375,16 +393,18 @@ def _resume_fixed_case[
         if top.ord == 1:
             comptime f1 = _case_one_field_at[S, i, 1]()
             var next_node = current
+            var next_has_key = False
             var next_key = 0
             _record_child[S, memoize](
                 rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[f1](payload)),
                 next_node,
+                next_has_key,
                 next_key,
             )
             var next_tag = next_node[].tag()
             if _is_union_leaf_tag[S](next_tag):
                 var r_val = _fold_leaf_memoized[S, H, Memo, memoize](
-                    next_node, next_tag, next_key, memo, handler, results
+                    next_node, next_tag, next_has_key, next_key, memo, handler, results
                 )
                 var pair: Array[R, 2] = [acc^, r_val^]
                 var res = handler.fold(payload, Span(pair))
@@ -392,6 +412,7 @@ def _resume_fixed_case[
             results.append(acc^)
             top.ord = UInt8(2)
             current = next_node
+            current_has_key = next_has_key
             current_key = next_key
             return None
         var l_val = _unsafe_pop(results)
@@ -402,6 +423,7 @@ def _resume_fixed_case[
         var next_ord = Int(top.ord)
         if next_ord < arity:
             var next_node = current
+            var next_has_key = False
             var next_key = 0
             comptime for ord in range(1, arity):
                 if next_ord == ord:
@@ -409,12 +431,13 @@ def _resume_fixed_case[
                     _record_child[S, memoize](
                         rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[fk](payload)),
                         next_node,
+                        next_has_key,
                         next_key,
                     )
             var next_tag = next_node[].tag()
             if next_ord == arity - 1 and _is_union_leaf_tag[S](next_tag):
                 var r_val = _fold_leaf_memoized[S, H, Memo, memoize](
-                    next_node, next_tag, next_key, memo, handler, results
+                    next_node, next_tag, next_has_key, next_key, memo, handler, results
                 )
                 var base = len(results) - (arity - 2)
                 results.append(acc^)
@@ -425,6 +448,7 @@ def _resume_fixed_case[
             results.append(acc^)
             top.ord = UInt8(next_ord + 1)
             current = next_node
+            current_has_key = next_has_key
             current_key = next_key
             return None
         var base = len(results) - (arity - 1)
@@ -442,6 +466,7 @@ def _resume_fixed_step[
     mut results: List[downcast[H, FoldHandler].Result],
     var acc: downcast[H, FoldHandler].Result,
     mut current: Pointer[S, ImmUntrackedOrigin],
+    mut current_has_key: Bool,
     mut current_key: Int,
     mut memo: _LazyMemo[downcast[H, FoldHandler].Result, Memo, memoize],
     mut handler: H,
@@ -450,14 +475,14 @@ def _resume_fixed_step[
     comptime if _union_suspending_count[S]() == 1:
         comptime only = _union_only_suspending[S]()
         return _resume_fixed_case[S, H, Memo, memoize, only](
-            frames, results, acc^, current, current_key, memo, handler
+            frames, results, acc^, current, current_has_key, current_key, memo, handler
         )
     var ctor = Int(frames.unsafe_get(len(frames) - 1).ctor)
     comptime for i in range(S.Cases.count):
         comptime if _case_one_arity[S, i]() > 0:
             if ctor == i:
                 return _resume_fixed_case[S, H, Memo, memoize, i](
-                    frames, results, acc^, current, current_key, memo, handler
+                    frames, results, acc^, current, current_has_key, current_key, memo, handler
                 )
     abort("InductiveUnion: invalid suspended frame tag")
 
@@ -473,14 +498,17 @@ def _bottom_up_fold_fixed[
     var results = List[R](capacity=32)
     var memo = _LazyMemo[R, Memo, memoize]()
     var current = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    var current_has_key = False
     var current_key = 0
     while True:
-        var acc = _descend_fixed[S, H, Memo, memoize](current, current_key, frames, results, memo, handler)
+        var acc = _descend_fixed[S, H, Memo, memoize](
+            current, current_has_key, current_key, frames, results, memo, handler
+        )
         while True:
             if not frames:
                 return acc^
             var done = _resume_fixed_step[S, H, Memo, memoize](
-                frames, results, acc^, current, current_key, memo, handler
+                frames, results, acc^, current, current_has_key, current_key, memo, handler
             )
             if not done:
                 break
@@ -488,13 +516,14 @@ def _bottom_up_fold_fixed[
 
 
 struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
-    """Compact flat cursor frame: 24 bytes without memoization, 32 bytes with memoization."""
+    """Compact flat cursor frame: 24 bytes without memoization."""
 
     var node: Pointer[Self.S, ImmUntrackedOrigin]
     var base: Int
     var sub: UInt32
     var ctor: UInt16
     var field: UInt16
+    var has_memo: _MemoFlag[Self.memoize]
     var memo_key: _MemoWord[Self.memoize]
 
     @always_inline
@@ -505,6 +534,7 @@ struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
         field: Int,
         sub: Int,
         base: Int,
+        has_memo: Bool,
         memo_key: Int,
     ):
         self.node = node
@@ -513,8 +543,10 @@ struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
         self.ctor = UInt16(ctor)
         self.field = UInt16(field)
         comptime if Self.memoize:
+            self.has_memo = rebind_var[_MemoFlag[Self.memoize]](has_memo)
             self.memo_key = rebind_var[_MemoWord[Self.memoize]](memo_key)
         else:
+            self.has_memo = rebind_var[_MemoFlag[Self.memoize]](_NoMemo())
             self.memo_key = rebind_var[_MemoWord[Self.memoize]](_NoMemo())
 
 
@@ -522,13 +554,16 @@ struct _FoldFrame[S: InductiveUnion, memoize: Bool](Movable):
 def _record_child[S: InductiveUnion, memoize: Bool](
     ref child: S.Child,
     mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_has_key: Bool,
     mut out_key: Int,
 ):
     out_node = _deref_ptr[S](child)
     comptime if memoize:
         ref ident = rebind[downcast[S.Child, Identifiable]](child)
-        out_key = ident.identity() if ident.shared() else 0
+        out_has_key = ident.shared()
+        out_key = ident.identity() if out_has_key else 0
     else:
+        out_has_key = False
         out_key = 0
 
 
@@ -538,6 +573,7 @@ def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool](
     mut field: Int,
     mut sub: Int,
     mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_has_key: Bool,
     mut out_key: Int,
 ) -> Bool:
     """Advance `(field, sub)` to the next structural child of `payload`."""
@@ -549,7 +585,9 @@ def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool](
             if field <= f:
                 field = f + 1
                 sub = 0
-                _record_child[S, memoize](rebind[S.Child](reflect[C].field_ref[f](payload)), out_node, out_key)
+                _record_child[S, memoize](
+                    rebind[S.Child](reflect[C].field_ref[f](payload)), out_node, out_has_key, out_key
+                )
                 return True
         elif shape == _MANY:
             if field <= f:
@@ -558,7 +596,7 @@ def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool](
                     field = f
                     sub = 0
                 if sub < len(items):
-                    _record_child[S, memoize](items.unsafe_get(sub), out_node, out_key)
+                    _record_child[S, memoize](items.unsafe_get(sub), out_node, out_has_key, out_key)
                     sub += 1
                     return True
                 field = f + 1
@@ -569,7 +607,7 @@ def _next_child_in_case[S: InductiveUnion, C: AnyType, memoize: Bool](
                 sub = 0
                 ref maybe = rebind[Optional[S.Child]](reflect[C].field_ref[f](payload))
                 if maybe:
-                    _record_child[S, memoize](maybe.unsafe_value(), out_node, out_key)
+                    _record_child[S, memoize](maybe.unsafe_value(), out_node, out_has_key, out_key)
                     return True
     field = count
     sub = 0
@@ -582,6 +620,7 @@ def _resume_step[S: InductiveUnion, H: FoldHandler, memoize: Bool](
     mut handler: H,
     results: List[downcast[H, FoldHandler].Result],
     mut out_node: Pointer[S, ImmUntrackedOrigin],
+    mut out_has_key: Bool,
     mut out_key: Int,
 ) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
     """Resume a non-leaf ancestor frame in one dispatch: either advance to its next child or fold it."""
@@ -592,7 +631,9 @@ def _resume_step[S: InductiveUnion, H: FoldHandler, memoize: Bool](
         comptime if _has_child_fields[S.Child, S.Cases.Case[i]]():
             if ctor == i:
                 ref payload = top.node[].get[i]()
-                if _next_child_in_case[S, S.Cases.Case[i], memoize](payload, field, sub, out_node, out_key):
+                if _next_child_in_case[S, S.Cases.Case[i], memoize](
+                    payload, field, sub, out_node, out_has_key, out_key
+                ):
                     top.field = UInt16(field)
                     top.sub = UInt32(sub)
                     return None
@@ -613,14 +654,16 @@ def _bottom_up_fold_impl[
     var results = List[R](capacity=32)
     var memo = _LazyMemo[R, Memo, memoize]()
     var current = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    var current_has_key = False
     var current_key = 0
     var next_node = current
+    var next_has_key = False
     var next_key = 0
     while True:
         # Descend until a memo hit or leaf completes in a single constructor dispatch.
         while True:
             comptime if memoize:
-                if current_key != 0:
+                if current_has_key:
                     var cached = memo.lookup(current_key)
                     if cached:
                         results.append(cached.take())
@@ -636,21 +679,28 @@ def _bottom_up_fold_impl[
                     comptime if not _has_child_fields[S.Child, S.Cases.Case[i]]():
                         var res = handler.fold(payload, Span(results)[base:])
                         comptime if memoize:
-                            if current_key != 0:
+                            if current_has_key:
                                 memo.store(current_key, res)
                         results.append(res^)
                     else:
                         var field = 0
                         var sub = 0
-                        if _next_child_in_case[S, S.Cases.Case[i], memoize](payload, field, sub, next_node, next_key):
-                            frames.append(_FoldFrame[S, memoize](current, ctor, field, sub, base, current_key))
+                        if _next_child_in_case[S, S.Cases.Case[i], memoize](
+                            payload, field, sub, next_node, next_has_key, next_key
+                        ):
+                            frames.append(
+                                _FoldFrame[S, memoize](
+                                    current, ctor, field, sub, base, current_has_key, current_key
+                                )
+                            )
                             current = next_node
+                            current_has_key = next_has_key
                             current_key = next_key
                             pushed = True
                         else:
                             var res = handler.fold(payload, Span(results)[base:])
                             comptime if memoize:
-                                if current_key != 0:
+                                if current_has_key:
                                     memo.store(current_key, res)
                             results.append(res^)
                     break
@@ -663,16 +713,18 @@ def _bottom_up_fold_impl[
             if not frames:
                 return _unsafe_pop(results)
             ref top = frames.unsafe_get(len(frames) - 1)
-            var maybe_res = _resume_step[S, H, memoize](top, handler, results, next_node, next_key)
+            var maybe_res = _resume_step[S, H, memoize](
+                top, handler, results, next_node, next_has_key, next_key
+            )
             if not maybe_res:
                 current = next_node
+                current_has_key = next_has_key
                 current_key = next_key
                 break
             var res = maybe_res.take()
             comptime if memoize:
-                var key = rebind[Int](top.memo_key)
-                if key != 0:
-                    memo.store(key, res)
+                if rebind[Bool](top.has_memo):
+                    memo.store(rebind[Int](top.memo_key), res)
             var base = top.base
             _unsafe_drop(frames)
             results.shrink(base)
@@ -890,7 +942,8 @@ def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:
     Compares active constructor tags and all non-child fields (`Equatable`)
     iteratively using borrowed pointers with zero reference-count traffic. When
     `S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit
-    immediately without descending into shared sub-DAGs.
+    immediately without descending into shared sub-DAGs (assuming reflexive
+    `Equatable` non-child fields).
 
     Parameters:
         S: An `InductiveUnion` (`S.Child.Target == S`) whose non-child fields conform to `Equatable`.
@@ -925,11 +978,15 @@ def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:
             var tag_a = pa[].tag()
             if tag_a != pb[].tag():
                 return False
+            var matched = False
             comptime for i in range(S.Cases.count):
                 if tag_a == i:
+                    matched = True
                     if not _compare_case[S](pa[].get[i](), pb[].get[i](), pending):
                         return False
                     break
+            if not matched:
+                abort("InductiveUnion: invalid case tag")
         return True
     else:
         abort("structural_eq: requirements not satisfied")

@@ -23,6 +23,7 @@ from fp.adt import (
     bottom_up_fold_mut,
     structural_eq,
 )
+from fp.adt._memo import _MemoTable
 from fp.data import Both, Break, Continue, ControlFlow, Err, Ior, Left, Ok, Result, Right
 from fp.matching import Next
 
@@ -1273,6 +1274,192 @@ def test_deep_flat_fold_stack_safety() raises:
     assert_equal(bottom_up_fold(cur_o.deref(), ProtoIntEval()), 50_001)
 
 
+# ----------------------------------------------------------------- soundness regressions
+
+
+@fieldwise_init
+struct ZeroIdHandle[T: Value](ChildHandle, Identifiable, ImplicitlyCopyable, Movable):
+    """Arena-style handle whose valid node indices start at `0`."""
+
+    comptime Target = Self.T
+    var pool: Pointer[Self.T, ImmUntrackedOrigin]
+    var index: Int
+    var is_shared: Bool
+
+    def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        return self.pool.unsafe_offset(self.index).unsafe_origin_cast[o]()[]
+
+    def identity(self) -> Int:
+        return self.index
+
+    def shared(self) -> Bool:
+        return self.is_shared
+
+
+@fieldwise_init
+struct ArenaLit(Movable):
+    var value: Int
+
+
+@fieldwise_init
+struct ArenaAdd(Movable):
+    var left: ZeroIdHandle[ArenaFixedExpr]
+    var right: ZeroIdHandle[ArenaFixedExpr]
+
+
+struct ArenaFixedExpr(InductiveUnion, Movable):
+    comptime Cases = Cases[ArenaLit, ArenaAdd]
+    comptime Child = ZeroIdHandle[Self]
+    var _value: Self.Cases.Subject
+
+    def __init__(out self, var value: ArenaLit):
+        self._value = Self.Cases.make[0](value^)
+
+    def __init__(out self, var value: ArenaAdd):
+        self._value = Self.Cases.make[1](value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+@fieldwise_init
+struct ArenaLSeq(Movable):
+    var items: List[ZeroIdHandle[ArenaListExpr]]
+
+
+struct ArenaListExpr(InductiveUnion, Movable):
+    comptime Cases = Cases[ArenaLit, ArenaLSeq]
+    comptime Child = ZeroIdHandle[Self]
+    var _value: Self.Cases.Subject
+
+    def __init__(out self, var value: ArenaLit):
+        self._value = Self.Cases.make[0](value^)
+
+    def __init__(out self, var value: ArenaLSeq):
+        self._value = Self.Cases.make[1](value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+struct ArenaCountEval(FoldHandler, Movable):
+    comptime Result = Int
+    var calls: Int
+
+    def __init__(out self):
+        self.calls = 0
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[Self.Result, _]) -> Int:
+        self.calls += 1
+        comptime if C == ArenaLit:
+            return rebind[ArenaLit](payload).value
+        var total = 0
+        for c in children:
+            total += c
+        return total
+
+
+@fieldwise_init
+struct AbaLeaf(Copyable, Movable):
+    var v: Int
+
+
+@fieldwise_init
+struct AbaDup[R: Value](Movable):
+    var a: Self.R
+    var b: Self.R
+
+
+@fieldwise_init
+struct AbaStep[R: Value](Movable):
+    var tag: Int
+    var dummy: Self.R
+
+
+struct AbaData(Data):
+    comptime Layer[R: Value] = Cases[AbaLeaf, AbaDup[R], AbaStep[R]]
+
+
+comptime AbaNode = Node[AbaData]
+
+
+def _aba_leaf(x: AbaLeaf) -> Int:
+    return x.v
+
+
+def _aba_dup(x: AbaDup[Int]) -> Int:
+    return x.a + x.b
+
+
+def _aba_step(x: AbaStep[AbaNode]) -> Next[AbaNode]:
+    var sub = AbaNode(AbaLeaf(x.tag))
+    return Next(AbaNode(AbaDup(sub, sub)))
+
+
+def test_soundness_regressions() raises:
+    # 1. _MemoTable supports key == 0 safely (no uninit read, no leak on overwrite/grow/deinit).
+    var tbl = _MemoTable[String]()
+    assert_false(Bool(tbl.get(0)))
+    tbl.put(0, String("zero-initial-heap-string-payload"))
+    var z1 = tbl.get(0)
+    assert_true(Bool(z1))
+    assert_equal(z1.take(), "zero-initial-heap-string-payload")
+    tbl.put(0, String("zero-overwritten-heap-string-payload"))
+    for k in range(1, 200):
+        tbl.put(k, String("entry-", k))
+    var z2 = tbl.get(0)
+    assert_true(Bool(z2))
+    assert_equal(z2.take(), "zero-overwritten-heap-string-payload")
+    for k in range(1, 200):
+        var v = tbl.get(k)
+        assert_true(Bool(v))
+        assert_equal(v.take(), String("entry-", k))
+
+    # 2. Arena-style Identifiable with valid identity() == 0 memoizes on fixed-arity and general folds.
+    var fixed_pool = List[ArenaFixedExpr](capacity=25)
+    fixed_pool.append(ArenaFixedExpr(ArenaLit(7)))  # index 0!
+    var base_ptr = fixed_pool.unsafe_ptr().as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    for i in range(1, 21):
+        var h = ZeroIdHandle[ArenaFixedExpr](base_ptr, i - 1, True)
+        fixed_pool.append(ArenaFixedExpr(ArenaAdd(h, h)))
+    var ev_fixed = ArenaCountEval()
+    var fixed_sum = bottom_up_fold_memoized_mut(fixed_pool[20], ev_fixed)
+    assert_equal(fixed_sum, 7 * (1 << 20))
+    assert_equal(ev_fixed.calls, 21)
+
+    var list_pool = List[ArenaListExpr](capacity=25)
+    list_pool.append(ArenaListExpr(ArenaLit(5)))  # index 0!
+    var lbase_ptr = list_pool.unsafe_ptr().as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+    for i in range(1, 21):
+        var h = ZeroIdHandle[ArenaListExpr](lbase_ptr, i - 1, True)
+        var items = List[ZeroIdHandle[ArenaListExpr]]()
+        items.append(h)
+        items.append(h)
+        list_pool.append(ArenaListExpr(ArenaLSeq(items^)))
+    var ev_list = ArenaCountEval()
+    var list_sum = bottom_up_fold_memoized_mut(list_pool[20], ev_list)
+    assert_equal(list_sum, 5 * (1 << 20))
+    assert_equal(ev_list.calls, 21)
+
+    # 3. fp.match with Next creating ephemeral shared subtrees must not suffer ABA memo corruption.
+    var tall = AbaNode(AbaDup(AbaNode(AbaLeaf(0)), AbaNode(AbaLeaf(0))))
+    var pair_root = AbaNode(AbaDup(AbaNode(AbaStep(10, tall)), AbaNode(AbaStep(20, tall))))
+    assert_equal(fp.match(pair_root, _aba_leaf, _aba_dup, _aba_step), 60)
+
+    var chain_root = AbaNode(AbaStep(0, tall))
+    var expected = 0
+    for k in range(1, 200):
+        chain_root = AbaNode(AbaDup(chain_root^, AbaNode(AbaStep(k, tall))))
+        expected += 2 * k
+    assert_equal(fp.match(chain_root, _aba_leaf, _aba_dup, _aba_step), expected)
+
+
 def main() raises:
     test_static_conformance()
     test_three_representations()
@@ -1284,3 +1471,4 @@ def main() raises:
     test_raw_single_node_and_phantom_edge_cases()
     test_may_share_memo_table_and_ternary_fast_path()
     test_deep_flat_fold_stack_safety()
+    test_soundness_regressions()

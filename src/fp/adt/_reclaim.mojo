@@ -138,8 +138,8 @@ def _steal_target[H: _ReclaimableHandle, T: Value](mut value: T, mut pending: Li
         comptime S = downcast[T, SumView]
         comptime sf = _subject_field_of[S, S.Cases.Subject]()
         comptime if sf >= 0:
-            var tag = rebind[S](value).tag()
             ref subject = rebind[S.Cases.Subject](reflect[T].field_ref[sf](value))
+            var tag = S.Cases.tag(subject)
             comptime for i in range(S.Cases.count):
                 if tag == i:
                     _steal_fields[H](S.Cases.get[i](subject), pending)

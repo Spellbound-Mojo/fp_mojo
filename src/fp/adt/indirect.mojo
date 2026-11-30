@@ -60,7 +60,9 @@ struct Indirect[T: Value](
     child handles via compile-time reflection and releases last-reference
     descendants in a loop, so deep chains and repeated-child DAGs tear down in
     constant native stack space without allocating a work list when children
-    remain shared elsewhere.
+    remain shared elsewhere. Because child handles are detached before `T`'s
+    destructor runs, a custom `__deinit__` on `T` or its constructors must not
+    inspect or copy those stolen recursive child fields.
 
     Parameters:
         T: The stored target value type.
@@ -86,6 +88,7 @@ struct Indirect[T: Value](
         Args:
             copy: The handle to share.
         """
+        debug_assert[assert_mode="safe"](copy._ptr != 0, "Indirect: cannot copy a handle detached during iterative teardown")
         _retain_count(_indirect_count[Self.T](copy._ptr))
         self._ptr = copy._ptr
 
@@ -136,6 +139,7 @@ struct Indirect[T: Value](
         Returns:
             An immutable reference to the target value.
         """
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Indirect.deref: handle was detached during iterative teardown")
         var cell = Pointer[_IndirectCell[Self.T], MutUntrackedOrigin](unsafe_from_address=self._ptr)
         return Pointer(to=cell[].value).as_imm().unsafe_origin_cast[o]()[]
 
@@ -155,6 +159,7 @@ struct Indirect[T: Value](
         Returns:
             True when the atomic reference count exceeds one.
         """
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Indirect.shared: handle was detached during iterative teardown")
         return _indirect_count[Self.T](self._ptr)[].load[ordering=Ordering.RELAXED]() > 1
 
     @always_inline
@@ -174,7 +179,9 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
     fields—either directly on a recursive struct or inside the unique inline
     `Cases.Subject` of a `SumView`—`__deinit__` steals child handles via
     compile-time reflection and frees descendants in a loop in constant native
-    stack space with zero atomic operations.
+    stack space with zero atomic operations. Because child handles are detached
+    before `T`'s destructor runs, a custom `__deinit__` on `T` or its
+    constructors must not inspect or take those stolen recursive child fields.
 
     Parameters:
         T: The stored target value type.
@@ -237,6 +244,7 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
         Returns:
             An immutable reference to the target value.
         """
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Owned.deref: handle was detached during iterative teardown")
         var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
         return cell.as_imm().unsafe_origin_cast[o]()[]
 
@@ -246,6 +254,7 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
         Returns:
             The stored value, moved out.
         """
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Owned.take: handle was detached during iterative teardown")
         var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
         var value = cell.unsafe_take_pointee()
         cell.unsafe_free()

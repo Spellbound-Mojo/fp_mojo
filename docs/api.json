@@ -889,7 +889,7 @@
      "name": "Target"
     }
    ],
-   "description": "`Indirect[T]` stores `T` behind a single atomic-refcounted allocation and\nimplements `ChildHandle` and `Identifiable`. Its `deref` method binds the\nreturned reference to an immutable borrow origin so a mutable `Indirect`\nbinding cannot mutate its shared target.\n\nWhen `T` contains `Indirect[T]`, `List[Indirect[T]]`, or\n`Optional[Indirect[T]]` fields\u2014either directly on a recursive struct or\ninside the unique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals\nchild handles via compile-time reflection and releases last-reference\ndescendants in a loop, so deep chains and repeated-child DAGs tear down in\nconstant native stack space without allocating a work list when children\nremain shared elsewhere.",
+   "description": "`Indirect[T]` stores `T` behind a single atomic-refcounted allocation and\nimplements `ChildHandle` and `Identifiable`. Its `deref` method binds the\nreturned reference to an immutable borrow origin so a mutable `Indirect`\nbinding cannot mutate its shared target.\n\nWhen `T` contains `Indirect[T]`, `List[Indirect[T]]`, or\n`Optional[Indirect[T]]` fields\u2014either directly on a recursive struct or\ninside the unique inline `Cases.Subject` of a `SumView`\u2014`__deinit__` steals\nchild handles via compile-time reflection and releases last-reference\ndescendants in a loop, so deep chains and repeated-child DAGs tear down in\nconstant native stack space without allocating a work list when children\nremain shared elsewhere. Because child handles are detached before `T`'s\ndestructor runs, a custom `__deinit__` on `T` or its constructors must not\ninspect or copy those stolen recursive child fields.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -1032,7 +1032,7 @@
      "name": "Of"
     }
    ],
-   "description": "A Node can only refer to Nodes that already exist and cannot change after\nconstruction, so a Node and everything it reaches form a finite acyclic\ngraph. Copying a Node shares it in constant time. Each Node stores its\nheight, the longest path to a leaf, and is released in a loop, so values of\nany depth can be built and dropped.\n\nA value is one allocation holding an atomic reference count, its height and\nits one constructor. At most 4,294,967,295 handles may refer to one value,\nand a value may be at most 2,147,483,647 levels high; exceeding either aborts.",
+   "description": "A Node can only refer to Nodes that already exist and cannot change after\nconstruction, so a Node and everything it reaches form a finite acyclic\ngraph. Copying a Node shares it in constant time. Each Node stores its\nheight, the longest path to a leaf, and is released in a loop, so values of\nany depth can be built and dropped.\n\nA value is one allocation holding an atomic reference count, its height and\nits one constructor. At most 4,294,967,295 handles may refer to one value,\nand a value may be at most 2,147,483,647 levels high; exceeding either aborts.\nBecause recursive child handles are detached before a constructor's\ndestructor runs during iterative release, a custom `__deinit__` on a\nconstructor must not inspect or copy its recursive `Node` child fields.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -1195,7 +1195,7 @@
      "name": "Target"
     }
    ],
-   "description": "`Owned[T]` allocates `T` directly on the heap with no reference-count\nheader, conforms to `ChildHandle` with immutable origin-preserving `deref`,\nand supports consuming extraction with `take()`.\n\nWhen `T` contains `Owned[T]`, `List[Owned[T]]`, or `Optional[Owned[T]]`\nfields\u2014either directly on a recursive struct or inside the unique inline\n`Cases.Subject` of a `SumView`\u2014`__deinit__` steals child handles via\ncompile-time reflection and frees descendants in a loop in constant native\nstack space with zero atomic operations.",
+   "description": "`Owned[T]` allocates `T` directly on the heap with no reference-count\nheader, conforms to `ChildHandle` with immutable origin-preserving `deref`,\nand supports consuming extraction with `take()`.\n\nWhen `T` contains `Owned[T]`, `List[Owned[T]]`, or `Optional[Owned[T]]`\nfields\u2014either directly on a recursive struct or inside the unique inline\n`Cases.Subject` of a `SumView`\u2014`__deinit__` steals child handles via\ncompile-time reflection and frees descendants in a loop in constant native\nstack space with zero atomic operations. Because child handles are detached\nbefore `T`'s destructor runs, a custom `__deinit__` on `T` or its\nconstructors must not inspect or take those stolen recursive child fields.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -1612,7 +1612,7 @@
        "variadic": false
       }
      ],
-     "description": "Compares active constructor tags and all non-child fields (`Equatable`)\niteratively using borrowed pointers with zero reference-count traffic. When\n`S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit\nimmediately without descending into shared sub-DAGs.",
+     "description": "Compares active constructor tags and all non-child fields (`Equatable`)\niteratively using borrowed pointers with zero reference-count traffic. When\n`S` or `S.Child` conforms to `Identifiable`, equal identities short-circuit\nimmediately without descending into shared sub-DAGs (assuming reflexive\n`Equatable` non-child fields).",
      "error": "",
      "parameters": [
       {
