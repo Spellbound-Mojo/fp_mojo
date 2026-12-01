@@ -6,7 +6,7 @@ stack space into hot traversal loops.
 """
 from std.builtin.rebind import rebind_var
 from std.memory.alloc import unsafe_alloc
-from std.sys.info import align_of
+from std.sys.info import align_of, size_of
 from fp.adt.protocols import Value
 
 comptime _MEMO_INIT_CAP = 64
@@ -267,6 +267,11 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
             self._gen += UInt32(1)
             return
         self._hard_reset()
+
+    @always_inline
+    def bytes_used(self) -> Int:
+        """Return total heap bytes allocated for the key, stamp, and value arrays."""
+        return self._cap * (2 * size_of[UInt64]() + size_of[UInt32]() + size_of[Self.V]())
 
     @no_inline
     def _hard_reset(mut self):

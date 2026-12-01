@@ -448,6 +448,30 @@ struct GpArenaRaisingFold[o: ImmOrigin](GraphFoldHandler):
         return children[0] + children[1]
 
 
+struct GpStopOnValVisitor[o: ImmOrigin](GraphVisitor):
+    comptime Node = Int
+    var nodes: Pointer[List[GpArenaNode], Self.o]
+    var target: Int
+    var found: Bool
+    var visits: Int
+
+    def __init__(out self, ref[Self.o] nodes: List[GpArenaNode], target: Int):
+        self.nodes = Pointer(to=nodes)
+        self.target = target
+        self.found = False
+        self.visits = 0
+
+    def visit(mut self, node: Int) -> Bool:
+        self.visits += 1
+        if self.nodes[][node].val == self.target:
+            self.found = True
+            return False
+        return True
+
+    def should_stop(self) -> Bool:
+        return self.found
+
+
 def test_graph_view_and_scratch() raises:
     # 1. Shared diamond DAG of height 25 (26 unique nodes, 2^25 paths)
     var nodes = List[GpArenaNode]()
@@ -529,6 +553,23 @@ def test_graph_view_and_scratch() raises:
         var sh = GpArenaStringFold(deep)
         var out = dag_fold_memoized(dgv, 249, sh, sscratch)
         assert_equal(out.byte_length(), 2 + 2 * 249)  # "L7" wrapped in 249 pairs of "()"
+
+    # 6. len() & bytes_used() tracking across grow and clear
+    var bscratch = GraphScratch[UInt8](64)
+    assert_equal(len(bscratch), 0)
+    assert_equal(bscratch.capacity(), 64)
+    assert_equal(bscratch.bytes_used(), 64 * 21)
+    assert_equal(len(sscratch), 250)
+    assert_true(sscratch.bytes_used() > bscratch.bytes_used())
+    sscratch.clear()
+    assert_equal(len(sscratch), 0)
+
+    # 7. GraphVisitor.should_stop() halts immediately without visiting remaining siblings
+    var stop_vis = GpStopOnValVisitor(snodes, target=3)
+    dag_visit_memoized(sgv, 3, stop_vis, bscratch)
+    assert_true(stop_vis.found)
+    assert_equal(stop_vis.visits, 3)  # root (3) -> child 0 (2) -> child 0 (0, val=3) -> stops before node 1!
+    assert_equal(len(bscratch), 3)
 
 
 def main() raises:

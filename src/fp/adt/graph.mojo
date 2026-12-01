@@ -100,6 +100,18 @@ trait GraphVisitor:
         """
         ...
 
+    @always_inline
+    def should_stop(self) -> Bool:
+        """Return True to halt the entire traversal immediately after `visit` returns.
+
+        Defaults to False; override for search predicates that stop as soon as a
+        match or counterexample is found.
+
+        Returns:
+            True to stop traversal immediately, False to continue.
+        """
+        return False
+
 
 trait GraphFoldHandler:
     """Bottom-up fold algebra over a `GraphView`, with optional pre-order pruning and propagated state.
@@ -196,7 +208,7 @@ trait GraphFoldHandler:
         ...
 
 
-struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable):
+struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable, Sized):
     """Reusable generation-stamped memo workspace for zero-allocation-per-call DAG traversals.
 
     Pass the same `GraphScratch` across repeated `dag_visit_memoized` or
@@ -224,6 +236,15 @@ struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable):
         self._memo.clear()
 
     @always_inline
+    def __len__(self) -> Int:
+        """Return the number of live memo entries in the current generation.
+
+        Returns:
+            The active entry count (0 immediately after construction or `clear()`).
+        """
+        return self._memo._len
+
+    @always_inline
     def capacity(self) -> Int:
         """Return the current slot capacity of the memo table.
 
@@ -231,6 +252,15 @@ struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable):
             The allocated slot count (a power of two).
         """
         return self._memo._cap
+
+    @always_inline
+    def bytes_used(self) -> Int:
+        """Return the heap bytes currently allocated by the memo table.
+
+        Returns:
+            Total allocated bytes across the key, stamp, and value buffers.
+        """
+        return self._memo.bytes_used()
 
 
 # ----------------------------------------------------------------- error forwarding helpers
@@ -329,7 +359,10 @@ def _dag_visit_impl[G: GraphView, V: GraphVisitor, E: Value, memoize: Bool](
             if scratch._memo.contains(UInt64(0), key):
                 continue
             scratch._memo.put(UInt64(0), key, UInt8(1))
-        if _visitor_visit[V, E](visitor, rebind[V.Node](node)):
+        var descend = _visitor_visit[V, E](visitor, rebind[V.Node](node))
+        if visitor.should_stop():
+            return
+        if descend:
             var count = _graph_child_count[G, E](graph, node)
             var idx = count
             while idx > 0:
@@ -372,7 +405,10 @@ def dag_visit[G: GraphView, V: GraphVisitor](
         pending.push(root.copy())
         while pending:
             var node = pending.pop()
-            if _visitor_visit[V, E](visitor, rebind[V.Node](node)):
+            var descend = _visitor_visit[V, E](visitor, rebind[V.Node](node))
+            if visitor.should_stop():
+                return
+            if descend:
                 var count = _graph_child_count[G, E](graph, node)
                 var idx = count
                 while idx > 0:
