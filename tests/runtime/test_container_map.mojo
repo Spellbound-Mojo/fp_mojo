@@ -1,6 +1,7 @@
 """Pipeline.map preserves native shape, evaluation, ownership and exact errors."""
 from std.collections import Array, Deque, LinkedList, StringDict
 from std.hash import DefaultHashBuilder, DefaultComptimeHasher, Hasher, HasherBuilder
+from fp._internal.native_collections import _empty_dict_like
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp.functions import pipeline, pipeline_values, Pipeline
@@ -97,6 +98,19 @@ def container_hash_state() raises:
     assert_equal(filtered.hasher().seed, 37)
     assert_equal(filtered["a"], 9)
     assert_equal(collect_list(filtered^), ["a"])
+
+    var large = Dict[Int, Int, ContainerHashState](state=ContainerHashState(71))
+    for key in range(1024):
+        large[key] = key
+    var reserved = _empty_dict_like[Int, Int, String, ContainerHashState](large)
+    assert_equal(len(reserved), 0)
+    assert_equal(reserved.hasher().seed, 71)
+    var capacity = reserved._reserved()
+    for key in range(len(large)):
+        reserved[key] = String(key)
+        assert_equal(reserved._reserved(), capacity)
+    assert_equal(reserved[1023], "1023")
+    assert_equal(large[1023], 1023)
 
 
 def container_shapes() raises:

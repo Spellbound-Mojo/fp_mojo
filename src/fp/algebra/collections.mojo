@@ -12,7 +12,7 @@ from std.collections.dict import DictEntry
 from std.iter import IterableOwned
 from std.hash import HasherBuilder, DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import MaybeUninit
-from fp._internal.native_collections import _empty_deque_like, _take_string_dict, _string_dict_from_native
+from fp._internal.native_collections import _empty_deque_like, _empty_dict_like, _take_string_dict, _string_dict_from_native
 from fp.callables.products import _take_pair
 from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary, MutableUnary, BorrowCallable, BinaryContract, ThunkContract
 from fp.callables.invoke import call_repeated, RepeatableUnary
@@ -428,7 +428,7 @@ def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Mov
     var f: F, var source: Dict[K, A, H]
 ) raises F.Error -> Dict[K, B, H]:
     comptime assert S.Acc == Dict[K, B, H] and S.Error == Never
-    var result = Dict[K, B, H](state=source.hasher().copy())
+    var result = _empty_dict_like[K, A, B, H](source)
     # Native take_items drains in insertion order, preserving move-only keys and
     # values. Dict's owning key iterator would discard the values.
     var entries = source.take_items()

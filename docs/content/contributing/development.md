@@ -34,7 +34,11 @@ The first milestone migrates the shared callback and collection foundations:
   exact error types. References to owned optional payloads use interior origins.
 - Dictionaries take a `HasherBuilder`, and `DictEntry` takes only key and value
   types. Value transformations require a copyable, defaultable builder and copy
-  its state, preserving seeded hashing, keys and insertion order. StringDict's
+  its state, preserving seeded hashing, keys and insertion order. The shared
+  native-collection helper reserves the source length before inserting keys,
+  then installs the copied hash builder while the destination is still empty.
+  This preserves capacity planning despite the separate native state and
+  capacity constructors. StringDict's
   private bridge uses `DefaultHashBuilder[DefaultComptimeHasher]`.
 - Compile-time `Iter.take_while` and `drop_while` delegate to the existing shared
   prefix adapters. `Iter.count` matches the new native `Iterator` receiver and

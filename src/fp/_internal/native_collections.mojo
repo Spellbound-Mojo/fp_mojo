@@ -2,15 +2,16 @@
 
 Adapted for Mojo 1.3.0.dev2026120405 (06742f62), modular/modular revision
 530c7a57238acb8668f207d04e3278c95803d1d3 (Mojo/stdlib/std/collections).
-Deque has no public configuration getters. StringDict.deinit_with moves entries
+Dict has separate state and capacity constructors. Deque has no public
+configuration getters. StringDict.deinit_with moves entries
 but cannot transfer its backing Dict intact. List.pop() emits a debug_assert
 StringSlice check even under -O3, so hot traversal loops use _unsafe_pop and
 _unsafe_drop when non-emptiness is guaranteed by construction. Keep all private
 collection field accesses here until equivalent public operations preserve
 ownership, order and cost.
 """
-from std.collections import Deque, StringDict
-from std.hash import DefaultHashBuilder, DefaultComptimeHasher
+from std.collections import Deque, StringDict, KeyElement
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher, HasherBuilder
 
 
 @always_inline
@@ -36,6 +37,17 @@ def _empty_deque_like[T: Movable & Deinitable, U: Movable & Deinitable](
     # The public constructor retains bounded eviction and shrink policy.
     return Deque[U](capacity=source._capacity, min_capacity=source._min_capacity,
                     maxlen=source._maxlen, shrink=source._shrink)
+
+
+def _empty_dict_like[K: KeyElement & Deinitable, T: Movable & Deinitable,
+                     U: Movable & Deinitable,
+                     H: HasherBuilder & Copyable & Defaultable & Deinitable](
+    source: Dict[K, T, H]
+) -> Dict[K, U, H]:
+    # Replace the default builder before inserting any keys into the reserved table.
+    var result = Dict[K, U, H](capacity=len(source))
+    result._hash_builder = source.hasher().copy()
+    return result^
 
 
 def _take_string_dict[T: Movable & Deinitable](
