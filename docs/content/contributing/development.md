@@ -69,11 +69,13 @@ O0/O3 and warnings treated as errors. The async runner selects the current-threa
 profile explicitly and additionally runs its declared pool clients on the
 work-stealing profile, retaining bounded-stack checks and exact output checks.
 Historical Mojo 1.2 overnight results do not qualify Mojo 1.3 sustained load.
-The `wstp_parallel` client asserts CPU speedup as well as actual overlap. Run
-its eight routes separately with `--client wstp_parallel --jobs 1` while other
-qualification jobs are idle; qualify the remaining clients with the runner's
-repeatable `--client` selection. Preserve the timing assertions and include both
-bundles when auditing the complete async inventory.
+The `run_parks` and `wstp_worker_timers` clients assert timer precision;
+`wstp_parallel` asserts CPU speedup as well as actual overlap. Run their 24 routes
+separately with `--client run_parks --client wstp_worker_timers
+--client wstp_parallel --jobs 1` while other qualification jobs are idle.
+Qualify the remaining clients with the runner's repeatable `--client` selection.
+Preserve the timing assertions and include both bundles when auditing the
+complete async inventory.
 
 The pinned compiler changes several test boundaries:
 
@@ -95,6 +97,95 @@ The pinned compiler changes several test boundaries:
   locals assigned by every successful branch are declared without an unused
   initial value. Captured locals formerly named `guard` use `lifetime_guard`;
   keyword escaping is not accepted inside capture lists on this nightly.
+
+### Pinned development-compiler checkpoint
+
+The Linux x86-64 checkpoint uses Mojo `1.3.0.dev2026120405` (`06742f62`).
+Host suites, rejection fixtures, documentation examples and the initial async
+matrix tested commit `d9127a8b61f434b202d265ce64f812f812cc93c9`.
+The focused async follow-ups and native-admission matrix tested `0b69f1bc3ec18ea03510219165934e5e4fc16335`.
+The production `src/` tree is identical at both commits. The latter commit
+corrects two experimental qualification fixtures: it unwraps the new optional
+`String.find` result and makes the wake assertion match the existing rule that
+stopping a sibling preserves the initiating error's cancellation state.
+
+| Gate | Scope | Result |
+|---|---|---|
+| Host suite | 1,124 programs per configuration, including 141 examples and three diagnostic benchmark programs | 4,496 / 4,496 |
+| Host rejection fixtures | 2,893 fixtures per configuration, checked for their declared diagnostics | 11,572 / 11,572 |
+| Native admission | 1,513 clients across four configurations | 6,052 / 6,052 |
+| Standalone documentation | 141 examples across four configurations for each explicitly selected runtime profile | 1,128 / 1,128 |
+| Initial deterministic async matrix | 250 clients, including declared pool profiles; excludes `wstp_parallel` | 1,165 / 1,184; failed bundle retained |
+| Corrected async fixtures | `wakes` and `wstp_stress`, every declared route/profile | 12 / 12 |
+| Isolated timing and speedup | `run_parks`, `wstp_worker_timers` and `wstp_parallel`, every declared route/profile | 24 / 24 |
+| Python tooling | Unit tests, including generator drift and bounded-process controls | 74 / 74 |
+
+Every compiler matrix uses source and freshly precompiled package clients at
+O0 and O3, with warnings treated as errors. Runtime clients retain their
+assertions; documentation and async clients also check exact output. Rejection
+clients must produce their declared diagnostics. All finished bundles recorded
+unchanged inputs.
+
+The initial async bundle had four unexpected origin acceptances, twelve
+failures from the two fixtures corrected above, and three timer-precision
+failures under shared compiler load. The corrected fixtures passed all twelve
+checks. The timer clients and speedup client then passed all twenty-four checks
+serially on an otherwise idle host, with their assertions unchanged. Their
+original failures remain recorded; passing the isolated run establishes the
+idle-host checkpoint, not a timer-latency guarantee under arbitrary load.
+
+The initial matrix and scoped follow-ups account for all 1,192 maintained
+async checks. Taking the follow-up outcome for the selected clients leaves
+1,188 passing checks and the four unresolved origin rejections. The initial
+failed bundle remains failed, and full async qualification remains blocked.
+`reject_queue_origin_escape` must be rejected on source/package O0/O3;
+its invalid programs were compiled only and never executed. The
+[native-boundary investigation](../architecture/native-boundaries.md#mojo-13-origin-checking-blocker)
+retains native-only reproducers and valid controls. The payload contract and
+the expected rejection remain intact.
+
+The host suite uses 159 disjoint filters per configuration, with at most
+29 programs per filter. The aggregate inventory is exactly the maintained
+1,124 programs, without omissions or duplicates; each canonical suite run
+retains its normal driver, execution and artifact audits. Two original
+monolithic O0 runtime builds exceeded their 1,800-second limits. The remaining
+large builds were explicitly stopped before switching to smaller groups.
+That original bundle remains failed evidence; the complete partitioned matrix
+supplies the passing host results.
+
+The raw bundles are under `.cache/mojo13-qualification/` in the producing
+checkout. The host aggregate `partition-suite/coverage.json` binds all 636
+group reports by SHA-256. Canonical, re-audited summaries retain the successful
+[work-stealing documentation](../architecture/evidence/mojo13-dev2026120405-docs-work-stealing-linux.json),
+[current-thread documentation](../architecture/evidence/mojo13-dev2026120405-docs-current-thread-linux.json),
+[corrected async fixtures](../architecture/evidence/mojo13-dev2026120405-async-fixtures-linux.json)
+and [isolated timing clients](../architecture/evidence/mojo13-dev2026120405-async-timing-idle-linux.json).
+
+<details markdown="1">
+<summary>Raw report digests</summary>
+
+| Report under `.cache/mojo13-qualification/` | SHA-256 |
+|---|---|
+| `partition-suite/coverage.json` | `4e56a1fa3060b591109c8ef2aae9992659bbab0e72e4f73cec38bf720aa8032a` |
+| `reject-source-O0/report.json` | `138b546e0459d46db4205de073d675fc2b1adc5fdaa96cdbd6caddcc51489028` |
+| `reject-package-O0/report.json` | `0406aa6934c592251f54d6edbcb36a2abe5a5c7e836246eecd7e5722e5e65cde` |
+| `reject-source-O3/report.json` | `5f8864686716adc276c9f19bb76281fc46891a5d1b6cc995b4e6226702e2df7c` |
+| `reject-package-O3/report.json` | `0a7ecebd28527dbebaa91b617c4e73f8b74be4a05072fcf4c1564f63c509e603` |
+| `native/report.json` | `43fbb0f9f3de9e8fd491ae873db5f9a47ee8e57278b2916a881dbffd3c065455` |
+| `docs-work-stealing/report.json` | `32a274040fd7024fae788f9a39030f4d84a7e4200fbccf9151fe60c99587571c` |
+| `docs-current-thread/report.json` | `87c01327fb6f32888cfd5a7b77673ee0d8c4a75f9734012ead24d8d18a8f4e20` |
+| `async/report.json` | `d99ccdb4cbd06843d7faf93f4b6a05d9568f5c929510c88790c87aca9634266d` |
+| `async-fixtures-1/report.json` | `a53f3fd590a302c9f4a6d761ed72dfb591706af3d7d0774120f4134a8dc0b44e` |
+| `async-timing-idle-1/report.json` | `42904838533ff49da1e8f7beb5e38c4925880258a1d79bfe46e3123c1099cac9` |
+
+</details>
+
+This host has a four-core CPU quota and 32 GiB memory. Functional checks share
+the host; timing-sensitive clients run serially while other qualification jobs
+are idle. Host benchmark timings are diagnostics. Mojo 1.3 overnight sustained
+load, macOS and GPU execution remain unqualified. Resolve the origin blocker
+and requalify against the official release before claiming stable Mojo 1.3
+support.
 
 ## Repository layout
 
@@ -126,7 +217,7 @@ does not exist yet; use a new name under `.cache/` each time.
 | `pixi run boundaries-test --output .cache/native-admission --jobs 4` | Capture and selected Pipeline tests, including rejection diagnostics and lifetime controls | Fresh package, then source/package builds at O0/O3 per fixture |
 | `pixi run docs-test --output .cache/d1 --jobs 4` | Every example prints its reviewed output with `--Werror` | Fresh package, then four builds and runs per example |
 | `pixi run docs-test --output .cache/d2 --jobs 4 --define FP_ASYNC_PROFILE=current_thread` | The same examples on the current-thread profile; the run above uses the host's default, the work-stealing pool on more than one processor | As above |
-| `pixi run python experiments/async-state-machines/qualify.py --output .cache/async-1 --jobs 4` | Every async runtime client and rejection fixture in `experiments/async-state-machines/tests/`, which `suite` does not run | Four routes per client (source and package, O0 and O3); four more for each client that also runs on the work-stealing pool |
+| `pixi run python experiments/async-state-machines/qualify.py --output .cache/async-1 --jobs 1` | On an idle host, every async runtime client and rejection fixture in `experiments/async-state-machines/tests/`, which `suite` does not run | Four routes per client (source and package, O0 and O3); four more for each client that also runs on the work-stealing pool |
 | `pixi run python experiments/async-state-machines/stress.py --output .cache/async-stress-1 --seconds 3600 --jobs 2` | Sustained-load soaks of the stress clients on both profiles; required only before a claim about sustained load ([async qualification](../architecture/async-qualification.md)) | Twenty-four one-hour cases; about twelve hours at two jobs |
 | `pixi run python -m unittest discover -s tests/tooling` | Tooling unit tests | Python checks, including bounded subprocess/resource controls |
 

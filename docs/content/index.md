@@ -12,7 +12,8 @@ native argument conventions (`var`, `ref`, `mut`), explicit memory ownership,
 and exact compiler error types without runtime overhead.
 
 This checkout documents the `mojo_13` migration to Mojo 1.3.0.dev2026120405.
-Its [qualification is in progress](contributing/development.md#mojo-13-migration).
+Its [Linux checkpoint](contributing/development.md#pinned-development-compiler-checkpoint)
+records completed checks and the remaining origin-checking blocker.
 Published FP Mojo 1.0.2 requires Mojo 1.2.0.
 [Install the package](start/installation.md#install-the-package), or follow the
 [checkout instructions](start/installation.md#work-from-a-checkout) to work from

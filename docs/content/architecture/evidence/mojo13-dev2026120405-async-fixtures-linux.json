@@ -1,0 +1,97 @@
+{
+  "format_version": 1,
+  "label": "mojo13-dev2026120405-async-fixtures-linux",
+  "kind": "qualification",
+  "source_commit": "0b69f1bc3ec18ea03510219165934e5e4fc16335",
+  "report_sha256": "a53f3fd590a302c9f4a6d761ed72dfb591706af3d7d0774120f4134a8dc0b44e",
+  "inputs_sha256": "31ef72f1df44be81e2afa2c6321566b7266a38049e184ff4256f244cdaab1429",
+  "input_files": 4436,
+  "experiment_inputs_sha256": "b50ac7ec45a3ae1000c3af0ce8a28db13d85ccf4560f95f8ea5e49efc131178d",
+  "host": {
+    "compiler": "Mojo 1.3.0.dev2026120405 (06742f62)",
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "machine": "x86_64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C"
+  },
+  "host_load": "Two compiler lanes on a four-core CPU quota; no other qualification jobs.",
+  "defines": [
+    "FP_ASYNC_PROFILE=current_thread",
+    "FP_ASYNC_PROFILE=work_stealing"
+  ],
+  "checks": 12,
+  "passed": 12,
+  "records": [
+    {
+      "name": "wakes-source-O0",
+      "passed": true,
+      "executable_sha256": "d01191b1519cde5c69eb3154fe5f131776dc7ac8cfd01f5171efe19577f95c30",
+      "stdout_sha256": "5b1d1b90ac98455b3c9d5dc5340e12b67c4b8d29a9a13cccced1a38b4ce437ae"
+    },
+    {
+      "name": "wakes-source-O3",
+      "passed": true,
+      "executable_sha256": "c311821ea86c5e060218eee3ff7663edc49559343e1f257b79d836c4005b46e7",
+      "stdout_sha256": "5b1d1b90ac98455b3c9d5dc5340e12b67c4b8d29a9a13cccced1a38b4ce437ae"
+    },
+    {
+      "name": "wakes-package-O0",
+      "passed": true,
+      "executable_sha256": "a1a106a2a23f33a08346a9f93c2dc8de812d77123fb4c28e72fb52c2d20719a9",
+      "stdout_sha256": "5b1d1b90ac98455b3c9d5dc5340e12b67c4b8d29a9a13cccced1a38b4ce437ae"
+    },
+    {
+      "name": "wakes-package-O3",
+      "passed": true,
+      "executable_sha256": "fba9ba79024c8a6a5fc99f606cc7a385bd4ce7e41e403f656707c3f0a8d1d7c6",
+      "stdout_sha256": "5b1d1b90ac98455b3c9d5dc5340e12b67c4b8d29a9a13cccced1a38b4ce437ae"
+    },
+    {
+      "name": "wstp_stress-source-O0",
+      "passed": true,
+      "executable_sha256": "a12f28c86084f174da89a6977aa1247f3f24929e73c252c8bc78410e31258ff2",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-source-O3",
+      "passed": true,
+      "executable_sha256": "aaccabdbd756fe8f141e69b5af2735b9bcf9eb670eca1d140fedcc04838066f3",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-package-O0",
+      "passed": true,
+      "executable_sha256": "b9892bd798e3afe96e7f1f386824d9e1c133aa4fd5020fa108fa94a00dd9fcec",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-package-O3",
+      "passed": true,
+      "executable_sha256": "09eb9844446d328fa84b5a477424296ae6e39e82844263cda02b2d7d75fa21ed",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "ab9c8ea67c4050604a51d794081fd386c0cfbab289db298d761c2d2093ad27c3",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "aaccabdbd756fe8f141e69b5af2735b9bcf9eb670eca1d140fedcc04838066f3",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "7723f8b879faf5ec85196ad6dba2659da1a36156dfdefbc50bd0168efbb2b0f2",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    },
+    {
+      "name": "wstp_stress-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "09eb9844446d328fa84b5a477424296ae6e39e82844263cda02b2d7d75fa21ed",
+      "stdout_sha256": "4cce848922d03ec36346153ed6edaf6331e0dfa387b97aa30cb60d2d0b7f60ee"
+    }
+  ]
+}

@@ -5,6 +5,8 @@ The full maintained admission matrix is `pixi run boundaries-test`: every
 selected Capture, Pipeline and native-view client against source and a fresh
 package at O0 and O3, with warnings treated as errors. Compiler crashes,
 timeouts and unexpected acceptance of invalid clients fail this gate.
+The [Linux checkpoint](../contributing/development.md#pinned-development-compiler-checkpoint)
+records the completed matrix and the separate async origin blocker.
 
 The Mojo 1.2 notes and Mojo 1.1 tables below preserve the behaviors that shaped
 the existing design. They are historical evidence, not a claim that every

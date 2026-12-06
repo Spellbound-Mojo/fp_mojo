@@ -17,6 +17,9 @@ Overnight qualification on the new compiler remains a separate gate.
 The maintained queue-origin rejection currently encounters the
 [Mojo 1.3 native origin-checking blocker](native-boundaries.md#mojo-13-origin-checking-blocker);
 unexpected acceptance remains a failed check in deterministic qualification.
+The [Linux development-compiler checkpoint](../contributing/development.md#pinned-development-compiler-checkpoint)
+records the current deterministic results, fixture corrections and isolated
+timing checks.
 
 ## Workloads and storage contracts
 
