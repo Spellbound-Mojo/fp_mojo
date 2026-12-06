@@ -72,13 +72,13 @@ struct Counters(Movable):
         self.words.unsafe_free()
 
     def bump(self, index: Int, amount: Int = 1):
-        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.RELEASE](amount)
+        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.release](amount)
 
     def get(self, index: Int) -> Int:
-        return self.words[unsafe_offset=index].load[ordering=Ordering.ACQUIRE]()
+        return self.words[unsafe_offset=index].load[ordering=Ordering.acquire]()
 
     def set(self, index: Int, value: Int):
-        self.words[unsafe_offset=index].store[ordering=Ordering.RELEASE](value)
+        self.words[unsafe_offset=index].store[ordering=Ordering.release](value)
 
     def reset(self):
         """Between programs, while no worker touches the counters."""

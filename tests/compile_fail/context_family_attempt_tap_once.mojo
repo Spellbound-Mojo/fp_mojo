@@ -8,7 +8,7 @@ from fp.data import Result, Ok
 struct OnceObserver(BorrowOnceCallable):
     comptime Payload = Result[Int, String]
     comptime Result = List[Result[Int, String]]
-    def invoke_once(deinit self, ref value: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: Self.Payload) raises Never -> Self.Result:
         return [Result[Int, String](Ok(0))]
 def main():
     comptime F = ResultT[ListFamily, String]

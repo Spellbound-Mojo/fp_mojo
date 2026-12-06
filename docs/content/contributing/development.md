@@ -19,6 +19,79 @@ Mojo shares one compile cache per environment under
 so measure compile time only with an empty `MODULAR_CACHE_DIR` (the measurement
 tooling does this for you).
 
+## Mojo 1.3 migration
+
+The `mojo_13` branch starts from `nightly` and pins Mojo
+`1.3.0.dev2026120405` (`06742f62`). `pixi.toml`, `pixi.lock` and the tooling's
+compiler-version check must agree. Install with `pixi install --locked`; avoid
+updating to a newer nightly while qualifying this milestone. The changes follow
+the [nightly release notes](https://mojolang.org/releases/nightly/).
+
+The first milestone migrates the shared callback and collection foundations:
+
+- Native closure signatures omit the removed `capturing` effect; compile-time
+  function pointers retain `thin`. Borrowed callbacks retain their origins and
+  exact error types. References to owned optional payloads use interior origins.
+- Dictionaries take a `HasherBuilder`, and `DictEntry` takes only key and value
+  types. Value transformations require a copyable, defaultable builder and copy
+  its state, preserving seeded hashing, keys and insertion order. StringDict's
+  private bridge uses `DefaultHashBuilder[DefaultComptimeHasher]`.
+- Compile-time `Iter.take_while` and `drop_while` delegate to the existing shared
+  prefix adapters. `Iter.count` matches the new native `Iterator` receiver and
+  consumes the complete iterator owner. Generator output tracks these changes.
+- Renamed ordering, numeric-limit, origin and optional-pointer APIs follow the
+  pinned standard library. Existing `guard` identifiers use keyword escaping.
+  Conditional associated types are selected before projecting their members.
+
+Validate with a precompiled package build (which uses `--Werror`) and focused
+`suite --werror` runs for `test_callable`, `test_iteration`, `dict`,
+`test_container_map`, `test_result`, `test_control` and `test_native`. Check
+`compile-fail --werror --filter iteration_filtering` as well. Use a fresh output
+directory for each run, and exercise both source and package clients. These
+checks qualify the foundations only; the full example, async and sustained-load
+qualification gates remain separate work.
+
+The second milestone migrates the host clients and rejection fixtures. Run the
+complete suite against source and a fresh precompiled package at both O0 and O3,
+with `--werror`, then the complete compile-failure inventory, standalone
+documentation examples, tooling tests and strict documentation checks. Async
+runtime qualification and sustained-load evidence remain separate gates; host
+results do not qualify GPU execution or another operating system.
+
+The third milestone qualifies the full maintained native-admission matrix and
+the async-runtime clients on the same pinned compiler. Use `boundaries-test`
+and `experiments/async-state-machines/qualify.py`, with source/package imports,
+O0/O3 and warnings treated as errors. The async runner selects the current-thread
+profile explicitly and additionally runs its declared pool clients on the
+work-stealing profile, retaining bounded-stack checks and exact output checks.
+Historical Mojo 1.2 overnight results do not qualify Mojo 1.3 sustained load.
+The `wstp_parallel` client asserts CPU speedup as well as actual overlap. Run
+its eight routes separately with `--client wstp_parallel --jobs 1` while other
+qualification jobs are idle; qualify the remaining clients with the runner's
+repeatable `--client` selection. Preserve the timing assertions and include both
+bundles when auditing the complete async inventory.
+
+The pinned compiler changes several test boundaries:
+
+- Native iterators can store callbacks constrained by a function-type trait now
+  that `capturing` is removed. The former native closure rejection is an
+  integration test that invokes an owned closure repeatedly.
+- A caller raising `Error` can accept an `Int` error through native conversion.
+  Error mismatch fixtures use an incompatible `String` context, while positive
+  tests continue checking the callback's exact error type. Typed-error helpers
+  have ordinary names because `main` can raise only `Error`.
+- Origin conversion failures can report an unsatisfied constructor constraint
+  instead of `cannot implicitly convert`. Fixtures retain origin-specific
+  evidence and use immutable views where shared aliasing is intended. Reader
+  and State origin mismatch tests exercise rejected `run` calls; distinct local
+  origins do not supply proof for a negated type-equality `where` constraint.
+- The standard `map` takes its callback as a value. Its move-only result rejection
+  selects `ResultType` explicitly and checks the native `Copyable` bound.
+- Caught errors used only in compile-time assertions need a runtime use, and
+  locals assigned by every successful branch are declared without an unused
+  initial value. Captured locals formerly named `guard` use `lifetime_guard`;
+  keyword escaping is not accepted inside capture lists on this nightly.
+
 ## Repository layout
 
 | Path | Contents |
@@ -63,7 +136,7 @@ not establish a performance regression.
 
 The opt-in [async overnight qualification](../architecture/async-qualification.md)
 has its own bounded runner and evidence audit. Run it from an immutable checkout;
-its default twelve one-hour cases take approximately six hours with two workers,
+its twenty-four one-hour cases take approximately twelve hours with two workers,
 plus compilation and separate serial performance measurements. It is not part of
 the routine suite, and short calibrations do not qualify as overnight results.
 

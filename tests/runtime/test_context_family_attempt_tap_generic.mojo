@@ -32,7 +32,7 @@ def continued[I:ApplicativeError & Monad,V:Movable & Deinitable,C:BorrowCallCont
 struct Observe[I:ApplicativeError](BorrowCallable):
     comptime Payload=Result[Int,Self.I.Failure]
     comptime Result=Self.I.Pure[NoneType]
-    def invoke(self,ref outcome:Self.Payload) capturing -> Self.Result:return Self.I.pure(NoneType())
+    def invoke(self,ref outcome:Self.Payload) -> Self.Result:return Self.I.pure(NoneType())
 
 
 def generic[A:Movable & Deinitable,E:Movable & Deinitable,R:Movable & Deinitable,X:Movable & Deinitable,o:ImmOrigin,//,F:def(Result[A,E]) raises X -> Result[R,E]](var source:Result[A,E],ref[o] observer:F) raises X -> Result[A,E]:

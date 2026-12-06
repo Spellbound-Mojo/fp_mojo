@@ -23,7 +23,7 @@ struct EOOnce(BorrowOnceCallable):
     comptime Payload = EOOwner
     comptime Result = Result[EOOwner, EOOwner]
     comptime Failure = Int
-    def invoke_once(deinit self, ref error: EOOwner) raises Int capturing -> Self.Result:
+    def invoke_once(deinit self, ref error: EOOwner) raises Int -> Self.Result:
         if self.throws: raise 77
         if self.failed: return Err(self.output^)
         return Ok(self.output^)

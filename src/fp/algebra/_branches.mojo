@@ -15,8 +15,8 @@ from ._adapt import _map_as
 
 def _optional_choose[T: Movable & Deinitable, R: Movable & Deinitable,
                      C: ThunkContract & Movable & Deinitable,
-                     present: def(var T) capturing -> R,
-                     absent: def(var C) raises C.Error capturing -> R](
+                     present: def(var T) thin -> R,
+                     absent: def(var C) raises C.Error thin -> R](
     var source: Optional[T], var factory: C
 ) raises C.Error -> R:
     """Move the present payload or invoke the absence branch; destroy unused owners."""
@@ -28,9 +28,9 @@ def _optional_choose[T: Movable & Deinitable, R: Movable & Deinitable,
 def _optional_get_or_else[C: ThunkContract & Movable & Deinitable](
     var source: Optional[C.Out], var make_default: C
 ) raises C.Error -> C.Out:
-    def present(var value: C.Out) capturing -> C.Out:
+    def present(var value: C.Out) -> C.Out:
         return Identity[C.Out]().call(value^)
-    def absent(var factory: C) raises C.Error capturing -> C.Out:
+    def absent(var factory: C) raises C.Error -> C.Out:
         return call_once(factory^)
     return _optional_choose[C.Out, C.Out, C, present, absent](source^, make_default^)
 
@@ -38,9 +38,9 @@ def _optional_get_or_else[C: ThunkContract & Movable & Deinitable](
 def _optional_to_result[T: Movable & Deinitable, C: ThunkContract & Movable & Deinitable](
     var source: Optional[T], var make_error: C
 ) raises C.Error -> Result[T, C.Out]:
-    def present(var value: T) capturing -> Result[T, C.Out]:
+    def present(var value: T) -> Result[T, C.Out]:
         return _keep_ok[T, C.Out](value^)
-    def absent(var factory: C) raises C.Error capturing -> Result[T, C.Out]:
+    def absent(var factory: C) raises C.Error -> Result[T, C.Out]:
         return _keep_err[T, C.Out](call_once(factory^))
     return _optional_choose[T, Result[T, C.Out], C, present, absent](source^, make_error^)
 
@@ -87,12 +87,12 @@ struct _ResultGuard[M: Applicative, E: Movable & Deinitable, F: UnaryContract & 
     comptime Error = Self.F.Error
 
     @staticmethod
-    def _preserve[P: Movable & Deinitable](var payload: P, var unused: NoneType) capturing -> Self.Out:
+    def _preserve[P: Movable & Deinitable](var payload: P, var unused: NoneType) -> Self.Out:
         return Self.M._join_left[Self.Absent, Self.F.Out](_pure[Self.M](
             _transformed[Self.B, Self.E, P, not Self.success, True](payload^)))
 
     @staticmethod
-    def _continue[P: Movable & Deinitable](var payload: P, var function: Self.F) raises Self.Error capturing -> Self.Out:
+    def _continue[P: Movable & Deinitable](var payload: P, var function: Self.F) raises Self.Error -> Self.Out:
         comptime assert P == Self.F.Arg
         return Self.M._join_right[Self.Absent, Self.F.Out](call_once(function^, rebind_var[Self.F.Arg](payload^)))
 

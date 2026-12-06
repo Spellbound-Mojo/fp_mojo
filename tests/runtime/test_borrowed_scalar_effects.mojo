@@ -15,7 +15,7 @@ def scalar_effect_large(value: Int) -> Result[Bool, String]:
 struct ScalarEffectPositive(BorrowCallable):
     comptime Payload = Int
     comptime Result = Result[Bool, String]
-    def invoke(self, ref payload: Int) raises Never capturing -> Self.Result:
+    def invoke(self, ref payload: Int) raises Never -> Self.Result:
         return Ok(payload > 0)
 
 

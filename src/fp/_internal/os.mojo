@@ -483,7 +483,7 @@ def poll(mut descriptors: List[PollFd], timeout_milliseconds: Int) raises OSErro
         OSError: From poll, such as EINVAL or ENOMEM.
     """
     comptime assert size_of[PollFd]() == 8, "struct pollfd is eight bytes"
-    comptime maximum = Int(Int32.MAX)
+    comptime maximum = Int(Int32.max)
     var timeout = min(timeout_milliseconds, maximum)
     var deadline = Int(monotonic()) + timeout * 1_000_000 if timeout > 0 else 0
     while True:
@@ -716,7 +716,7 @@ glibc usually gives one on Linux, instead of Darwin's 512 KiB for secondary
 threads, so a callback that fits on a Linux worker fits on a macOS one.
 """
 
-comptime ThreadEntry[S: AnyType] = def(Pointer[S, MutAnyOrigin]) abi("C") thin -> OptionalPointer[NoneType, MutUntrackedOrigin]
+comptime ThreadEntry[S: AnyType] = def(Pointer[S, MutAnyOrigin]) abi("C") thin -> Optional[Pointer[NoneType, MutUntrackedOrigin]]
 """A C-ABI thread body receiving the shared state; it must not raise."""
 
 
@@ -870,7 +870,7 @@ def current_thread_stack_bytes() -> Int:
 def _join(handle: UInt64):
     # The owner cannot release the state until the thread has stopped. A failed
     # join violates this invariant; continuing would risk use after free.
-    var status = external_call["pthread_join", c_int](handle, OptionalPointer[NoneType, MutUntrackedOrigin]())
+    var status = external_call["pthread_join", c_int](handle, Optional[Pointer[NoneType, MutUntrackedOrigin]]())
     if status != 0:
         abort("fp._internal.os: pthread_join failed")
 
@@ -906,7 +906,7 @@ struct ThreadKey(Movable):
         """
         comptime assert threads_supported, "thread keys are qualified only on 64-bit Linux and macOS"
         self._key = 0
-        var status = external_call["pthread_key_create", c_int](Pointer(to=self._key), OptionalPointer[NoneType, ImmUntrackedOrigin]())
+        var status = external_call["pthread_key_create", c_int](Pointer(to=self._key), Optional[Pointer[NoneType, ImmUntrackedOrigin]]())
         if status != 0:
             raise OSError("pthread_key_create", ErrNo(status))
 

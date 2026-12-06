@@ -54,7 +54,7 @@ from .time import Instant, SystemTime
 
 
 def _next_generation(value: UInt64) -> UInt64:
-    if value == UInt64.MAX:
+    if value == UInt64.max:
         abort("wake generation exhausted")
     return value + 1
 
@@ -79,8 +79,8 @@ struct _Clock(Copyable):
 
     def now(self) -> Instant:
         if self._manual:
-            var guard = _lock_metadata(self._manual.value())
-            return guard.cell[].slot.value().copy()
+            var `guard` = _lock_metadata(self._manual.value())
+            return `guard`.cell[].slot.value().copy()
         return Instant._from_ticks(UInt64(monotonic()))
 
     def real_now(self) -> SystemTime:
@@ -90,17 +90,17 @@ struct _Clock(Copyable):
         if not self._manual:
             return SystemTime.nanoseconds(realtime_nanoseconds())
         var now = self.now()
-        if now._high != 0 or now._low > UInt64(Int.MAX):
+        if now._high != 0 or now._low > UInt64(Int.max):
             abort("manual clock exceeds SystemTime range")
         return SystemTime.nanoseconds(Int(now._low))
 
     def _try_advance_to(self, now: Instant) -> Bool:
         if not self._manual:
             return False
-        var guard = _lock_metadata(self._manual.value())
-        if now < guard.cell[].slot.value():
+        var `guard` = _lock_metadata(self._manual.value())
+        if now < `guard`.cell[].slot.value():
             return False
-        guard.cell[].slot = Optional(now.copy())
+        `guard`.cell[].slot = Optional(now.copy())
         return True
 
     def advance_to(self, now: Instant):
@@ -289,25 +289,25 @@ struct _TaskHeader(Movable):
         # The queue that handed over the entry already ordered the body's
         # writes before this point: a lock, or the ring's RELEASE tail store
         # and ACQUIRE load; relaxed suffices for the marker.
-        Self.state_of(task)[].store[ordering=Ordering.RELAXED](_RUNNING)
+        Self.state_of(task)[].store[ordering=Ordering.relaxed](_RUNNING)
 
     @staticmethod
     def finish(task: ArcPointer[Self]):
         """Mark the task done and destroy its body now, not when the last reference goes."""
-        Self.state_of(task)[].store[ordering=Ordering.RELEASE](_DONE)
+        Self.state_of(task)[].store[ordering=Ordering.release](_DONE)
         task[].body = _Erased()
         task[].registry = None
 
     @staticmethod
     def runnable(task: ArcPointer[Self]) -> Bool:
         """Whether the task is scheduled, running, or notified, for diagnostics."""
-        var state = Self.state_of(task)[].load[ordering=Ordering.ACQUIRE]()
+        var state = Self.state_of(task)[].load[ordering=Ordering.acquire]()
         return state == _SCHEDULED or state == _RUNNING or state == _NOTIFIED
 
     @staticmethod
     def done(task: ArcPointer[Self]) -> Bool:
         """Whether the task finished; ACQUIRE pairs with `finish`'s RELEASE store."""
-        return Self.state_of(task)[].load[ordering=Ordering.ACQUIRE]() == _DONE
+        return Self.state_of(task)[].load[ordering=Ordering.acquire]() == _DONE
 
 
 def _schedule(task: ArcPointer[_TaskHeader], scheduler: ArcPointer[_Scheduler]) -> Bool:
@@ -318,14 +318,14 @@ def _schedule(task: ArcPointer[_TaskHeader], scheduler: ArcPointer[_Scheduler]) 
     """
     # Acquire pairs with the release of the park that made the task idle.
     var word = _TaskHeader.state_of(task)
-    var state = word[].load[ordering=Ordering.ACQUIRE]()
+    var state = word[].load[ordering=Ordering.acquire]()
     while True:
         if state == _IDLE:
             # Acquire-release: the push publishes the task to the executor.
-            if word[].compare_exchange[failure_ordering=Ordering.ACQUIRE, success_ordering=Ordering.ACQUIRE_RELEASE](state, _SCHEDULED):
+            if word[].compare_exchange[failure_ordering=Ordering.acquire, success_ordering=Ordering.acquire_release](state, _SCHEDULED):
                 return scheduler[].push(task.copy())
         elif state == _RUNNING:
-            if word[].compare_exchange[failure_ordering=Ordering.ACQUIRE, success_ordering=Ordering.ACQUIRE_RELEASE](state, _NOTIFIED):
+            if word[].compare_exchange[failure_ordering=Ordering.acquire, success_ordering=Ordering.acquire_release](state, _NOTIFIED):
                 return False
         else:
             # Already scheduled or notified, or done: one entry at most.
@@ -641,22 +641,22 @@ struct _Scheduler(Movable):
         """Install the root's execution context, once, before the root is queued or driven."""
         var owned = unsafe_alloc[_Erased](1)
         owned.unsafe_write(box^)
-        if self.words[].context.load[ordering=Ordering.RELAXED]() != 0:
+        if self.words[].context.load[ordering=Ordering.relaxed]() != 0:
             abort("fp.effects: a root's execution context was installed twice")
-        self.words[].context.store[ordering=Ordering.RELEASE](Int(owned))
+        self.words[].context.store[ordering=Ordering.release](Int(owned))
 
     def context_box(self) -> Optional[Pointer[_Erased, MutUntrackedOrigin]]:
         """The root's execution context box, or none; read only by the root's own fibers."""
-        var address = self.words[].context.load[ordering=Ordering.ACQUIRE]()
+        var address = self.words[].context.load[ordering=Ordering.acquire]()
         if address == 0:
             return None
         return Optional(Pointer[_Erased, MutUntrackedOrigin](unsafe_from_address=address))
 
     def _drop_context(self):
-        var address = self.words[].context.load[ordering=Ordering.ACQUIRE]()
+        var address = self.words[].context.load[ordering=Ordering.acquire]()
         if address == 0:
             return
-        self.words[].context.store[ordering=Ordering.RELAXED](0)
+        self.words[].context.store[ordering=Ordering.relaxed](0)
         var owned = Pointer[_Erased, MutUntrackedOrigin](unsafe_from_address=address)
         owned.unsafe_deinit_pointee()
         owned.unsafe_free()
@@ -678,11 +678,11 @@ struct _Scheduler(Movable):
         right function. The driver re-checks the queue after installing.
         """
         self.words[].wake_call = hook.call
-        self.words[].wake_target.store[ordering=Ordering.RELEASE](hook.target)
+        self.words[].wake_target.store[ordering=Ordering.release](hook.target)
 
     def registered(self) -> Int:
         """Live external registrations under this root (see `_Registrations`)."""
-        return self.words[].registrations.value.load[ordering=Ordering.ACQUIRE]()
+        return self.words[].registrations.value.load[ordering=Ordering.acquire]()
 
     def push(self, var task: ArcPointer[_TaskHeader]) -> Bool:
         """Queue a scheduled task; true when the host must be notified.
@@ -702,29 +702,29 @@ struct _Scheduler(Movable):
             # A foreign wake enters the notify-or-close handshake here and
             # leaves it at the end of `notify_host`; once the root closed
             # this scheduler, its pool may be gone, so the entry is dropped.
-            _ = self.words[].in_flight.value.fetch_add[ordering=Ordering.SEQUENTIAL](1)
-            if self.words[].closed.load[ordering=Ordering.SEQUENTIAL]() != 0:
-                _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.RELEASE](1)
+            _ = self.words[].in_flight.value.fetch_add[ordering=Ordering.sequential](1)
+            if self.words[].closed.load[ordering=Ordering.sequential]() != 0:
+                _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.release](1)
                 return False
             _ = push(self.dispatch.target, task^)
             return True
-        var guard = _lock_metadata(self.ready)
-        ref queue = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.ready)
+        ref queue = `guard`.cell[].slot.value()
         var was_empty = len(queue) == 0
         queue.push(task^)
-        _ = guard^
-        return was_empty and self.words[].polling.load[ordering=Ordering.SEQUENTIAL]() == 0
+        _ = `guard`^
+        return was_empty and self.words[].polling.load[ordering=Ordering.sequential]() == 0
 
     def pop(self) -> Optional[ArcPointer[_TaskHeader]]:
-        var guard = _lock_metadata(self.ready)
-        return guard.cell[].slot.value().pop()
+        var `guard` = _lock_metadata(self.ready)
+        return `guard`.cell[].slot.value().pop()
 
     def queued(self) -> Int:
-        var guard = _lock_metadata(self.ready)
-        return len(guard.cell[].slot.value())
+        var `guard` = _lock_metadata(self.ready)
+        return len(`guard`.cell[].slot.value())
 
     def set_polling(self, polling: Bool):
-        self.words[].polling.store[ordering=Ordering.SEQUENTIAL](UInt8(1) if polling else UInt8(0))
+        self.words[].polling.store[ordering=Ordering.sequential](UInt8(1) if polling else UInt8(0))
 
     def notify_host(self):
         """Wake the root: interrupt its poller and call the notifier, unless the driver finished.
@@ -755,11 +755,11 @@ struct _Scheduler(Movable):
             var foreign = self.dispatch.foreign
             if foreign(self.dispatch.target):
                 # Leave the handshake `push` entered: the pool's last use.
-                _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.RELEASE](1)
+                _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.release](1)
             return
-        _ = self.words[].in_flight.value.fetch_add[ordering=Ordering.SEQUENTIAL](1)
-        if self.words[].closed.load[ordering=Ordering.SEQUENTIAL]() == 0:
-            var target = self.words[].wake_target.load[ordering=Ordering.ACQUIRE]()
+        _ = self.words[].in_flight.value.fetch_add[ordering=Ordering.sequential](1)
+        if self.words[].closed.load[ordering=Ordering.sequential]() == 0:
+            var target = self.words[].wake_target.load[ordering=Ordering.acquire]()
             if target != 0:
                 _WakeHook(target, self.words[].wake_call).fire()
             if self.words[].notifier:
@@ -767,12 +767,12 @@ struct _Scheduler(Movable):
                 var call = notifier.call
                 call(notifier.target)
         # Release: the call happens before close observes the count.
-        _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.RELEASE](1)
+        _ = self.words[].in_flight.value.fetch_sub[ordering=Ordering.release](1)
 
     def close(self):
         """Stop waking the host and wait for a call in progress."""
-        self.words[].closed.store[ordering=Ordering.SEQUENTIAL](1)
-        while self.words[].in_flight.value.load[ordering=Ordering.SEQUENTIAL]() != 0:
+        self.words[].closed.store[ordering=Ordering.sequential](1)
+        while self.words[].in_flight.value.load[ordering=Ordering.sequential]() != 0:
             sleep(0.0)
 
     def shutdown(self):
@@ -796,7 +796,7 @@ struct _Scheduler(Movable):
         ready.cell[].slot.value() = _ReadyQueue()
         _ = ready^
         self.words[].notifier = None
-        self.words[].wake_target.store[ordering=Ordering.RELAXED](0)
+        self.words[].wake_target.store[ordering=Ordering.relaxed](0)
         # The execution context last: dropping it may drop a runtime's copy.
         self._drop_context()
 
@@ -822,8 +822,8 @@ struct _Scheduler(Movable):
         return _next_deadline(self.timers)
 
     def retained_timers(self) -> Int:
-        var guard = _lock_metadata(self.timers)
-        return len(guard.cell[].slot.value().heap)
+        var `guard` = _lock_metadata(self.timers)
+        return len(`guard`.cell[].slot.value().heap)
 
     def register_fiber(self, owner: Int, task: ArcPointer[_TaskHeader]) -> Int:
         """Record a live fiber without a lock; returns its slot, from 1.
@@ -866,17 +866,17 @@ struct _Scheduler(Movable):
 def _deadline_ticks(deadline: Instant) -> UInt64:
     """A deadline as a pool heap's key: monotonic nanoseconds, saturated past the low word."""
     if deadline._high != 0:
-        return UInt64.MAX
+        return UInt64.max
     return deadline._low
 
 
 def _push_timer(timers: ArcPointer[_Cell[_TimerState]], live: Pointer[Atomic[Int], MutUntrackedOrigin], deadline: Instant, var target: _Waker):
     """Add a deadline to a root's heap, rebuilding it without stale entries past twice the live count plus 32."""
-    var guard = _lock_metadata(timers)
-    ref state = guard.cell[].slot.value()
+    var `guard` = _lock_metadata(timers)
+    ref state = `guard`.cell[].slot.value()
     state.sequence = _next_generation(state.sequence)
     state.heap.push(_Timer(deadline.copy(), state.sequence, target^))
-    if len(state.heap) > 2 * live[].load[ordering=Ordering.RELAXED]() + 32:
+    if len(state.heap) > 2 * live[].load[ordering=Ordering.relaxed]() + 32:
         var retained = BinaryHeap[_Timer]()
         while len(state.heap):
             var timer = state.heap.pop()
@@ -891,12 +891,12 @@ def _fire_due(timers: ArcPointer[_Cell[_TimerState]], now: Instant) -> Bool:
     The heap's lock is released before the waker takes its registry's lock.
     """
     while True:
-        var guard = _lock_metadata(timers)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(timers)
+        ref state = `guard`.cell[].slot.value()
         if not len(state.heap) or state.heap.peek().deadline > now:
             return False
         var timer = state.heap.pop()
-        _ = guard^
+        _ = `guard`^
         if timer.target.fire():
             return True
 
@@ -904,8 +904,8 @@ def _fire_due(timers: ArcPointer[_Cell[_TimerState]], now: Instant) -> Bool:
 def _next_deadline(timers: ArcPointer[_Cell[_TimerState]]) -> Optional[Instant]:
     """The earliest live deadline of a heap, discarding stale entries above it."""
     while True:
-        var guard = _lock_metadata(timers)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(timers)
+        ref state = `guard`.cell[].slot.value()
         if not len(state.heap):
             return None
         if state.heap.peek().target.timer_live():
@@ -929,10 +929,10 @@ struct _Registrations(Copyable):
         self._scheduler = scheduler.copy()
 
     def increment(self):
-        _ = self._scheduler[].words[].registrations.value.fetch_add[ordering=Ordering.RELEASE](1)
+        _ = self._scheduler[].words[].registrations.value.fetch_add[ordering=Ordering.release](1)
 
     def decrement(self):
-        _ = self._scheduler[].words[].registrations.value.fetch_sub[ordering=Ordering.RELEASE](1)
+        _ = self._scheduler[].words[].registrations.value.fetch_sub[ordering=Ordering.release](1)
 
 
 struct _ReadyState(Movable):
@@ -1022,7 +1022,7 @@ struct _ReadyState(Movable):
                 if not fired:
                     self.scheduler[].cancel_timer(handle)
             else:
-                _ = self.scheduler[].live_timers().fetch_sub[ordering=Ordering.RELAXED](1)
+                _ = self.scheduler[].live_timers().fetch_sub[ordering=Ordering.relaxed](1)
 
 
 def _notify(notify: Bool, scheduler: ArcPointer[_Scheduler]):
@@ -1042,12 +1042,12 @@ struct _Runtime(Copyable):
         self._cell = ArcPointer(_Cell(Atomic(UInt8(0)), Optional(_ReadyState(scheduler, fiber))))
 
     def scheduler(self) -> ArcPointer[_Scheduler]:
-        var guard = _lock_metadata(self._cell)
-        return guard.cell[].slot.value().scheduler.copy()
+        var `guard` = _lock_metadata(self._cell)
+        return `guard`.cell[].slot.value().scheduler.copy()
 
     def fiber(self) -> Int:
-        var guard = _lock_metadata(self._cell)
-        return guard.cell[].slot.value().fiber
+        var `guard` = _lock_metadata(self._cell)
+        return `guard`.cell[].slot.value().fiber
 
     def fork(self, fiber: Int) -> Self:
         """A fresh registry for another task under the same scheduler."""
@@ -1055,20 +1055,20 @@ struct _Runtime(Copyable):
 
     def attach(self, task: ArcPointer[_TaskHeader]):
         """Install the wake hook, scheduling the task now if anything is ready."""
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         state.hook = Optional(task.copy())
         var notify = False
         if state.nodes[0].first >= 0:
             notify = _schedule(task, state.scheduler)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
 
     def detach(self):
         """Remove the wake hook of a finished task, breaking the reference cycle."""
-        var guard = _lock_metadata(self._cell)
-        guard.cell[].slot.value().hook = None
+        var `guard` = _lock_metadata(self._cell)
+        `guard`.cell[].slot.value().hook = None
 
     def park(self, task: ArcPointer[_TaskHeader]):
         """End a run: requeue the task if anything in it is ready, else make it idle.
@@ -1078,22 +1078,22 @@ struct _Runtime(Copyable):
         after it and finds the task idle. Release publishes the body's writes to
         the next run.
         """
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         var notify = False
         # A notified task whose wake was consumed during the run parks: the list decides.
         if state.nodes[0].first >= 0:
-            _TaskHeader.state_of(task)[].store[ordering=Ordering.RELEASE](_SCHEDULED)
+            _TaskHeader.state_of(task)[].store[ordering=Ordering.release](_SCHEDULED)
             notify = state.scheduler[].push(task.copy())
         else:
-            _TaskHeader.state_of(task)[].store[ordering=Ordering.RELEASE](_IDLE)
+            _TaskHeader.state_of(task)[].store[ordering=Ordering.release](_IDLE)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
 
     def allocate(self, parent: Optional[_Ticket], tag: Int) -> _Ticket:
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         var parent_index = 0
         if parent:
             if not state.valid(parent.value()):
@@ -1112,13 +1112,13 @@ struct _Runtime(Copyable):
         state.nodes[index].own_ready = True
         var notify = state.wake(index)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
         return _Ticket(index, generation)
 
     def retire(self, ticket: _Ticket):
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         if not state.valid(ticket):
             abort("task registration retired twice")
         var index = ticket.index
@@ -1133,12 +1133,12 @@ struct _Runtime(Copyable):
         state.active -= 1
         var notify = state.reconcile(parent)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
 
     def begin(self, ticket: _Ticket):
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         if not state.valid(ticket):
             abort("poll of a retired registration")
         state.unlink(ticket.index)
@@ -1147,14 +1147,14 @@ struct _Runtime(Copyable):
         state.nodes[ticket.index].epoch = _next_generation(state.nodes[ticket.index].epoch)
 
     def ready(self, ticket: _Ticket) -> Bool:
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         return state.valid(ticket) and state.nodes[ticket.index].queued
 
     def next_child(self, parent: _Ticket, skip: Int = -1) -> Optional[Int]:
         """The tag of the first ready child, passing over children tagged skip."""
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         if not state.valid(parent):
             return None
         var index = state.nodes[parent.index].first
@@ -1165,8 +1165,8 @@ struct _Runtime(Copyable):
         return Optional(state.nodes[index].tag)
 
     def arm(self, ticket: _Ticket, runnable: Bool, deadline: Optional[Instant]):
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         var index = ticket.index
         if not state.valid(ticket):
             abort("arm of a retired registration")
@@ -1183,12 +1183,12 @@ struct _Runtime(Copyable):
                 # passes it to a canceling thread.
                 state.nodes[index].timer = state.scheduler[].start_timer(deadline.value(), _Waker(self._cell.copy(), ticket.copy(), epoch))
             else:
-                _ = state.scheduler[].live_timers().fetch_add[ordering=Ordering.RELAXED](1)
+                _ = state.scheduler[].live_timers().fetch_add[ordering=Ordering.relaxed](1)
         if runnable:
             state.nodes[index].own_ready = True
         var notify = state.reconcile(index)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         if deadline and not pooled:
             # The root's heap may lock registries while it rebuilds, so it is
             # reached after this lock is released.
@@ -1202,8 +1202,8 @@ struct _Runtime(Copyable):
         return self.scheduler()[].next_deadline()
 
     def waker(self, ticket: _Ticket) -> _Waker:
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         return _Waker(self._cell.copy(), ticket.copy(), state.nodes[ticket.index].epoch)
 
 
@@ -1215,34 +1215,34 @@ struct _Waker(Copyable):
     var epoch: UInt64
 
     def wake(self) -> Bool:
-        var guard = _lock_metadata(self.cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.cell)
+        ref state = `guard`.cell[].slot.value()
         if not state.valid(self.ticket) or state.nodes[self.ticket.index].epoch != self.epoch:
             return False
         state.nodes[self.ticket.index].own_ready = True
         var notify = state.wake(self.ticket.index)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
         return True
 
     def timer_live(self) -> Bool:
         """Whether the deadline armed in this epoch is still pending."""
-        var guard = _lock_metadata(self.cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.cell)
+        ref state = `guard`.cell[].slot.value()
         return state.valid(self.ticket) and state.nodes[self.ticket.index].epoch == self.epoch and Bool(state.nodes[self.ticket.index].deadline)
 
     def fire(self) -> Bool:
         """Fire the pending deadline of this epoch; false when it is stale."""
-        var guard = _lock_metadata(self.cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.cell)
+        ref state = `guard`.cell[].slot.value()
         if not state.valid(self.ticket) or state.nodes[self.ticket.index].epoch != self.epoch or not state.nodes[self.ticket.index].deadline:
             return False
         state.clear_timer(self.ticket.index, fired=True)
         state.nodes[self.ticket.index].own_ready = True
         var notify = state.wake(self.ticket.index)
         var scheduler = state.scheduler.copy()
-        _ = guard^
+        _ = `guard`^
         _notify(notify, scheduler)
         return True
 
@@ -1303,15 +1303,15 @@ struct Signal(Copyable):
         Returns:
             A generation token to pass to Wait.changed if still pending.
         """
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         return state.revision
 
     def notify(self):
         """Advance the shared revision and notify every live subscription."""
         var targets = List[_Waker]()
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         state.revision = _next_generation(state.revision)
         for entry in state.entries:
             if entry.target:
@@ -1321,13 +1321,13 @@ struct Signal(Copyable):
         for entry in state.hooks:
             if entry.hook:
                 entry.hook.value().fire()
-        _ = guard^
+        _ = `guard`^
         for target in targets:
             _ = target.wake()
 
     def _subscribe(self, revision: UInt64, target: _Waker) -> _Subscription:
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         var index = len(state.entries)
         var generation = UInt64(1)
         if len(state.free):
@@ -1338,7 +1338,7 @@ struct Signal(Copyable):
             state.entries.append(_Subscriber(generation, Optional(target.copy())))
         state.active += 1
         var changed = revision != state.revision
-        _ = guard^
+        _ = `guard`^
         if changed:
             _ = target.wake()
         return _Subscription(self.copy(), index, generation)
@@ -1352,8 +1352,8 @@ struct Signal(Copyable):
         keeps the hook's target alive until then. The subscription's index is
         negative: `-1 - i` names hook entry `i`.
         """
-        var guard = _lock_metadata(self._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self._cell)
+        ref state = `guard`.cell[].slot.value()
         var index = len(state.hooks)
         var generation = UInt64(1)
         if len(state.hooks_free):
@@ -1364,7 +1364,7 @@ struct Signal(Copyable):
             state.hooks.append(_HookSubscriber(generation, Optional(hook)))
         if revision != state.revision:
             hook.fire()
-        _ = guard^
+        _ = `guard`^
         return _Subscription(self.copy(), -1 - index, generation)
 
 
@@ -1379,8 +1379,8 @@ struct _Subscription(Movable):
     var generation: UInt64
 
     def __deinit__(deinit self):
-        var guard = _lock_metadata(self.event._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.event._cell)
+        ref state = `guard`.cell[].slot.value()
         if self.index < 0:
             var hook = -1 - self.index
             if state.hooks[hook].generation != self.generation or not state.hooks[hook].hook:

@@ -31,7 +31,7 @@ struct Pong(Movable):
         self.ready = Atomic(0)
 
 
-def pong_body(state: Pointer[Pong, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def pong_body(state: Pointer[Pong, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     try:
         state[].ready.store(1)
         for _ in range(state[].rounds):

@@ -8,7 +8,7 @@ from fp.callables import BorrowCallable
 struct Observer[V: Movable & Deinitable](BorrowCallable):
     comptime Payload = Self.V
     comptime Result = Optional[Bool]
-    def invoke(self, ref value: Self.V) capturing -> Self.Result: return Optional(True)
+    def invoke(self, ref value: Self.V) -> Self.Result: return Optional(True)
 def check(anchor: List[Int], local: List[Int]):
     var view = Span(local)
     comptime Actual = type_of(view)

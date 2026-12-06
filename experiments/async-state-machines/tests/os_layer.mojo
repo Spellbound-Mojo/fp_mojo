@@ -145,7 +145,7 @@ struct Work(Movable):
     var finished: Atomic[Int64]
 
 
-def body(state: Pointer[Work, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def body(state: Pointer[Work, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     sleep(0.005)
     for _ in range(state[].steps):
         _ = state[].shared[].fetch_add(1)

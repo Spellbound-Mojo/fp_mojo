@@ -57,7 +57,7 @@ struct TXGRaiseView[o: ImmOrigin](BorrowCallable):
     comptime Payload = Int
     comptime Result = Optional[Bool]
     comptime Failure = Span[Int, Self.o]
-    def invoke(self, ref value: Int) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref value: Int) raises Self.Failure -> Self.Result:
         raise self.failure
 
 

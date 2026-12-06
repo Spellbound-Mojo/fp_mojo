@@ -235,7 +235,7 @@ trait BorrowCallable(BorrowCallContract, Movable, Deinitable):
     Iteration predicates, `while_loop` predicates, `Result.fold` and Reader's
     `local` and `action` take one. `invoke_borrowed` calls it.
     """
-    def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         """Call with a borrowed argument.
 
         Args:
@@ -256,7 +256,7 @@ trait BorrowMutableCallable(BorrowCallContract, Movable, Deinitable):
     The payload is never consumed or retained. `invoke_borrowed_repeated`
     selects this receiver before a shared receiver when both are available.
     """
-    def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         """Call with exclusive receiver access and a borrowed payload.
 
         Args:
@@ -277,7 +277,7 @@ trait BorrowOnceCallable(BorrowCallContract, Movable, Deinitable):
     `Result.fold_once` and Reader's `action` take one. `invoke_borrowed_once`
     calls it.
     """
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         """Call once with a borrowed argument, consuming the receiver.
 
         Args:
@@ -308,7 +308,7 @@ struct _BorrowErrorProbe[P: AnyType, R: Movable & Deinitable, E: Movable & Deini
     comptime Result = Self.R
     comptime Failure = Self.E
 
-    def invoke(self, ref payload: Self.P) raises Self.E capturing -> Self.R:
+    def invoke(self, ref payload: Self.P) raises Self.E -> Self.R:
         abort()
 
 

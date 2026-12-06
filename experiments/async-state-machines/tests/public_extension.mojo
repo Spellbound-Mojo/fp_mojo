@@ -67,7 +67,7 @@ def main() raises:
         pass
     var second = raced^.finish()
     check(take_int(second^) == 42, "notification before registration is preserved")
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var duration = Duration.nanoseconds(7)
     var timed = Driver(Timed(duration.copy()), CancellationToken(), clock)
     var pending = timed.poll()
@@ -78,7 +78,7 @@ def main() raises:
         abort("valid manual advance rejected")
     while not timed.poll().completed:
         pass
-    check(take_int(timed^.finish()) == 42, "custom opaque timer completes past Int.MAX")
+    check(take_int(timed^.finish()) == 42, "custom opaque timer completes past Int.max")
     print("extension boundary: cooperative host completion, lifted leaf in Pipeline, notification before parking")
 
 

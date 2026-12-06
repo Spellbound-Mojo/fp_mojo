@@ -62,8 +62,8 @@ def owner_contracts():
     _ = heap.insert(5000, ledger.make(300))
     check(heap.len() == 41, "pack removed the marked entries")
     for i in range(60, 100):
-        check(id_of(ledger, heap.poll_expired(UInt64.MAX)) == 200 + i, "order after pack")
-    check(id_of(ledger, heap.poll_expired(UInt64.MAX)) == 300, "last after pack")
+        check(id_of(ledger, heap.poll_expired(UInt64.max)) == 200 + i, "order after pack")
+    check(id_of(ledger, heap.poll_expired(UInt64.max)) == 300, "last after pack")
     # Stealing takes due timers only and leaves the entries for the owner to retire.
     for i in range(10):
         _ = heap.insert(UInt64(i), ledger.make(310 + i))
@@ -136,12 +136,12 @@ struct TimerOwner(WstpJob):
         self.ledger.arrive_and_wait()
         for round in range(self.rounds):
             var now = UInt64(round)
-            self.rig[].clock.store[ordering=Ordering.RELEASE](now)
+            self.rig[].clock.store[ordering=Ordering.release](now)
             for _ in range(self.per_round):
                 var ticket = self.rig[].heap.insert(now + UInt64(random.below(64)), self.ledger.make(next_id))
                 next_id += 1
                 # RELEASE publishes the ticket and the slot chunk it names to cancelers.
-                self.rig[].mailbox[unsafe_offset=random.below(TimerRig.slots)].store[ordering=Ordering.RELEASE](pack_ticket(ticket))
+                self.rig[].mailbox[unsafe_offset=random.below(TimerRig.slots)].store[ordering=Ordering.release](pack_ticket(ticket))
                 if random.below(8) == 0:
                     recent.append(ticket.copy())
             while id_of(self.ledger, self.rig[].heap.poll_expired(now)) >= 0:
@@ -150,8 +150,8 @@ struct TimerOwner(WstpJob):
                 _ = id_of(self.ledger, self.rig[].heap.cancel_owned(recent.pop()))
         if self.drain:
             while self.rig[].heap.len() > 0:
-                _ = id_of(self.ledger, self.rig[].heap.poll_expired(UInt64.MAX))
-        self.rig[].done.store[ordering=Ordering.RELEASE](1)
+                _ = id_of(self.ledger, self.rig[].heap.poll_expired(UInt64.max))
+        self.rig[].done.store[ordering=Ordering.release](1)
 
 
 @fieldwise_init
@@ -169,15 +169,15 @@ struct TimerHelper(WstpJob):
         var canceled = 0
         var stolen = 0
         self.ledger.arrive_and_wait()
-        while self.rig[].done.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].done.load[ordering=Ordering.acquire]() == 0:
             if self.cancels:
                 var index = random.below(TimerRig.slots)
-                var word = self.rig[].mailbox[unsafe_offset=index].load[ordering=Ordering.ACQUIRE]()
-                if word != 0 and self.rig[].mailbox[unsafe_offset=index].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](word, 0):
+                var word = self.rig[].mailbox[unsafe_offset=index].load[ordering=Ordering.acquire]()
+                if word != 0 and self.rig[].mailbox[unsafe_offset=index].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](word, 0):
                     if id_of(self.ledger, self.rig[].heap.cancel(unpack_ticket(word))) >= 0:
                         canceled += 1
             if self.steals:
-                var now = self.rig[].clock.load[ordering=Ordering.ACQUIRE]()
+                var now = self.rig[].clock.load[ordering=Ordering.acquire]()
                 stolen += self.rig[].heap.steal_into(now, out, 8)
                 while out:
                     self.ledger.receive(out.pop())

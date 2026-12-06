@@ -309,7 +309,7 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
         """
         self._function = Optional(function^)
 
-    def function(ref self) -> ref[self._function._value] Self.F:
+    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
         """Borrow the stored native callable with the receiver's mutability.
 
         Returns:
@@ -684,7 +684,7 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
     def _unary_view[o: ImmOrigin](ref[o] self) -> Self._View[o]:
         return Self._View[o](Pointer(to=self))
 
-    def function(ref self) -> ref[self._function._value] Self.F:
+    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
         """Borrow the stored native function with the receiver's mutability.
 
         Returns:
@@ -1378,7 +1378,7 @@ struct _NativeBorrowMut[P: AnyType, R: Movable & Deinitable, F: Movable & Deinit
     comptime Payload = Self.P
     comptime Result = Self.R
     comptime Failure = Never
-    def invoke_mut(mut self, ref payload: Self.P) raises Self.Failure capturing -> Self.R:
+    def invoke_mut(mut self, ref payload: Self.P) raises Self.Failure -> Self.R:
         comptime if Self.factory:
             comptime Fn = downcast[Self.F, _Thunk[Self.R]]
             comptime assert conforms_to(Fn, _Thunk[Self.R])
@@ -1424,7 +1424,7 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
     def _borrow_view[o: ImmOrigin](ref[o] self) -> Self._BorrowView[o]:
         return Self._BorrowView[o](Pointer(to=self))
 
-    def function(ref self) -> ref[self._function._value] Self.F:
+    def function(ref self) -> ref[origin_of(self._function)._get_owned_interior["value"]] Self.F:
         """Borrow the stored native callback with the receiver's mutability.
 
         Returns:
@@ -1440,7 +1440,7 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
         """
         return self._function.take()
 
-    def invoke(self, ref payload: Self.P) raises Self.E capturing -> Self.R:
+    def invoke(self, ref payload: Self.P) raises Self.E -> Self.R:
         """Invoke the stored callback while keeping the payload borrowed.
 
         Args:
@@ -1989,7 +1989,7 @@ struct _NativeBorrowRef[P: AnyType, R: Movable & Deinitable, E: Movable & Deinit
     comptime Result = Self.R
     comptime Failure = Self.E
     var function: Pointer[Self.F, Self.o]
-    def invoke(self, ref payload: Self.P) raises Self.E capturing -> Self.R:
+    def invoke(self, ref payload: Self.P) raises Self.E -> Self.R:
         return _call_native_borrow[Self.P, Self.R, Self.E, Self.F, Self.raising](self.function[], payload)
 
 

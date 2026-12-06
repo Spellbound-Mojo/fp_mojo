@@ -12,7 +12,7 @@ struct Inspect(BorrowOnceCallable):
     comptime Result = Token
     comptime Failure = Never
     var capture: Token
-    def invoke_once(deinit self, ref value: Token) capturing -> Token:
+    def invoke_once(deinit self, ref value: Token) -> Token:
         value.trace[].calls += 1
         value.trace[].factories += value.trace[].drops[value.id]
         return self.capture^
@@ -24,7 +24,7 @@ struct Fail(BorrowOnceCallable):
     comptime Result = Token
     comptime Failure = Token
     var capture: Token
-    def invoke_once(deinit self, ref value: Token) raises Token capturing -> Token:
+    def invoke_once(deinit self, ref value: Token) raises Token -> Token:
         value.trace[].calls += 1
         value.trace[].factories += value.trace[].drops[value.id]
         raise self.capture^
@@ -39,7 +39,7 @@ struct Count(BorrowOnceCallable):
     comptime Result = Int
     comptime Failure = Never
     var capture: Token
-    def invoke_once(deinit self, ref value: Token) capturing -> Int:
+    def invoke_once(deinit self, ref value: Token) -> Int:
         value.trace[].calls += 1
         return value.id
 

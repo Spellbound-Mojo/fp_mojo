@@ -24,7 +24,7 @@ def main() raises:
     var values: List[Int] = [1, 2, 3]
     assert_equal(fold_left(iter(values), 0, add), 6)
     assert_equal(len(values), 3)
-    var mapped = map[double](values)
+    var mapped = map(values, double)
     assert_equal(fold_left(mapped^, 0, add), 12)
     var first: List[Int] = [1, 2]
     var second: List[Int] = [3, 4]

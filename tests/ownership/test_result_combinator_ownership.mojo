@@ -28,7 +28,7 @@ struct RCOProject(BorrowOnceCallable):
     var fail: Bool
     comptime Payload = RCOwner
     comptime Result = Result[RCOwner, RCOwner]
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Never  -> Self.Result:
         if self.fail: return Err(self.output^)
         return Ok(self.output^)
 
@@ -47,7 +47,7 @@ struct RCOInspect(BorrowOnceCallable):
     var calls: ArcPointer[Int]
     comptime Payload = RCOwner
     comptime Result = RCOwner
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Never  -> Self.Result:
         self.calls[] += 1
         return self.output^
 

@@ -98,7 +98,7 @@ struct _Cons[S: _Signature, Rest: _ClauseSet](_ClauseSet):
     """A clause followed by the remaining clauses."""
 
     comptime count = 1 + Self.Rest.count
-    comptime Sig[j: Int]: _Signature = Self.S if j == 0 else Self.Rest.Sig[j - 1]
+    comptime Sig[j: Int]: _Signature = downcast[Self.S if j == 0 else Self.Rest.Sig[j - 1], _Signature]
     var head: Self.S.Fn
     var rest: Self.Rest
 
@@ -107,10 +107,14 @@ struct _Cons[S: _Signature, Rest: _ClauseSet](_ClauseSet):
         self.rest = rest^
 
     def function[j: Int](self) -> Self.Sig[j].Fn:
+        return self._function_as[j, Self.Sig[j].Fn]()
+
+    def _function_as[j: Int, Fn: ImplicitlyCopyable & Deinitable](self) -> Fn:
+        # Bind the exact function type before refining the conditional signature.
         comptime if j == 0:
-            return rebind[Self.Sig[j].Fn](self.head)
+            return rebind[Fn](self.head)
         else:
-            return rebind[Self.Sig[j].Fn](self.rest.function[j - 1]())
+            return rebind[Fn](self.rest.function[j - 1]())
 
 
 def _call[C: _ClauseSet, j: Int, E: Value](clauses: C, a: C.Sig[j].First) raises E -> C.Sig[j].Out:
@@ -978,7 +982,7 @@ def _unwind_fast[
                             acc = res^
                             break
                         values.push(acc^)
-                        rebind[Int](frames.top()) = word | _PACKED_SECOND_BIT
+                        frames.top() = rebind[type_of(frames.top())](word | _PACKED_SECOND_BIT)
                         cur_raw = next_raw
                         return None
                     var hit_second = True
@@ -1029,7 +1033,7 @@ def _unwind_fast[
                                 else:
                                     values.push(acc^)
                                     comptime if packed:
-                                        rebind[Int](frames.top()) |= _PACKED_SECOND_BIT
+                                        frames.top() = rebind[type_of(frames.top())](rebind[Int](frames.top()) | _PACKED_SECOND_BIT)
                                     else:
                                         rebind[_FastFrame](frames.top()).field = UInt8(2)
                                     cur_raw = next_raw

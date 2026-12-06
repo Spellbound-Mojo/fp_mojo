@@ -113,7 +113,7 @@ def _binary_plain[A: Movable & Deinitable, T: Movable & Deinitable,
                   R: Movable & Deinitable, F: def(var A, var T) -> R, InputA: Movable & Deinitable = A,
                     InputT: Movable & Deinitable = T, Output: Movable & Deinitable = R](
     var accumulator: InputA, var value: InputT, function: F
-) capturing -> Output where InputA == A and InputT == T and Output == R:
+) -> Output where InputA == A and InputT == T and Output == R:
     return rebind_var[Output](function(rebind_var[A](accumulator^), rebind_var[T](value^)))
 
 
@@ -122,7 +122,7 @@ def _binary_raising[A: Movable & Deinitable, T: Movable & Deinitable,
                     F: def(var A, var T) raises E -> R, InputA: Movable & Deinitable = A,
                     InputT: Movable & Deinitable = T, Output: Movable & Deinitable = R](
     var accumulator: InputA, var value: InputT, function: F
-) raises E capturing -> Output where InputA == A and InputT == T and Output == R:
+) raises E -> Output where InputA == A and InputT == T and Output == R:
     comptime if E == Never:
         return rebind_var[Output](_call_native_binary[A, T, R, Never, F, True](function, rebind_var[A](accumulator^), rebind_var[T](value^)))
     else:
@@ -131,14 +131,14 @@ def _binary_raising[A: Movable & Deinitable, T: Movable & Deinitable,
 
 def _predicate_plain[T: Movable & Deinitable, R: Movable & Deinitable, F: def(T) -> R](
     value: T, function: F
-) capturing -> Bool where R == Bool:
+) -> Bool where R == Bool:
     return rebind_var[Bool](function(value))
 
 
 def _predicate_raising[T: Movable & Deinitable, E: AnyType,
                        R: Movable & Deinitable, F: def(T) raises E -> R](
     value: T, function: F
-) raises E capturing -> Bool where R == Bool:
+) raises E -> Bool where R == Bool:
     comptime if E == Never:
         return rebind_var[Bool](_call_native_borrow[T, R, Never, F, True](function, value))
     else:
@@ -147,7 +147,7 @@ def _predicate_raising[T: Movable & Deinitable, E: AnyType,
 
 def _predicate_thin[T: Movable & Deinitable, E: Movable & Deinitable](
     value: T, function: def(T) raises E thin -> Bool
-) raises E capturing -> Bool:
+) raises E -> Bool:
     # Keep plain functions thin: inflating a read predicate with an explicitly
     # bound Never error loses its closure witness on Mojo 1.2.
     return function(value)
@@ -159,7 +159,7 @@ def _control_plain[A: Movable & Deinitable, B: Movable & Deinitable,
                      InputA: Movable & Deinitable = A, InputT: Movable & Deinitable = T,
                      OutputA: Movable & Deinitable = R, OutputB: Movable & Deinitable = B](
     var accumulator: InputA, var value: InputT, function: F
-) capturing -> ControlFlow[OutputB, OutputA] where InputA == A and InputT == T and OutputA == R and OutputB == B:
+) -> ControlFlow[OutputB, OutputA] where InputA == A and InputT == T and OutputA == R and OutputB == B:
     # Keep the structural result in the signature: the compiler pin cannot
     # prove its equality through a bridge with an independent result type.
     return rebind_var[ControlFlow[OutputB, OutputA]](function(rebind_var[A](accumulator^), rebind_var[T](value^)))
@@ -171,7 +171,7 @@ def _control_raising[A: Movable & Deinitable, B: Movable & Deinitable,
                      InputA: Movable & Deinitable = A, InputT: Movable & Deinitable = T,
                      OutputA: Movable & Deinitable = R, OutputB: Movable & Deinitable = B](
     var accumulator: InputA, var value: InputT, function: F
-) raises E capturing -> ControlFlow[OutputB, OutputA] where InputA == A and InputT == T and OutputA == R and OutputB == B:
+) raises E -> ControlFlow[OutputB, OutputA] where InputA == A and InputT == T and OutputA == R and OutputB == B:
     comptime if E == Never:
         return rebind_var[ControlFlow[OutputB, OutputA]](_call_native_binary[A, T, ControlFlow[B, R], Never, F, True](function, rebind_var[A](accumulator^), rebind_var[T](value^)))
     else:
@@ -181,7 +181,7 @@ def _control_raising[A: Movable & Deinitable, B: Movable & Deinitable,
 # Terminal bridges for shared-receiver fixed-arity callables, such as partials.
 def _binary_fixed[A: Movable & Deinitable, T: Movable & Deinitable, F: Binary](
     var accumulator: A, var value: T, function: F
-) raises F.Error capturing -> A:
+) raises F.Error -> A:
     comptime assert F.First == A and F.Second == T and F.Out == A, "fold: step must take and return the accumulator"
     return rebind_var[A](function.call(rebind_var[F.First](accumulator^), rebind_var[F.Second](value^)))
 
@@ -190,7 +190,7 @@ def _binary_repeated[A: Movable & Deinitable, T: Movable & Deinitable,
                      F: BinaryContract & Movable & Deinitable, o: MutOrigin,
                      R: Movable & Deinitable = A](
     var accumulator: A, var value: T, function: Pointer[F, o]
-) raises F.Error capturing -> R:
+) raises F.Error -> R:
     # The terminal driver borrows its context. Retain an exclusive receiver
     # explicitly so mutable callbacks need neither a copy nor a native closure.
     comptime assert RepeatableBinary[F]
@@ -201,14 +201,14 @@ def _binary_repeated[A: Movable & Deinitable, T: Movable & Deinitable,
 
 def _control_fixed[A: Movable & Deinitable, B: Movable & Deinitable, T: Movable & Deinitable, F: Binary](
     var accumulator: A, var value: T, function: F
-) raises F.Error capturing -> ControlFlow[B, A]:
+) raises F.Error -> ControlFlow[B, A]:
     comptime assert F.First == A and F.Second == T and F.Out == ControlFlow[B, A], "fold_until: step must return exact ControlFlow"
     return rebind_var[ControlFlow[B, A]](function.call(rebind_var[F.First](accumulator^), rebind_var[F.Second](value^)))
 
 
 def _predicate_callable[T: Movable & Deinitable, C: BorrowCallable, E: Movable & Deinitable = C.Failure](
     value: T, function: C
-) raises E capturing -> Bool:
+) raises E -> Bool:
     comptime assert BorrowCallCompatible[E, C, T] and C.Result == Bool, "predicate: exact payload, Bool result and compatible error required"
     return rebind_var[Bool](invoke_borrowed[E](value, function))
 
@@ -216,7 +216,7 @@ def _predicate_callable[T: Movable & Deinitable, C: BorrowCallable, E: Movable &
 def _predicate_repeated[T: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable,
                         o: MutOrigin, E: Movable & Deinitable = C.Failure](
     value: T, function: Pointer[C, o]
-) raises E capturing -> Bool where BorrowCallCompatible[E, C, T] and C.Result == Bool and RepeatableBorrow[C]:
+) raises E -> Bool where BorrowCallCompatible[E, C, T] and C.Result == Bool and RepeatableBorrow[C]:
     # Lazy owners and terminal contexts retain the same exclusive receiver.
     # Invocation and error adaptation belong to the callable protocol owner.
     return rebind_var[Bool](invoke_borrowed_repeated[E](value, function[]))

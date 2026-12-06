@@ -85,7 +85,7 @@ struct ParkWorker(Movable):
                 _ = self.rig[].pipes[self.index].drain()
             except error:
                 abort(String("park failed: ", error))
-            if self.rig[].done.load[ordering=Ordering.ACQUIRE]() != 0:
+            if self.rig[].done.load[ordering=Ordering.acquire]() != 0:
                 return False
             if self.rig[].parking.after_wake(self.index):
                 if self.rig[].claims[unsafe_offset=self.index].load() != 1:
@@ -102,7 +102,7 @@ struct ParkWorker(Movable):
         var random = _Random(UInt64(self.index + 101))
         var searching = False
         var admitted = False
-        while self.rig[].done.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].done.load[ordering=Ordering.acquire]() == 0:
             var item = self.rig[].queue.pop(random)
             if item:
                 if searching:
@@ -149,7 +149,7 @@ def spin(nanoseconds: Int):
         pass
 
 
-def worker_body(state: Pointer[ParkWorker, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def worker_body(state: Pointer[ParkWorker, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     state[].run()
     return None
 
@@ -185,7 +185,7 @@ def parking_storm(bursts: Int, per_burst: Int) raises:
         while ledger.received() < next_id:
             wait_for("work submitted to parked workers was lost", False, deadline)
             sleep(0.00002)
-    rig[].done.store[ordering=Ordering.RELEASE](1)
+    rig[].done.store[ordering=Ordering.release](1)
     for i in range(WORKERS):
         _ = rig[].pipes[i].wake()
     while workers:

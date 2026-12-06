@@ -106,10 +106,10 @@ struct _Interrupt[E: Movable & Deinitable](Copyable):
 
     def returned(self):
         """The function returned: release the fiber's withdrawal if it waits."""
-        var guard = _lock_cell(self.state[])
-        guard.value().returned = True
-        var waiter = guard.value().waiter.take() if guard.value().waiter else Optional[Completion[NoneType, Self.E]]()
-        _ = guard^
+        var `guard` = _lock_cell(self.state[])
+        `guard`.value().returned = True
+        var waiter = `guard`.value().waiter.take() if `guard`.value().waiter else Optional[Completion[NoneType, Self.E]]()
+        _ = `guard`^
         if waiter:
             var unit: NoneType = None
             _ = waiter.value().complete(Optional(Result[NoneType, EffectFailure[Self.E]](Ok(unit))))
@@ -121,11 +121,11 @@ struct _Interrupt[E: Movable & Deinitable](Copyable):
         (`_park_interruptibly`), on whichever thread runs the function.
         """
         self.token.cancel()
-        var guard = _lock_cell(self.state[])
-        var done = guard.value().returned
+        var `guard` = _lock_cell(self.state[])
+        var done = `guard`.value().returned
         if not done:
-            guard.value().waiter = Optional(completion.copy())
-        _ = guard^
+            `guard`.value().waiter = Optional(completion.copy())
+        _ = `guard`^
         if done:
             var unit: NoneType = None
             _ = completion.complete(Optional(Result[NoneType, EffectFailure[Self.E]](Ok(unit))))

@@ -12,14 +12,14 @@ struct Environment(Movable):
 struct ReadEnvironment(BorrowCallable,Defaultable):
     comptime Payload=Environment
     comptime Result=Int
-    def invoke(self,ref environment:Environment) raises Never capturing -> Int:
+    def invoke(self,ref environment:Environment) raises Never -> Int:
         return environment.value
 
 @fieldwise_init
 struct ChangeEnvironment(BorrowCallable,Defaultable):
     comptime Payload=Environment
     comptime Result=Environment
-    def invoke(self,ref environment:Environment) raises Never capturing -> Environment:
+    def invoke(self,ref environment:Environment) raises Never -> Environment:
         return Environment(environment.value+2)
 
 def next_value(var value:Int)->type_of(pure[Reader[Environment]](Int())):

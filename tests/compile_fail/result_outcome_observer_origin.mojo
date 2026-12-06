@@ -6,7 +6,7 @@ struct RORejectedObserver[A: Movable & Deinitable, B: Movable & Deinitable](Borr
     var error: Self.B
     comptime Payload = Result[Int, Self.A]
     comptime Result = Result[Int, Self.B]
-    def invoke_once(deinit self, ref value: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: Self.Payload) raises Never -> Self.Result:
         return Err(self.error^)
 def mismatch(left: List[Int], right: List[Int]):
     var a = Span(left)

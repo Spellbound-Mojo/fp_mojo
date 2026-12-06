@@ -18,7 +18,7 @@ struct DeferredObserver(BorrowOnceCallable):
     comptime Payload = Result[SOOwner, SOOwner]
     comptime Result = Deferred.Pure[SOOwner]
     comptime Failure = Int
-    def invoke_once(deinit self, ref outcome: Self.Payload) raises Int capturing -> Self.Result:
+    def invoke_once(deinit self, ref outcome: Self.Payload) raises Int -> Self.Result:
         self.calls[] += 1
         if self.mode == 2: raise 753
         if self.mode == 1: return Deferred.fail[SOOwner](self.token^)

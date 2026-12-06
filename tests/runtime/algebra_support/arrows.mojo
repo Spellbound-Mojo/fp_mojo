@@ -9,14 +9,14 @@ struct ReadStep(BorrowOnceCallable):
     var item:Int
     comptime Payload=Int
     comptime Result=Int
-    def invoke_once(deinit self,ref environment:Int) raises Never capturing ->Int:
+    def invoke_once(deinit self,ref environment:Int) raises Never ->Int:
         return self.item+environment
 
 @fieldwise_init
 struct ReadInt(BorrowCallable,Defaultable):
     comptime Payload=Int
     comptime Result=Int
-    def invoke(self,ref value:Int) raises Never capturing ->Int:
+    def invoke(self,ref value:Int) raises Never ->Int:
         return value
 
 @fieldwise_init

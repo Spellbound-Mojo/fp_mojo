@@ -33,7 +33,7 @@ comptime _Action[V: Movable & Deinitable] = downcast[V, ReaderAction]
 # changes its type. Keep this check in a public
 # where clause: body-level equality assertions erase origin distinctions on
 # Mojo 1.1 and cannot protect the temporary local environment.
-comptime _LocalIndependent[V: ReaderAction] = V.Out[ImmUntrackedOrigin] == V.Out[ImmutAnyOrigin] and V.Error[ImmUntrackedOrigin] == V.Error[ImmutAnyOrigin] and V._RunCompatible[ImmUntrackedOrigin] and V._RunCompatible[ImmutAnyOrigin]
+comptime _LocalIndependent[V: ReaderAction] = V.Out[ImmUntrackedOrigin] == V.Out[ImmAnyOrigin] and V.Error[ImmUntrackedOrigin] == V.Error[ImmAnyOrigin] and V._RunCompatible[ImmUntrackedOrigin] and V._RunCompatible[ImmAnyOrigin]
 
 
 @fieldwise_init
@@ -444,7 +444,7 @@ struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _LocalLifting
     comptime LocalCompatible[V: Movable & Deinitable] = Self.CarrierCompatible[V] and _LocalIndependent[_Action[V]]
     comptime Localized[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = _ReaderLocal[Self.M, downcast[Self.R, Movable & Deinitable], _Action[V], F]
     comptime LocalError[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Never
-    comptime _HoistCompatible[V: Movable & Deinitable, H: _CarrierOp] = Self.CarrierCompatible[V] and H.Compatible[_Action[V].Out[ImmUntrackedOrigin]] and H.Compatible[_Action[V].Out[ImmutAnyOrigin]] and _ErrorCompatible[_CommonError[_Action[V].Error[ImmUntrackedOrigin], H.Error[_Action[V].Out[ImmUntrackedOrigin]]], H.Error[_Action[V].Out[ImmUntrackedOrigin]]] and _ErrorCompatible[_CommonError[_Action[V].Error[ImmutAnyOrigin], H.Error[_Action[V].Out[ImmutAnyOrigin]]], H.Error[_Action[V].Out[ImmutAnyOrigin]]]
+    comptime _HoistCompatible[V: Movable & Deinitable, H: _CarrierOp] = Self.CarrierCompatible[V] and H.Compatible[_Action[V].Out[ImmUntrackedOrigin]] and H.Compatible[_Action[V].Out[ImmAnyOrigin]] and _ErrorCompatible[_CommonError[_Action[V].Error[ImmUntrackedOrigin], H.Error[_Action[V].Out[ImmUntrackedOrigin]]], H.Error[_Action[V].Out[ImmUntrackedOrigin]]] and _ErrorCompatible[_CommonError[_Action[V].Error[ImmAnyOrigin], H.Error[_Action[V].Out[ImmAnyOrigin]]], H.Error[_Action[V].Out[ImmAnyOrigin]]]
     comptime _HoistedAs[A: Movable & Deinitable, V: Movable & Deinitable, H: _CarrierOp, Target: ReaderFamily] = _ReaderHoist[A, _Action[V], H, Target]
     comptime _Hoisted[A: Movable & Deinitable, V: Movable & Deinitable, H: _CarrierOp] = Self._HoistedAs[A,V,H,Self]
     comptime _HoistError[A: Movable & Deinitable, V: Movable & Deinitable, H: _CarrierOp] = Never
@@ -457,7 +457,7 @@ struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _LocalLifting
     def _hoist_as[A: Movable & Deinitable, V: Movable & Deinitable, H: _CarrierOp, Target: ReaderFamily](var op: H, var value: V) -> Self._HoistedAs[A,V,H,Target]:
         return Self._HoistedAs[A,V,H,Target](rebind_var[_Action[V]](value^),op^)
 
-    comptime _ScopeCompatible[C: Local, V: Movable & Deinitable] = Self.CarrierCompatible[V] and C.LocalCompatible[_Action[V].Out[ImmUntrackedOrigin]] and C.LocalCompatible[_Action[V].Out[ImmutAnyOrigin]]
+    comptime _ScopeCompatible[C: Local, V: Movable & Deinitable] = Self.CarrierCompatible[V] and C.LocalCompatible[_Action[V].Out[ImmUntrackedOrigin]] and C.LocalCompatible[_Action[V].Out[ImmAnyOrigin]]
     comptime _Scoped[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Hoisted[Self.Element[V], V, _LocalOp[C, F]]
     comptime _ScopeError[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Never
 
@@ -514,7 +514,7 @@ struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _LocalLifting
     # when present; an error-mapping-only base uses its own exact witness.
     comptime Failure = Self._Errors.Failure if conforms_to(Self.M, ApplicativeError) else Self._Mapping.Failure
     comptime _ErrorCarrier[V: Movable & Deinitable] = Self.CarrierCompatible[V]
-    comptime ErrorCarrierCompatible[V: Movable & Deinitable] = (Self._Mapping.ErrorCarrierCompatible[_Action[V].Out[ImmUntrackedOrigin]] and Self._Mapping.ErrorCarrierCompatible[_Action[V].Out[ImmutAnyOrigin]]) if Self.CarrierCompatible[V] else False
+    comptime ErrorCarrierCompatible[V: Movable & Deinitable] = (Self._Mapping.ErrorCarrierCompatible[_Action[V].Out[ImmUntrackedOrigin]] and Self._Mapping.ErrorCarrierCompatible[_Action[V].Out[ImmAnyOrigin]]) if Self.CarrierCompatible[V] else False
     # A base may map into a non-Monad. Retain that real candidate for normal
     # target rejection; only an actual Monad can be wrapped in this layer.
     comptime _DefaultErrorBase[A: Movable & Deinitable, E: Movable & Deinitable] = Self._Mapping.DefaultErrorTarget[A,E]

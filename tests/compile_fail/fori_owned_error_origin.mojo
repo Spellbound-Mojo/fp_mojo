@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: identical(o, origin_of(local)) and identical(origin_of(o), origin_of(local))
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.control import fori_loop
 from fluent_fold_support import Step, Once, Bare
 def wrong[o: ImmOrigin](ref[o] owner: String) raises Pointer[String,o] -> Int:

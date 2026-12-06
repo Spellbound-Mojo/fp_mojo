@@ -90,7 +90,7 @@ struct _Calls(Copyable):
         self._count = ArcPointer(_PaddedCount())
 
     def begin(self):
-        _ = self._count[].value.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self._count[].value.fetch_add[ordering=Ordering.relaxed](1)
 
     def begin_below(self, limit: Int) -> Bool:
         """Count one more call unless `limit` are in flight; a full count is refused after one read.
@@ -99,18 +99,18 @@ struct _Calls(Copyable):
         and orders no data. A racing pair may both pass the read; the loser
         of the increment sees the count over the limit and undoes it.
         """
-        if self._count[].value.load[ordering=Ordering.RELAXED]() >= limit:
+        if self._count[].value.load[ordering=Ordering.relaxed]() >= limit:
             return False
-        if self._count[].value.fetch_add[ordering=Ordering.RELAXED](1) >= limit:
-            _ = self._count[].value.fetch_sub[ordering=Ordering.RELAXED](1)
+        if self._count[].value.fetch_add[ordering=Ordering.relaxed](1) >= limit:
+            _ = self._count[].value.fetch_sub[ordering=Ordering.relaxed](1)
             return False
         return True
 
     def end(self):
-        _ = self._count[].value.fetch_sub[ordering=Ordering.RELEASE](1)
+        _ = self._count[].value.fetch_sub[ordering=Ordering.release](1)
 
     def in_flight(self) -> Int:
-        return self._count[].value.load[ordering=Ordering.ACQUIRE]()
+        return self._count[].value.load[ordering=Ordering.acquire]()
 
     def wait(self):
         """Wait until every call has finished on its worker.
@@ -308,7 +308,7 @@ struct _PoolCore(Movable):
         return self._workers[]
 
     def closed(self) -> Bool:
-        return self.words().closed.load[ordering=Ordering.ACQUIRE]() != 0
+        return self.words().closed.load[ordering=Ordering.acquire]() != 0
 
     @always_inline
     def idle(self) -> ref[MutUntrackedOrigin] _Cell[List[_Parked]]:
@@ -318,38 +318,38 @@ struct _PoolCore(Movable):
 
     def _park(self, id: Int, interrupter: _Interrupter):
         """Publish an idle worker, before it re-reads the queue."""
-        var guard = _lock_cell(self.idle())
-        guard.value().append(_Parked(id, interrupter))
-        _ = guard^
+        var `guard` = _lock_cell(self.idle())
+        `guard`.value().append(_Parked(id, interrupter))
+        _ = `guard`^
 
     def _unpark(self, id: Int) -> Bool:
         """Withdraw a worker's entry; False when a submitter or close took it."""
-        var guard = _lock_cell(self.idle())
-        ref parked = guard.value()
+        var `guard` = _lock_cell(self.idle())
+        ref parked = `guard`.value()
         var found = False
         for i in range(len(parked)):
             if parked[i].id == id:
                 _ = parked.pop(i)
                 found = True
                 break
-        _ = guard^
+        _ = `guard`^
         return found
 
     def _claim(self) -> Optional[_Interrupter]:
         """Take the most recently parked worker, which is the warmest."""
-        var guard = _lock_cell(self.idle())
-        ref parked = guard.value()
+        var `guard` = _lock_cell(self.idle())
+        ref parked = `guard`.value()
         var claimed = Optional[_Interrupter]()
         if len(parked):
             claimed = Optional(parked.pop().interrupter.copy())
-        _ = guard^
+        _ = `guard`^
         return claimed^
 
     def _wake_all(self):
-        var guard = _lock_cell(self.idle())
-        var parked = guard.value().copy()
-        guard.value().clear()
-        _ = guard^
+        var `guard` = _lock_cell(self.idle())
+        var parked = `guard`.value().copy()
+        `guard`.value().clear()
+        _ = `guard`^
         for entry in parked:
             entry.interrupter.interrupt()
 
@@ -360,22 +360,22 @@ struct _PoolCore(Movable):
         whether to start a worker, so a job is never left with no worker to run
         it.
         """
-        var guard = _lock_cell(self.workers())
+        var `guard` = _lock_cell(self.workers())
         var job = self.queue.pop(random)
         if job:
             # Mojo destroys a value after its last use: keep the lock held to here.
-            _ = guard^
+            _ = `guard`^
             return _Retirement(job^, False)
-        _ = self.words().live.fetch_sub[ordering=Ordering.RELAXED](1)
-        guard.value().exited.append(id)
-        _ = guard^
+        _ = self.words().live.fetch_sub[ordering=Ordering.relaxed](1)
+        `guard`.value().exited.append(id)
+        _ = `guard`^
         return _Retirement(None, True)
 
     def live(self) -> Int:
-        return self.words().live.load[ordering=Ordering.RELAXED]()
+        return self.words().live.load[ordering=Ordering.relaxed]()
 
     def started(self) -> Int:
-        return self.words().started.load[ordering=Ordering.RELAXED]()
+        return self.words().started.load[ordering=Ordering.relaxed]()
 
     def close(self):
         """Run every queued job, then stop and join every worker.
@@ -385,12 +385,12 @@ struct _PoolCore(Movable):
         finishes its job, sees the pool closed, and exits on its own, releasing
         the pool last.
         """
-        self.words().closed.store[ordering=Ordering.SEQUENTIAL](UInt8(1))
+        self.words().closed.store[ordering=Ordering.sequential](UInt8(1))
         self._wake_all()
         var all: List[_Worker]
-        var guard = _lock_cell(self.workers())
-        all = guard.value().take_all()
-        _ = guard^
+        var `guard` = _lock_cell(self.workers())
+        all = `guard`.value().take_all()
+        _ = `guard`^
         # Each worker drains the queue, sees the flag and exits.
         while len(all):
             var worker = all.pop()
@@ -414,22 +414,22 @@ def _submit(core: ArcPointer[_PoolCore], var job: _Job):
         claimed.value().interrupt()
         return
     var joined: List[_Worker]
-    var guard = _lock_cell(core[].workers())
-    ref workers = guard.value()
+    var `guard` = _lock_cell(core[].workers())
+    ref workers = `guard`.value()
     joined = workers.take_exited()
-    if core[].words().live.load[ordering=Ordering.RELAXED]() < core[].max_workers:
+    if core[].words().live.load[ordering=Ordering.relaxed]() < core[].max_workers:
         var id = workers.next_id
         workers.next_id += 1
         try:
             var thread = OSThread(ArcPointer(_WorkerState(core.copy(), id)), _worker_main)
             workers.running.append(_Worker(id, thread^))
-            _ = core[].words().live.fetch_add[ordering=Ordering.RELAXED](1)
-            _ = core[].words().started.fetch_add[ordering=Ordering.RELAXED](1)
+            _ = core[].words().live.fetch_add[ordering=Ordering.relaxed](1)
+            _ = core[].words().started.fetch_add[ordering=Ordering.relaxed](1)
         except:
             # A running worker will take the job; with none, it would never run.
-            if core[].words().live.load[ordering=Ordering.RELAXED]() == 0:
+            if core[].words().live.load[ordering=Ordering.relaxed]() == 0:
                 abort("fp.effects: the blocking pool could not start a worker thread")
-    _ = guard^
+    _ = `guard`^
     # Joining exited workers outside the lock: they no longer need it.
     _ = joined^
 
@@ -443,7 +443,7 @@ def _open_poller() -> _Poller:
         abort("fp.effects: a blocking worker could not create its poller")
 
 
-def _worker_main(state: Pointer[_WorkerState, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def _worker_main(state: Pointer[_WorkerState, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     var owner = state[].core.take()
     var poller = _open_poller()
     _serve(owner, state[].id, Pointer(to=poller).unsafe_origin_cast[MutUntrackedOrigin]())
@@ -461,11 +461,11 @@ def _serve_adopted(owner: ArcPointer[_PoolCore], poller: Pointer[_Poller, MutUnt
     counts as live, so `close` waits for it through the closed flag, and its
     retirement's entry in the exited list matches no listed thread.
     """
-    var guard = _lock_cell(owner[].workers())
-    var id = guard.value().next_id
-    guard.value().next_id += 1
-    _ = owner[].words().live.fetch_add[ordering=Ordering.RELAXED](1)
-    _ = guard^
+    var `guard` = _lock_cell(owner[].workers())
+    var id = `guard`.value().next_id
+    `guard`.value().next_id += 1
+    _ = owner[].words().live.fetch_add[ordering=Ordering.relaxed](1)
+    _ = `guard`^
     _serve(owner, id, poller)
 
 
@@ -565,9 +565,9 @@ struct BlockingPool(Copyable, ThreadTransferable):
 
     def _parked(self) -> Int:
         """Workers on the idle list now; a hint for tests."""
-        var guard = _lock_cell(self._owner[].core[].idle())
-        var count = len(guard.value())
-        _ = guard^
+        var `guard` = _lock_cell(self._owner[].core[].idle())
+        var count = len(`guard`.value())
+        _ = `guard`^
         return count
 
 
@@ -640,7 +640,7 @@ def _publish(word: Pointer[Atomic[Int], MutUntrackedOrigin], var root: _RootBloc
     var candidate = unsafe_alloc[_RootBlocking](1)
     candidate.unsafe_write(root^)
     var expected = 0
-    if word[].compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.ACQUIRE](expected, Int(candidate)):
+    if word[].compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.acquire](expected, Int(candidate)):
         return Int(candidate)
     candidate.unsafe_deinit_pointee()
     candidate.unsafe_free()
@@ -660,7 +660,7 @@ def _install_blocking(scheduler: ArcPointer[_Scheduler], pool: Optional[Blocking
 def _root_blocking(scheduler: ArcPointer[_Scheduler]) -> _RootBlocking:
     """The running root's pool and call count, creating a private pool on first use."""
     var word = _slot(scheduler)
-    var address = word[].load[ordering=Ordering.ACQUIRE]()
+    var address = word[].load[ordering=Ordering.acquire]()
     if address == 0:
         var private: BlockingPool
         try:
@@ -677,12 +677,12 @@ def _root_blocking(scheduler: ArcPointer[_Scheduler]) -> _RootBlocking:
 def _finish_blocking(scheduler: ArcPointer[_Scheduler]):
     """Wait for the root's calls, then drop its copy of the pool; one load for a root that never blocked."""
     var word = _slot(scheduler)
-    if word[].load[ordering=Ordering.ACQUIRE]() == 0:
+    if word[].load[ordering=Ordering.acquire]() == 0:
         return
     # Atomic has no exchange: take the address with a compare-exchange to 0.
-    var address = word[].load[ordering=Ordering.ACQUIRE]()
+    var address = word[].load[ordering=Ordering.acquire]()
     while address != 0:
-        if word[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.ACQUIRE](address, 0):
+        if word[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.acquire](address, 0):
             break
     if address == 0:
         return

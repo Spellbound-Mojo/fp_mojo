@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: invalid call to '__init__': lacking evidence to prove correctness
+# error: identical(origin_of(o), ImmUntrackedOrigin)
 from fp.data import Left
 from state_machine import IO, run
 def escape[o: ImmOrigin](ref[o] owner: List[Int]) -> Span[Int, ImmUntrackedOrigin]:

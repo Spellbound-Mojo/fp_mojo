@@ -377,23 +377,23 @@ struct _Scope[E: Movable & Deinitable](Movable):
 
     def fiber(self) -> Int:
         """The diagnostic slot of the fiber whose run loop owns this scope, or -1 until known."""
-        return self.counts[].fiber.load[ordering=Ordering.RELAXED]()
+        return self.counts[].fiber.load[ordering=Ordering.relaxed]()
 
     def set_fiber(self, fiber: Int):
         """Fix the owning fiber's slot, when that fiber is admitted."""
-        self.counts[].fiber.store[ordering=Ordering.RELAXED](fiber)
+        self.counts[].fiber.store[ordering=Ordering.relaxed](fiber)
 
     def guess_fiber(self, fiber: Int) -> Int:
         """The owner's slot, taking `fiber` if none is known yet; for a scope first used before its fiber's admission."""
         var expected = -1
-        if self.counts[].fiber.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELAXED](expected, fiber):
+        if self.counts[].fiber.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.relaxed](expected, fiber):
             return fiber
         return expected
 
     def count(self) -> Int:
         # Acquire pairs with a completing child's decrement, so its published
         # outcome is visible once the count reads zero.
-        return self.counts[].children.load[ordering=Ordering.ACQUIRE]() & _LIVE_MASK
+        return self.counts[].children.load[ordering=Ordering.acquire]() & _LIVE_MASK
 
     def adopt(self, record: ArcPointer[_FiberRecord[Self.E]]) -> Bool:
         """Count and list a child; false when the scope is closed and the child must not run.
@@ -402,15 +402,15 @@ struct _Scope[E: Movable & Deinitable](Movable):
         push sees the child; a refused child is uncounted again.
         """
         # Acquire-release, as every change of the count (see child_completed).
-        var counts = self.counts[].children.fetch_add[ordering=Ordering.ACQUIRE_RELEASE](_LISTED_ONE + 1) + _LISTED_ONE + 1
+        var counts = self.counts[].children.fetch_add[ordering=Ordering.acquire_release](_LISTED_ONE + 1) + _LISTED_ONE + 1
         if self.children.push(_Child[Self.E](record.copy())):
-            _ = self.counts[].children.fetch_sub[ordering=Ordering.RELAXED](_LISTED_ONE)
+            _ = self.counts[].children.fetch_sub[ordering=Ordering.relaxed](_LISTED_ONE)
             self.child_completed()
             return False
         if counts >> 32 > 2 * (counts & _LIVE_MASK) + 8:
             var pruned = self.children.prune[_live[Self.E]]()
             # RELAXED: the listed half orders nothing.
-            _ = self.counts[].children.fetch_sub[ordering=Ordering.RELAXED](pruned.removed * _LISTED_ONE)
+            _ = self.counts[].children.fetch_sub[ordering=Ordering.relaxed](pruned.removed * _LISTED_ONE)
             if pruned.tag == _CLOSE_CANCEL:
                 for index in range(len(pruned.orphans)):
                     pruned.orphans[index].record[].token.cancel()
@@ -420,7 +420,7 @@ struct _Scope[E: Movable & Deinitable](Movable):
         """A child completed: the last one wakes a draining owner."""
         # Acquire-release orders the child's published outcome before the
         # owner's acquire load of the count.
-        if (self.counts[].children.fetch_sub[ordering=Ordering.ACQUIRE_RELEASE](1) & _LIVE_MASK) == 1:
+        if (self.counts[].children.fetch_sub[ordering=Ordering.acquire_release](1) & _LIVE_MASK) == 1:
             self.signal.notify()
 
     def close(self, tag: UInt8) -> List[_Child[Self.E]]:

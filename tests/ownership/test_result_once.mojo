@@ -46,7 +46,7 @@ struct Read(BorrowOnceCallable):
     comptime Payload = Token[2]
     comptime Result = Int
     comptime Failure = Token[2]
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure capturing -> Int:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure  -> Int:
         self.state.trace[].calls += 1
         var value = payload.value + self.state.value
         if self.fail:
@@ -78,7 +78,7 @@ struct BorrowPure(BorrowOnceCallable):
     var offset: Int
     comptime Payload = Int
     comptime Result = Int
-    def invoke_once(deinit self, ref payload: Int) raises Never capturing -> Int:
+    def invoke_once(deinit self, ref payload: Int) raises Never  -> Int:
         return payload + self.offset
 
 
@@ -87,7 +87,7 @@ struct BorrowStop(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Int
     comptime Failure = StopIteration
-    def invoke_once(deinit self, ref payload: Int) raises StopIteration capturing -> Int:
+    def invoke_once(deinit self, ref payload: Int) raises StopIteration  -> Int:
         raise StopIteration()
 
 
@@ -98,7 +98,7 @@ struct External[origin: ImmOrigin](BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Pointer[String, Self.origin]
     comptime Failure = Pointer[String, Self.origin]
-    def invoke_once(deinit self, ref payload: Int) raises Self.Failure capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Int) raises Self.Failure  -> Self.Result:
         if self.fail:
             raise self.pointer
         return self.pointer

@@ -18,7 +18,7 @@ struct AELReadSource(BorrowOnceCallable):
     var failing: Bool
     comptime Payload = Int
     comptime Result = Result[Int, String]
-    def invoke_once(deinit self, ref environment: Int) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref environment: Int) raises Never -> Self.Result:
         self.calls[] += 1
         if self.failing: return Err(String(environment))
         return Ok(environment)
@@ -29,7 +29,7 @@ struct AELRestoreRead(BorrowOnceCallable):
     var calls: ArcPointer[Int]
     comptime Payload = Int
     comptime Result = Result[Int, String]
-    def invoke_once(deinit self, ref environment: Int) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref environment: Int) raises Never -> Self.Result:
         self.calls[] += 1
         return Ok(environment + 10)
 
@@ -218,7 +218,7 @@ struct AELNestedRead(BorrowOnceCallable):
     var calls: ArcPointer[Int]
     comptime Payload = String
     comptime Result = AELInnerRead.Pure[Int]
-    def invoke_once(deinit self, ref environment: String) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref environment: String) raises Never -> Self.Result:
         self.calls[] += 1
         return pure[AELInnerRead](environment.byte_length())
 

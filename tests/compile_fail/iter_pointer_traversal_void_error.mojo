@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: value to 'String'
+# error: cannot implicitly convert
 # The plain function's exact Int error cannot leave a context that raises String.
 from fp.iteration import iterated
 def callback(var value: Int) raises Int -> Optional[Int]: raise value

@@ -109,7 +109,7 @@ struct Partial[R: Movable & Deinitable, E: Movable & Deinitable,
         comptime assert Self.Rs.length == 1
         return Self._BorrowView[o](Pointer(to=self))
 
-    def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         """Call a unary partial while borrowing its argument.
 
         Args:

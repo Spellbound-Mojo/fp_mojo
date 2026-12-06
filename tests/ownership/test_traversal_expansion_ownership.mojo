@@ -37,7 +37,7 @@ struct TXOnceDecision(BorrowOnceCallable):
     var capture: TXOwner
     comptime Payload = TXOwner
     comptime Result = Optional[Bool]
-    def invoke_once(deinit self, ref value: TXOwner) raises Never capturing -> Optional[Bool]:
+    def invoke_once(deinit self, ref value: TXOwner) raises Never -> Optional[Bool]:
         return Optional(value.name == self.capture.name)
 
 

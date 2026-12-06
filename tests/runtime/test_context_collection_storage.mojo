@@ -1,6 +1,6 @@
 """Qualify native storage transfer independently of callback admission."""
 from std.collections import Deque, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp._internal.native_collections import _empty_deque_like, _take_string_dict, _string_dict_from_native
@@ -43,7 +43,7 @@ def transfer() raises:
     source["second"] = StorageItem(2, drops)
     source["first"] = StorageItem(1, drops)
     var native = _take_string_dict(source^)
-    comptime assert type_of(native) == Dict[String, StorageItem, default_comp_time_hasher]
+    comptime assert type_of(native) == Dict[String, StorageItem, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(drops[], 0)
     var roundtrip = _string_dict_from_native(native^)
     assert_equal(drops[], 0)

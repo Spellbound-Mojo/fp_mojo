@@ -18,7 +18,7 @@ struct Once(BorrowOnceCallable):
     var present: Bool
     comptime Payload = Owner
     comptime Result = Optional[Owner]
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Never -> Self.Result:
         if self.present: return Optional(self.owner^)
         return None
 

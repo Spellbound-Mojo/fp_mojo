@@ -87,7 +87,7 @@ struct Instant(Copyable, Comparable):
 
     Compare points only within a shared clock origin. Add checked Duration
     values with after or the addition operator. The private two-word counter
-    permits ordinary timer arithmetic across Int.MAX and the low-word boundary;
+    permits ordinary timer arithmetic across Int.max and the low-word boundary;
     it does not expose arbitrary numeric construction or a wall-clock timestamp.
     Counter exhaustion, like wake-generation exhaustion, ends the runtime's
     finite operational lifetime; ordinary bounded configuration cannot approach
@@ -118,11 +118,11 @@ struct Instant(Copyable, Comparable):
         var delta = UInt64(nanoseconds)
         var high = self._high
         var low = self._low
-        if delta > UInt64.MAX - low:
-            if high == UInt64.MAX:
+        if delta > UInt64.max - low:
+            if high == UInt64.max:
                 abort("instant counter exhausted")
             high += 1
-            low = delta - (UInt64.MAX - low) - 1
+            low = delta - (UInt64.max - low) - 1
         else:
             low += delta
         return Self._make(high, low)
@@ -163,7 +163,7 @@ struct Instant(Copyable, Comparable):
         else:
             # Borrow from the high word, which is at least one here.
             high -= 1
-            low = (UInt64.MAX - earlier._low) + self._low + 1
+            low = (UInt64.max - earlier._low) + self._low + 1
         if high > 0 or low > limit:
             elapsed._nanoseconds = Duration._maximum_nanoseconds
         else:
@@ -226,7 +226,7 @@ struct SystemTime(Copyable, Comparable, Writable):
             Error: A count whose nanoseconds overflow Int.
         """
         comptime scale = 1000000000
-        if value > Int.MAX // scale or value < Int.MIN // scale:
+        if value > Int.max // scale or value < Int.min // scale:
             raise Error("system time outside supported range")
         return Self.nanoseconds(value * scale)
 
@@ -285,7 +285,7 @@ struct SystemTime(Copyable, Comparable, Writable):
         Raises:
             Error: The result lies past the supported range.
         """
-        if self._nanoseconds > Int.MAX - duration._nanoseconds:
+        if self._nanoseconds > Int.max - duration._nanoseconds:
             raise Error("system time outside supported range")
         return Self.nanoseconds(self._nanoseconds + duration._nanoseconds)
 
@@ -301,7 +301,7 @@ struct SystemTime(Copyable, Comparable, Writable):
         Raises:
             Error: The result lies before the supported range.
         """
-        if self._nanoseconds < Int.MIN + duration._nanoseconds:
+        if self._nanoseconds < Int.min + duration._nanoseconds:
             raise Error("system time outside supported range")
         return Self.nanoseconds(self._nanoseconds - duration._nanoseconds)
 

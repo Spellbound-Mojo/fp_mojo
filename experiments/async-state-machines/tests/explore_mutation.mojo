@@ -79,7 +79,7 @@ def rejected(text: String) -> Bool:
 
 def printed_form() raises:
     var empty = ScheduleTrace.parse("seed=18446744073709551615 choices=")
-    check(empty.seed() == UInt64.MAX and len(empty.choices()) == 0, "a trace without choices parses")
+    check(empty.seed() == UInt64.max and len(empty.choices()) == 0, "a trace without choices parses")
     var two = ScheduleTrace.parse("seed=7 choices=2/3,0/2")
     check(String(two) == "seed=7 choices=2/3,0/2" and two.choices() == [2, 0], "a trace prints as it parses")
     check(rejected("seed=7 choices=3/3"), "a choice must be below its count")

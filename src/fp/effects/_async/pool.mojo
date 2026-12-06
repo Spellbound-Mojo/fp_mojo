@@ -427,7 +427,7 @@ def _release_kept(target: Int, index: Int):
         _ = keep^
 
 
-def _worker_entry(boot: Pointer[_Boot, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def _worker_entry(boot: Pointer[_Boot, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     """A started worker's thread: run the loop as a searcher, as a woken worker resumes.
 
     After a hand-off it runs the call, then offers itself for reuse in the
@@ -448,9 +448,9 @@ def _worker_entry(boot: Pointer[_Boot, MutAnyOrigin]) abi("C") -> OptionalPointe
         blocked.take().execute(context)
         _serve_adopted(owner, context.poller)
         _ = poller^
-        return OptionalPointer[NoneType, MutUntrackedOrigin]()
+        return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
     _release_kept(target, index)
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 struct _SlotClaim(Copyable):
@@ -472,7 +472,7 @@ struct _SlotClaim(Copyable):
     def take(self) -> Bool:
         """Claim the slot; true for exactly one caller."""
         var expected = 0
-        return self._word[].value.compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.RELAXED](expected, 1)
+        return self._word[].value.compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.relaxed](expected, 1)
 
 
 @fieldwise_init
@@ -585,7 +585,7 @@ def _worker_poller(scheduler: ArcPointer[_Scheduler], create: Bool) -> Int:
         return 0
     var slot = Pointer[_WorkerSlot, MutUntrackedOrigin](unsafe_from_address=current)
     if not create:
-        return slot[].poller.load[ordering=Ordering.RELAXED]()
+        return slot[].poller.load[ordering=Ordering.relaxed]()
     return Int(_pool_at(target)[]._ensure_poller(slot))
 
 
@@ -664,14 +664,14 @@ struct _Pool(Movable):
             if not heap:
                 continue
             while True:
-                var timer = heap.value()[].poll_expired(UInt64.MAX)
+                var timer = heap.value()[].poll_expired(UInt64.max)
                 if not timer:
                     break
                 pending.append(timer.take())
         pending.clear()
         # Closing the thread cache joins any thread it still has, before the
         # slots, heaps and pollers go (`close_blocking` normally did already).
-        var blockers = self._words[].blockers.load[ordering=Ordering.ACQUIRE]()
+        var blockers = self._words[].blockers.load[ordering=Ordering.acquire]()
         if blockers:
             var owned = Pointer[_Blockers, MutUntrackedOrigin](unsafe_from_address=blockers)
             owned.unsafe_deinit_pointee()
@@ -679,7 +679,7 @@ struct _Pool(Movable):
         var pollers = List[Int]()
         for i in range(self._workers):
             var slot = self._slots.unsafe_offset(i)
-            pollers.append(slot[].poller.load[ordering=Ordering.ACQUIRE]())
+            pollers.append(slot[].poller.load[ordering=Ordering.acquire]())
             slot.unsafe_deinit_pointee()
         self._slots.unsafe_free()
         for i in range(self._workers):
@@ -708,16 +708,16 @@ struct _Pool(Movable):
 
     def opened_heap(self, index: Int) -> Optional[Pointer[_TimerHeapOf, MutUntrackedOrigin]]:
         """Worker `index`'s timer heap if it was opened; from any thread."""
-        if self._heaps.unsafe_offset(index)[].opened.load[ordering=Ordering.ACQUIRE]() == 0:
+        if self._heaps.unsafe_offset(index)[].opened.load[ordering=Ordering.acquire]() == 0:
             return None
         return Optional(self._heap(index))
 
     def _own_heap(self, index: Int) -> Pointer[_TimerHeapOf, MutUntrackedOrigin]:
         """Worker `index`'s timer heap, opened on first use; on that worker's thread only."""
         var timers = self._heaps.unsafe_offset(index)
-        if timers[].opened.load[ordering=Ordering.RELAXED]() == 0:
+        if timers[].opened.load[ordering=Ordering.relaxed]() == 0:
             timers[].heap = Optional(_TimerHeapOf())
-            timers[].opened.store[ordering=Ordering.RELEASE](1)
+            timers[].opened.store[ordering=Ordering.release](1)
         return self._heap(index)
 
     def dispatch(self, target: Int) -> _Dispatch:
@@ -733,7 +733,7 @@ struct _Pool(Movable):
     @always_inline
     def closing(self) -> Bool:
         """Hook (c): whether `shutdown` began; workers leave their loops."""
-        return self._words[].closing.load[ordering=Ordering.SEQUENTIAL]() != 0
+        return self._words[].closing.load[ordering=Ordering.sequential]() != 0
 
     def shutdown(self):
         """Hook (c): stop every worker, join every started thread, and drop what is left queued.
@@ -788,12 +788,12 @@ struct _Pool(Movable):
 
     def _stop_workers(self, current: Int):
         """Publish `closing`, claim the workers never started, and interrupt the others but `current`."""
-        self._words[].closing.store[ordering=Ordering.SEQUENTIAL](1)
+        self._words[].closing.store[ordering=Ordering.sequential](1)
         for i in range(self._workers):
             if self.parking.stop(i) or i == current:
                 continue
             self.parking.wait_unparked(i)
-            var address = self._slot(i)[].poller.load[ordering=Ordering.SEQUENTIAL]()
+            var address = self._slot(i)[].poller.load[ordering=Ordering.sequential]()
             if address:
                 Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)[].interrupt()
 
@@ -815,7 +815,7 @@ struct _Pool(Movable):
         drops its candidate, which started no thread. Freed with the pool.
         """
         var word = Pointer(to=self._words[].blockers).unsafe_origin_cast[MutUntrackedOrigin]()
-        var address = word[].load[ordering=Ordering.ACQUIRE]()
+        var address = word[].load[ordering=Ordering.acquire]()
         if address == 0:
             var candidate = unsafe_alloc[_Blockers](1, alignment=64)
             # Live cache threads stay below the workers plus the cap: one is
@@ -823,7 +823,7 @@ struct _Pool(Movable):
             # (at most `workers`) or a handed-off call (at most the cap).
             candidate.unsafe_write(_Blockers(self._workers + self.max_blocked, self._blocking_idle))
             var expected = 0
-            if word[].compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.ACQUIRE](expected, Int(candidate)):
+            if word[].compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.acquire](expected, Int(candidate)):
                 address = Int(candidate)
             else:
                 candidate.unsafe_deinit_pointee()
@@ -842,7 +842,7 @@ struct _Pool(Movable):
         Idempotent, and one load for a pool that never handed off; the pool's
         destruction closes the cache again.
         """
-        var address = self._words[].blockers.load[ordering=Ordering.ACQUIRE]()
+        var address = self._words[].blockers.load[ordering=Ordering.acquire]()
         if address:
             Pointer[_Blockers, MutUntrackedOrigin](unsafe_from_address=address)[].owner.core[].close()
 
@@ -891,7 +891,7 @@ struct _Pool(Movable):
                     break
                 if timer.value().fire():
                     fired += 1
-        var address = slot[].poller.load[ordering=Ordering.RELAXED]()
+        var address = slot[].poller.load[ordering=Ordering.relaxed]()
         if address:
             var poller = Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)
             if poller[].needs_poll():
@@ -939,7 +939,7 @@ struct _Pool(Movable):
                 break
         if not taken:
             return 0
-        _ = self._words[].stolen_timers.fetch_add[ordering=Ordering.RELAXED](len(taken))
+        _ = self._words[].stolen_timers.fetch_add[ordering=Ordering.relaxed](len(taken))
         var fired = 0
         for timer in taken:
             if timer.fire():
@@ -948,7 +948,7 @@ struct _Pool(Movable):
 
     def stolen_timers(self) -> Int:
         """Diagnostic: timers fired by a worker other than their heap's owner."""
-        return self._words[].stolen_timers.load[ordering=Ordering.RELAXED]()
+        return self._words[].stolen_timers.load[ordering=Ordering.relaxed]()
 
     # ===--- Notification ---=== #
 
@@ -961,9 +961,9 @@ struct _Pool(Movable):
             if not self._start(target, claimed.worker):
                 return
         else:
-            var address = self._slot(claimed.worker)[].poller.load[ordering=Ordering.ACQUIRE]()
+            var address = self._slot(claimed.worker)[].poller.load[ordering=Ordering.acquire]()
             Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)[].interrupt()
-        _ = self._words[].delivered_wakes.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self._words[].delivered_wakes.fetch_add[ordering=Ordering.relaxed](1)
         self.parking.finish_unpark(claimed.worker)
 
     def _start(self, target: Int, worker: Int) -> Bool:
@@ -979,7 +979,7 @@ struct _Pool(Movable):
             self._spawn(target, worker)
             return True
         except:
-            _ = self._words[].failed_starts.fetch_add[ordering=Ordering.RELAXED](1)
+            _ = self._words[].failed_starts.fetch_add[ordering=Ordering.relaxed](1)
             self.parking.start_failed(worker)
             return False
 
@@ -990,15 +990,15 @@ struct _Pool(Movable):
 
     def reclaimed_slots(self) -> Int:
         """Diagnostic: slots the caller as worker 0 took back after a handed-off call (`_SlotClaim`)."""
-        return self._words[].reclaimed.load[ordering=Ordering.RELAXED]()
+        return self._words[].reclaimed.load[ordering=Ordering.relaxed]()
 
     def delivered_wakes(self) -> Int:
         """Diagnostic: wakes `notify` delivered, each a claimed parked worker interrupted or a worker started."""
-        return self._words[].delivered_wakes.load[ordering=Ordering.RELAXED]()
+        return self._words[].delivered_wakes.load[ordering=Ordering.relaxed]()
 
     def failed_starts(self) -> Int:
         """Diagnostic: how many lazy starts could not create their thread."""
-        return self._words[].failed_starts.load[ordering=Ordering.RELAXED]()
+        return self._words[].failed_starts.load[ordering=Ordering.relaxed]()
 
     def start_all(self, target: Int) raises OSError:
         """Start every worker not yet started, for a runtime whose caller is not a worker.
@@ -1127,7 +1127,7 @@ struct _Pool(Movable):
         blocked^.execute(_WorkerContext(Pointer(to=poller).unsafe_origin_cast[MutUntrackedOrigin]()))
         _ = poller^
         if claim.take():
-            _ = self._words[].reclaimed.fetch_add[ordering=Ordering.RELAXED](1)
+            _ = self._words[].reclaimed.fetch_add[ordering=Ordering.relaxed](1)
             # As a replacement does (`_run_slot`): the slot is active and not
             # searching, so ask to search first. A later hand-off from here
             # recurses into this method, which returns None for `stop`.
@@ -1230,7 +1230,7 @@ struct _Pool(Movable):
 
     def _ensure_poller(self, slot: Pointer[_WorkerSlot, MutUntrackedOrigin]) -> Pointer[_Poller, MutUntrackedOrigin]:
         """The worker's poller, created on its first park and kept until the pool is destroyed."""
-        var address = slot[].poller.load[ordering=Ordering.RELAXED]()
+        var address = slot[].poller.load[ordering=Ordering.relaxed]()
         if address == 0:
             var poller = unsafe_alloc[_Poller](1)
             try:
@@ -1241,7 +1241,7 @@ struct _Pool(Movable):
             address = Int(poller)
             # SEQUENTIAL: pairs with shutdown's store of `closing` and its load
             # of this word, against this worker's later load of `closing`.
-            slot[].poller.store[ordering=Ordering.SEQUENTIAL](address)
+            slot[].poller.store[ordering=Ordering.sequential](address)
         return Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)
 
     def _park(self, target: Int, slot: Pointer[_WorkerSlot, MutUntrackedOrigin], index: Int, searching: Bool, stop: Int) -> Bool:
@@ -1320,15 +1320,15 @@ def _done_at(address: Int) -> Pointer[_RootDone, MutUntrackedOrigin]:
 
 
 def _finished(stop: Int) -> Bool:
-    return stop != 0 and _done_at(stop)[].state.load[ordering=Ordering.ACQUIRE]() == _COMPLETE
+    return stop != 0 and _done_at(stop)[].state.load[ordering=Ordering.acquire]() == _COMPLETE
 
 
 def _completing(stop: Int) -> Bool:
-    return stop != 0 and _done_at(stop)[].state.load[ordering=Ordering.SEQUENTIAL]() != _RUNNING_ROOT
+    return stop != 0 and _done_at(stop)[].state.load[ordering=Ordering.sequential]() != _RUNNING_ROOT
 
 
 def _publish_waiter(stop: Int, wake: Int):
-    _done_at(stop)[].waiter.store[ordering=Ordering.SEQUENTIAL](wake)
+    _done_at(stop)[].waiter.store[ordering=Ordering.sequential](wake)
 
 
 comptime _WAIT_SPIN_NANOSECONDS = 50_000
@@ -1351,9 +1351,9 @@ def _spin_for_done(stop: Int, parked_waits: Pointer[Atomic[Int], MutUntrackedOri
     wait that completed in the window resets it. The word is RELAXED: it
     orders no data, and concurrent callers only perturb the heuristic.
     """
-    var streak = parked_waits[].load[ordering=Ordering.RELAXED]()
+    var streak = parked_waits[].load[ordering=Ordering.relaxed]()
     if streak != 0 and streak % _WAIT_PROBE != 0:
-        _ = parked_waits[].fetch_add[ordering=Ordering.RELAXED](1)
+        _ = parked_waits[].fetch_add[ordering=Ordering.relaxed](1)
         return False
     var spins = 0
     var deadline = 0
@@ -1365,11 +1365,11 @@ def _spin_for_done(stop: Int, parked_waits: Pointer[Atomic[Int], MutUntrackedOri
         if deadline == 0:
             deadline = now + _WAIT_SPIN_NANOSECONDS
         elif now >= deadline:
-            _ = parked_waits[].fetch_add[ordering=Ordering.RELAXED](1)
+            _ = parked_waits[].fetch_add[ordering=Ordering.relaxed](1)
             return False
         sleep(0.0)
     if streak != 0:
-        parked_waits[].store[ordering=Ordering.RELAXED](0)
+        parked_waits[].store[ordering=Ordering.relaxed](0)
     return True
 
 
@@ -1384,7 +1384,7 @@ def _wait_done(stop: Int) raises OSError:
     var poller = _Poller()
     _publish_waiter(stop, poller.wake_hook().target)
     while True:
-        var state = _done_at(stop)[].state.load[ordering=Ordering.SEQUENTIAL]()
+        var state = _done_at(stop)[].state.load[ordering=Ordering.sequential]()
         if state == _COMPLETE:
             break
         if state == _COMPLETING:
@@ -1413,11 +1413,11 @@ struct _RootResult[V: Movable & Deinitable, E: Movable & Deinitable](Movable):
         """Publish the root's outcome and wake its waiter; from the worker that finished it."""
         if self.outcome.put(outcome^):
             abort("fp.effects: a pool root completed twice")
-        self.done[].state.store[ordering=Ordering.SEQUENTIAL](_COMPLETING)
-        var waiter = self.done[].waiter.load[ordering=Ordering.SEQUENTIAL]()
+        self.done[].state.store[ordering=Ordering.sequential](_COMPLETING)
+        var waiter = self.done[].waiter.load[ordering=Ordering.sequential]()
         if waiter:
             _interrupt_at(waiter)
-        self.done[].state.store[ordering=Ordering.RELEASE](_COMPLETE)
+        self.done[].state.store[ordering=Ordering.release](_COMPLETE)
 
 
 trait _RootSink(Movable, Deinitable):

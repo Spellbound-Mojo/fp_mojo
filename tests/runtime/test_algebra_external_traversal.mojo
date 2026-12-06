@@ -17,7 +17,7 @@ struct ReadBox(BorrowOnceCallable):
     var item:Int
     comptime Payload=Int
     comptime Result=Box[Int]
-    def invoke_once(deinit self,ref environment:Int) raises Never capturing ->Box[Int]:
+    def invoke_once(deinit self,ref environment:Int) raises Never ->Box[Int]:
         return Box(self.item+environment)
 
 @fieldwise_init

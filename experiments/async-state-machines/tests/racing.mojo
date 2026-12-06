@@ -66,8 +66,8 @@ def suspended_loser(cancel_parent: Bool, fail_cleanup: Bool):
         check(not outcome, "parent cancellation suppresses selected success")
     else:
         check(outcome.take()._take_ok().unwrap[Left[Int]]().into_payload() == 0, "selected success survives expected losing cancellation")
-    var guard = _lock_metadata(runtime._cell)
-    check(guard.cell[].slot.value().active == 0, "race retires every registration")
+    var `guard` = _lock_metadata(runtime._cell)
+    check(`guard`.cell[].slot.value().active == 0, "race retires every registration")
 
 
 def ownership_and_parent_cancel():

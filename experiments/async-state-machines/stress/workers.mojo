@@ -28,13 +28,13 @@ def main() raises:
         var limited = run(permits.with_permit(IO[Int, Int].pure(cycles)))
         var available = run(permits.available[Int]())
         check(limited.take()._take_ok() == cycles and available.take()._take_ok() == 2, "shared semaphore restores permits")
-        var guard = _lock_metadata(queue._source._state._cell)
-        ref values = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(queue._source._state._cell)
+        ref values = `guard`.cell[].slot.value()
         check(len(values) == 0, "shared queue drains each cycle")
         if cycles == 0:
             queue_capacity = values._capacity
         check(values._capacity == queue_capacity, "shared queue allocation capacity plateaus")
-        _ = guard^
+        _ = `guard`^
         var signal = _lock_metadata(queue._source._state._changed._cell)
         ref waiters = signal.cell[].slot.value()
         check(waiters.active == 0 and len(waiters.entries) <= 2, "queue wait registrations reused and retired")

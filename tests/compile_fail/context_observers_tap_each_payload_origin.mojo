@@ -7,7 +7,7 @@ from fp.callables import BorrowCallable
 struct ExpectedObserver[V: Movable & Deinitable](BorrowCallable):
     comptime Payload = Self.V
     comptime Result = Int
-    def invoke(self, ref value: Self.V) capturing -> Self.Result: return 1
+    def invoke(self, ref value: Self.V) -> Self.Result: return 1
 def check(anchor: List[Int], local: List[Int]):
     var actual = Span(local)
     comptime Actual = type_of(actual)

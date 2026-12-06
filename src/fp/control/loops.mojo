@@ -9,30 +9,30 @@ from fp.callables.native import NativeBorrow
 from ._loops import _while, _indexed, _for_step
 
 
-def _unary_plain[A: Movable & Deinitable, F: def(var A) -> A](function: F, var value: A) capturing -> A:
+def _unary_plain[A: Movable & Deinitable, F: def(var A) -> A](function: F, var value: A) -> A:
     return function(value^)
 
 
 def _unary_raising[A: Movable & Deinitable, E: Movable & Deinitable, F: def(var A) raises E -> A](
     function: F, var value: A
-) raises E capturing -> A:
+) raises E -> A:
     return function(value^)
 
 
-def _unary_fixed[A: Movable & Deinitable, F: Unary](function: F, var value: A) raises F.Error capturing -> A:
+def _unary_fixed[A: Movable & Deinitable, F: Unary](function: F, var value: A) raises F.Error -> A:
     comptime assert F.Arg == A and F.Out == A, "while_loop: the body must take and return the carry"
     return rebind_var[A](function.call(rebind_var[F.Arg](value^)))
 
 
 def _index_fixed[A: Movable & Deinitable, F: Binary](var index: Int, var value: A, function: F
-) raises F.Error capturing -> A:
+) raises F.Error -> A:
     comptime assert F.First == Int and F.Second == A and F.Out == A, "fori_loop: the body must take (Int, carry) and return the carry"
     return rebind_var[A](function.call(rebind_var[F.First](index), rebind_var[F.Second](value^)))
 
 
 def _indexed_repeated[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, o: MutOrigin](
     var value: A, index: Int, function: Pointer[F, o]
-) raises F.Error capturing -> A where RepeatableBinary[F]:
+) raises F.Error -> A where RepeatableBinary[F]:
     """Use the canonical repeated receiver at the existing indexed-loop boundary."""
     comptime assert F.First == Int and F.Second == A and F.Out == A, "fori_loop_mut: the body must take (Int, carry) and return the carry"
     return rebind_var[A](_binary_repeated_as[F.Error](function[], rebind_var[F.First](index), rebind_var[F.Second](value^)))
@@ -124,7 +124,7 @@ comptime _WhileBody[A: Movable & Deinitable, F: UnaryContract & Movable & Deinit
 
 def _while_repeated[A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, o: MutOrigin](
     function: Pointer[F, o], var value: A
-) raises F.Error capturing -> A where _WhileBody[A, F]:
+) raises F.Error -> A where _WhileBody[A, F]:
     """Bridge the existing loop kernel to canonical repeated receiver dispatch."""
     return rebind_var[A](_unary_repeated_as[F.Error](function[], rebind_var[F.Arg](value^)))
 

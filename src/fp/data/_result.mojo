@@ -157,12 +157,12 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         self._value = error^
 
     @always_inline
-    def _ok(ref self) -> ref[self._value] Ok[Self.T]:
+    def _ok(ref self) -> ref[origin_of(self._value)._get_owned_interior["value"]] Ok[Self.T]:
         """The `Ok` constructor; the Result must be `Ok`."""
         return self._value.unsafe_get[Ok[Self.T]]()
 
     @always_inline
-    def _err(ref self) -> ref[self._value] Err[Self.E]:
+    def _err(ref self) -> ref[origin_of(self._value)._get_owned_interior["value"]] Err[Self.E]:
         """The `Err` constructor; the Result must be `Err`."""
         return self._value.unsafe_get[Err[Self.E]]()
 
@@ -376,9 +376,9 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             The result of the callback that ran.
         """
-        def invoke_ok(var payload: Self.T, function: F) raises Never capturing -> R:
+        def invoke_ok(var payload: Self.T, function: F) raises Never -> R:
             return rebind_var[R](_call_native[A, S, Never, F, False](function, rebind_var[A](payload^)))
-        def invoke_err(var payload: Self.E, function: G) raises Never capturing -> R:
+        def invoke_err(var payload: Self.E, function: G) raises Never -> R:
             return rebind_var[R](_call_native[B, V, Never, G, False](function, rebind_var[B](payload^)))
         return _fold_result_owned[Self.T, Self.E, R, Never, Never, Never,
             Pointer[F, origin_of(on_ok)], Pointer[G, origin_of(on_err)],
@@ -429,9 +429,9 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, on_ok: F, on_err: G
     ) raises X -> R where S == R and V == R and A == Self.T and B == Self.E:
         """Consuming fold with a raising success callback."""
-        def invoke_ok(var payload: Self.T, function: F) raises X capturing -> R:
+        def invoke_ok(var payload: Self.T, function: F) raises X -> R:
             return rebind_var[R](_call_native[A, S, X, F, True](function, rebind_var[A](payload^)))
-        def invoke_err(var payload: Self.E, function: G) raises Never capturing -> R:
+        def invoke_err(var payload: Self.E, function: G) raises Never -> R:
             return rebind_var[R](_call_native[B, V, Never, G, False](function, rebind_var[B](payload^)))
         return _fold_result_owned[Self.T, Self.E, R, X, X, Never,
             Pointer[F, origin_of(on_ok)], Pointer[G, origin_of(on_err)],
@@ -445,9 +445,9 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, on_ok: F, on_err: G
     ) raises X -> R where S == R and V == R and A == Self.T and B == Self.E:
         """Consuming fold with a raising error callback."""
-        def invoke_ok(var payload: Self.T, function: F) raises Never capturing -> R:
+        def invoke_ok(var payload: Self.T, function: F) raises Never -> R:
             return rebind_var[R](_call_native[A, S, Never, F, False](function, rebind_var[A](payload^)))
-        def invoke_err(var payload: Self.E, function: G) raises X capturing -> R:
+        def invoke_err(var payload: Self.E, function: G) raises X -> R:
             return rebind_var[R](_call_native[B, V, X, G, True](function, rebind_var[B](payload^)))
         return _fold_result_owned[Self.T, Self.E, R, X, Never, X,
             Pointer[F, origin_of(on_ok)], Pointer[G, origin_of(on_err)],
@@ -461,9 +461,9 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, on_ok: F, on_err: G
     ) raises _ResultFailure[X, Y] -> R where S == R and V == R and A == Self.T and B == Self.E and (X == Never or Y == Never or X == Y):
         """Consuming fold with two raising callbacks, which raise one error type."""
-        def invoke_ok(var payload: Self.T, function: F) raises X capturing -> R:
+        def invoke_ok(var payload: Self.T, function: F) raises X -> R:
             return rebind_var[R](_call_native[A, S, X, F, True](function, rebind_var[A](payload^)))
-        def invoke_err(var payload: Self.E, function: G) raises Y capturing -> R:
+        def invoke_err(var payload: Self.E, function: G) raises Y -> R:
             return rebind_var[R](_call_native[B, V, Y, G, True](function, rebind_var[B](payload^)))
         return _fold_result_owned[Self.T, Self.E, R, _ResultFailure[X, Y], X, Y,
             Pointer[F, origin_of(on_ok)], Pointer[G, origin_of(on_err)],
@@ -721,7 +721,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             `Ok(function(value))`, or the original `Err`.
         """
-        def apply(var payload: Self.T, callback: F) raises Never capturing -> U:
+        def apply(var payload: Self.T, callback: F) raises Never -> U:
             return _call_native[A, U, Never, F, False](callback, rebind_var[A](payload^))
         return _transform_result[Self.T, Self.E, U, Self.E, Never, True, True, Self.T, U, F, apply](self^, function)
 
@@ -729,7 +729,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, function: F
     ) raises X -> Result[U, Self.E] where A == Self.T:
         """Raising form of `map`; the callback's error type is kept."""
-        def apply(var payload: Self.T, callback: F) raises X capturing -> U:
+        def apply(var payload: Self.T, callback: F) raises X -> U:
             return _call_native[A, U, X, F, True](callback, rebind_var[A](payload^))
         return _transform_result[Self.T, Self.E, U, Self.E, X, True, True, Self.T, U, F, apply](self^, function)
 
@@ -846,7 +846,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             `function(value)`, or the original `Err`.
         """
-        def apply(var payload: Self.T, callback: F) raises Never capturing -> Result[U, Self.E]:
+        def apply(var payload: Self.T, callback: F) raises Never -> Result[U, Self.E]:
             return _call_native[A, Result[U, Self.E], Never, F, False](callback, rebind_var[A](payload^))
         return _transform_result[Self.T, Self.E, U, Self.E, Never, True, False, Self.T, Result[U, Self.E], F, apply](
             self^, function)
@@ -855,7 +855,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, function: F
     ) raises X -> Result[U, Self.E] where A == Self.T:
         """Raising form of `flat_map`; the callback's error type is kept."""
-        def apply(var payload: Self.T, callback: F) raises X capturing -> Result[U, Self.E]:
+        def apply(var payload: Self.T, callback: F) raises X -> Result[U, Self.E]:
             return _call_native[A, Result[U, Self.E], X, F, True](callback, rebind_var[A](payload^))
         return _transform_result[Self.T, Self.E, U, Self.E, X, True, False, Self.T, Result[U, Self.E], F, apply](
             self^, function)
@@ -892,7 +892,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             `Err(function(error))`, or the original `Ok`.
         """
-        def apply(var payload: Self.E, callback: F) raises Never capturing -> U:
+        def apply(var payload: Self.E, callback: F) raises Never -> U:
             return rebind_var[U](_call_native[A, Q, Never, F, False](callback, rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, U, Never, False, True, Self.E, U, F, apply](self^, function)
 
@@ -900,7 +900,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, function: F
     ) raises X -> Result[Self.T, U] where A == Self.E and Q == U:
         """Raising form of `map_err`; the callback's error type is kept."""
-        def apply(var payload: Self.E, callback: F) raises X capturing -> U:
+        def apply(var payload: Self.E, callback: F) raises X -> U:
             return rebind_var[U](_call_native[A, Q, X, F, True](callback, rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, U, X, False, True, Self.E, U, F, apply](self^, function)
 
@@ -933,7 +933,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             `function(error)`, or the original `Ok`.
         """
-        def apply(var payload: Self.E, callback: F) raises Never capturing -> Result[Self.T, U]:
+        def apply(var payload: Self.E, callback: F) raises Never -> Result[Self.T, U]:
             return rebind_var[Result[Self.T, U]](_call_native[A, Q, Never, F, False](callback, rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, U, Never, False, False, Self.E, Result[Self.T, U], F, apply](
             self^, function)
@@ -942,7 +942,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         deinit self, function: F
     ) raises X -> Result[Self.T, U] where A == Self.E and Q == Result[Self.T, U]:
         """Raising form of `or_else`; the callback's error type is kept."""
-        def apply(var payload: Self.E, callback: F) raises X capturing -> Result[Self.T, U]:
+        def apply(var payload: Self.E, callback: F) raises X -> Result[Self.T, U]:
             return rebind_var[Result[Self.T, U]](_call_native[A, Q, X, F, True](callback, rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, U, X, False, False, Self.E, Result[Self.T, U], F, apply](
             self^, function)
@@ -1191,13 +1191,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def recover[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, C: def(var A) -> R](deinit self, ref[o] function: C) raises Never -> Result[Self.T, Self.E] where A == Self.E and R == Self.T:
         """Recover a stored error as a success, retaining the Result error type."""
-        def invoke_recovery(var payload: Self.E, callback: C) raises Never capturing -> Self.T:
+        def invoke_recovery(var payload: Self.E, callback: C) raises Never -> Self.T:
             return rebind_var[Self.T](callback(rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, Self.E, Never, False, True, Self.E, Self.T, C, invoke_recovery, True](self^, function)
 
     def recover[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, X: Movable & Deinitable, C: def(var A) raises X -> R](deinit self, ref[o] function: C) raises X -> Result[Self.T, Self.E] where A == Self.E and R == Self.T:
         """Recover a stored error as a success, retaining the Result error type."""
-        def invoke_recovery(var payload: Self.E, callback: C) raises X capturing -> Self.T:
+        def invoke_recovery(var payload: Self.E, callback: C) raises X -> Self.T:
             return rebind_var[Self.T](callback(rebind_var[A](payload^)))
         return _transform_result[Self.T, Self.E, Self.T, Self.E, X, False, True, Self.E, Self.T, C, invoke_recovery, True](self^, function)
 
@@ -1255,13 +1255,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def recover_if[C: BorrowCallContract & Movable & Deinitable, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Q) -> S](deinit self, var predicate: C, ref[q] function: G) raises C.Failure -> Result[Self.T, Self.E] where C.Payload == Self.E and C.Result == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C, Pointer[G, q], Q, S, Never, C.Failure, False, True, True, invoke_recovery](self^, predicate^, Pointer(to=function))
 
     def recover_if[C: BorrowCallContract & Movable & Deinitable, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, var predicate: C, ref[q] function: G) raises _CommonError[C.Failure, Y] -> Result[Self.T, Self.E] where C.Payload == Self.E and C.Result == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C, Pointer[G, q], Q, S, Y, _CommonError[C.Failure, Y], False, True, True, invoke_recovery](self^, predicate^, Pointer(to=function))
 
@@ -1275,13 +1275,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def recover_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, C: def(P) -> R, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises Never -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, Never, C, False, o], Pointer[G, q], Q, S, Never, Never, False, True, True, invoke_recovery](self^, _NativeBorrowRef[P, R, Never, C, False, o](Pointer(to=predicate)), Pointer(to=function))
 
     def recover_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, C: def(P) -> R, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[Never, Y] -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, Never, C, False, o], Pointer[G, q], Q, S, Y, _CommonError[Never, Y], False, True, True, invoke_recovery](self^, _NativeBorrowRef[P, R, Never, C, False, o](Pointer(to=predicate)), Pointer(to=function))
 
@@ -1295,13 +1295,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def recover_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(P) raises X -> R, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises X -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, X, C, True, o], Pointer[G, q], Q, S, Never, X, False, True, True, invoke_recovery](self^, _NativeBorrowRef[P, R, X, C, True, o](Pointer(to=predicate)), Pointer(to=function))
 
     def recover_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(P) raises X -> R, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[X, Y] -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, X, C, True, o], Pointer[G, q], Q, S, Y, _CommonError[X, Y], False, True, True, invoke_recovery](self^, _NativeBorrowRef[P, R, X, C, True, o](Pointer(to=predicate)), Pointer(to=function))
 
@@ -1315,13 +1315,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def recover_if[C: _BorrowViewable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises C._BorrowView[o].Failure -> Result[Self.T, Self.E] where C._BorrowView[o].Payload == Self.E and C._BorrowView[o].Result == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C._BorrowView[o], Pointer[G, q], Q, S, Never, C._BorrowView[o].Failure, False, True, True, invoke_recovery](self^, predicate._borrow_view(), Pointer(to=function))
 
     def recover_if[C: _BorrowViewable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[C._BorrowView[o].Failure, Y] -> Result[Self.T, Self.E] where C._BorrowView[o].Payload == Self.E and C._BorrowView[o].Result == Bool and Q == Self.E and S == Self.T:
         """Recover a matching stored error as a success."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C._BorrowView[o], Pointer[G, q], Q, S, Y, _CommonError[C._BorrowView[o].Failure, Y], False, True, True, invoke_recovery](self^, predicate._borrow_view(), Pointer(to=function))
 
@@ -1352,13 +1352,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def or_else_if[C: BorrowCallContract & Movable & Deinitable, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Q) -> S](deinit self, var predicate: C, ref[q] function: G) raises C.Failure -> Result[Self.T, Self.E] where C.Payload == Self.E and C.Result == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C, Pointer[G, q], Q, S, Never, C.Failure, False, False, True, invoke_recovery](self^, predicate^, Pointer(to=function))
 
     def or_else_if[C: BorrowCallContract & Movable & Deinitable, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, var predicate: C, ref[q] function: G) raises _CommonError[C.Failure, Y] -> Result[Self.T, Self.E] where C.Payload == Self.E and C.Result == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C, Pointer[G, q], Q, S, Y, _CommonError[C.Failure, Y], False, False, True, invoke_recovery](self^, predicate^, Pointer(to=function))
 
@@ -1372,13 +1372,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def or_else_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, C: def(P) -> R, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises Never -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, Never, C, False, o], Pointer[G, q], Q, S, Never, Never, False, False, True, invoke_recovery](self^, _NativeBorrowRef[P, R, Never, C, False, o](Pointer(to=predicate)), Pointer(to=function))
 
     def or_else_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, C: def(P) -> R, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[Never, Y] -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, Never, C, False, o], Pointer[G, q], Q, S, Y, _CommonError[Never, Y], False, False, True, invoke_recovery](self^, _NativeBorrowRef[P, R, Never, C, False, o](Pointer(to=predicate)), Pointer(to=function))
 
@@ -1392,13 +1392,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def or_else_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(P) raises X -> R, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises X -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, X, C, True, o], Pointer[G, q], Q, S, Never, X, False, False, True, invoke_recovery](self^, _NativeBorrowRef[P, R, X, C, True, o](Pointer(to=predicate)), Pointer(to=function))
 
     def or_else_if[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(P) raises X -> R, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[X, Y] -> Result[Self.T, Self.E] where P == Self.E and R == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, _NativeBorrowRef[P, R, X, C, True, o], Pointer[G, q], Q, S, Y, _CommonError[X, Y], False, False, True, invoke_recovery](self^, _NativeBorrowRef[P, R, X, C, True, o](Pointer(to=predicate)), Pointer(to=function))
 
@@ -1412,13 +1412,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def or_else_if[C: _BorrowViewable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Q) -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises C._BorrowView[o].Failure -> Result[Self.T, Self.E] where C._BorrowView[o].Payload == Self.E and C._BorrowView[o].Result == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Never -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C._BorrowView[o], Pointer[G, q], Q, S, Never, C._BorrowView[o].Failure, False, False, True, invoke_recovery](self^, predicate._borrow_view(), Pointer(to=function))
 
     def or_else_if[C: _BorrowViewable, o: ImmOrigin, Q: Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Q) raises Y -> S](deinit self, ref[o] predicate: C, ref[q] function: G) raises _CommonError[C._BorrowView[o].Failure, Y] -> Result[Self.T, Self.E] where C._BorrowView[o].Payload == Self.E and C._BorrowView[o].Result == Bool and Q == Self.E and S == Result[Self.T, Self.E]:
         """Continue a matching stored error with a Result."""
-        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_recovery(var payload: Q, var context: Pointer[G, q]) raises Y -> S:
             return context[](payload^)
         return _conditional_result[Self.T, Self.E, C._BorrowView[o], Pointer[G, q], Q, S, Y, _CommonError[C._BorrowView[o].Failure, Y], False, False, True, invoke_recovery](self^, predicate._borrow_view(), Pointer(to=function))
 
@@ -1511,13 +1511,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def map_both[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises C.Error -> Result[C.Out, S] where C.Arg == Self.T:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C.Out, S, C.Out, S, C.Error, Never, C.Error, C, Pointer[G, q], True, False, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err))
 
     def map_both[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises _CommonError[C.Error, Y] -> Result[C.Out, S] where C.Arg == Self.T and (C.Error == Never or Y == Never or C.Error == Y):
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C.Out, S, C.Out, S, C.Error, Y, _CommonError[C.Error, Y], C, Pointer[G, q], True, False, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err))
 
@@ -1527,57 +1527,57 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, C: def(var Self.T) -> R](deinit self, ref[o] on_ok: C, var on_err: G) raises G.Error -> Result[R, G.Out] where G.Arg == Self.E:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, G.Out, R, G.Out, Never, G.Error, G.Error, Pointer[C, o], G, True, False, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^)
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Never -> Result[R, S]:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, S, R, S, Never, Never, Never, Pointer[C, o], Pointer[G, q], True, False, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Y -> Result[R, S]:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, S, R, S, Never, Y, Y, Pointer[C, o], Pointer[G, q], True, False, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, C: def(var Self.T) -> R](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises G._View[q].Error -> Result[R, G._View[q].Out] where G._View[q].Arg == Self.E:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, G._View[q].Out, R, G._View[q].Out, Never, G._View[q].Error, G._View[q].Error, Pointer[C, o], G._View[q], True, False, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view())
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R](deinit self, ref[o] on_ok: C, var on_err: G) raises _CommonError[X, G.Error] -> Result[R, G.Out] where G.Arg == Self.E and (X == Never or G.Error == Never or X == G.Error):
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, G.Out, R, G.Out, X, G.Error, _CommonError[X, G.Error], Pointer[C, o], G, True, False, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^)
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises X -> Result[R, S]:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, S, R, S, X, Never, X, Pointer[C, o], Pointer[G, q], True, False, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, Y] -> Result[R, S] where (X == Never or Y == Never or X == Y):
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, S, R, S, X, Y, _CommonError[X, Y], Pointer[C, o], Pointer[G, q], True, False, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def map_both[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, G._View[q].Error] -> Result[R, G._View[q].Out] where G._View[q].Arg == Self.E and (X == Never or G._View[q].Error == Never or X == G._View[q].Error):
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, G._View[q].Out, R, G._View[q].Out, X, G._View[q].Error, _CommonError[X, G._View[q].Error], Pointer[C, o], G._View[q], True, False, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view())
 
@@ -1587,13 +1587,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def map_both[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises C._View[o].Error -> Result[C._View[o].Out, S] where C._View[o].Arg == Self.T:
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C._View[o].Out, S, C._View[o].Out, S, C._View[o].Error, Never, C._View[o].Error, C._View[o], Pointer[G, q], True, False, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err))
 
     def map_both[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[C._View[o].Error, Y] -> Result[C._View[o].Out, S] where C._View[o].Arg == Self.T and (C._View[o].Error == Never or Y == Never or C._View[o].Error == Y):
         """Transform either payload, preserving its Result constructor."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C._View[o].Out, S, C._View[o].Out, S, C._View[o].Error, Y, _CommonError[C._View[o].Error, Y], C._View[o], Pointer[G, q], True, False, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err))
 
@@ -1624,13 +1624,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises C.Error -> Result[C.Out, Self.E] where C.Arg == Self.T and C.Out == S:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C.Out, Self.E, C.Out, S, C.Error, Never, C.Error, C, Pointer[G, q], True, True, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err))
 
     def redeem[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises _CommonError[C.Error, Y] -> Result[C.Out, Self.E] where C.Arg == Self.T and C.Out == S and (C.Error == Never or Y == Never or C.Error == Y):
         """Turn either branch into a success with a common value type."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C.Out, Self.E, C.Out, S, C.Error, Y, _CommonError[C.Error, Y], C, Pointer[G, q], True, True, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err))
 
@@ -1640,57 +1640,57 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, C: def(var Self.T) -> R](deinit self, ref[o] on_ok: C, var on_err: G) raises G.Error -> Result[R, Self.E] where G.Arg == Self.E and R == G.Out:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, G.Out, Never, G.Error, G.Error, Pointer[C, o], G, True, True, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^)
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Never -> Result[R, Self.E] where R == S:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, S, Never, Never, Never, Pointer[C, o], Pointer[G, q], True, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Y -> Result[R, Self.E] where R == S:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, S, Never, Y, Y, Pointer[C, o], Pointer[G, q], True, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, C: def(var Self.T) -> R](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises G._View[q].Error -> Result[R, Self.E] where G._View[q].Arg == Self.E and R == G._View[q].Out:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, G._View[q].Out, Never, G._View[q].Error, G._View[q].Error, Pointer[C, o], G._View[q], True, True, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view())
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R](deinit self, ref[o] on_ok: C, var on_err: G) raises _CommonError[X, G.Error] -> Result[R, Self.E] where G.Arg == Self.E and R == G.Out and (X == Never or G.Error == Never or X == G.Error):
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, G.Out, X, G.Error, _CommonError[X, G.Error], Pointer[C, o], G, True, True, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^)
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises X -> Result[R, Self.E] where R == S:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, S, X, Never, X, Pointer[C, o], Pointer[G, q], True, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, Y] -> Result[R, Self.E] where R == S and (X == Never or Y == Never or X == Y):
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, S, X, Y, _CommonError[X, Y], Pointer[C, o], Pointer[G, q], True, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err))
 
     def redeem[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, G._View[q].Error] -> Result[R, Self.E] where G._View[q].Arg == Self.E and R == G._View[q].Out and (X == Never or G._View[q].Error == Never or X == G._View[q].Error):
         """Turn either branch into a success with a common value type."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return _result_both[Self.T, Self.E, R, Self.E, R, G._View[q].Out, X, G._View[q].Error, _CommonError[X, G._View[q].Error], Pointer[C, o], G._View[q], True, True, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view())
 
@@ -1700,13 +1700,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises C._View[o].Error -> Result[C._View[o].Out, Self.E] where C._View[o].Arg == Self.T and C._View[o].Out == S:
         """Turn either branch into a success with a common value type."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C._View[o].Out, Self.E, C._View[o].Out, S, C._View[o].Error, Never, C._View[o].Error, C._View[o], Pointer[G, q], True, True, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err))
 
     def redeem[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[C._View[o].Error, Y] -> Result[C._View[o].Out, Self.E] where C._View[o].Arg == Self.T and C._View[o].Out == S and (C._View[o].Error == Never or Y == Never or C._View[o].Error == Y):
         """Turn either branch into a success with a common value type."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return _result_both[Self.T, Self.E, C._View[o].Out, Self.E, C._View[o].Out, S, C._View[o].Error, Y, _CommonError[C._View[o].Error, Y], C._View[o], Pointer[G, q], True, True, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err))
 
@@ -1737,13 +1737,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem_with[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises C.Error -> C.Out where C.Arg == Self.T and C.Out == S:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[C.Out](_result_both[Self.T, Self.E, downcast[C.Out, _ResultType].Value, downcast[C.Out, _ResultType].Error, C.Out, S, C.Error, Never, C.Error, C, Pointer[G, q], False, True, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err)))
 
     def redeem_with[C: UnaryContract & Movable & Deinitable, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, var on_ok: C, ref[q] on_err: G) raises _CommonError[C.Error, Y] -> C.Out where C.Arg == Self.T and C.Out == S and (C.Error == Never or Y == Never or C.Error == Y):
         """Continue either branch with the selected handler Result."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[C.Out](_result_both[Self.T, Self.E, downcast[C.Out, _ResultType].Value, downcast[C.Out, _ResultType].Error, C.Out, S, C.Error, Y, _CommonError[C.Error, Y], C, Pointer[G, q], False, True, _call_transform[Self.T, C], invoke_on_err](self^, on_ok^, Pointer(to=on_err)))
 
@@ -1753,57 +1753,57 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, C: def(var Self.T) -> R, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, var on_err: G) raises G.Error -> R where R == Result[U, V] and G.Arg == Self.E and R == G.Out:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, G.Out, Never, G.Error, G.Error, Pointer[C, o], G, False, True, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, G: def(var Self.E) -> S, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Never -> R where R == Result[U, V] and R == S:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, S, Never, Never, Never, Pointer[C, o], Pointer[G, q], False, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err)))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, C: def(var Self.T) -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises Y -> R where R == Result[U, V] and R == S:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, S, Never, Y, Y, Pointer[C, o], Pointer[G, q], False, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err)))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, C: def(var Self.T) -> R, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises G._View[q].Error -> R where R == Result[U, V] and G._View[q].Arg == Self.E and R == G._View[q].Out:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises Never -> R:
             return context[](rebind_var[Self.T](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, G._View[q].Out, Never, G._View[q].Error, G._View[q].Error, Pointer[C, o], G._View[q], False, True, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view()))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, G: UnaryContract & Movable & Deinitable, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, var on_err: G) raises _CommonError[X, G.Error] -> R where R == Result[U, V] and G.Arg == Self.E and R == G.Out and (X == Never or G.Error == Never or X == G.Error):
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, G.Out, X, G.Error, _CommonError[X, G.Error], Pointer[C, o], G, False, True, invoke_on_ok, _call_transform[Self.E, G]](self^, Pointer(to=on_ok), on_err^))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, G: def(var Self.E) -> S, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises X -> R where R == Result[U, V] and R == S:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, S, X, Never, X, Pointer[C, o], Pointer[G, q], False, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err)))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, Y] -> R where R == Result[U, V] and R == S and (X == Never or Y == Never or X == Y):
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, S, X, Y, _CommonError[X, Y], Pointer[C, o], Pointer[G, q], False, True, invoke_on_ok, invoke_on_err](self^, Pointer(to=on_ok), Pointer(to=on_err)))
 
     def redeem_with[R: Movable & Deinitable, o: ImmOrigin, G: _UnaryViewable, q: ImmOrigin, //, X: Movable & Deinitable, C: def(var Self.T) raises X -> R, U: Movable & Deinitable = downcast[R, _ResultType].Value, V: Movable & Deinitable = downcast[R, _ResultType].Error](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[X, G._View[q].Error] -> R where R == Result[U, V] and G._View[q].Arg == Self.E and R == G._View[q].Out and (X == Never or G._View[q].Error == Never or X == G._View[q].Error):
         """Continue either branch with the selected handler Result."""
-        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X capturing -> R:
+        def invoke_on_ok(var payload: Self.T, var context: Pointer[C, o]) raises X -> R:
             return context[](rebind_var[Self.T](payload^))
         return rebind_var[R](_result_both[Self.T, Self.E, downcast[R, _ResultType].Value, downcast[R, _ResultType].Error, R, G._View[q].Out, X, G._View[q].Error, _CommonError[X, G._View[q].Error], Pointer[C, o], G._View[q], False, True, invoke_on_ok, _call_transform[Self.E, G._View[q]]](self^, Pointer(to=on_ok), on_err._unary_view()))
 
@@ -1813,13 +1813,13 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
 
     def redeem_with[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, G: def(var Self.E) -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises C._View[o].Error -> C._View[o].Out where C._View[o].Arg == Self.T and C._View[o].Out == S:
         """Continue either branch with the selected handler Result."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Never -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[C._View[o].Out](_result_both[Self.T, Self.E, downcast[C._View[o].Out, _ResultType].Value, downcast[C._View[o].Out, _ResultType].Error, C._View[o].Out, S, C._View[o].Error, Never, C._View[o].Error, C._View[o], Pointer[G, q], False, True, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err)))
 
     def redeem_with[C: _UnaryViewable, o: ImmOrigin, S: Movable & Deinitable, q: ImmOrigin, //, Y: Movable & Deinitable, G: def(var Self.E) raises Y -> S](deinit self, ref[o] on_ok: C, ref[q] on_err: G) raises _CommonError[C._View[o].Error, Y] -> C._View[o].Out where C._View[o].Arg == Self.T and C._View[o].Out == S and (C._View[o].Error == Never or Y == Never or C._View[o].Error == Y):
         """Continue either branch with the selected handler Result."""
-        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y capturing -> S:
+        def invoke_on_err(var payload: Self.E, var context: Pointer[G, q]) raises Y -> S:
             return context[](rebind_var[Self.E](payload^))
         return rebind_var[C._View[o].Out](_result_both[Self.T, Self.E, downcast[C._View[o].Out, _ResultType].Value, downcast[C._View[o].Out, _ResultType].Error, C._View[o].Out, S, C._View[o].Error, Y, _CommonError[C._View[o].Error, Y], C._View[o], Pointer[G, q], False, True, _call_transform[Self.T, C._View[o]], invoke_on_err](self^, on_ok._unary_view(), Pointer(to=on_err)))
 
@@ -2249,15 +2249,15 @@ struct _ResultConditional[C: BorrowCallContract & Movable & Deinitable, G: Movab
               P: Movable & Deinitable, Q: Movable & Deinitable,
               Y: Movable & Deinitable, X: Movable & Deinitable,
               success: Bool, wrap: Bool, wrap_ok: Bool,
-              continuation: def(var P, var Self.G) raises Y capturing -> Q](
+              continuation: def(var P, var Self.G) raises Y thin -> Q](
         deinit self, var payload: P
-    ) raises X capturing -> Result[T, E]:
+    ) raises X -> Result[T, E]:
         comptime assert P == (T if success else E)
         comptime assert Self.C.Payload == P and Self.C.Result == Bool, "Result predicate must borrow the selected payload and return Bool"
         comptime assert _ErrorCompatible[X, Self.C.Failure] and _ErrorCompatible[X, Y], "Result conditional: incompatible native errors"
-        def keep(var value: P) raises X capturing -> Result[T, E]:
+        def keep(var value: P) raises X -> Result[T, E]:
             return _transformed[T, E, P, success, True](value^)
-        def apply(var value: P, var function: Self.G) raises X capturing -> Result[T, E]:
+        def apply(var value: P, var function: Self.G) raises X -> Result[T, E]:
             try:
                 return _transformed[T, E, Q, wrap_ok, wrap](continuation(value^, function^))
             except error:
@@ -2270,7 +2270,7 @@ def _conditional_result[T: Movable & Deinitable, E: Movable & Deinitable,
                         P: Movable & Deinitable, Q: Movable & Deinitable,
                         Y: Movable & Deinitable, X: Movable & Deinitable,
                         success: Bool, wrap: Bool, wrap_ok: Bool,
-                        apply: def(var P, var G) raises Y capturing -> Q](
+                        apply: def(var P, var G) raises Y thin -> Q](
     var subject: Result[T, E], var predicate: C, var function: G
 ) raises X -> Result[T, E]:
     """Guard one owned payload, retaining it or applying a continuation.
@@ -2282,7 +2282,7 @@ def _conditional_result[T: Movable & Deinitable, E: Movable & Deinitable,
     Constructor selection and Result validation stay in _transformed.
     """
     comptime Context = _ResultConditional[C, G]
-    def invoke(var payload: P, var context: Context) raises X capturing -> Result[T, E]:
+    def invoke(var payload: P, var context: Context) raises X -> Result[T, E]:
         return context^.apply[T, E, P, Q, Y, X, success, wrap, wrap_ok, apply](payload^)
     return _transform_result_owned[T, E, T, E, X, success, False, P, Result[T, E], Context, invoke](
         subject^, Context(predicate^, function^))
@@ -2294,7 +2294,7 @@ def _transform_result[T: Movable & Deinitable, E: Movable & Deinitable,
                       U: Movable & Deinitable, V: Movable & Deinitable,
                       X: Movable & Deinitable, success: Bool, wrap: Bool,
                       P: Movable & Deinitable, Q: Movable & Deinitable, Context: AnyType,
-                      apply: def(var P, Context) raises X capturing -> Q, wrap_ok: Bool = success](
+                      apply: def(var P, Context) raises X thin -> Q, wrap_ok: Bool = success](
     var subject: Result[T, E], context: Context
 ) raises X -> Result[U, V] where (E == V if success else T == U):
     return _transform_result_owned[T,E,U,V,X,success,wrap,P,Q,Pointer[Context,origin_of(context)],
@@ -2302,15 +2302,15 @@ def _transform_result[T: Movable & Deinitable, E: Movable & Deinitable,
 
 
 def _borrowed_transform[P:Movable & Deinitable,Q:Movable & Deinitable,X:Movable & Deinitable,
-                        C:AnyType,origin:ImmOrigin,apply:def(var P,C) raises X capturing -> Q](
+                        C:AnyType,origin:ImmOrigin,apply:def(var P,C) raises X thin -> Q](
     var payload:P,var context:Pointer[C,origin]
-) raises X capturing -> Q:
+) raises X -> Q:
     return apply(payload^,context[])
 
 
 def _transform_result_owned[T:Movable & Deinitable,E:Movable & Deinitable,U:Movable & Deinitable,V:Movable & Deinitable,
                             X:Movable & Deinitable,success:Bool,wrap:Bool,P:Movable & Deinitable,Q:Movable & Deinitable,
-                            C:Movable & Deinitable,callback:def(var P,var C) raises X capturing -> Q,wrap_ok:Bool=success](
+                            C:Movable & Deinitable,callback:def(var P,var C) raises X thin -> Q,wrap_ok:Bool=success](
     var subject:Result[T,E],var context:C
 ) raises X -> Result[U,V] where (E == V if success else T == U):
     """Transform one case with `callback`; the other passes through.
@@ -2333,8 +2333,8 @@ def _fold_result_owned[T: Movable & Deinitable, E: Movable & Deinitable,
                        R: Movable & Deinitable, Z: Movable & Deinitable,
                        X: Movable & Deinitable, Y: Movable & Deinitable,
                        C: Movable & Deinitable, G: Movable & Deinitable,
-                       apply_ok: def(var T, var C) raises X capturing -> R,
-                       apply_err: def(var E, var G) raises Y capturing -> R](
+                       apply_ok: def(var T, var C) raises X thin -> R,
+                       apply_err: def(var E, var G) raises Y thin -> R](
     var subject: Result[T, E], var on_ok: C, var on_err: G
 ) raises Z -> R:
     """Select one owned payload and context; dispose of the inactive context.
@@ -2358,9 +2358,9 @@ def _transformed_call[P: Movable & Deinitable, Q: Movable & Deinitable,
                       U: Movable & Deinitable, V: Movable & Deinitable,
                       X: Movable & Deinitable, C: Movable & Deinitable,
                       success: Bool, wrap: Bool,
-                      apply: def(var P, var C) raises X capturing -> Q, A: Movable & Deinitable = P](
+                      apply: def(var P, var C) raises X thin -> Q, A: Movable & Deinitable = P](
     var payload: A, var context: C
-) raises X capturing -> Result[U, V]:
+) raises X -> Result[U, V]:
     comptime assert A == P, "Result: exact callback input required"
     return _transformed[U, V, Q, success, wrap](apply(rebind_var[P](payload^), context^))
 
@@ -2368,7 +2368,7 @@ def _transformed_call[P: Movable & Deinitable, Q: Movable & Deinitable,
 def _preserved_result[P: Movable & Deinitable, U: Movable & Deinitable,
                       V: Movable & Deinitable, success: Bool](
     var payload: P, var unused: NoneType
-) raises Never capturing -> Result[U, V]:
+) raises Never -> Result[U, V]:
     return _transformed[U, V, P, success, True](payload^)
 
 
@@ -2378,8 +2378,8 @@ def _result_both[T: Movable & Deinitable, E: Movable & Deinitable,
                  X: Movable & Deinitable, Y: Movable & Deinitable, Z: Movable & Deinitable,
                  C: Movable & Deinitable, G: Movable & Deinitable,
                  wrap: Bool, recover: Bool,
-                 apply_ok: def(var T, var C) raises X capturing -> P,
-                 apply_err: def(var E, var G) raises Y capturing -> Q](
+                 apply_ok: def(var T, var C) raises X thin -> P,
+                 apply_err: def(var E, var G) raises Y thin -> Q](
     var subject: Result[T, E], var on_ok: C, var on_err: G
 ) raises Z -> Result[U, V]:
     """Map, recover or sequence either branch through the owned fold."""
@@ -2406,7 +2406,7 @@ def _transformed[U:Movable & Deinitable,V:Movable & Deinitable,Q:Movable & Deini
 def _call_transform[P:Movable & Deinitable,F:UnaryContract & Movable & Deinitable,
                     Q:Movable & Deinitable = F.Out](
     var payload:P,var function:F
-) raises F.Error capturing -> Q:
+) raises F.Error -> Q:
     comptime assert F.Arg == P and F.Out == Q
     return rebind_var[Q](call_once(function^,rebind_var[F.Arg](payload^)))
 

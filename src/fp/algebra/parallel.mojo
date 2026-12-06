@@ -50,7 +50,7 @@ comptime _SourceElement[V: Movable & Deinitable] = downcast[_Source[V].Element, 
 # conditional conformance. A family without it projects to a target that
 # admits nothing, keeping every signature well-formed while the constraint
 # reports the rejection.
-comptime _ParOf[I: Functor]: Applicative = downcast[I, Parallel].Par if conforms_to(I, Parallel) else _UnrecognizedCarrier
+comptime _ParOf[I: Functor]: Applicative = downcast[I if conforms_to(I, Parallel) else _NotParallel, Parallel].Par
 
 
 def par_traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, //, I: Functor = _NativeFamily[F.Out], S: Traversable = downcast[_SourceFamily[V] if conforms_to(_SourceFamily[V], Traversable) else _UnrecognizedCarrier, Traversable]](

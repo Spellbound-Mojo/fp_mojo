@@ -69,7 +69,7 @@ trait CaseList:
         ...
 
     @staticmethod
-    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
+    def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior["value"]] Self.Case[i]:
         """The constructor `subject` holds; it must be constructor `i`.
 
         Parameters:
@@ -194,7 +194,7 @@ struct Cases[*Ts: Value](CaseList):
 
     @staticmethod
     @always_inline
-    def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:
+    def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior["value"]] Self.Case[i]:
         """The constructor `subject` holds; it must be constructor `i`.
 
         Parameters:

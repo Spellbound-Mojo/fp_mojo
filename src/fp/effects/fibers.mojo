@@ -25,7 +25,7 @@ struct _FiberState[P: ReaderAction](Movable):
     var context: IOContext[IOContract[Self.P].Error]
 
 
-def _worker[P: ReaderAction](state: Pointer[_FiberState[P], MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def _worker[P: ReaderAction](state: Pointer[_FiberState[P], MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     comptime assert IOContract[P].Compatible
     var program = state[].program.take()
     var context = state[].context.copy()

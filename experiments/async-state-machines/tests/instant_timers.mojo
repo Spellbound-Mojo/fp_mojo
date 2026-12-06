@@ -19,17 +19,17 @@ def advance(clock: Clock, point: Instant):
 
 
 def main() raises:
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var tick = Duration.nanoseconds(7)
     var start = clock.now()
     var driver = Driver(Sleep[Int](tick._nanoseconds), CancellationToken(), clock)
     var pending = driver.poll()
-    check(not pending.completed and not pending.runnable and pending.deadline.value() == start + tick, "entry past Int.MAX keeps its live deadline")
+    check(not pending.completed and not pending.runnable and pending.deadline.value() == start + tick, "entry past Int.max keeps its live deadline")
     advance(clock, pending.deadline.value())
     while not driver.poll().completed:
         pass
     var result = driver^.finish()
-    check(Bool(result) and result.value().is_ok(), "timer past Int.MAX completes normally")
+    check(Bool(result) and result.value().is_ok(), "timer past Int.max completes normally")
 
     var leap = Duration.nanoseconds(1000000000000000000)
     var base = start.copy()
@@ -49,4 +49,4 @@ def main() raises:
         pass
     var joined = group^.finish()
     check(Bool(joined) and joined.value().is_ok(), "both timers drain across the carry")
-    print("instant timers: entry past Int.MAX, ordered deadlines across word carry, complete child draining")
+    print("instant timers: entry past Int.max, ordered deadlines across word carry, complete child draining")

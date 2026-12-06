@@ -32,27 +32,27 @@ struct FinalizationOwnedBody(OnceThunk):
 @fieldwise_init
 struct FinalizationOwnedRead[o: ImmOrigin](OnceThunk):
     var exit: Pointer[ExitCase[FinalizationOwnedError], Self.o]
-    var guard: FinalizationOwnedGuard
+    var `guard`: FinalizationOwnedGuard
     var error_drops: ArcPointer[Int]
     comptime Out = NoneType
     comptime Error = FinalizationOwnedError
     def call_once(deinit self) raises Self.Error -> NoneType:
         if self.exit[].failure().value().errors.first().text != "body remains alive through effectful cleanup" or self.error_drops[] != 0:
             raise FinalizationOwnedError("invalid error lifetime", self.error_drops^)
-        _ = self.guard^
+        _ = self.`guard`^
         raise FinalizationOwnedError("cleanup error retained alongside body", self.error_drops^)
 
 
 @fieldwise_init
 struct FinalizationOwnedObserver(ScopedIO):
-    var guard: FinalizationOwnedGuard
+    var `guard`: FinalizationOwnedGuard
     var error_drops: ArcPointer[Int]
     comptime Input = ExitCase[FinalizationOwnedError]
     comptime Value = NoneType
     comptime Error = FinalizationOwnedError
     comptime Action[o: ImmOrigin] = DelayContract[FinalizationOwnedRead[o], FinalizationOwnedError].Out
     def build[o: ImmOrigin](deinit self, ref[o] value: Self.Input) -> Self.Action[o]:
-        return delay[FinalizationOwnedError](FinalizationOwnedRead(Pointer(to=value), self.guard^, self.error_drops^))
+        return delay[FinalizationOwnedError](FinalizationOwnedRead(Pointer(to=value), self.`guard`^, self.error_drops^))
 
 
 def main() raises:

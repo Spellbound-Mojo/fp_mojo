@@ -6,7 +6,7 @@ struct Read(BorrowCallable, Defaultable):
     comptime Payload = Int
     comptime Result = Int
     comptime Failure = String
-    def invoke(self, ref env: Int) raises String capturing -> Int: raise String("source")
+    def invoke(self, ref env: Int) raises String -> Int: raise String("source")
 def reject(value: Int) raises Int -> Int: raise value
 
 def main() raises:

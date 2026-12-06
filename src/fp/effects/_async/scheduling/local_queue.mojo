@@ -111,8 +111,8 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
         self._indices.unsafe_write(_RingIndices())
 
     def __deinit__(deinit self):
-        var real = _real_tag(self._indices[].head.load[ordering=Ordering.RELAXED]())
-        var tail = self._indices[].tail.load[ordering=Ordering.RELAXED]()
+        var real = _real_tag(self._indices[].head.load[ordering=Ordering.relaxed]())
+        var tail = self._indices[].tail.load[ordering=Ordering.relaxed]()
         while real != tail:
             self._slot(real).unsafe_deinit_pointee()
             real += 1
@@ -126,13 +126,13 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
 
     def enqueue(self, var item: Self.T, external: _ExternalQueue[Self.T], mut random: _Random):
         """Owner only: append, spilling half the ring to `external` when it is full."""
-        var tail = self._indices[].tail.load[ordering=Ordering.RELAXED]()
+        var tail = self._indices[].tail.load[ordering=Ordering.relaxed]()
         while True:
-            var head = self._indices[].head.load[ordering=Ordering.ACQUIRE]()
+            var head = self._indices[].head.load[ordering=Ordering.acquire]()
             var steal = _steal_tag(head)
             if tail - steal < UInt32(Self.capacity):
                 self._slot(tail).unsafe_write(item^)
-                self._indices[].tail.store[ordering=Ordering.RELEASE](tail + 1)
+                self._indices[].tail.store[ordering=Ordering.release](tail + 1)
                 return
             var real = _real_tag(head)
             if steal != real:
@@ -140,14 +140,14 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
                 external.push(item^, random)
                 return
             var moved = real + Self._half
-            if self._indices[].head.compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](head, _pack(moved, moved)):
+            if self._indices[].head.compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](head, _pack(moved, moved)):
                 external._push_ring(self._buffer, real, Int(Self._half), Self._mask, Self.batch, random)
             # Retry: either there is room now or the head changed under a thief.
 
     def dequeue(self) -> Optional[Self.T]:
         """Owner only: take the oldest element, or None when empty."""
-        var tail = self._indices[].tail.load[ordering=Ordering.RELAXED]()
-        var head = self._indices[].head.load[ordering=Ordering.RELAXED]()
+        var tail = self._indices[].tail.load[ordering=Ordering.relaxed]()
+        var head = self._indices[].head.load[ordering=Ordering.relaxed]()
         while True:
             var real = _real_tag(head)
             if real == tail:
@@ -155,7 +155,7 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
             var steal = _steal_tag(head)
             var following = real + 1
             var desired = _pack(following, following) if steal == real else _pack(steal, following)
-            if self._indices[].head.compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](head, desired):
+            if self._indices[].head.compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](head, desired):
                 return Optional(self._slot(real).unsafe_take_pointee())
 
     def steal_into(self, dst: Self) -> Optional[Self.T]:
@@ -170,11 +170,11 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
         this queue is empty, another steal is in progress, or `dst` is over half full.
         `dst` must be a different ring from this one.
         """
-        var dst_tail = dst._indices[].tail.load[ordering=Ordering.RELAXED]()
-        var dst_head = dst._indices[].head.load[ordering=Ordering.ACQUIRE]()
+        var dst_tail = dst._indices[].tail.load[ordering=Ordering.relaxed]()
+        var dst_head = dst._indices[].head.load[ordering=Ordering.acquire]()
         if dst_tail - _steal_tag(dst_head) > Self._half:
             return None
-        var head = self._indices[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._indices[].head.load[ordering=Ordering.relaxed]()
         var steal: UInt32
         var count: UInt32
         while True:
@@ -182,16 +182,16 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
             var real = _real_tag(head)
             if steal != real:
                 return None
-            var tail = self._indices[].tail.load[ordering=Ordering.ACQUIRE]()
+            var tail = self._indices[].tail.load[ordering=Ordering.acquire]()
             count = tail - real
             count = count - count // 2
             if count == 0 or count > Self._half:
                 # Empty, or a stale head whose claim would fail anyway.
                 if count == 0:
                     return None
-                head = self._indices[].head.load[ordering=Ordering.RELAXED]()
+                head = self._indices[].head.load[ordering=Ordering.relaxed]()
                 continue
-            if self._indices[].head.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](head, _pack(steal, real + count)):
+            if self._indices[].head.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](head, _pack(steal, real + count)):
                 break
         var first = self._slot(steal).unsafe_take_pointee()
         for i in range(UInt32(1), count):
@@ -199,27 +199,27 @@ struct _LocalQueue[T: Movable & Deinitable, capacity: Int = 256, batch: Int = 32
         var claimed = _pack(steal, steal + count)
         while True:
             var real = _real_tag(claimed)
-            if self._indices[].head.compare_exchange[success_ordering=Ordering.RELEASE, failure_ordering=Ordering.RELAXED](claimed, _pack(real, real)):
+            if self._indices[].head.compare_exchange[success_ordering=Ordering.release, failure_ordering=Ordering.relaxed](claimed, _pack(real, real)):
                 break
         if count > 1:
-            dst._indices[].tail.store[ordering=Ordering.RELEASE](dst_tail + count - 1)
+            dst._indices[].tail.store[ordering=Ordering.release](dst_tail + count - 1)
         return Optional(first^)
 
     def enqueue_batch_from(self, external: _ExternalQueue[Self.T], mut random: _Random) -> Optional[Self.T]:
         """Owner only: take up to one batch from `external`, returning its first element."""
-        var tail = self._indices[].tail.load[ordering=Ordering.RELAXED]()
-        var head = self._indices[].head.load[ordering=Ordering.ACQUIRE]()
+        var tail = self._indices[].tail.load[ordering=Ordering.relaxed]()
+        var head = self._indices[].head.load[ordering=Ordering.acquire]()
         var free = Int(UInt32(Self.capacity) - (tail - _steal_tag(head)))
         var moved = 0
         var first = external._pop_into(self._buffer, tail, Self._mask, min(Self.batch, free + 1), random, moved)
         if moved > 0:
-            self._indices[].tail.store[ordering=Ordering.RELEASE](tail + UInt32(moved))
+            self._indices[].tail.store[ordering=Ordering.release](tail + UInt32(moved))
         return first^
 
     def len(self) -> Int:
         """The number of queued elements; exact for the owner, a hint for others."""
-        var head = self._indices[].head.load[ordering=Ordering.RELAXED]()
-        var tail = self._indices[].tail.load[ordering=Ordering.RELAXED]()
+        var head = self._indices[].head.load[ordering=Ordering.relaxed]()
+        var tail = self._indices[].tail.load[ordering=Ordering.relaxed]()
         var count = tail - _real_tag(head)
         # Separate loads can straddle a dequeue; never report a wrapped count.
         return Int(count) if count <= UInt32(Self.capacity) else 0

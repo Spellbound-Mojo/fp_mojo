@@ -17,7 +17,7 @@ def _accumulate_step[A: Movable & Deinitable, T: Movable & Deinitable,
                      Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable,
                      o: MutOrigin](
     var state: _ScanOutputs[A, Y], var item: T, function: Pointer[F, o]
-) raises F.Error capturing -> _ScanOutputs[A, Y] where RepeatableBinary[F]:
+) raises F.Error -> _ScanOutputs[A, Y] where RepeatableBinary[F]:
     comptime assert F.First == A and F.Second == T and F.Out == Tuple[A, Y]
     var pair = rebind_var[Tuple[A, Y]](_binary_repeated_as[F.Error](
         function[], rebind_var[F.First](state.carry.take()), rebind_var[F.Second](item^)))

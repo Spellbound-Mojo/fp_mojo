@@ -19,7 +19,7 @@ struct ContextLibraryCallablesSlicePredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     def __init__(out self): pass
-    def invoke(self, ref value: Int) raises Never capturing -> Bool: return value > 1
+    def invoke(self, ref value: Int) raises Never -> Bool: return value > 1
 @fieldwise_init
 struct ContextLibraryCallablesSliceOnce(OnceThunk):
     var value: Int

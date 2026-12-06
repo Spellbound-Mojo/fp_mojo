@@ -50,7 +50,7 @@ struct _SmallStack[T: Value, inline_cap: Int = _SMALL_STACK_DEFAULT](Sized):
         self._heap = False
         comptime if size_of[Self.T]() == 0:
             self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
-            self._cap = Int.MAX
+            self._cap = Int.max
         elif Self.inline_cap > 0:
             self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
             self._cap = Self.inline_cap

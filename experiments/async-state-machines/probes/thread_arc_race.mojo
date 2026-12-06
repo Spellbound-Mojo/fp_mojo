@@ -23,7 +23,7 @@ struct Work(Movable):
     var use_atomic: Bool
 
 
-def _worker[o: MutOrigin](work: Pointer[Work, o]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def _worker[o: MutOrigin](work: Pointer[Work, o]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     for _ in range(_ROUNDS):
         if work[].use_atomic:
             _ = work[].atomic[].fetch_add(1)
@@ -40,10 +40,10 @@ def main():
     var second = Work(plain.copy(), atomic.copy(), use_atomic)
     var first_handle = UInt64(0)
     var second_handle = UInt64(0)
-    _ = external_call["pthread_create", Int32](Pointer(to=first_handle), OptionalPointer[NoneType, ImmUntrackedOrigin](), _worker[origin_of(first)], Pointer(to=first))
-    _ = external_call["pthread_create", Int32](Pointer(to=second_handle), OptionalPointer[NoneType, ImmUntrackedOrigin](), _worker[origin_of(second)], Pointer(to=second))
-    _ = external_call["pthread_join", Int32](first_handle, OptionalPointer[NoneType, MutUntrackedOrigin]())
-    _ = external_call["pthread_join", Int32](second_handle, OptionalPointer[NoneType, MutUntrackedOrigin]())
+    _ = external_call["pthread_create", Int32](Pointer(to=first_handle), Optional[Pointer[NoneType, ImmUntrackedOrigin]](), _worker[origin_of(first)], Pointer(to=first))
+    _ = external_call["pthread_create", Int32](Pointer(to=second_handle), Optional[Pointer[NoneType, ImmUntrackedOrigin]](), _worker[origin_of(second)], Pointer(to=second))
+    _ = external_call["pthread_join", Int32](first_handle, Optional[Pointer[NoneType, MutUntrackedOrigin]]())
+    _ = external_call["pthread_join", Int32](second_handle, Optional[Pointer[NoneType, MutUntrackedOrigin]]())
     _ = first^
     _ = second^
     if use_atomic:

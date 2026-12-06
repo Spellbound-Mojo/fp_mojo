@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(Pointer[Int, origin_of(a)], Pointer[Int, b])
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from context_ap_contract_support import forward, Plus, Consuming, Missing, KeepMove, MoveState, View
 from fp.algebra import OptionalFamily, ListFamily, ResultFamily
 from fp.data import Result, Ok

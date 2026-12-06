@@ -13,7 +13,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = 'Mojo 1.2.0 (2016d0cd)'
+PIN = 'Mojo 1.3.0.dev2026120405 (06742f62)'
 
 
 def _appledouble_files(root):

@@ -211,7 +211,7 @@ struct _OneShot[T: Movable & Deinitable](Movable):
     @always_inline
     def state(self) -> UInt8:
         """The state bits, loaded with ACQUIRE."""
-        return self._cell()[].state.load[ordering=Ordering.ACQUIRE]()
+        return self._cell()[].state.load[ordering=Ordering.acquire]()
 
     @always_inline
     def published(self) -> Bool:
@@ -220,11 +220,11 @@ struct _OneShot[T: Movable & Deinitable](Movable):
 
     def try_claim(self) -> Bool:
         """Win the single right to write; false once claimed or closed, after one read."""
-        var state = self._cell()[].state.load[ordering=Ordering.RELAXED]()
+        var state = self._cell()[].state.load[ordering=Ordering.relaxed]()
         while True:
             if state & (_CLAIMED | _CLOSED):
                 return False
-            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE](state, state | _CLAIMED):
+            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire](state, state | _CLAIMED):
                 return True
 
     def publish(self, var value: Self.T) -> Optional[Self.T]:
@@ -234,11 +234,11 @@ struct _OneShot[T: Movable & Deinitable](Movable):
         state until it does, so publication is a store.
         """
         self._write(value^)
-        var state = self._cell()[].state.load[ordering=Ordering.RELAXED]()
+        var state = self._cell()[].state.load[ordering=Ordering.relaxed]()
         if state & _RELEASED:
-            self._cell()[].state.store[ordering=Ordering.RELAXED](state | _FULL | _TAKEN)
+            self._cell()[].state.store[ordering=Ordering.relaxed](state | _FULL | _TAKEN)
             return Optional(self._take_value())
-        self._cell()[].state.store[ordering=Ordering.RELEASE](state | _FULL)
+        self._cell()[].state.store[ordering=Ordering.release](state | _FULL)
         return None
 
     def put(self, var value: Self.T) -> Optional[Self.T]:
@@ -251,7 +251,7 @@ struct _OneShot[T: Movable & Deinitable](Movable):
         released first.
         """
         self._write(value^)
-        var state = self._cell()[].state.load[ordering=Ordering.RELAXED]()
+        var state = self._cell()[].state.load[ordering=Ordering.relaxed]()
         while True:
             if state & _CLAIMED:
                 abort("a sole writer's one-shot slot was claimed twice")
@@ -259,7 +259,7 @@ struct _OneShot[T: Movable & Deinitable](Movable):
                 return Optional(self._take_value())
             var keep = Bool(state & _RELEASED)
             var next = state | _CLAIMED | _FULL | (_TAKEN if keep else UInt8(0))
-            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE_RELEASE](state, next):
+            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire_release](state, next):
                 if keep:
                     return Optional(self._take_value())
                 return None
@@ -273,10 +273,10 @@ struct _OneShot[T: Movable & Deinitable](Movable):
         Parameters:
             release: Also give up the receiver's right in the same step.
         """
-        var state = self._cell()[].state.load[ordering=Ordering.ACQUIRE]()
+        var state = self._cell()[].state.load[ordering=Ordering.acquire]()
         if not state & _FULL or state & (_TAKEN | _RELEASED):
             return None
-        self._cell()[].state.store[ordering=Ordering.RELAXED](state | _TAKEN | (_RELEASED if release else UInt8(0)))
+        self._cell()[].state.store[ordering=Ordering.relaxed](state | _TAKEN | (_RELEASED if release else UInt8(0)))
         return Optional(self._take_value())
 
     def release(self) -> Optional[Self.T]:
@@ -285,21 +285,21 @@ struct _OneShot[T: Movable & Deinitable](Movable):
         Releasing twice, or after `take[release=True]`, returns none. A claimed,
         unpublished value is waited for, then won.
         """
-        var state = self._cell()[].state.load[ordering=Ordering.ACQUIRE]()
+        var state = self._cell()[].state.load[ordering=Ordering.acquire]()
         while True:
             if state & _RELEASED:
                 return None
             if state & _FULL:
                 if state & _TAKEN:
-                    self._cell()[].state.store[ordering=Ordering.RELAXED](state | _RELEASED)
+                    self._cell()[].state.store[ordering=Ordering.relaxed](state | _RELEASED)
                     return None
-                self._cell()[].state.store[ordering=Ordering.RELAXED](state | _RELEASED | _TAKEN)
+                self._cell()[].state.store[ordering=Ordering.relaxed](state | _RELEASED | _TAKEN)
                 return Optional(self._take_value())
             if state & _CLAIMED:
                 self.wait_published()
-                state = self._cell()[].state.load[ordering=Ordering.ACQUIRE]()
+                state = self._cell()[].state.load[ordering=Ordering.acquire]()
                 continue
-            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.ACQUIRE, success_ordering=Ordering.RELEASE](state, state | _RELEASED):
+            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.acquire, success_ordering=Ordering.release](state, state | _RELEASED):
                 return None
 
     def close(self) -> UInt8:
@@ -307,11 +307,11 @@ struct _OneShot[T: Movable & Deinitable](Movable):
 
         A claimed slot is left unwritten: its claims already fail.
         """
-        var state = self._cell()[].state.load[ordering=Ordering.RELAXED]()
+        var state = self._cell()[].state.load[ordering=Ordering.relaxed]()
         while True:
             if state & (_CLOSED | _CLAIMED):
                 return state
-            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELAXED](state, state | _CLOSED):
+            if self._cell()[].state.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.relaxed](state, state | _CLOSED):
                 return state
 
     def wait_published(self):

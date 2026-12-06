@@ -6,5 +6,5 @@ from fp.callables import BorrowOnceCallable
 struct Once(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Optional[Bool]
-    def invoke_once(deinit self, ref value: Int) capturing -> Self.Result: return Optional(True)
+    def invoke_once(deinit self, ref value: Int) -> Self.Result: return Optional(True)
 def main(): _ = pipeline(List[Int]([1,2])).traverse_tap[OptionalFamily](Once()).get()

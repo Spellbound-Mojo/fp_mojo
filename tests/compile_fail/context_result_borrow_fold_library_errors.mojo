@@ -8,7 +8,7 @@ struct Handler[X: Movable & Deinitable](BorrowCallable, ImplicitlyCopyable):
     comptime Payload = Int
     comptime Result = Int
     comptime Failure = Self.X
-    def invoke(self, ref value: Int) raises Self.X capturing -> Int:
+    def invoke(self, ref value: Int) raises Self.X -> Int:
         return value
 
 def main():

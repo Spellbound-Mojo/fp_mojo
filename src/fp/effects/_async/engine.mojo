@@ -722,10 +722,10 @@ struct _JoinBackground[T: Movable & Deinitable, E: Movable & Deinitable](OnceThu
 
     def call_once(deinit self) -> Self.Out:
         var claim = Optional[_Claim[Self.E]]()
-        var guard = _lock_cell(self.claim[])
-        if guard.value():
-            claim = Optional(guard.value().take())
-        _ = guard^
+        var `guard` = _lock_cell(self.claim[])
+        if `guard`.value():
+            claim = Optional(`guard`.value().take())
+        _ = `guard`^
         if not claim:
             abort("fp.effects: Background.join ran a second time; a background fiber's outcome is taken once")
         return Fiber[Self.T, Self.E](_claim=claim.take()).join()
@@ -2154,11 +2154,13 @@ struct _PairJoin[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable & 
     # the pair, or -1. Observed together, the left side is first.
     var failed: Int
 
-    def stop(mut self):
-        if not self.stopping:
-            self.stopping = True
-            _stop_child(self.left.value()._claim.record[])
-            _stop_child(self.right.value()._claim.record[])
+    @staticmethod
+    def _stop(mut stopping: Bool, left: _FiberRecord[Self.E], right: _FiberRecord[Self.E]):
+        # Mutate only the flag: the poller's child references stay valid.
+        if not stopping:
+            stopping = True
+            _stop_child(left)
+            _stop_child(right)
 
     def poll(mut self, context: IOContext[Self.E]) -> Step[Self.Value, Self.E]:
         ref left = self.left.value()._claim.record[]
@@ -2166,7 +2168,7 @@ struct _PairJoin[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable & 
         var left_revision = left.signal.revision()
         var right_revision = right.signal.revision()
         if context.canceled():
-            self.stop()
+            Self._stop(self.stopping, left, right)
         if self.winner < 0:
             if left.done():
                 self.winner = 0
@@ -2174,7 +2176,7 @@ struct _PairJoin[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable & 
                 self.winner = 1
             comptime if Self.policy != _BOTH:
                 if self.winner >= 0:
-                    self.stop()
+                    Self._stop(self.stopping, left, right)
         comptime if Self.policy == _BOTH:
             if self.failed < 0 and not self.stopping:
                 if _unsuccessful(left):
@@ -2182,7 +2184,7 @@ struct _PairJoin[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable & 
                 elif _unsuccessful(right):
                     self.failed = 1
             if _unsuccessful(left) or _unsuccessful(right):
-                self.stop()
+                Self._stop(self.stopping, left, right)
         if left.done() and right.done():
             var left_outcome = _typed[Self.T](self.left.take()._take_outcome())
             var right_outcome = _typed[Self.U](self.right.take()._take_outcome())
@@ -2636,10 +2638,10 @@ struct _ParGroup(Movable):
 
     def finished(self, var node: ArcPointer[_ParNode]):
         """Announce a child's completion once: push its node, then wake the waiter."""
-        if node[].announced.load[ordering=Ordering.RELAXED]() != 0:
+        if node[].announced.load[ordering=Ordering.relaxed]() != 0:
             return
         var idle = UInt8(0)
-        if not node[].announced.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELAXED](idle, UInt8(1)):
+        if not node[].announced.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.relaxed](idle, UInt8(1)):
             return
         var first = False
         if self.done.push_first(_ParDone(node^), first):
@@ -2686,7 +2688,7 @@ struct _ParSlot[T: Movable & Deinitable, E: Movable & Deinitable](Movable):
         self.stopped = False
 
 
-comptime _PAR_UNBOUNDED = Int.MAX
+comptime _PAR_UNBOUNDED = Int.max
 comptime _PAR_BATCH = 32
 """Launches between visits to the waiting leaf.
 

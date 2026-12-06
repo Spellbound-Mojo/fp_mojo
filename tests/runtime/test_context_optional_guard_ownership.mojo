@@ -44,20 +44,20 @@ struct Dual(Unary,MutableUnary):
 def exercise[F: UnaryContract & Movable & Deinitable](var f: F, trace: ArcPointer[String], calls: ArcPointer[Int]) raises -> String where F.Arg == Owner and F.Out == Optional[Owner] and F.Error == Int and RepeatableUnary[F]:
     comptime Guard = _OptionalGuard[IdentityFamily,F]
     comptime assert Guard.Arg == Optional[Owner] and Guard.Out == Optional[Owner]
-    var guard = Guard(f^)
+    var `guard` = Guard(f^)
     var returned = String()
     for index in range(4):
         var value = Optional[Owner]()
         if index % 2: value = Owner(index + 1,trace)
         try:
-            var result = rebind_var[Optional[Owner]](guard.call_mut(rebind_var[Guard.Arg](value^)))
+            var result = rebind_var[Optional[Owner]](`guard`.call_mut(rebind_var[Guard.Arg](value^)))
             if result: returned += String(result.value().id)
             _ = result^
         except error:
             comptime assert type_of(error) == Int
             trace[] += "c" + String(rebind_var[Int](error^))
     assert_equal(calls[],2)
-    _ = guard^
+    _ = `guard`^
     return returned + ":" + trace[]
 
 @fieldwise_init
@@ -72,17 +72,17 @@ struct Borrowed[v: ImmOrigin,e: ImmOrigin](MutableUnary):
         return Optional(self.value)
 
 def origins[v: ImmOrigin,e: ImmOrigin](ref[v] value: Int,ref[e] failure: Int) raises:
-    var guard = _OptionalGuard[IdentityFamily,Borrowed[v,e]](Borrowed(Pointer(to=value),Pointer(to=failure)))
+    var `guard` = _OptionalGuard[IdentityFamily,Borrowed[v,e]](Borrowed(Pointer(to=value),Pointer(to=failure)))
     var empty = False
     var returned = False
     var caught = False
     try:
-        var absent = guard.call_mut(Optional[Bool]())
+        var absent = `guard`.call_mut(Optional[Bool]())
         empty = not absent
-        var result = guard.call_mut(Optional(True))
+        var result = `guard`.call_mut(Optional(True))
         comptime assert type_of(result) == Optional[Pointer[Int,v]]
         returned = result.value() == Pointer(to=value)
-        _ = guard.call_mut(Optional(False))
+        _ = `guard`.call_mut(Optional(False))
     except error:
         comptime assert type_of(error) == Pointer[Int,e]
         caught = error == Pointer(to=failure)

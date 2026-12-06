@@ -6,9 +6,19 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import docs_contract
+import api_docs
 
 
 class DocumentationContractTests(unittest.TestCase):
+    def test_keyword_parameter_retains_its_documentation(self):
+        signature = 'def when[`guard`: def(Int) thin -> Bool](value: Int) -> Bool'
+        node = dict(parameters=[dict(name='guard', description='Select a clause.')],
+                    args=[dict(name='value', description='The subject.')])
+        overload = api_docs._overload(node, signature)
+        self.assertEqual(overload['signature'], signature)
+        self.assertEqual(overload['parameters'][0]['name'], 'guard')
+        self.assertEqual(overload['parameters'][0]['description'], 'Select a clause.')
+
     def test_complete_reviewed_inventory(self):
         result = docs_contract.audit_docs()
         self.assertEqual(result['exports'], 532)

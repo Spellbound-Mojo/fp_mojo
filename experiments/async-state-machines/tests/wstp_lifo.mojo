@@ -142,10 +142,10 @@ struct Bounce(OnceUnary):
 
     def call_once(deinit self, var token: Int) -> IO[Int, Int]:
         var other = 1 - self.side
-        if token < 0 or self.words[].at(STOP).load[ordering=Ordering.ACQUIRE]() != 0:
+        if token < 0 or self.words[].at(STOP).load[ordering=Ordering.acquire]() != 0:
             # Release the partner, which waits on its queue, and finish.
             return self.queues[other].offer[Int](-1).map(Const(0))
-        _ = self.words[].at(HOPS).fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.words[].at(HOPS).fetch_add[ordering=Ordering.relaxed](1)
         return self.queues[other].offer[Int](token + 1).flat_map(Pong(self.side, self.queues^, self.words^))
 
 
@@ -158,14 +158,14 @@ struct Cede(OnceUnary):
     comptime Out = IO[Int, Int]
 
     def call_once(deinit self, var unit: NoneType) -> IO[Int, Int]:
-        var hops = self.words[].at(HOPS).load[ordering=Ordering.RELAXED]()
-        var gap = hops - self.words[].at(LAST).load[ordering=Ordering.RELAXED]()
-        self.words[].at(LAST).store[ordering=Ordering.RELAXED](hops)
-        if gap > self.words[].at(GAP).load[ordering=Ordering.RELAXED]():
-            self.words[].at(GAP).store[ordering=Ordering.RELAXED](gap)
-        _ = self.words[].at(CEDED).fetch_add[ordering=Ordering.RELAXED](1)
+        var hops = self.words[].at(HOPS).load[ordering=Ordering.relaxed]()
+        var gap = hops - self.words[].at(LAST).load[ordering=Ordering.relaxed]()
+        self.words[].at(LAST).store[ordering=Ordering.relaxed](hops)
+        if gap > self.words[].at(GAP).load[ordering=Ordering.relaxed]():
+            self.words[].at(GAP).store[ordering=Ordering.relaxed](gap)
+        _ = self.words[].at(CEDED).fetch_add[ordering=Ordering.relaxed](1)
         if self.left == 0:
-            self.words[].at(STOP).store[ordering=Ordering.RELEASE](1)
+            self.words[].at(STOP).store[ordering=Ordering.release](1)
             return IO[Int, Int].pure(0)
         return IO[NoneType, Int].cede().flat_map(Self(self.left - 1, self.words^))
 
@@ -256,8 +256,8 @@ struct Mark(OnceUnary):
     comptime Out = Int
 
     def call_once(deinit self, var unit: NoneType) -> Int:
-        self.words[].at(RAN_ON).store[ordering=Ordering.RELAXED](thread_id())
-        self.words[].at(RAN_AFTER).store[ordering=Ordering.RELAXED](self.words[].at(SPUN).load[ordering=Ordering.ACQUIRE]())
+        self.words[].at(RAN_ON).store[ordering=Ordering.relaxed](thread_id())
+        self.words[].at(RAN_AFTER).store[ordering=Ordering.relaxed](self.words[].at(SPUN).load[ordering=Ordering.acquire]())
         return 1
 
 
@@ -293,11 +293,11 @@ struct SpinRoot(OnceUnary):
     comptime Out = IO[Int, Int]
 
     def call_once(deinit self, var unit: Int) -> IO[Int, Int]:
-        self.words[].at(ROOT_THREAD).store[ordering=Ordering.RELAXED](thread_id())
+        self.words[].at(ROOT_THREAD).store[ordering=Ordering.relaxed](thread_id())
         var end = Int(monotonic()) + SPIN_NS
         while Int(monotonic()) < end:
             pass
-        self.words[].at(SPUN).store[ordering=Ordering.RELEASE](1)
+        self.words[].at(SPUN).store[ordering=Ordering.release](1)
         return join_sum(self.fibers^, 0).flat_map(EndRound(self.left, self.words^))
 
 
@@ -392,8 +392,8 @@ struct Displaced(OnceUnary):
     comptime Out = Int
 
     def call_once(deinit self, var unit: NoneType) -> Int:
-        self.words[].at(DISPLACED_ON).store[ordering=Ordering.RELAXED](thread_id())
-        self.words[].at(STARTED_AT).store[ordering=Ordering.RELEASE](self.words[].at(BUSY_STEPS).load[ordering=Ordering.ACQUIRE]() + 1)
+        self.words[].at(DISPLACED_ON).store[ordering=Ordering.relaxed](thread_id())
+        self.words[].at(STARTED_AT).store[ordering=Ordering.release](self.words[].at(BUSY_STEPS).load[ordering=Ordering.acquire]() + 1)
         return 1
 
 
@@ -412,7 +412,7 @@ struct Busy(OnceUnary):
         var end = Int(monotonic()) + BUSY_SPIN_NS
         while Int(monotonic()) < end:
             pass
-        _ = self.words[].at(BUSY_STEPS).fetch_add[ordering=Ordering.RELEASE](1)
+        _ = self.words[].at(BUSY_STEPS).fetch_add[ordering=Ordering.release](1)
         return IO[Int, Int].pure(0).flat_map(Self(self.left - 1, self.fibers^, self.words^))
 
 
@@ -431,7 +431,7 @@ struct StartDisplaced(OnceUnary):
         # The displacing fiber spins on the root's worker after the root's
         # run, so the displaced one is left to the worker the requeue woke.
         # The root may move later, so its thread is the one displacing now.
-        self.words[].at(BUSY_THREAD).store[ordering=Ordering.RELAXED](thread_id())
+        self.words[].at(BUSY_THREAD).store[ordering=Ordering.relaxed](thread_id())
         return IO[NoneType, Int].pure(None).map(SpinBody()).start().flat_map(Self(self.fibers^, self.words^))
 
 

@@ -253,7 +253,7 @@ struct I3Predicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     var threshold: Int
-    def invoke(self, ref payload: Self.Payload) raises Never capturing -> Self.Result: return payload >= self.threshold
+    def invoke(self, ref payload: Self.Payload) raises Never  -> Self.Result: return payload >= self.threshold
 
 
 def i3_generic[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator, //,

@@ -35,7 +35,7 @@ struct IteratedRaisingPredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     comptime Failure = IteratedTerminalFault
-    def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         raise IteratedTerminalFault(payload)
 
 @fieldwise_init

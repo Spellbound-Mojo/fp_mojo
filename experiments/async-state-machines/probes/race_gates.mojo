@@ -67,12 +67,12 @@ struct Completer(ReaderAction):
 
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
         while True:
-            var flag = self.mail[].flag.load[ordering=Ordering.ACQUIRE]()
+            var flag = self.mail[].flag.load[ordering=Ordering.acquire]()
             if flag == 2:
                 return Outcome[NoneType, Error](None)
             if flag == 1:
                 var done = self.mail[].slot.take()
-                self.mail[].flag.store[ordering=Ordering.RELEASE](0)
+                self.mail[].flag.store[ordering=Ordering.release](0)
                 _ = done.complete(Optional(Result[Int, EffectFailure[Int]](Ok(1))))
 
 
@@ -84,7 +84,7 @@ struct Post(OnceUnary):
 
     def call_once(deinit self, var done: Completion[Int, Int]) -> NoneType:
         self.mail[].slot = Optional(done^)
-        self.mail[].flag.store[ordering=Ordering.RELEASE](1)
+        self.mail[].flag.store[ordering=Ordering.release](1)
         return None
 
 
@@ -124,7 +124,7 @@ def rtt() raises:
         var outcome = driver^.finish()
         var elapsed = Int(perf_counter_ns() - start)
         check(Bool(outcome) and outcome.take()._take_ok() == rounds, "every round completed")
-        mail[].flag.store[ordering=Ordering.RELEASE](2)
+        mail[].flag.store[ordering=Ordering.release](2)
         _ = completer^.join()
         samples.append(Float64(elapsed) / Float64(rounds))
     print("rtt ns_per_round=" + spread(samples^))
@@ -266,7 +266,7 @@ struct Adopter(ReaderAction):
 
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
         _ = self.rig[].ready.fetch_add(1)
-        while self.rig[].go.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].go.load[ordering=Ordering.acquire]() == 0:
             pass
         for index in range(len(self.records)):
             _ = self.rig[].scope.adopt(self.records[index])
@@ -287,7 +287,7 @@ def adopt(threads: Int) raises:
         while rig[].ready.load() < threads:
             sleep(0.0001)
         var start = perf_counter_ns()
-        rig[].go.store[ordering=Ordering.RELEASE](1)
+        rig[].go.store[ordering=Ordering.release](1)
         while workers:
             _ = workers.pop().join()
         var elapsed = Int(perf_counter_ns() - start)

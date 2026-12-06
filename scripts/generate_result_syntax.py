@@ -90,13 +90,13 @@ def methods():
             if selective and other not in ('library', 'view'):
                 handler = cbs[1]
                 context = 'Pointer[G, q]'
-                prelude += f'        def invoke_recovery(var payload: {handler.payload}, var context: {context}) raises {handler.error} capturing -> {handler.result}:\n            return context[](payload^)\n'
+                prelude += f'        def invoke_recovery(var payload: {handler.payload}, var context: {context}) raises {handler.error} -> {handler.result}:\n            return context[](payload^)\n'
                 body = f'return _conditional_result[{t}, {e}, {cb.type}, {context}, {handler.payload}, {handler.result}, {handler.error}, {error}, False, {name == "recover_if"}, True, invoke_recovery](self^, {cb.build}, Pointer(to=function))'
             # Owned Result callbacks already have a native-signature boundary.
             # Recovery selects Err but wraps the replacement in Ok in the same
             # transformation engine used by map/map_err.
             if mode == 'owned' and kind != 'library':
-                prelude = f'        def invoke_recovery(var payload: {e}, callback: C) raises {error} capturing -> {t}:\n            return rebind_var[{t}](callback(rebind_var[{cb.payload}](payload^)))\n'
+                prelude = f'        def invoke_recovery(var payload: {e}, callback: C) raises {error} -> {t}:\n            return rebind_var[{t}](callback(rebind_var[{cb.payload}](payload^)))\n'
                 body = f'return _transform_result[{t}, {e}, {t}, {e}, {error}, False, True, {e}, {t}, C, invoke_recovery, True](self^, function)'
             if mode == 'thunk' and kind in ('pure', 'raising'):
                 thunk = f'_NativeThunkRef[{cb.result}, {error}, C, {kind == "raising"}, o]'
@@ -257,7 +257,7 @@ def outcome_methods():
                 else:
                     context = f'Pointer[{f}, {origin}]'
                     invoke = 'invoke_'+arg
-                    prelude += f'        def {invoke}(var payload: {payload}, var context: {context}) raises {c.error} capturing -> {c.result}:\n            return context[](rebind_var[{c.payload}](payload^))\n'
+                    prelude += f'        def {invoke}(var payload: {payload}, var context: {context}) raises {c.error} -> {c.result}:\n            return context[](rebind_var[{c.payload}](payload^))\n'
                     contexts.append(context); builds.append(f'Pointer(to={arg})'); invokes.append(invoke)
             u = f'downcast[{ok.result}, _ResultType].Value' if name == 'redeem_with' else ok.result
             v = f'downcast[{ok.result}, _ResultType].Error' if name == 'redeem_with' else err.result if name == 'map_both' else e

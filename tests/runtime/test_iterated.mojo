@@ -50,7 +50,7 @@ struct IteratedPositive(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     comptime Failure = Never
-    def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         return payload > 0
 
 def codepoints_of(s: String) -> List[Codepoint]:

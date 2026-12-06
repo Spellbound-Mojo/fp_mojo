@@ -81,10 +81,10 @@ struct Words(Movable):
         self.words.unsafe_free()
 
     def bump(self, index: Int):
-        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.relaxed](1)
 
     def get(self, index: Int) -> Int:
-        return self.words[unsafe_offset=index].load[ordering=Ordering.ACQUIRE]()
+        return self.words[unsafe_offset=index].load[ordering=Ordering.acquire]()
 
 
 comptime REPORT_FD = 79
@@ -461,7 +461,7 @@ def live_allocations(word: Int) -> Int:
     if address == 0:
         return -1
     var words = Pointer[Atomic[Int], MutUntrackedOrigin](unsafe_from_address=address)
-    return words[unsafe_offset=word].load[ordering=Ordering.ACQUIRE]() - words[unsafe_offset=word + 1].load[ordering=Ordering.ACQUIRE]()
+    return words[unsafe_offset=word].load[ordering=Ordering.acquire]() - words[unsafe_offset=word + 1].load[ordering=Ordering.acquire]()
 
 
 def status_field(name: String) -> Int:

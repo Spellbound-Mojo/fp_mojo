@@ -46,7 +46,7 @@ struct ROOObserve(BorrowOnceCallable):
     comptime Payload = Result[ROOOwner, ROOOwner]
     comptime Result = Result[ROOOwner, ROOOwner]
     comptime Failure = ROOOwner
-    def invoke_once(deinit self, ref value: Self.Payload) raises ROOOwner capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: Self.Payload) raises ROOOwner  -> Self.Result:
         self.observed[] += 1 if value.is_ok() else 10
         if self.mode == 2: raise self.output^
         if self.mode == 1: return Err(self.output^)

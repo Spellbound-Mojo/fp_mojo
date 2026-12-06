@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(origin_of(o), ImmUntrackedOrigin) and identical(origin_of(o), ImmUntrackedOrigin)
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.effects import ScopedIO, ExitCase, IO, DelayContract, delay, guarantee_case, run_io
 from fp.callables import OnceThunk
 from fp.algebra import pure

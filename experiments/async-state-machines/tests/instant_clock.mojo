@@ -9,7 +9,7 @@ def check(condition: Bool):
 
 
 def main() raises:
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var shared = clock.copy()
     var span = Duration.nanoseconds(1000000000000000000)
     var start = clock.now()

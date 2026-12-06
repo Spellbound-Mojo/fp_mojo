@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: value to 'String'
+# error: cannot implicitly convert
 from fp.callables import BorrowMutableCallable
 from fp.functions import pipeline
 struct Fails(BorrowMutableCallable):

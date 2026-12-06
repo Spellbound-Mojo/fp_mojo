@@ -85,10 +85,10 @@ struct Counts(Movable):
         self.words.unsafe_free()
 
     def bump(self, index: Int) -> Int:
-        return self.words[unsafe_offset=index].fetch_add[ordering=Ordering.ACQUIRE_RELEASE](1) + 1
+        return self.words[unsafe_offset=index].fetch_add[ordering=Ordering.acquire_release](1) + 1
 
     def get(self, index: Int) -> Int:
-        return self.words[unsafe_offset=index].load[ordering=Ordering.ACQUIRE]()
+        return self.words[unsafe_offset=index].load[ordering=Ordering.acquire]()
 
 
 def spin(seed: Int, rounds: Int) -> Int:

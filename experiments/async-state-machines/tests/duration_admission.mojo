@@ -38,8 +38,8 @@ def main() raises:
     check(Duration.milliseconds(limit // 1000000)._nanoseconds == limit, "maximum milliseconds")
     check(Duration.seconds(limit // 1000000000)._nanoseconds == limit, "maximum seconds")
     rejected(-1)
-    rejected(Int.MIN)
-    rejected(Int.MAX)
+    rejected(Int.min)
+    rejected(Int.max)
     rejected(limit + 1)
     var failures = 0
     try:

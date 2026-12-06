@@ -263,7 +263,7 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
     def clear(mut self):
         """Empty the table in O(1), keeping its backing capacity."""
         self._len = 0
-        if self._gen < UInt32.MAX:
+        if self._gen < UInt32.max:
             self._gen += UInt32(1)
             return
         self._hard_reset()

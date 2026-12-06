@@ -6,7 +6,7 @@ from fp.callables import BorrowOnceCallable
 struct TXRejectedOnce(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Optional[Bool]
-    def invoke_once(deinit self, ref value: Int) raises Never capturing -> Optional[Bool]: return Optional(True)
+    def invoke_once(deinit self, ref value: Int) raises Never -> Optional[Bool]: return Optional(True)
 def main():
     var xs: List[Int] = [1, 2]
     _ = pipeline(xs^).filter_effect[OptionalFamily](TXRejectedOnce())

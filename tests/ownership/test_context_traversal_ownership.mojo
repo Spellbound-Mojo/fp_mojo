@@ -17,7 +17,7 @@ struct ContextTraversalOnce(BorrowOnceCallable):
     var token: ContextTraversalOwner
     comptime Payload = ContextTraversalOwner
     comptime Result = Optional[Bool]
-    def invoke_once(deinit self, ref value: Self.Payload) capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: Self.Payload) -> Self.Result:
         return Optional(value.id == self.token.id)
 
 def owners(drops: ArcPointer[Int]) -> List[ContextTraversalOwner]:

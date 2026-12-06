@@ -8,7 +8,7 @@ from fp.data import Result, Ok
 struct OncePredicate(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke_once(deinit self, ref value: Int) raises Never capturing -> Bool: return True
+    def invoke_once(deinit self, ref value: Int) raises Never -> Bool: return True
 def factory(value: Int) -> String: return "bad"
 def main():
     comptime F = ResultT[ListFamily, String]

@@ -42,7 +42,7 @@ struct Emit[optional_first:Bool,stateful:Bool](OnceUnary,BorrowOnceCallable):
     comptime Failure=Int
     def call_once(deinit self,var state:Int) raises Int ->Self.Output:
         return Self._emit(self.trace,self.marker,self.delta,self.failure,state)
-    def invoke_once(deinit self,ref environment:Int) raises Int capturing ->Self.Output:
+    def invoke_once(deinit self,ref environment:Int) raises Int ->Self.Output:
         return Self._emit(self.trace,self.marker,self.delta,self.failure,environment)
     @staticmethod
     def _emit(trace:ArcPointer[List[Int]],marker:Int,delta:Int,failure:Int,context:Int) raises Int ->Self.Output:

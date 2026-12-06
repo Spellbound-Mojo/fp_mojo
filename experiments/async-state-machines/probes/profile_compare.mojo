@@ -239,19 +239,19 @@ struct Mail(Movable):
     def _acquire(self):
         while True:
             var expected = 0
-            if self.lock[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if self.lock[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 return
             sleep(0.0)
 
     def put(self, var completion: Completion[Int, Int]):
         self._acquire()
         self.item[] = Optional(completion^)
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
 
     def take(self) -> Optional[Completion[Int, Int]]:
         self._acquire()
         var taken = self.item[].take() if self.item[] else Optional[Completion[Int, Int]](None)
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
         return taken^
 
 
@@ -262,12 +262,12 @@ struct Completer(Movable):
         self.mail = mail.copy()
 
 
-def complete_mail(state: Pointer[Completer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
-    while state[].mail[].stop[].load[ordering=Ordering.ACQUIRE]() == 0:
+def complete_mail(state: Pointer[Completer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
+    while state[].mail[].stop[].load[ordering=Ordering.acquire]() == 0:
         var item = state[].mail[].take()
         if item:
             _ = item.value().complete(Optional(Result[Int, EffectFailure[Int]](Ok(1))))
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 @fieldwise_init
@@ -305,7 +305,7 @@ def trips(pooled: Bool) -> Float64:
     var start = perf_counter_ns()
     check(ok(run(IO[Int, Int].pure(0).flat_map(Trips(count, mail.copy())), config(pooled))) == count, "every round trip completes")
     var elapsed = Float64(perf_counter_ns() - start) / Float64(count)
-    mail[].stop[].store[ordering=Ordering.RELEASE](1)
+    mail[].stop[].store[ordering=Ordering.release](1)
     _ = thread^
     return elapsed
 

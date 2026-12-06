@@ -77,7 +77,7 @@ def main() raises:
         b = second.copy()(2)
         c = third.copy()(String("abc"))
         d = fourth.copy()(String("a"))
-    except error:
+    except _:
         raise Error("unexpected pointer error")
     assert_equal(a, 2)
     assert_equal(b, "2")
@@ -88,7 +88,7 @@ def main() raises:
         b = generic(checked_label, 2)
         c = generic(checked_size, String("abc"))
         d = generic(checked_suffix, String("a"))
-    except error:
+    except _:
         raise Error("unexpected forwarded error")
     assert_equal(a, 2)
     assert_equal(b, "2")

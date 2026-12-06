@@ -1,6 +1,6 @@
 """Dictionary value selection follows changed payloads without copying keys."""
 from std.collections import StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp.algebra import Functor
@@ -26,13 +26,13 @@ def forward[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable, F: Una
     return stage^.map(function^)
 
 def main() raises:
-    var values = Dict[String, Int, default_comp_time_hasher]()
+    var values = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     values["b"] = 42
     values["a"] = 0
     values["c"] = 7
     var stage = pipeline_values(values^).map(label).map(size).filter(positive).filter_not(negative)
     var result = forward(stage^, Identity[Int]()).get()
-    comptime assert type_of(result) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(result) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(result["b"], 2)
     assert_equal(collect_list(result^), ["b", "a", "c"])
     var selected = Dict[String, Int]()

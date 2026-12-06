@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: invalid call to '__init__': lacking evidence to prove correctness
+# error: identical(origin_of(o), ImmUntrackedOrigin)
 from state_machine import Deferred
 from async_coordination import value
 

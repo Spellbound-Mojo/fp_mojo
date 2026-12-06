@@ -55,9 +55,9 @@ struct Host(Movable):
 
 def retired(completion: Completion[Payload, Int], counts: ArcPointer[Counts]):
     check(not completion.complete(success(Payload(-999, counts))), "late payload rejected")
-    var guard = _lock_metadata(completion._signal._cell)
-    check(guard.cell[].slot.value().active == 0, "closed callback retains no live subscription")
-    check(len(guard.cell[].slot.value().entries) <= 1, "callback signal storage bounded")
+    var `guard` = _lock_metadata(completion._signal._cell)
+    check(`guard`.cell[].slot.value().active == 0, "closed callback retains no live subscription")
+    check(len(`guard`.cell[].slot.value().entries) <= 1, "callback signal storage bounded")
 
 
 @fieldwise_init
@@ -79,7 +79,7 @@ struct Register(OnceUnary):
 @fieldwise_init
 struct Withdraw(Machine):
     var host: ArcPointer[Host]
-    var guard: Payload
+    var `guard`: Payload
     var pause: Duration
     var deadline: Optional[Instant]
     comptime Value = NoneType
@@ -134,7 +134,7 @@ struct Factory(Unary):
 def main() raises:
     var window = Window()
     var host = ArcPointer(Host(window))
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var driver = Driver(tail_rec_m[Async[Int]](0, Factory(host.copy(), Duration.nanoseconds(10), Duration.nanoseconds(2))), CancellationToken(), clock)
     var runtime = driver._driver.task.context._runtime.value().copy()
     var progress = driver.poll()
@@ -158,15 +158,15 @@ def main() raises:
         var entries = timer_entries(runtime)
         check(entries <= 2 * root_live_timers(runtime) + 33, "bounded timer storage during persistent loop")
         timers_peak = max(timers_peak, entries)
-        var guard = _lock_metadata(runtime._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(runtime._cell)
+        ref state = `guard`.cell[].slot.value()
         nodes = max(nodes, len(state.nodes))
         check(len(state.nodes) <= 64, "bounded registry storage during persistent loop")
         if host[].completed >= 16:
             if node_capacity == 0:
                 node_capacity = state.nodes.capacity()
             check(state.nodes.capacity() == node_capacity, "registry capacity stays fixed after warmup")
-        _ = guard^
+        _ = `guard`^
         progress = driver.poll()
     var outcome = driver^.finish()
     check(outcome.take()._take_ok() == host[].completed, "IO loop returns exact completed count")
@@ -176,8 +176,8 @@ def main() raises:
             retired(prior.value(), host[].payloads)
     check(host[].payloads[].created == host[].payloads[].dropped, "all accepted, fallback and rejected payloads destroyed exactly once")
     check(host[].guards[].created == host[].guards[].dropped and host[].withdrawals == host[].completed, "all entered withdrawal captures retired")
-    var guard = _lock_metadata(runtime._cell)
-    check(guard.cell[].slot.value().active == 0 and guard.cell[].slot.value().live_timers == 0, "root finish retires all registrations")
+    var `guard` = _lock_metadata(runtime._cell)
+    check(`guard`.cell[].slot.value().active == 0 and `guard`.cell[].slot.value().live_timers == 0, "root finish retires all registrations")
     print("stress lifecycle", "cycles=" + String(host[].completed), "elapsed_ns=" + String(window.elapsed()),
           "nodes=" + String(nodes), "node_capacity=" + String(node_capacity), "timers_peak=" + String(timers_peak),
           "payloads=" + String(host[].payloads[].created), "drops=" + String(host[].payloads[].dropped),

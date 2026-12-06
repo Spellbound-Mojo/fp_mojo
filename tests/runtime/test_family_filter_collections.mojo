@@ -1,6 +1,6 @@
 """Stateful filters preserve native container settings, keys and output families."""
 from std.collections import Deque, LinkedList, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from fp.functions import pipeline, pipeline_values
 from fp.iteration import collect_list
 from fp.data import NonEmptyList
@@ -25,13 +25,13 @@ def main() raises:
     var rejected = pipeline(linked^).filter_not(mut_ref(predicate)).get()
     comptime assert type_of(rejected) == LinkedList[Int]
     assert_equal(collect_list(rejected^), [0, 2])
-    var dictionary = Dict[String, Int, default_comp_time_hasher]()
+    var dictionary = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dictionary["a"] = 0
     dictionary["b"] = 1
     dictionary["c"] = 2
     dictionary["d"] = 3
     var filtered = pipeline_values(dictionary^).filter(mut_ref(predicate)).get()
-    comptime assert type_of(filtered) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(filtered) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(filtered["b"], 1)
     assert_equal(filtered["d"], 3)
     assert_equal(collect_list(filtered^), ["b", "d"])

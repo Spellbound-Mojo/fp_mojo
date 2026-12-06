@@ -62,7 +62,7 @@ struct Adopter(WstpJob):
     def work(deinit self):
         var random = _Random(UInt64(self.index + 31))
         _ = self.rig[].ready.fetch_add(1)
-        while self.rig[].go.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].go.load[ordering=Ordering.acquire]() == 0:
             pass
         for _ in range(self.count):
             var record = _FiberRecord[Int].new()
@@ -93,7 +93,7 @@ def scope_round(per_thread: Int, seed: UInt64, tag: UInt8) raises -> Tuple[Int, 
         threads.append(wstp_start(Adopter(rig.copy(), index, per_thread, lists[index], refusals[index])))
     while rig[].ready.load() < ADOPTERS:
         pass
-    rig[].go.store[ordering=Ordering.RELEASE](1)
+    rig[].go.store[ordering=Ordering.release](1)
     var end = Int(monotonic()) + random.below(3_000_000)
     while Int(monotonic()) < end:
         pass

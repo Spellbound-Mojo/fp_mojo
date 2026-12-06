@@ -53,7 +53,7 @@ struct _EqualTo[T: Equatable & Movable & Deinitable, o: ImmOrigin](BorrowCallabl
     comptime Payload = Self.T
     comptime Result = Bool
     var value: Pointer[Self.T, Self.o]
-    def invoke(self, ref payload: Self.T) capturing -> Bool:
+    def invoke(self, ref payload: Self.T) -> Bool:
         return payload == self.value[]
 
 

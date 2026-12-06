@@ -122,14 +122,14 @@ struct Words(Movable):
         return self.words[unsafe_offset=index]
 
     def bump(self, index: Int):
-        _ = self.at(index).fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.at(index).fetch_add[ordering=Ordering.relaxed](1)
 
     def get(self, index: Int) -> Int:
-        return self.at(index).load[ordering=Ordering.ACQUIRE]()
+        return self.at(index).load[ordering=Ordering.acquire]()
 
     def reset(self, start: Int, end: Int):
         for i in range(start, end):
-            self.at(i).store[ordering=Ordering.RELEASE](0)
+            self.at(i).store[ordering=Ordering.release](0)
 
 
 struct Tracked(Movable):
@@ -174,12 +174,12 @@ struct Mailbox(Movable):
     def _acquire(self):
         while True:
             var expected = 0
-            if self.lock[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if self.lock[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 return
             sleep(0.0)
 
     def _release(self):
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
 
     def put(self, var completion: Completion[Tracked, Int], value: Int):
         self._acquire()
@@ -215,7 +215,7 @@ struct Producer(Movable):
         self.seed = seed
 
 
-def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     var x = state[].seed | 1
     while True:
         var item = state[].shared[].mailbox[].take()
@@ -235,7 +235,7 @@ def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> OptionalPointer[
         # Accepted, or rejected after a cancellation: the payload is destroyed once either way.
         _ = pair[0].complete(Optional(Result[Tracked, EffectFailure[Int]](Ok(Tracked(state[].shared[].ledger, value)))))
         state[].shared[].ledger[].bump(FINISHED)
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 # ===--- The reporter ---=== #
@@ -915,7 +915,7 @@ def main():
         var plan = ArcPointer(drawn^)
         one_run(plan, shared, pipe, True, String("seed ", seed, " round ", round, " on the pool"), totals)
         one_run(plan, shared, pipe, False, String("seed ", seed, " round ", round, " on the current thread"), totals)
-    shared[].ledger[].at(STOP).store[ordering=Ordering.RELEASE](1)
+    shared[].ledger[].at(STOP).store[ordering=Ordering.release](1)
     producers.clear()
     _ = external_call["close", c_int](c_int(REPORT_FD))
     if nodes == 0:

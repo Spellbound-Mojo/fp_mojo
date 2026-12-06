@@ -24,16 +24,16 @@ struct _AbsentFallback[I: Monad, A: Movable & Deinitable, F: ThunkContract & Mov
     comptime Error = Self.F.Error
 
     @staticmethod
-    def _present(var value: Self.A) capturing -> Self.Out:
+    def _present(var value: Self.A) -> Self.Out:
+        var present: Self.Value
         comptime if Self.keep_optional:
-            comptime assert Self.Value == Optional[Self.A]
-            return Self.I._join_left[Self.Present, Self.F.Out](_pure[Self.I](rebind_var[Self.Value](Optional(value^))))
+            present = Optional(value^)
         else:
-            comptime assert Self.Value == Self.A
-            return Self.I._join_left[Self.Present, Self.F.Out](_pure[Self.I](rebind_var[Self.Value](value^)))
+            present = value^
+        return Self.I._join_left[Self.Present, Self.F.Out](_pure[Self.I](present^))
 
     @staticmethod
-    def _absent(var function: Self.F) raises Self.Error capturing -> Self.Out:
+    def _absent(var function: Self.F) raises Self.Error -> Self.Out:
         return Self.I._join_right[Self.Present, Self.F.Out](_thunk_once_as[Self.Error](function^))
 
     def call_once(deinit self, var source: Self.Arg) raises Self.Error -> Self.Out:

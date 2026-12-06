@@ -10,7 +10,7 @@ from fp.data import Result, Ok, Err
 struct CEOncePredicate(BorrowOnceCallable):
     comptime Payload = String
     comptime Result = Bool
-    def invoke_once(deinit self, ref payload: String) raises Never capturing -> Bool: return True
+    def invoke_once(deinit self, ref payload: String) raises Never -> Bool: return True
 def restore(var error: String) -> Int: return 0
 def main():
     comptime L = ResultT[ListFamily, String]

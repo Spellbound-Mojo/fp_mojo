@@ -1,6 +1,6 @@
 """The blocking pool: IO.blocking and IO.interruptible on worker threads.
 
-Blocking work runs on another thread while other fibers keep running; results
+Blocking work releases compute capacity while other fibers keep running; results
 and errors return; a timeout waits for blocking; an interrupted function sees
 the request and cancellation completes after it returns; idle workers are
 reused and retired; the maximum holds under a burst; finishing a root waits
@@ -20,7 +20,7 @@ from fp.callables import OnceThunk, OnceUnary, BorrowCallable
 from fp._internal.erased import _Erased
 from fp._internal.os import getrusage, RUSAGE_SELF, Pipe, write as os_write, process_thread_count
 from fp.effects import Outcome
-from fp.effects.async_runtime import IO, Interruption, BlockingPool, IORuntimeConfig, Duration, run
+from fp.effects.async_runtime import IO, Interruption, BlockingPool, IORuntimeConfig, Profile, Duration, run
 from fp.effects._async.scheduling.blocking_pool import _WorkerContext, _Job, _Calls
 from fp.effects._async.profile import _default_profile
 
@@ -139,7 +139,16 @@ struct SetFlag(OnceThunk):
 def other_thread():
     var shared = ArcPointer(Shared())
     var setter = IO[NoneType, Int].cede().flat_map(SetLater(shared.copy()))
-    var both = value_of(run(IO[Bool, Int].blocking(AwaitFlag(shared.copy())).both(setter^)))
+    var config = IORuntimeConfig()
+    if pooled():
+        # With one compute worker, the root starts on the calling thread and
+        # only the hand-off's replacement can run the setter. A larger pool
+        # may legitimately steal the root before it reaches the blocking call.
+        try:
+            config.profile = Profile.work_stealing(1)
+        except:
+            abort("a valid one-worker profile")
+    var both = value_of(run(IO[Bool, Int].blocking(AwaitFlag(shared.copy())).both(setter^), config))
     check(both[0] and both[1] == 1, "another fiber ran while the blocking call waited")
     var worker = shared[].worker.load()
     if pooled():

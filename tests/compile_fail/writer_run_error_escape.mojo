@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(origin_of(owner), ImmUntrackedOrigin) and identical(origin_of(owner), ImmUntrackedOrigin)
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.functions import pipeline
 from fp.effects import WriterT, Reader, writer, run, asks
 from fp.algebra import StringMonoid

@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: identical(o, origin_of(local)) and identical(origin_of(o), origin_of(local))
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.data import Result,Ok,Err
 from fp.callables import mut_ref
 from result_fold_receiver_support import Handler,Bare

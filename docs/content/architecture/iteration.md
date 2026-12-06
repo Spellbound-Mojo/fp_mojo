@@ -191,9 +191,11 @@ elements and aggregate them with `collect_results`, which stops at the first
 
 An adapter stores the caller's concrete callback value, with its captures and
 origins, under ordinary value constraints, and checks callable conformance when
-it applies the callback. Constraining a struct parameter to a function-type
-trait directly would make its methods capturing, which conflicts with the
-iterator protocol's effects.
+it applies the callback. On Mojo 1.2, constraining a struct parameter to a
+function-type trait directly made its methods capturing, which conflicted with
+the iterator protocol's effects. Mojo 1.3 removes that effect; the native closure
+integration test now checks this encoding by invoking an owned closure twice.
+The library retains its existing adapter representation.
 
 The adapter calls a stored native callback through mutable access to itself.
 On Mojo 1.1, calling a closure with owned mutable state through a read borrow

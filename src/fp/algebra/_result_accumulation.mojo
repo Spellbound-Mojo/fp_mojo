@@ -92,7 +92,7 @@ struct _ResultRight[F: BinaryContract & Movable & Deinitable, R: ThunkContract &
 
 def _result_right[F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable, S: Movable & Deinitable, X: Movable & Deinitable](
     var first: F.First, var context: _ResultRight[F, R, S, X]
-) raises X capturing -> Result[F.Out, S]:
+) raises X -> Result[F.Out, S]:
     return context^.apply(first^)
 
 

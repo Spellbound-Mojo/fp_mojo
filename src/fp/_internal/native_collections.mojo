@@ -1,7 +1,7 @@
 """Version-specific native collection storage helpers, without callbacks.
 
-Qualified against Mojo 1.2.0 (2016d0cd), modular/modular revision
-527d069ee11a41ac5320af1f9402db0a66b2b868 (Mojo/stdlib/std/collections).
+Adapted for Mojo 1.3.0.dev2026120405 (06742f62), modular/modular revision
+530c7a57238acb8668f207d04e3278c95803d1d3 (Mojo/stdlib/std/collections).
 Deque has no public configuration getters. StringDict.deinit_with moves entries
 but cannot transfer its backing Dict intact. List.pop() emits a debug_assert
 StringSlice check even under -O3, so hot traversal loops use _unsafe_pop and
@@ -10,7 +10,7 @@ collection field accesses here until equivalent public operations preserve
 ownership, order and cost.
 """
 from std.collections import Deque, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 
 
 @always_inline
@@ -40,15 +40,15 @@ def _empty_deque_like[T: Movable & Deinitable, U: Movable & Deinitable](
 
 def _take_string_dict[T: Movable & Deinitable](
     var source: StringDict[T]
-) -> Dict[String, T, default_comp_time_hasher]:
+) -> Dict[String, T, DefaultHashBuilder[DefaultComptimeHasher]]:
     # Reinitialize the moved field before destruction; no entry is copied.
     var native = source._dict^
-    source._dict = Dict[String, T, default_comp_time_hasher]()
+    source._dict = Dict[String, T, DefaultHashBuilder[DefaultComptimeHasher]]()
     return native^
 
 
 def _string_dict_from_native[T: Movable & Deinitable](
-    var native: Dict[String, T, default_comp_time_hasher]
+    var native: Dict[String, T, DefaultHashBuilder[DefaultComptimeHasher]]
 ) -> StringDict[T]:
     var result = StringDict[T]()
     result._dict = native^

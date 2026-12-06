@@ -35,7 +35,7 @@ def rs_checked_predicate(error: String) raises RSFailure -> Bool: return rs_retr
 struct RSPredicate(BorrowCallable):
     comptime Payload = String
     comptime Result = Bool
-    def invoke(self, ref value: String) raises Never capturing -> Bool: return rs_retry(value)
+    def invoke(self, ref value: String) raises Never  -> Bool: return rs_retry(value)
 
 
 @fieldwise_init

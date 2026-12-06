@@ -21,7 +21,7 @@ struct SOPredicate(BorrowOnceCallable):
     comptime Payload = SOOwner
     comptime Result = Bool
     comptime Failure = Int
-    def invoke_once(deinit self, ref value: SOOwner) raises Int capturing -> Bool:
+    def invoke_once(deinit self, ref value: SOOwner) raises Int -> Bool:
         if self.throws: raise 71
         return self.accept
 
@@ -32,7 +32,7 @@ struct SOFactory(BorrowOnceCallable):
     comptime Payload = SOOwner
     comptime Result = SOOwner
     comptime Failure = Int
-    def invoke_once(deinit self, ref value: SOOwner) raises Int capturing -> SOOwner:
+    def invoke_once(deinit self, ref value: SOOwner) raises Int -> SOOwner:
         if self.throws: raise 72
         return self.token^
 
@@ -65,7 +65,7 @@ struct SOObserver(BorrowOnceCallable):
     comptime Payload = Result[SOOwner, SOOwner]
     comptime Result = Result[SOOwner, SOOwner]
     comptime Failure = Int
-    def invoke_once(deinit self, ref outcome: Self.Payload) raises Int capturing -> Self.Result:
+    def invoke_once(deinit self, ref outcome: Self.Payload) raises Int -> Self.Result:
         if self.throws: raise 74
         if self.failed: return Err(self.token^)
         return Ok(self.token^)

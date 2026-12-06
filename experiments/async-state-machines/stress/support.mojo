@@ -26,9 +26,9 @@ def timer_entries(runtime: _Runtime) -> Int:
     registry's is taken, never the reverse.
     """
     var scheduler = runtime.scheduler()
-    var guard = _lock_metadata(scheduler[].timers)
-    var entries = len(guard.cell[].slot.value().heap)
-    _ = guard^
+    var `guard` = _lock_metadata(scheduler[].timers)
+    var entries = len(`guard`.cell[].slot.value().heap)
+    _ = `guard`^
     return entries
 
 

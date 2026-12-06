@@ -79,13 +79,13 @@ struct Words(Movable):
         self.words.unsafe_free()
 
     def get(self, word: Int) -> Int:
-        return self.words[unsafe_offset=word].load[ordering=Ordering.SEQUENTIAL]()
+        return self.words[unsafe_offset=word].load[ordering=Ordering.sequential]()
 
     def set(self, word: Int, value: Int):
-        self.words[unsafe_offset=word].store[ordering=Ordering.SEQUENTIAL](value)
+        self.words[unsafe_offset=word].store[ordering=Ordering.sequential](value)
 
     def add(self, word: Int, value: Int) -> Int:
-        return self.words[unsafe_offset=word].fetch_add[ordering=Ordering.SEQUENTIAL](value) + value
+        return self.words[unsafe_offset=word].fetch_add[ordering=Ordering.sequential](value) + value
 
     def enter(self, word: Int):
         """Count one more in progress at `word` and raise its high-water mark at `word + 1`."""

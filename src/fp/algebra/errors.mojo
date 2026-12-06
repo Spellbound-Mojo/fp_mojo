@@ -140,10 +140,10 @@ struct _ConditionalRecovery[I: ApplicativeError, A: Movable & Deinitable,
     def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert Self.H.Arg == Self.Arg
         comptime assert _ErrorCompatible[Self.Error, Self.H.Error] and _ErrorCompatible[Self.Error, Self.I.FailError[Self.A]], "conditional recovery: incompatible native errors"
-        def keep(var error: Self.Arg) raises Self.Error capturing -> Self.Out:
+        def keep(var error: Self.Arg) raises Self.Error -> Self.Out:
             return Self.I._join_left[Self.I.Failed[Self.A], Self.H.Out](
                 _fail_as[Self.Error, Self.I, Self.A](error^))
-        def apply(var error: Self.Arg, var handler: Self.H) raises Self.Error capturing -> Self.Out:
+        def apply(var error: Self.Arg, var handler: Self.H) raises Self.Error -> Self.Out:
             return Self.I._join_right[Self.I.Failed[Self.A], Self.H.Out](_unary_once_as[Self.Error](handler^, rebind_var[Self.H.Arg](error^)))
         return _guard_owned[Self.Arg, Self.C, Self.H, Self.Out, Self.Error, True, keep, apply](arg^, self.predicate^, self.handler^)
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:

@@ -81,7 +81,7 @@ struct Tracked(Movable, ThreadTransferable):
         self.destroyed = ledger.state[].destroyed.unsafe_offset(id)
 
     def __deinit__(deinit self):
-        _ = self.destroyed[].fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.destroyed[].fetch_add[ordering=Ordering.relaxed](1)
 
 
 struct Ledger(Copyable):
@@ -96,16 +96,16 @@ struct Ledger(Copyable):
 
     def receive(self, var item: Tracked):
         """Record that a consumer took `item`, then destroy it."""
-        _ = self.state[].received.unsafe_offset(item.id)[].fetch_add[ordering=Ordering.RELAXED](1)
-        _ = self.state[].total_received.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.state[].received.unsafe_offset(item.id)[].fetch_add[ordering=Ordering.relaxed](1)
+        _ = self.state[].total_received.fetch_add[ordering=Ordering.relaxed](1)
 
     def received(self) -> Int:
-        return self.state[].total_received.load[ordering=Ordering.ACQUIRE]()
+        return self.state[].total_received.load[ordering=Ordering.acquire]()
 
     def arrive_and_wait(self):
         """Count this thread as ready and spin until the gate opens."""
         _ = self.state[].ready.fetch_add(1)
-        while self.state[].gate.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.state[].gate.load[ordering=Ordering.acquire]() == 0:
             pass
 
     def open_when_ready(self, threads: Int):
@@ -113,7 +113,7 @@ struct Ledger(Copyable):
         while self.state[].ready.load() < threads:
             check(monotonic() < deadline, "workers did not start")
             sleep(0.0001)
-        self.state[].gate.store[ordering=Ordering.RELEASE](1)
+        self.state[].gate.store[ordering=Ordering.release](1)
 
     def verify(self, label: String, all_received: Bool, upto: Int = -1):
         """Every element below `upto` destroyed once and received at most (or exactly) once."""

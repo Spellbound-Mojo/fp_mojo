@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(origin_of(owner), ImmUntrackedOrigin) and identical(origin_of(owner), ImmUntrackedOrigin)
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.effects import Writer, run_value
 from fp.algebra import StringMonoid
 def select(owner: List[Int]) -> Span[Int,origin_of(owner)]:

@@ -60,7 +60,7 @@ struct LockedShot(Movable):
         self.cell = ArcPointer(_Cell(Atomic(UInt8(0)), Optional(_ShotState(False, None))))
 
     def lock_sleeping(self):
-        while not _try_acquire_lock[Ordering.ACQUIRE, Ordering.RELAXED](self.cell[].lock):
+        while not _try_acquire_lock[Ordering.acquire, Ordering.relaxed](self.cell[].lock):
             sleep(0.001)
 
     def put[sleeping: Bool](self, value: Int) -> Bool:
@@ -71,32 +71,32 @@ struct LockedShot(Movable):
             if accepted:
                 state.closed = True
                 state.value = Optional(value)
-            _release_lock[Ordering.RELEASE](self.cell[].lock)
+            _release_lock[Ordering.release](self.cell[].lock)
             return accepted
         else:
-            var guard = _lock_cell(self.cell[])
-            ref state = guard.value()
+            var `guard` = _lock_cell(self.cell[])
+            ref state = `guard`.value()
             var accepted = not state.closed
             if accepted:
                 state.closed = True
                 state.value = Optional(value)
             # The guard is destroyed after its last use: keep it past the section.
-            _ = guard^
+            _ = `guard`^
             return accepted
 
     def take[sleeping: Bool](self) -> Optional[Int]:
         comptime if sleeping:
             self.lock_sleeping()
             var taken = self.cell[].slot.value().value.take() if self.cell[].slot.value().value else Optional[Int](None)
-            _release_lock[Ordering.RELEASE](self.cell[].lock)
+            _release_lock[Ordering.release](self.cell[].lock)
             return taken
         else:
-            var guard = _lock_cell(self.cell[])
-            ref state = guard.value()
+            var `guard` = _lock_cell(self.cell[])
+            ref state = `guard`.value()
             var taken = Optional[Int](None)
             if state.value:
                 taken = Optional(state.value.take())
-            _ = guard^
+            _ = `guard`^
             return taken^
 
 
@@ -111,7 +111,7 @@ def offer(shot: _OneShot[Int], value: Int) -> Bool:
 def offer_cas_first(shot: _OneShot[Int], value: Int) -> Bool:
     """An offer that skips the fail-fast read, to measure what the read saves."""
     var expected = UInt8(0)
-    if not shot._cell[].state.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELAXED](expected, _CLAIMED):
+    if not shot._cell[].state.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.relaxed](expected, _CLAIMED):
         return False
     _ = shot.publish(value)
     return True
@@ -204,9 +204,9 @@ def stack_role(rig: Rig, mode: Int, pushes: Int, me: Int):
         if mode == LOCK_FREE:
             _ = rig.stack.push(Element(rig.boxes[me + i].copy()))
         else:
-            var guard = _lock_cell(rig.list[])
-            guard.value().append(rig.boxes[me + i].copy())
-            _ = guard^
+            var `guard` = _lock_cell(rig.list[])
+            `guard`.value().append(rig.boxes[me + i].copy())
+            _ = `guard`^
 
 
 @fieldwise_init
@@ -224,7 +224,7 @@ struct Worker(ReaderAction):
 
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
         _ = self.rig[].ready.fetch_add(1)
-        while self.rig[].go.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].go.load[ordering=Ordering.acquire]() == 0:
             pass
         if self.kind == 0:
             _ = shot_role(self.rig[], self.mode, self.receiver, self.count, self.me)
@@ -246,7 +246,7 @@ def timed(kind: Int, mode: Int, threads: Int) raises -> Tuple[Int, Int, Int]:
     while rig[].ready.load() < threads - 1:
         sleep(0.0001)
     var start = perf_counter_ns()
-    rig[].go.store[ordering=Ordering.RELEASE](1)
+    rig[].go.store[ordering=Ordering.release](1)
     if kind == 0:
         if threads == 1:
             # Uncontended: offer, then take, each round.
@@ -271,9 +271,9 @@ def timed(kind: Int, mode: Int, threads: Int) raises -> Tuple[Int, Int, Int]:
         if mode == LOCK_FREE:
             total = len(rig[].stack.close())
         else:
-            var guard = _lock_cell(rig[].list[])
-            total = len(guard.value())
-            _ = guard^
+            var `guard` = _lock_cell(rig[].list[])
+            total = len(`guard`.value())
+            _ = `guard`^
         check(total == count * threads, "every push is received")
     return (Int(perf_counter_ns() - start), tail[0], tail[1])
 
@@ -294,13 +294,13 @@ def stack_uncontended(mode: Int) -> Float64:
         else:
             var cell = _Cell(Atomic(UInt8(0)), Optional(List[ArcPointer[Box]]()))
             for i in range(64):
-                var guard = _lock_cell(cell)
-                guard.value().append(boxes[i].copy())
-                _ = guard^
-            var guard = _lock_cell(cell)
+                var `guard` = _lock_cell(cell)
+                `guard`.value().append(boxes[i].copy())
+                _ = `guard`^
+            var `guard` = _lock_cell(cell)
             var taken = List[ArcPointer[Box]]()
-            swap(taken, guard.value())
-            _ = guard^
+            swap(taken, `guard`.value())
+            _ = `guard`^
             total += len(taken)
     check(total == batches * 64, "every element is closed out")
     return Float64(Int(perf_counter_ns() - start)) / Float64(batches * 64)

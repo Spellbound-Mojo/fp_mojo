@@ -50,7 +50,12 @@ def matrix_case(stats: ArcPointer[List[Int]], left: Int, right: Int, first: Int)
     var outcome = task^.finish()
     check(stats[][0] == 2 and stats[][1] == 2, "no child polled after completion")
     var errors = Int(left == 1 or left == 3) + Int(right == 1 or right == 3)
-    var canceled = left >= 2 or right >= 2 or (left if first == 0 else right) != 0
+    # An ordinary failure stops the sibling without making the group canceled.
+    # Only the first unsuccessful child carries cancellation into the group;
+    # a stopped sibling's cancellation is discarded while its errors remain.
+    var leading = left if first == 0 else right
+    var trailing = right if first == 0 else left
+    var canceled = (leading if leading != 0 else trailing) >= 2
     if errors:
         var failure = outcome.take()._take_err()
         check(failure.canceled == canceled, "child cancellation policy independent of errors")

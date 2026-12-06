@@ -89,7 +89,7 @@ struct Spin(OnceUnary):
     comptime Out = IO[NoneType, Int]
 
     def call_once(deinit self, var unit: NoneType) -> IO[NoneType, Int]:
-        _ = self.probe[].steps.fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.probe[].steps.fetch_add[ordering=Ordering.relaxed](1)
         return IO[NoneType, Int].pure(None).flat_map(Spin(self.probe^))
 
 
@@ -111,7 +111,7 @@ struct Report(OnceUnary):
 
     def call_once(deinit self, var unit: NoneType) -> Int:
         var elapsed = Int(monotonic()) - self.start
-        var after = self.probe[].steps.load[ordering=Ordering.ACQUIRE]() - self.steps
+        var after = self.probe[].steps.load[ordering=Ordering.acquire]() - self.steps
         self.out[].append(Measured(after, elapsed))
         return 0
 
@@ -127,11 +127,11 @@ struct CancelWhenWarm(OnceUnary):
     comptime Out = IO[Int, Int]
 
     def call_once(deinit self, var unit: NoneType) -> IO[Int, Int]:
-        var ready = (self.probe[].steps.load[ordering=Ordering.ACQUIRE]() >= WARM_STEPS if self.busy
-                     else self.probe[].started.load[ordering=Ordering.ACQUIRE]() == 1)
+        var ready = (self.probe[].steps.load[ordering=Ordering.acquire]() >= WARM_STEPS if self.busy
+                     else self.probe[].started.load[ordering=Ordering.acquire]() == 1)
         if not ready:
             return IO[NoneType, Int].cede().flat_map(Self(self.fiber^, self.probe^, self.busy, self.out^))
-        var steps = self.probe[].steps.load[ordering=Ordering.ACQUIRE]()
+        var steps = self.probe[].steps.load[ordering=Ordering.acquire]()
         var start = Int(monotonic())
         var cancel = self.fiber.cancel()
         _ = self.fiber^
@@ -145,7 +145,7 @@ struct Started(OnceUnary):
     comptime Out = IO[NoneType, Int]
 
     def call_once(deinit self, var unit: NoneType) -> IO[NoneType, Int]:
-        self.probe[].started.store[ordering=Ordering.RELEASE](1)
+        self.probe[].started.store[ordering=Ordering.release](1)
         return IO[NoneType, Int].never()
 
 
@@ -216,19 +216,19 @@ struct Mail(Movable):
     def _acquire(self):
         while True:
             var expected = 0
-            if self.lock[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if self.lock[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 return
             sleep(0.0)
 
     def put(self, var completion: Completion[Int, Int]):
         self._acquire()
         self.item[] = Optional(completion^)
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
 
     def take(self) -> Optional[Completion[Int, Int]]:
         self._acquire()
         var taken = self.item[].take() if self.item[] else Optional[Completion[Int, Int]](None)
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
         return taken^
 
 
@@ -239,16 +239,16 @@ struct Completer(Movable):
         self.mail = mail.copy()
 
 
-def complete_late(state: Pointer[Completer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
-    while state[].mail[].stop[].load[ordering=Ordering.ACQUIRE]() == 0:
+def complete_late(state: Pointer[Completer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
+    while state[].mail[].stop[].load[ordering=Ordering.acquire]() == 0:
         var item = state[].mail[].take()
         if item:
             sleep(0.002)  # long enough for the program, and the pool, to park
-            state[].mail[].stamp[].store[ordering=Ordering.RELEASE](Int(monotonic()))
+            state[].mail[].stamp[].store[ordering=Ordering.release](Int(monotonic()))
             _ = item.value().complete(Optional(Result[Int, EffectFailure[Int]](Ok(1))))
         else:
             sleep(0.0)
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 @fieldwise_init
@@ -269,7 +269,7 @@ struct Woken(OnceUnary):
     comptime Out = Int
 
     def call_once(deinit self, var value: Int) -> Int:
-        return Int(monotonic()) - self.mail[].stamp[].load[ordering=Ordering.ACQUIRE]()
+        return Int(monotonic()) - self.mail[].stamp[].load[ordering=Ordering.acquire]()
 
 
 def wake_case(runtime: Runtime):
@@ -282,7 +282,7 @@ def wake_case(runtime: Runtime):
     var walls = List[Int]()
     for _ in range(SAMPLES):
         walls.append(ok(runtime.run(IO[Int, Int].async_(Post(mail.copy())).map(Woken(mail.copy())))))
-    mail[].stop[].store[ordering=Ordering.RELEASE](1)
+    mail[].stop[].store[ordering=Ordering.release](1)
     _ = thread^
     print("wake one-way us: median", Float64(percentile(walls.copy(), 1, 2)) / 1000.0,
           "p90", Float64(percentile(walls.copy(), 9, 10)) / 1000.0, "max", Float64(percentile(walls^, 1, 1)) / 1000.0)

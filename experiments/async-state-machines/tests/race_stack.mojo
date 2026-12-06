@@ -85,7 +85,7 @@ def prune_once(rig: ArcPointer[Rig], ledger: Ledger):
     if len(pruned.orphans):
         _ = rig[].orphans.fetch_add(len(pruned.orphans))
         # The close publishes its tag before closing (see the main thread).
-        if Int(pruned.tag) != rig[].tag.load[ordering=Ordering.ACQUIRE]():
+        if Int(pruned.tag) != rig[].tag.load[ordering=Ordering.acquire]():
             _ = rig[].bad_tags.fetch_add(1)
     while pruned.orphans:
         var orphan = pruned.orphans.pop()
@@ -120,7 +120,7 @@ struct Pruner(WstpJob):
 
     def work(deinit self):
         self.ledger.arrive_and_wait()
-        while self.rig[].stop.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].stop.load[ordering=Ordering.acquire]() == 0:
             prune_once(self.rig, self.ledger)
 
 
@@ -140,14 +140,14 @@ def round(per_pusher: Int, seed: UInt64, closes: Bool) raises -> Tuple[Int, Int]
         while Int(monotonic()) < end:
             pass
         var tag = random.below(2)
-        rig[].tag.store[ordering=Ordering.RELEASE](tag)
+        rig[].tag.store[ordering=Ordering.release](tag)
         var closed = rig[].stack.close(UInt8(tag))
         while closed:
             ledger.receive(closed.pop().into_tracked())
         check(rig[].stack.is_closed() and not rig[].stack.close(), "a stack closes once")
     while pushers:
         _ = pushers.pop().join()
-    rig[].stop.store[ordering=Ordering.RELEASE](1)
+    rig[].stop.store[ordering=Ordering.release](1)
     _ = pruner^.join()
     check(rig[].bad_tags.load() == 0, "orphans carry the close's tag")
     var orphans = rig[].orphans.load()

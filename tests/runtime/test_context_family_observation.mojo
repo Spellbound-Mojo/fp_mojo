@@ -36,7 +36,7 @@ struct Inspect(BorrowCallable):
     var calls: ArcPointer[Int]
     comptime Payload=String
     comptime Result=Int
-    def invoke(self,ref error:String) capturing -> Int:
+    def invoke(self,ref error:String) -> Int:
         self.calls[] += 1
         return error.byte_length()
 
@@ -46,7 +46,7 @@ struct ObserveEffect[I: ApplicativeError](BorrowCallable):
     var calls: ArcPointer[Int]
     comptime Payload=Self.I.Failure
     comptime Result=Self.I.Pure[String]
-    def invoke(self,ref error:Self.Payload) capturing -> Self.Result:
+    def invoke(self,ref error:Self.Payload) -> Self.Result:
         self.calls[] += 1
         return Self.I.pure(String("discarded"))
 

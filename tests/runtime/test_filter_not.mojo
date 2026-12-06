@@ -1,6 +1,6 @@
 """Derived rejection filtering preserves carrier, timing, errors and ownership."""
 from std.collections import Deque, LinkedList, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.iter import Iterator, IterableOwned
 from std.testing import assert_equal
@@ -49,12 +49,12 @@ def filter_not_shapes() raises:
     var kept_linked = pipeline(linked^).filter_not(filter_not_positive).get()
     comptime assert type_of(kept_linked) == LinkedList[Int]
     assert_equal(collect_list(kept_linked^), [-1])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict["b"] = -1
     dict["a"] = 2
     dict["c"] = -3
     var kept_dict = pipeline_values(dict^).filter_not(filter_not_counted).get()
-    comptime assert type_of(kept_dict) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(kept_dict) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(kept_dict["b"], -1)
     assert_equal(collect_list(kept_dict^), ["b", "c"])
     assert_equal(calls, 7)
@@ -82,11 +82,11 @@ def filter_not_library_shapes() raises:
     linked.append(-1)
     linked.append(2)
     assert_equal(collect_list(pipeline(linked^).filter_not(ContainerFilterPredicate(calls)).get()), [-1])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict["b"] = -1
     dict["a"] = 2
     var kept_dict = pipeline_values(dict^).filter_not(ContainerFilterPredicate(calls)).get()
-    comptime assert type_of(kept_dict) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(kept_dict) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(collect_list(kept_dict^), ["b"])
     var kw = StringDict[Int]()
     kw["x"] = -1

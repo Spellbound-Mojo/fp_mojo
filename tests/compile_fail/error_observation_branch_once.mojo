@@ -10,7 +10,7 @@ from fp.data import Result, Ok, Err
 struct EOOnlyOnce(BorrowOnceCallable):
     comptime Payload = String
     comptime Result = Int
-    def invoke_once(deinit self, ref error: String) raises Never capturing -> Int: return 0
+    def invoke_once(deinit self, ref error: String) raises Never -> Int: return 0
 def main():
     comptime F = ResultT[ListFamily, String]
     _ = pipeline[F](fail[F, Int](String())).tap_err(EOOnlyOnce()).get()

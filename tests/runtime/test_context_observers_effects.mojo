@@ -13,7 +13,7 @@ struct ContextObserversProject(BorrowCallable):
     comptime Payload = Int
     comptime Result = Int
     comptime Failure = ContextObserversFault
-    def invoke(self, ref value: Int) raises Self.Failure capturing -> Int:
+    def invoke(self, ref value: Int) raises Self.Failure -> Int:
         if value == 2: raise ContextObserversFault(value)
         return value + 10
 
@@ -21,7 +21,7 @@ struct ContextObserversProject(BorrowCallable):
 struct ContextObserversPredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke(self, ref value: Int) capturing -> Bool: return value == 2
+    def invoke(self, ref value: Int) -> Bool: return value == 2
 
 def pure(value: Int) -> Int: return value + 1
 def never(value: Int) raises Never -> Int: return value + 2

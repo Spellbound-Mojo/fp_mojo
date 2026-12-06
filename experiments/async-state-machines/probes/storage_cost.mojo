@@ -54,9 +54,9 @@ struct Counts(Copyable):
             self.bytes = -1
             return
         var words = Pointer[Atomic[Int], MutUntrackedOrigin](unsafe_from_address=address)
-        self.allocations = words[unsafe_offset=0].load[ordering=Ordering.ACQUIRE]()
-        self.frees = words[unsafe_offset=1].load[ordering=Ordering.ACQUIRE]()
-        self.bytes = words[unsafe_offset=2].load[ordering=Ordering.ACQUIRE]()
+        self.allocations = words[unsafe_offset=0].load[ordering=Ordering.acquire]()
+        self.frees = words[unsafe_offset=1].load[ordering=Ordering.acquire]()
+        self.bytes = words[unsafe_offset=2].load[ordering=Ordering.acquire]()
 
 
 def per(value: Int, count: Int) -> String:
@@ -470,7 +470,7 @@ def site_table() -> List[Int]:
     var words = Pointer[Atomic[Int], MutUntrackedOrigin](unsafe_from_address=address)
     var table = List[Int](capacity=2 * SITES)
     for i in range(2 * SITES):
-        table.append(words[unsafe_offset=i].load[ordering=Ordering.ACQUIRE]())
+        table.append(words[unsafe_offset=i].load[ordering=Ordering.acquire]())
     return table^
 
 

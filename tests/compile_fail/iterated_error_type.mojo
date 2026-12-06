@@ -1,4 +1,4 @@
-# error: cannot call function that may raise 'IteratedActualFault' in context that supports an error type of 'IteratedExpectedFault'
+# error: cannot implicitly convert 'IteratedActualFault' value to 'IteratedExpectedFault'
 from fp.iteration import iterated
 
 @fieldwise_init

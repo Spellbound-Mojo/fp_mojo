@@ -1,4 +1,5 @@
-# error: lacking evidence to prove correctness
+# error: invalid call to 'run': lacking evidence to prove correctness
+# error: RunCompatible
 from context_state_run_support import Produce
 from fp.effects import State, run
 

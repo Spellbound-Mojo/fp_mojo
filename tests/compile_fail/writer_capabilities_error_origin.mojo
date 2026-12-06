@@ -8,7 +8,7 @@ struct Source[o: ImmOrigin](BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Writer[StringMonoid].Told
     comptime Failure = Span[Int, Self.o]
-    def invoke_once(deinit self, ref env: Int) raises Self.Failure capturing -> Self.Result: raise self.view
+    def invoke_once(deinit self, ref env: Int) raises Self.Failure -> Self.Result: raise self.view
 @fieldwise_init
 struct Reject[o: ImmOrigin](OnceUnary):
     var view: Span[Int, Self.o]

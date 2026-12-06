@@ -51,8 +51,8 @@ def registry_orderings():
     runtime.retire(reused)
     runtime.retire(b)
     runtime.retire(parent)
-    var guard = _lock_metadata(event._cell)
-    check(guard.cell[].slot.value().active == 0 and len(guard.cell[].slot.value().entries) == 2, "subscriptions released and bounded")
+    var `guard` = _lock_metadata(event._cell)
+    check(`guard`.cell[].slot.value().active == 0 and len(`guard`.cell[].slot.value().entries) == 2, "subscriptions released and bounded")
 
 
 def timer_lifecycle():
@@ -73,9 +73,9 @@ def timer_lifecycle():
         runtime.begin(b)
         runtime.arm(b, False, Optional(at(1000 + i)))
     var retained = runtime.scheduler()[].retained_timers()
-    var guard = _lock_metadata(runtime._cell)
-    check(retained <= 34 and guard.cell[].slot.value().live_timers == 1, "timer replacement does not grow retained tombstones")
-    _ = guard^
+    var `guard` = _lock_metadata(runtime._cell)
+    check(retained <= 34 and `guard`.cell[].slot.value().live_timers == 1, "timer replacement does not grow retained tombstones")
+    _ = `guard`^
     runtime.retire(b)
     check(not runtime.next_deadline() and not runtime.fire_due(at(10000)), "retired timers cannot fire")
 
@@ -192,8 +192,8 @@ def parked_fibers():
     check(done.completed and not done.deadline, "cancellation removes remaining timer registrations")
     var runtime = driver.task.context._runtime.value().copy()
     check(not driver^.finish(), "owner cancellation")
-    var guard = _lock_metadata(runtime._cell)
-    check(guard.cell[].slot.value().active == 0 and guard.cell[].slot.value().live_timers == 0, "all registrations retired")
+    var `guard` = _lock_metadata(runtime._cell)
+    check(`guard`.cell[].slot.value().active == 0 and `guard`.cell[].slot.value().live_timers == 0, "all registrations retired")
 
 
 def main():

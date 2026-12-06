@@ -100,7 +100,7 @@ struct SharedRef[F: Movable & Deinitable, o: ImmOrigin](
             comptime assert _ErrorCompatible[Self.Error, type_of(error)]
             _propagate_error[Self.Error](error^)
 
-    def invoke(self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where conforms_to(Self.F, BorrowCallable):
+    def invoke(self, ref value: Self.Payload) raises Self.Failure -> Self.Result where conforms_to(Self.F, BorrowCallable):
         """Read the argument through the original shared borrowing receiver.
 
         Args:
@@ -184,7 +184,7 @@ struct _SharedBorrowRef[F: BorrowCallable, o: ImmOrigin](BorrowCallable, Implici
     comptime Payload = Self.F.Payload
     comptime Result = Self.F.Result
     comptime Failure = Self.F.Failure
-    def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:
         return self.function[].invoke(payload)
 
 
@@ -387,7 +387,7 @@ struct MutableRef[F: Movable & Deinitable, o: MutOrigin](
         """
         return self.call_mut()
 
-    def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]:
+    def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]:
         """Invoke the original callback while borrowing its input.
 
         Args:
@@ -405,7 +405,7 @@ struct MutableRef[F: Movable & Deinitable, o: MutOrigin](
         comptime assert Self.Payload == C.Payload and Self.Result == C.Result and Self.Failure == C.Failure
         return rebind_var[Self.Result](invoke_borrowed_repeated[Self.Failure](rebind[C.Payload](value), rebind[C](self._function[])))
 
-    def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]:
+    def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]:
         """Consume this reference and borrow the input for the original callback.
 
         Args:

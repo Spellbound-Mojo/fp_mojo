@@ -97,7 +97,7 @@ struct AERead(BorrowOnceCallable):
     var calls: ArcPointer[Int]
     comptime Payload = Int
     comptime Result = AER
-    def invoke_once(deinit self, ref environment: Int) raises Never capturing -> AER:
+    def invoke_once(deinit self, ref environment: Int) raises Never -> AER:
         self.calls[] += 1
         return Ok(environment + 1)
 

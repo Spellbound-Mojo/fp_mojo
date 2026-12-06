@@ -45,7 +45,7 @@ struct Environment(Movable):
 struct ReadEnvironment(BorrowCallable, Defaultable):
     comptime Payload = Environment
     comptime Result = Int
-    def invoke(self, ref environment: Environment) raises Never capturing -> Int:
+    def invoke(self, ref environment: Environment) raises Never  -> Int:
         return environment.value
 
 

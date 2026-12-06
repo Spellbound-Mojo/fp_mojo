@@ -64,13 +64,13 @@ struct Bind[P: Machine, F: UnaryContract & Movable & Deinitable, recover: Bool =
                         self.phase = 3
                         return rebind_var[Step[Self.Value, Self.Error]](step^)
                     var outcome = step^._outcome()
-                    self.value = Optional(rebind_var[Self.Input](outcome.take()._take_err()))
+                    self.value = Optional[Self.Input](rebind_var[Self.Input](outcome.take()._take_err()))
                 else:
                     var outcome = self.source.take_outcome()
                     if not outcome or outcome.value().is_err():
                         self.phase = 3
                         return .ready(_failure_as[Self.Value](outcome^))
-                    self.value = Optional(rebind_var[Self.Input](outcome.take()._take_ok()))
+                    self.value = Optional[Self.Input](rebind_var[Self.Input](outcome.take()._take_ok()))
                 self.phase = 1
                 return .pending(Wait())
             case 1:

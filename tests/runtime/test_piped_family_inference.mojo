@@ -53,9 +53,9 @@ def callbacks() raises:
     def shift(var value: Int) {offset} -> Int: return value + offset
     assert_equal(pipeline(List[Int]([1])).map(shift).get(), [11])
     # Raising plain functions select their native String error.
-    var mapped = List[Int]()
-    var kept = List[Int]()
-    var halves = List[Int]()
+    var mapped: List[Int]
+    var kept: List[Int]
+    var halves: List[Int]
     try:
         mapped = pipeline(List[Int]([1])).map(strict).get()
         kept = pipeline(List[Int]([2, 3])).filter(strict_even).get()

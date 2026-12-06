@@ -40,7 +40,7 @@ struct EFRead(BorrowCallable):
     var value: Int
     comptime Payload = Int
     comptime Result = Int
-    def invoke(self, ref env: Int) raises Never capturing -> Int: return self.value + env
+    def invoke(self, ref env: Int) raises Never -> Int: return self.value + env
 
 
 @fieldwise_init

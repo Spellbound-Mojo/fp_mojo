@@ -169,7 +169,7 @@ struct _WakeState(Movable):
     def __deinit__(deinit self):
         # The last owner: no poll or interrupt can run. The poller always closes
         # before it is destroyed, so the pipe is normally released already.
-        if (self._users[].value.load[ordering=Ordering.ACQUIRE]() & _RELEASED) == 0:
+        if (self._users[].value.load[ordering=Ordering.acquire]() & _RELEASED) == 0:
             self._pipe.unsafe_deinit_pointee()
         self._pipe.unsafe_free()
         self._flag.unsafe_deinit_pointee()
@@ -187,7 +187,7 @@ struct _WakeState(Movable):
 
     def _enter(self) -> Bool:
         """Become a user of the pipe; False, with nothing held, once closed."""
-        var previous = self._users_word().fetch_add[ordering=Ordering.ACQUIRE](_USER)
+        var previous = self._users_word().fetch_add[ordering=Ordering.acquire](_USER)
         if (previous & _CLOSED) != 0:
             self._leave()
             return False
@@ -195,10 +195,10 @@ struct _WakeState(Movable):
 
     def _leave(self):
         """Stop using the pipe; the last user after closing releases it."""
-        var previous = self._users_word().fetch_sub[ordering=Ordering.RELEASE](_USER)
+        var previous = self._users_word().fetch_sub[ordering=Ordering.release](_USER)
         if previous == _CLOSED | _USER:
             var expected = _CLOSED
-            if self._users_word().compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, _CLOSED | _RELEASED):
+            if self._users_word().compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, _CLOSED | _RELEASED):
                 self._pipe.unsafe_deinit_pointee()
 
     def _write_wake(self):
@@ -211,11 +211,11 @@ struct _WakeState(Movable):
 
     def interrupt(self):
         """Make the owner's current or next poll return; safe from any thread."""
-        fence[Ordering.SEQUENTIAL]()
-        if self._flag_word().load[ordering=Ordering.RELAXED]() != 0:
+        fence[Ordering.sequential]()
+        if self._flag_word().load[ordering=Ordering.relaxed]() != 0:
             return
         var expected = UInt64(0)
-        if not self._flag_word().compare_exchange[success_ordering=Ordering.SEQUENTIAL, failure_ordering=Ordering.RELAXED](expected, 1):
+        if not self._flag_word().compare_exchange[success_ordering=Ordering.sequential, failure_ordering=Ordering.relaxed](expected, 1):
             return
         if not self._enter():
             return
@@ -226,9 +226,9 @@ struct _WakeState(Movable):
         """Close and wake a poll in progress; True for the call that closed it."""
         if not self._enter():
             return False
-        var state = self._users_word().load[ordering=Ordering.RELAXED]()
+        var state = self._users_word().load[ordering=Ordering.relaxed]()
         while (state & _CLOSED) == 0:
-            if self._users_word().compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.RELAXED](state, state | _CLOSED):
+            if self._users_word().compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.relaxed](state, state | _CLOSED):
                 self._write_wake()
                 self._leave()
                 return True
@@ -237,15 +237,15 @@ struct _WakeState(Movable):
 
     def is_closed(self) -> Bool:
         """Report whether any thread has closed the poller."""
-        return (self._users_word().load[ordering=Ordering.ACQUIRE]() & _CLOSED) != 0
+        return (self._users_word().load[ordering=Ordering.acquire]() & _CLOSED) != 0
 
     def _take_interrupt(self) -> Bool:
         """Clear a pending interrupt after draining; True when one was set."""
-        var pending = self._flag_word().load[ordering=Ordering.RELAXED]() != 0
+        var pending = self._flag_word().load[ordering=Ordering.relaxed]() != 0
         if pending:
             var expected = UInt64(1)
-            _ = self._flag_word().compare_exchange[success_ordering=Ordering.SEQUENTIAL, failure_ordering=Ordering.RELAXED](expected, 0)
-        fence[Ordering.SEQUENTIAL]()
+            _ = self._flag_word().compare_exchange[success_ordering=Ordering.sequential, failure_ordering=Ordering.relaxed](expected, 0)
+        fence[Ordering.sequential]()
         return pending
 
     def _drain(self) raises OSError -> Int:
@@ -538,8 +538,8 @@ struct _Poller(Movable):
                 for i in range(index, end):
                     self._shared[].at(i).unsafe_write(Atomic(_word(1, _FREE)))
         var word = self._shared[].at(index)
-        var generation = word[].load[ordering=Ordering.RELAXED]() >> 3
-        word[].store[ordering=Ordering.RELEASE](_word(generation, _ARMED))
+        var generation = word[].load[ordering=Ordering.relaxed]() >> 3
+        word[].store[ordering=Ordering.release](_word(generation, _ARMED))
         self._armed += 1
         self._live += 1
         self._dirty = True
@@ -548,7 +548,7 @@ struct _Poller(Movable):
     def _valid(self, handle: _Registration) -> Bool:
         if handle.index < 0 or handle.index >= len(self._entries):
             return False
-        var word = self._shared[].at(handle.index)[].load[ordering=Ordering.RELAXED]()
+        var word = self._shared[].at(handle.index)[].load[ordering=Ordering.relaxed]()
         return word >> 3 == handle.generation and _state_of(word) != _FREE
 
     def deregister(mut self, handle: _Registration) -> Bool:
@@ -568,14 +568,14 @@ struct _Poller(Movable):
     def _remove(mut self, index: Int):
         """Free a live entry, taking its word from whatever state another thread left it in."""
         var word = self._shared[].at(index)
-        var previous = word[].load[ordering=Ordering.ACQUIRE]()
+        var previous = word[].load[ordering=Ordering.acquire]()
         var generation = _next_generation(previous >> 3)
         if generation >= _GENERATION_LIMIT:
             abort("fp.effects._async.polling: registration generation exhausted")
         # Only a release can change the word meanwhile, and only once: the
         # compare-exchange sees it, and a later release carries the old
         # generation and fails.
-        while not word[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.ACQUIRE](previous, _word(generation, _FREE)):
+        while not word[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.acquire](previous, _word(generation, _FREE)):
             pass
         if previous & _RELEASED_BIT:
             self._accounted += 1
@@ -588,10 +588,10 @@ struct _Poller(Movable):
 
     def _sweep(mut self):
         """Remove the registrations other threads released, once any were counted."""
-        if self._shared[].released[].value.load[ordering=Ordering.ACQUIRE]() <= self._accounted:
+        if self._shared[].released[].value.load[ordering=Ordering.acquire]() <= self._accounted:
             return
         for i in range(len(self._entries)):
-            var word = self._shared[].at(i)[].load[ordering=Ordering.ACQUIRE]()
+            var word = self._shared[].at(i)[].load[ordering=Ordering.acquire]()
             if word & _RELEASED_BIT and _state_of(word) != _FREE:
                 self._remove(i)
 
@@ -609,7 +609,7 @@ struct _Poller(Movable):
         ref entry = self._entries[handle.index]
         var events = PollFd(entry.fd, entry.interest)
         events.revents = entry.revents
-        return _Readiness(_state_of(self._shared[].at(handle.index)[].load[ordering=Ordering.RELAXED]()), events)
+        return _Readiness(_state_of(self._shared[].at(handle.index)[].load[ordering=Ordering.relaxed]()), events)
 
     def poll(mut self, timeout: Optional[Duration]) raises OSError -> _PollResult:
         """Wait for readiness, an interrupt, closing, or the timeout.
@@ -685,7 +685,7 @@ struct _Poller(Movable):
             _ = self._descriptors.pop()
         self._slots.clear()
         for i in range(len(self._entries)):
-            if self._shared[].at(i)[].load[ordering=Ordering.RELAXED]() & _LOW_BITS == UInt64(_ARMED):
+            if self._shared[].at(i)[].load[ordering=Ordering.relaxed]() & _LOW_BITS == UInt64(_ARMED):
                 self._descriptors.append(PollFd(self._entries[i].fd, self._entries[i].interest))
                 self._slots.append(i)
 
@@ -725,10 +725,10 @@ struct _Poller(Movable):
             self._descriptors[i].revents = 0
             var index = self._slots[i - 1]
             var word = self._shared[].at(index)
-            var armed = word[].load[ordering=Ordering.RELAXED]()
+            var armed = word[].load[ordering=Ordering.relaxed]()
             if _state_of(armed) != _ARMED:
                 continue
-            if armed & _RELEASED_BIT or not word[].compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](armed, _word(armed >> 3, _FIRED)):
+            if armed & _RELEASED_BIT or not word[].compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](armed, _word(armed >> 3, _FIRED)):
                 # Released by another thread before or during this claim.
                 self._remove(index)
                 continue
@@ -757,10 +757,10 @@ def _retire(mut entries: List[_Entry], shared: Pointer[_RegistrationWords, MutUn
     var signals = List[Signal]()
     for i in range(len(entries)):
         var word = shared[].at(i)
-        var current = word[].load[ordering=Ordering.RELAXED]()
+        var current = word[].load[ordering=Ordering.relaxed]()
         if current & _LOW_BITS != UInt64(_ARMED):
             continue
-        if word[].compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](current, _word(current >> 3, _SHUT)):
+        if word[].compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](current, _word(current >> 3, _SHUT)):
             signals.append(entries[i].signal.value().copy())
     armed = 0
     for signal in signals:
@@ -779,10 +779,10 @@ def _release_registration(shared: Int, handle: _Registration) -> Bool:
     """
     var words = Pointer[_RegistrationWords, MutUntrackedOrigin](unsafe_from_address=shared)
     var word = words[].at(handle.index)
-    var current = word[].load[ordering=Ordering.ACQUIRE]()
+    var current = word[].load[ordering=Ordering.acquire]()
     while current >> 3 == handle.generation and not (current & _RELEASED_BIT) and _state_of(current) != _FREE:
-        if word[].compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.ACQUIRE](current, current | _RELEASED_BIT):
-            _ = words[].released[].value.fetch_add[ordering=Ordering.RELEASE](1)
+        if word[].compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.acquire](current, current | _RELEASED_BIT):
+            _ = words[].released[].value.fetch_add[ordering=Ordering.release](1)
             if _state_of(current) == _ARMED:
                 _interrupt_at(words[].wake)
                 return False
@@ -822,7 +822,7 @@ def _root_poller(scheduler: ArcPointer[_Scheduler]) raises OSError -> Pointer[_P
         OSError: The self-pipe could not be opened.
     """
     var word = scheduler[].poller_word()
-    var address = word[].load[ordering=Ordering.RELAXED]()
+    var address = word[].load[ordering=Ordering.relaxed]()
     if address == 0:
         var poller = unsafe_alloc[_Poller](1)
         try:
@@ -831,14 +831,14 @@ def _root_poller(scheduler: ArcPointer[_Scheduler]) raises OSError -> Pointer[_P
             poller.unsafe_free()
             raise error^
         address = Int(poller)
-        word[].store[ordering=Ordering.RELAXED](address)
+        word[].store[ordering=Ordering.relaxed](address)
         scheduler[].install_wake(poller[].wake_hook())
     return Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)
 
 
 def _existing_root_poller(scheduler: ArcPointer[_Scheduler]) -> Optional[Pointer[_Poller, MutUntrackedOrigin]]:
     """The root's poller if it was created; never creates one."""
-    var address = scheduler[].poller_word()[].load[ordering=Ordering.RELAXED]()
+    var address = scheduler[].poller_word()[].load[ordering=Ordering.relaxed]()
     if address == 0:
         return None
     return Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)
@@ -847,10 +847,10 @@ def _existing_root_poller(scheduler: ArcPointer[_Scheduler]) -> Optional[Pointer
 def _finish_root_poller(scheduler: ArcPointer[_Scheduler]):
     """Close and destroy the root's poller; after `_Scheduler.close`, so no waker fires its hook."""
     var word = scheduler[].poller_word()
-    var address = word[].load[ordering=Ordering.RELAXED]()
+    var address = word[].load[ordering=Ordering.relaxed]()
     if address == 0:
         return
-    word[].store[ordering=Ordering.RELAXED](0)
+    word[].store[ordering=Ordering.relaxed](0)
     var poller = Pointer[_Poller, MutUntrackedOrigin](unsafe_from_address=address)
     poller.unsafe_deinit_pointee()
     poller.unsafe_free()

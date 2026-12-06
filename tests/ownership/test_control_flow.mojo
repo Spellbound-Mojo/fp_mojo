@@ -95,7 +95,7 @@ struct Increment(Unary):
 struct Predicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke(self, ref value: Int) capturing -> Bool:
+    def invoke(self, ref value: Int)  -> Bool:
         return value < 3
 
 

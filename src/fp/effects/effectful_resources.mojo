@@ -135,7 +135,7 @@ struct _EvalMapResource[O: _OpenScope, F: ScopedIO, keep: Bool](_OpenScope):
     var recipe: Self.O
     var function: Self.F
     comptime E = Self.O.Release.Error
-    comptime Release = Self.O.Release if Self.keep else _HoldRelease[Self.O.Release, _DropResource[Self.F.Value, Self.E]]
+    comptime Release = downcast[Self.O.Release if Self.keep else _HoldRelease[Self.O.Release, _DropResource[Self.F.Value, Self.E]], _Releaser]
     comptime Native = False
     def open[C: AnyType](deinit self, ref context: C) -> Outcome[_Lease[Self.Release], Self.Release.Error]:
         comptime assert C == IOContext[Self.E] and Self.O.Release.Error == Self.E
@@ -152,12 +152,14 @@ struct _EvalMapResource[O: _OpenScope, F: ScopedIO, keep: Bool](_OpenScope):
             var failed = _scope_failure[_Lease[Self.Release]](evaluated^)
             return rebind_var[Outcome[_Lease[Self.Release], Self.Release.Error]](left^.close(failed^, env))
         var result = evaluated.take()
+        var lease: _Lease[Self.Release]
         comptime if Self.keep:
             _ = result^
-            return rebind_var[Outcome[_Lease[Self.Release], Self.Release.Error]](Optional(Result[_Lease[Self.Release], EffectFailure[Self.E]](Ok(rebind_var[_Lease[Self.Release]](left^)))))
+            lease = rebind_var[_Lease[Self.Release]](left^)
         else:
             var right = _Lease[_DropResource[Self.F.Value, Self.E]](result^._take_ok(), _DropResource[Self.F.Value, Self.E]())
-            return rebind_var[Outcome[_Lease[Self.Release], Self.Release.Error]](Optional(Result[_Lease[Self.Release], EffectFailure[Self.E]](Ok(rebind_var[_Lease[Self.Release]](_hold_leases(left^, right^))))))
+            lease = rebind_var[_Lease[Self.Release]](_hold_leases(left^, right^))
+        return Optional(Result[_Lease[Self.Release], EffectFailure[Self.Release.Error]](Ok(lease^)))
 
 
 @fieldwise_init

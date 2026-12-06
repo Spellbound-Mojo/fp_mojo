@@ -144,7 +144,7 @@ struct _ClosableStack[T: _Linked](Movable):
         self._shared.unsafe_write(_StackShared())
 
     def __deinit__(deinit self):
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         if not _closed(head):
             _ = Self._drain(head)
         self._shared.unsafe_deinit_pointee()
@@ -201,13 +201,13 @@ struct _ClosableStack[T: _Linked](Movable):
         var link = Self._link(address)
         if link[].held:
             abort("an element was pushed onto a stack twice")
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         if _closed(head):
             return Optional(value^)
         link[].held = Optional(value^)
         while True:
             link[].next = head
-            if self._shared[].head.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELEASE](head, address):
+            if self._shared[].head.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.release](head, address):
                 first = head == _EMPTY
                 return None
             if _closed(head):
@@ -220,11 +220,11 @@ struct _ClosableStack[T: _Linked](Movable):
             tag: How the elements are treated, for orphans of a concurrent prune.
         """
         var marker = UInt64(1) | (UInt64(tag) << 1)
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         while True:
             if _closed(head):
                 return List[Self.T]()
-            if self._shared[].head.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE](head, marker):
+            if self._shared[].head.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire](head, marker):
                 break
         return Self._drain(head)
 
@@ -238,21 +238,21 @@ struct _ClosableStack[T: _Linked](Movable):
         that read a reused address links to that live link. An empty or closed
         stack fails on its first read, without a read-modify-write.
         """
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         while True:
             if _closed(head) or head == _EMPTY:
                 return List[Self.T]()
-            if self._shared[].head.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE](head, _EMPTY):
+            if self._shared[].head.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire](head, _EMPTY):
                 break
         return Self._drain(head)
 
     def is_empty(self) -> Bool:
         """Whether nothing is listed; a RELAXED read that only hints a later `take_all`."""
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         return head == _EMPTY or _closed(head)
 
     def is_closed(self) -> Bool:
-        return _closed(self._shared[].head.load[ordering=Ordering.ACQUIRE]())
+        return _closed(self._shared[].head.load[ordering=Ordering.acquire]())
 
     def prune[keep: def(Self.T) thin -> Bool](self) -> _Pruned[Self.T]:
         """Drop the elements `keep` rejects; one pruner at a time, others skip.
@@ -264,17 +264,17 @@ struct _ClosableStack[T: _Linked](Movable):
             keep: Whether an element stays.
         """
         var pruned = _Pruned[Self.T]()
-        if self._shared[].pruning.load[ordering=Ordering.RELAXED]() != 0:
+        if self._shared[].pruning.load[ordering=Ordering.relaxed]() != 0:
             return pruned^
         var idle = UInt8(0)
-        if not self._shared[].pruning.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE](idle, UInt8(1)):
+        if not self._shared[].pruning.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire](idle, UInt8(1)):
             return pruned^
-        var head = self._shared[].head.load[ordering=Ordering.RELAXED]()
+        var head = self._shared[].head.load[ordering=Ordering.relaxed]()
         while True:
             if _closed(head) or head == _EMPTY:
-                self._shared[].pruning.store[ordering=Ordering.RELEASE](0)
+                self._shared[].pruning.store[ordering=Ordering.release](0)
                 return pruned^
-            if self._shared[].head.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.ACQUIRE](head, _EMPTY):
+            if self._shared[].head.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.acquire](head, _EMPTY):
                 break
         # Survivors, newest first, relinked in their order; rejected elements dropped.
         var first = _EMPTY
@@ -295,7 +295,7 @@ struct _ClosableStack[T: _Linked](Movable):
                 _ = Self._unlist(cursor)
             cursor = following
         if first != _EMPTY:
-            var current = self._shared[].head.load[ordering=Ordering.RELAXED]()
+            var current = self._shared[].head.load[ordering=Ordering.relaxed]()
             while True:
                 if _closed(current):
                     # A failed splice linked the last survivor to the links
@@ -306,7 +306,7 @@ struct _ClosableStack[T: _Linked](Movable):
                     pruned.removed += len(pruned.orphans)
                     break
                 Self._link(last)[].next = current
-                if self._shared[].head.compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELEASE](current, first):
+                if self._shared[].head.compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.release](current, first):
                     break
-        self._shared[].pruning.store[ordering=Ordering.RELEASE](0)
+        self._shared[].pruning.store[ordering=Ordering.release](0)
         return pruned^

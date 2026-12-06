@@ -21,7 +21,7 @@ def forward_filter[I: Functor & Filterable, V: Movable & Deinitable, C: BorrowCa
 struct ContextObserversEven(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke(self, ref input: Int) capturing -> Bool: return input % 2 == 0
+    def invoke(self, ref input: Int) -> Bool: return input % 2 == 0
 
 def main() raises:
     def length(input: String) -> Int: return input.byte_length()

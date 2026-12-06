@@ -24,7 +24,7 @@ struct RSOGuard(BorrowOnceCallable):
     comptime Payload = RSOOwner
     comptime Result = Bool
     comptime Failure = String
-    def invoke_once(deinit self, ref value: RSOOwner) raises String capturing -> Bool:
+    def invoke_once(deinit self, ref value: RSOOwner) raises String  -> Bool:
         if self.throws: raise String("predicate")
         return rso_accept(value)
 
@@ -47,7 +47,7 @@ struct RSOInspect(BorrowOnceCallable):
     var fail: Bool
     comptime Payload = RSOOwner
     comptime Result = Result[RSOOwner, RSOOwner]
-    def invoke_once(deinit self, ref value: RSOOwner) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: RSOOwner) raises Never  -> Self.Result:
         if self.fail: return Err(self.output^)
         return Ok(self.output^)
 
@@ -58,7 +58,7 @@ struct RSOFailInspect(BorrowOnceCallable):
     comptime Payload = RSOOwner
     comptime Result = Result[Int, RSOOwner]
     comptime Failure = String
-    def invoke_once(deinit self, ref value: RSOOwner) raises String capturing -> Self.Result:
+    def invoke_once(deinit self, ref value: RSOOwner) raises String  -> Self.Result:
         raise self.capture.name.copy()
 
 
@@ -70,14 +70,14 @@ def rso_selective() raises:
         var recoveries = ArcPointer(0)
         var input = RSOOwner("keep" if branch == 1 else "retry", inputs)
         var source = Result[RSOOwner, RSOOwner](Ok(input^)) if branch == 0 else Result[RSOOwner, RSOOwner](Err(input^))
-        var guard = RSOGuard(RSOOwner("guard", predicates), branch == 3)
+        var `guard` = RSOGuard(RSOOwner("guard", predicates), branch == 3)
         var recovery = RSORestore(RSOOwner("restored", recoveries), branch == 4)
         var message: String
         var input_drops = -1
         var recovery_drops = -1
         var predicate_drops = -1
         try:
-            var result = pipeline(source^).recover_if(guard^, recovery^).get()
+            var result = pipeline(source^).recover_if(`guard`^, recovery^).get()
             predicate_drops = predicates[]
             input_drops = inputs[]
             recovery_drops = recoveries[]

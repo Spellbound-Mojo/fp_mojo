@@ -294,9 +294,9 @@ def cycle(mode: Int) raises:
             check(subscription.cell[].slot.value().active == 0, "callback subscription retired")
         var gate = _lock_metadata(host[].gates[id]._cell)
         check(gate.cell[].slot.value().active == 0, "withdrawal subscription retired")
-    var guard = _lock_metadata(runtime._cell)
-    check(guard.cell[].slot.value().active == 0 and guard.cell[].slot.value().live_timers == 0, "all task and timer registrations retired")
-    check(len(guard.cell[].slot.value().nodes) <= 256, "registry storage bounded by finite workload")
+    var `guard` = _lock_metadata(runtime._cell)
+    check(`guard`.cell[].slot.value().active == 0 and `guard`.cell[].slot.value().live_timers == 0, "all task and timer registrations retired")
+    check(len(`guard`.cell[].slot.value().nodes) <= 256, "registry storage bounded by finite workload")
 
 
 def main() raises:

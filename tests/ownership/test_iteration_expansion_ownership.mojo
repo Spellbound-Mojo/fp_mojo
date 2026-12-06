@@ -187,7 +187,7 @@ struct I12MutableBinary(MutableBinary):
 struct I12Borrow(BorrowCallable):
     comptime Payload = I12OwnedToken
     comptime Result = Bool
-    def invoke(self, ref payload: Self.Payload) capturing -> Bool:
+    def invoke(self, ref payload: Self.Payload)  -> Bool:
         return payload.value < 2
 
 

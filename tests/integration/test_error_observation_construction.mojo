@@ -18,7 +18,7 @@ def eoc_failure(error: String) -> Result[Int, String]: return Err(String("observ
 struct EOCRead(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Result[Int, String]
-    def invoke_once(deinit self, ref env: Int) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref env: Int) raises Never -> Self.Result:
         return Err(String("construct"))
 
 

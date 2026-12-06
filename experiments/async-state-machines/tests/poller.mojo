@@ -65,7 +65,7 @@ struct RaceState(Movable):
         self.seed = seed
 
 
-def race_body(state: Pointer[RaceState, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def race_body(state: Pointer[RaceState, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     var random = _Random(state[].seed)
     for round in range(1, state[].rounds + 1):
         # Land the interrupt before the owner's check, between its check and
@@ -128,7 +128,7 @@ struct Hammer(Movable):
     var count: Int
 
 
-def hammer_body(state: Pointer[Hammer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def hammer_body(state: Pointer[Hammer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     for _ in range(state[].count):
         state[].interrupter.interrupt()
     return None
@@ -165,7 +165,7 @@ struct Writer(Movable):
     var delay: Float64
 
 
-def writer_body(state: Pointer[Writer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def writer_body(state: Pointer[Writer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     sleep(state[].delay)
     var byte = Array[UInt8, 1](fill=7)
     try:
@@ -278,7 +278,7 @@ struct Closer(Movable):
         self.closed = Atomic(0)
 
 
-def closer_body(state: Pointer[Closer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def closer_body(state: Pointer[Closer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     sleep(state[].delay)
     if state[].interrupter.close():
         state[].closed.store(1)

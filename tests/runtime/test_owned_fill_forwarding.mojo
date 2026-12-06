@@ -4,7 +4,7 @@ from fp.algebra.contracts import MapContract
 from fp.callables import UnaryContract, RepeatableUnary
 from fp.functions import Pipeline, pipeline, pipeline_values
 from std.collections import Array, KeyElement
-from std.hash import Hasher
+from std.hash import HasherBuilder
 from std.testing import assert_equal
 from test_container_map import ContainerMapCounter
 
@@ -19,7 +19,7 @@ def array_map[I: Functor, N: Int, F: UnaryContract & Movable & Deinitable](
 
 # Dict values have no public family name: the wrapper receives the selected
 # Pipeline from pipeline_values and forwards that family generically.
-def dict_map[I: Functor, K: KeyElement & Deinitable, H: Hasher & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable](
+def dict_map[I: Functor, K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable](
     var function: F, var values: Pipeline[I, Dict[K, F.Arg, H]]
 ) raises MapContract[I, Dict[K, F.Arg, H], F].Error -> MapContract[I, Dict[K, F.Arg, H], F].Out where RepeatableUnary[F] and MapContract[I, Dict[K, F.Arg, H], F].Compatible:
     return values^.map(function^).get()

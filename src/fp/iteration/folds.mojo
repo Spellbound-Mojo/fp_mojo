@@ -323,7 +323,7 @@ comptime _ReductionFailure[E: Movable & Deinitable, raising: Bool = E != Never] 
 
 
 def _reduce_value[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable,
-                  F: AnyType, apply: def(var T, var T, F) raises E capturing -> T,
+                  F: AnyType, apply: def(var T, var T, F) raises E thin -> T,
                   raising: Bool = E != Never](step: F, var iterator: I
 ) raises _ReductionFailure[E, raising] -> T where I.Element == T:
     var result: Optional[T]

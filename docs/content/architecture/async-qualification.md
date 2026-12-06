@@ -5,11 +5,18 @@ pure-Mojo async runtime, complementing its deterministic public-contract and
 source/package tests. Launching a run or passing its short calibration does not
 complete overnight qualification.
 
-**Status: overnight qualification passed.** The twelve one-hour source/package O0/O3 stress
+**Historical status: overnight qualification passed on Mojo 1.2.** The twelve one-hour source/package O0/O3 stress
 cases and both serial O3 performance runs passed on commit `b753ce9`. An
 independent replay of the retained evidence audit also passed. These results
 qualify the tested runtime on Linux x86-64; macOS arm64 is covered by the
-focused source/package suites and a one-hour soak.
+focused source/package suites and a one-hour soak. This evidence does not
+qualify the Mojo 1.3 migration. On `mojo_13`, deterministic async qualification
+uses `experiments/async-state-machines/qualify.py` across source/package and
+O0/O3, including both supported profiles for the declared pool clients.
+Overnight qualification on the new compiler remains a separate gate.
+The maintained queue-origin rejection currently encounters the
+[Mojo 1.3 native origin-checking blocker](native-boundaries.md#mojo-13-origin-checking-blocker);
+unexpected acceptance remains a failed check in deterministic qualification.
 
 ## Workloads and storage contracts
 
@@ -25,7 +32,7 @@ instrumentation, not a supported application API.
 
 The lifecycle host deliberately retains four old completion handles. That fixed
 ring exercises late notifications without introducing an ever-growing test log.
-Both persistent-clock clients begin at `Int.MAX`, so ordinary timers continue
+Both persistent-clock clients begin at `Int.MAX` (`Int.max` in Mojo 1.3), so ordinary timers continue
 past the signed timestamp boundary. Earlier deterministic tests cover the
 separate low-word carry boundary.
 

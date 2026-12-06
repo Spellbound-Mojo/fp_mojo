@@ -809,7 +809,7 @@ before multiplication, up to 10**18 nanoseconds. `Instant` is an opaque absolute
 point: compare points within one clock origin and add a checked duration using
 `after` or `+`. `Clock.now()`, `Context.now()`, `Wait.until`, and
 `Progress.deadline` share that type throughout the scheduler. Timer entry beyond
-`Int.MAX` and carry between counter words preserve live deadlines.
+`Int.max` and carry between counter words preserve live deadlines.
 
 Manual clock copies share synchronized time. `Clock.manual(initial)` accepts a
 nonnegative `Int`; `advance_to(instant)` rejects backward updates and system

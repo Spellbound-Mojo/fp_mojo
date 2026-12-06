@@ -140,40 +140,40 @@ struct _RuntimeCore(Movable):
         for root in self.live():
             root.token.cancel()
         while True:
-            var guard = _lock_metadata(self.roots)
-            var remaining = len(guard.cell[].slot.value().live)
-            _ = guard^
+            var `guard` = _lock_metadata(self.roots)
+            var remaining = len(`guard`.cell[].slot.value().live)
+            _ = `guard`^
             if remaining == 0:
                 return
             sleep(0.001)
 
     def register(self, scheduler: ArcPointer[_Scheduler], token: CancellationToken) -> Int:
         """Add a live root; returns its number."""
-        var guard = _lock_metadata(self.roots)
-        ref roots = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(self.roots)
+        ref roots = `guard`.cell[].slot.value()
         var number = roots.next
         roots.next += 1
         roots.live.append(_LiveRoot(number, scheduler, token))
-        _ = guard^
+        _ = `guard`^
         return number
 
     def unregister(self, number: Int):
         """Remove a root that completed; its entry is dropped outside the lock."""
         var removed: Optional[_LiveRoot] = None
-        var guard = _lock_metadata(self.roots)
-        ref live = guard.cell[].slot.value().live
+        var `guard` = _lock_metadata(self.roots)
+        ref live = `guard`.cell[].slot.value().live
         for i in range(len(live)):
             if live[i].number == number:
                 removed = Optional(live.pop(i))
                 break
-        _ = guard^
+        _ = `guard`^
         _ = removed^
 
     def live(self) -> List[_LiveRoot]:
         """A copy of the live roots, taken under the lock."""
-        var guard = _lock_metadata(self.roots)
-        var copy = guard.cell[].slot.value().live.copy()
-        _ = guard^
+        var `guard` = _lock_metadata(self.roots)
+        var copy = `guard`.cell[].slot.value().live.copy()
+        _ = `guard`^
         return copy^
 
 

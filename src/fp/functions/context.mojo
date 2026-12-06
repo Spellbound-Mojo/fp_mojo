@@ -2,7 +2,7 @@
 from fp.algebra._contracts import ApContract, ProductContract, ProductLeftContract, ProductRightContract, Map2Contract, IfContract
 from std.builtin.rebind import downcast, rebind_var
 from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
-from std.hash import Hasher
+from std.hash import HasherBuilder
 from fp.algebra.collections import _ArrayFamily, _DequeFamily, _LinkedListFamily, _DictFamily, _StringDictFamily, _CanonicalEffectMonoid, _FoldSource, _fold_source, FamilyOf
 from fp.algebra.non_empty import NonEmptyListFamily
 from fp.data.non_empty_list import NonEmptyList
@@ -10791,13 +10791,13 @@ def pipeline[V: Movable & Deinitable](var value: V) -> Pipeline[FamilyOf[V], V]:
     return Pipeline[FamilyOf[V], V](value^)
 
 
-def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:
-    """Select dictionary values, preserving keys, hasher type and insertion order.
+def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:
+    """Select dictionary values, preserving keys, hash-builder state and insertion order.
 
     Parameters:
         K: The native dictionary key type.
         A: The accumulator type, inferred from the initial value and preserved by every step.
-        H: The native dictionary hasher type, preserved by transformations.
+        H: The copyable native hash-builder type; transformations copy its state.
 
     Args:
         value: The carrier, consumed.

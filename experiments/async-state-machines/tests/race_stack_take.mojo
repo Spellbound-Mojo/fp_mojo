@@ -98,7 +98,7 @@ struct Taker(WstpJob):
 
     def work(deinit self):
         self.ledger.arrive_and_wait()
-        while self.rig[].stop.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].stop.load[ordering=Ordering.acquire]() == 0:
             if receive_all(self.rig[].stack.take_all(), self.ledger):
                 _ = self.rig[].takes.fetch_add(1)
 
@@ -124,7 +124,7 @@ def round(per_pusher: Int, seed: UInt64, closes: Bool) raises -> Int:
         check(rig[].stack.is_closed() and not rig[].stack.take_all(), "a closed stack takes nothing")
     while pushers:
         _ = pushers.pop().join()
-    rig[].stop.store[ordering=Ordering.RELEASE](1)
+    rig[].stop.store[ordering=Ordering.release](1)
     _ = taker^.join()
     if not closes and receive_all(rig[].stack.take_all(), ledger):
         detaches += 1

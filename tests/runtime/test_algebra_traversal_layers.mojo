@@ -14,7 +14,7 @@ struct ReadOptional(BorrowOnceCallable):
     var item:Int
     comptime Payload=Int
     comptime Result=Optional[Int]
-    def invoke_once(deinit self,ref environment:Int) raises Never capturing ->Optional[Int]:
+    def invoke_once(deinit self,ref environment:Int) raises Never ->Optional[Int]:
         if self.item==3:
             return Optional[Int]()
         return Optional(self.item+environment)

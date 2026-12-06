@@ -84,7 +84,7 @@ struct Interruption:
         Raises:
             OSError: From poll.
         """
-        return self._wait(Optional(c_int(fd.value)), READ_INTEREST, timeout)
+        return self._wait(Optional(c_int(fd._raw())), READ_INTEREST, timeout)
 
     def await_writable(self, fd: RawFileDescriptor, timeout: Optional[Duration] = None) raises OSError -> Bool:
         """Wait until a descriptor is writable, waking early when cancellation is requested.
@@ -103,7 +103,7 @@ struct Interruption:
         Raises:
             OSError: From poll.
         """
-        return self._wait(Optional(c_int(fd.value)), WRITE_INTEREST, timeout)
+        return self._wait(Optional(c_int(fd._raw())), WRITE_INTEREST, timeout)
 
     def _wait(self, fd: Optional[c_int], interest: Int16, timeout: Optional[Duration]) raises OSError -> Bool:
         """Every wait goes through the one interruptible park (`_park_interruptibly`)."""

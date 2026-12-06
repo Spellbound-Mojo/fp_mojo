@@ -14,7 +14,7 @@ def forward_unwrap[I: WriterFamily, V: Movable & Deinitable](var value: V) -> I.
 struct ReadLayer[I: Monad](BorrowCallable):
     comptime Payload = Int
     comptime Result = Self.I.Pure[Int]
-    def invoke(self, ref value: Int) raises Never capturing -> Self.Result:
+    def invoke(self, ref value: Int) raises Never -> Self.Result:
         return Self.I.pure(value + 1)
 
 @fieldwise_init

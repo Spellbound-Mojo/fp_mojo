@@ -10,7 +10,7 @@ struct ECAdd(BorrowCallable, Copyable):
     var amount: Int
     comptime Payload = Int
     comptime Result = Int
-    def invoke(self, ref value: Int) raises Never capturing -> Int:
+    def invoke(self, ref value: Int) raises Never -> Int:
         return value + self.amount
 
 

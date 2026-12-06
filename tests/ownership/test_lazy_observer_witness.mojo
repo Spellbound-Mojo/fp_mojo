@@ -12,10 +12,10 @@ struct ObserverGuard(Movable):
         self.drops[] += 1
 
 def paired(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]) raises:
-    var guard = ObserverGuard(calls, drops)
+    var lifetime_guard = ObserverGuard(calls, drops)
     @always_inline
-    def project(value: Int) {anchor, var guard^} -> Span[Int, origin_of(anchor)]:
-        guard.calls[] += value + 1
+    def project(value: Int) {anchor, var lifetime_guard^} -> Span[Int, origin_of(anchor)]:
+        lifetime_guard.calls[] += value + 1
         return Span(anchor)
     var lazy = iterated(range(2)).pair_with(project^)
     assert_equal(calls[], 0)
@@ -29,19 +29,19 @@ def paired(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]) ra
     _ = lazy^
 
 def untouched(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]):
-    var guard = ObserverGuard(calls, drops)
+    var lifetime_guard = ObserverGuard(calls, drops)
     @always_inline
-    def project(value: Int) {anchor, var guard^} -> Span[Int, origin_of(anchor)]:
-        guard.calls[] += value + 1
+    def project(value: Int) {anchor, var lifetime_guard^} -> Span[Int, origin_of(anchor)]:
+        lifetime_guard.calls[] += value + 1
         return Span(anchor)
     var lazy = iterated(range(2)).pair_with(project^)
     _ = lazy^
 
 def no_value(calls: ArcPointer[Int], drops: ArcPointer[Int]) raises:
-    var guard = ObserverGuard(calls, drops)
+    var lifetime_guard = ObserverGuard(calls, drops)
     @always_inline
-    def observe(value: Int) {var guard^}:
-        guard.calls[] += value + 1
+    def observe(value: Int) {var lifetime_guard^}:
+        lifetime_guard.calls[] += value + 1
     var lazy = iterated(range(2)).tap_each(observe^)
     assert_equal(next(lazy), 0)
     assert_equal(drops[], 2)

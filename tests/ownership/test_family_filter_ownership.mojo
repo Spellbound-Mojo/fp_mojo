@@ -42,6 +42,7 @@ def execute[deferred: Bool, inverted: Bool](fail: Bool) raises:
             output = pipeline(input^).filter(mut_ref(predicate)).get()
     except error:
         comptime assert type_of(error) == Token
+        _ = error^
         raised = True
     assert_equal(raised, fail)
     assert_equal(state[].calls, 2 if fail else 3)

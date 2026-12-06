@@ -48,8 +48,8 @@ struct Next(OnceUnary):
 
 
 def registrations[P: Machine](driver: Driver[P]) -> Int:
-    var guard = _lock_metadata(driver.task.context._runtime.value()._cell)
-    return len(guard.cell[].slot.value().nodes)
+    var `guard` = _lock_metadata(driver.task.context._runtime.value()._cell)
+    return len(`guard`.cell[].slot.value().nodes)
 
 
 def main() raises:

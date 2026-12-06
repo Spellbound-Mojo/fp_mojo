@@ -1,4 +1,5 @@
-# error: cannot call function that may raise 'X' in context that supports an error type of 'String'
+# error: value to 'String'
+# error: cannot implicitly convert 'X' value to 'String'
 from fp.functions import pipeline
 from fp.algebra import IdentityFamily
 

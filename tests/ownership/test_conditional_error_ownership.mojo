@@ -23,7 +23,7 @@ struct CEOPredicate(BorrowOnceCallable):
     comptime Payload = CEOOwner
     comptime Result = Bool
     comptime Failure = Int
-    def invoke_once(deinit self, ref error: CEOOwner) raises Int capturing -> Bool:
+    def invoke_once(deinit self, ref error: CEOOwner) raises Int -> Bool:
         if self.throws: raise 71
         return self.selected
 
@@ -68,7 +68,7 @@ struct CEORepeatedPredicate(BorrowCallable):
     var capture: CEOOwner
     comptime Payload = CEOOwner
     comptime Result = Bool
-    def invoke(self, ref error: CEOOwner) raises Never capturing -> Bool:
+    def invoke(self, ref error: CEOOwner) raises Never -> Bool:
         return error.value > 0
 
 

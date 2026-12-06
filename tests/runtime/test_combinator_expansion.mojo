@@ -1,6 +1,6 @@
 """Shared combinators preserve timing, native carriers, errors and ownership."""
 from std.collections import Array, Deque, LinkedList, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 from std.builtin.rebind import rebind_var
@@ -47,7 +47,7 @@ struct ExpansionInspect(BorrowCallable):
     comptime Payload = Int
     comptime Result = Int
     var calls: ArcPointer[Int]
-    def invoke(self, ref payload: Int) capturing -> Int:
+    def invoke(self, ref payload: Int) -> Int:
         self.calls[] += 1
         return payload * 3
 
@@ -124,11 +124,11 @@ def expansion_transforms() raises:
     var linked = LinkedList[Int]()
     linked.append(4)
     assert_equal(collect_list(pipeline(linked^).tuple_right(2).get()), [(4, 2)])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict['b'] = 2
     dict['a'] = 3
     var changed = pipeline_values(dict^).fill(4).get()
-    comptime assert type_of(changed) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(changed) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(changed['a'], 4)
     assert_equal(collect_list(changed^), ['b', 'a'])
     var kw = StringDict[Int]()
@@ -164,11 +164,11 @@ def expansion_selection() raises:
     linked.append(1)
     linked.append(2)
     assert_equal(collect_list(pipeline(linked^).filter_map(expansion_select).get()), ['2'])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict['b'] = 1
     dict['a'] = 3
     var selected = pipeline_values(dict^).filter_map(expansion_select).get()
-    comptime assert type_of(selected) == Dict[String, String, default_comp_time_hasher]
+    comptime assert type_of(selected) == Dict[String, String, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(selected['a'], '3')
     assert_equal(collect_list(selected^), ['a'])
     var kw = StringDict[Int]()

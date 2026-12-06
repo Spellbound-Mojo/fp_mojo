@@ -15,7 +15,7 @@ struct ECEnv(Movable):
 struct ECReadEnv(BorrowCallable, Defaultable):
     comptime Payload = ECEnv
     comptime Result = Int
-    def invoke(self, ref env: ECEnv) raises Never capturing -> Int: return env.value
+    def invoke(self, ref env: ECEnv) raises Never -> Int: return env.value
 
 
 @fieldwise_init
@@ -32,7 +32,7 @@ struct ECChangeOnce(BorrowOnceCallable):
     comptime Payload = ECEnv
     comptime Result = ECEnv
     comptime Failure = Int
-    def invoke_once(deinit self, ref env: ECEnv) raises Int capturing -> ECEnv:
+    def invoke_once(deinit self, ref env: ECEnv) raises Int -> ECEnv:
         self.calls[] += 1
         if self.fail: raise 71
         return ECEnv(env.value + 3)
@@ -91,7 +91,7 @@ struct ECReject[o: ImmOrigin](BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Int
     comptime Failure = Span[Int, Self.o]
-    def invoke_once(deinit self, ref value: Int) raises Self.Failure capturing -> Int:
+    def invoke_once(deinit self, ref value: Int) raises Self.Failure -> Int:
         raise self.view
 
 

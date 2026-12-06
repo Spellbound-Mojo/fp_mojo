@@ -31,15 +31,15 @@ struct Register(OnceUnary):
 
 
 def withdrawal_case(fail: Bool) raises:
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var span = Duration.nanoseconds(7)
     var saved = ArcPointer(Optional[Completion[Int, Int]]())
     var drops = ArcPointer(0)
     var calls = ArcPointer(0)
-    var guard = Guard(drops.copy())
-    def release() raises Int {var guard^, calls, fail}:
+    var lifetime_guard = Guard(drops.copy())
+    def release() raises Int {var lifetime_guard^, calls, fail}:
         calls[] += 1
-        check(guard.drops[] == 0, "withdrawal capture lives through the timer")
+        check(lifetime_guard.drops[] == 0, "withdrawal capture lives through the timer")
         if fail:
             raise 42
     var cleanup = guarantee(Sleep[Int](span._nanoseconds), delay[Int](release^))
@@ -67,4 +67,4 @@ def withdrawal_case(fail: Bool) raises:
 def main() raises:
     withdrawal_case(False)
     withdrawal_case(True)
-    print("instant cleanup: masked withdrawal past Int.MAX, retained captures, late completion rejection, exact failure")
+    print("instant cleanup: masked withdrawal past Int.max, retained captures, late completion rejection, exact failure")

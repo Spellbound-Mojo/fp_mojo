@@ -47,7 +47,7 @@ def rc_raise_recovery(var error: String) raises RCNativeFailure -> Int:
 struct RCPredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke(self, ref payload: Int) raises Never capturing -> Bool:
+    def invoke(self, ref payload: Int) raises Never  -> Bool:
         return payload > 0
 
 
@@ -56,7 +56,7 @@ struct RCErrorFactory(BorrowOnceCallable):
     var message: String
     comptime Payload = Int
     comptime Result = String
-    def invoke_once(deinit self, ref payload: Int) raises Never capturing -> String:
+    def invoke_once(deinit self, ref payload: Int) raises Never  -> String:
         return self.message^
 
 

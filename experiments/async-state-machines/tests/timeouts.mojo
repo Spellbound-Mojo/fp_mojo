@@ -66,8 +66,8 @@ def timeouts():
                 check(outcome.take()._take_ok() == 42, "fallback result preserved")
             check(calls[] == Int(not parent_cancel and not fail_cleanup), "fallback entry policy")
             check(not saved[].value().complete(success[Int, Int](9)._outcome()), "late callback rejected")
-            var guard = _lock_metadata(runtime._cell)
-            check(guard.cell[].slot.value().active == 0 and guard.cell[].slot.value().live_timers == 0, "timeout retires children and timer")
+            var `guard` = _lock_metadata(runtime._cell)
+            check(`guard`.cell[].slot.value().active == 0 and `guard`.cell[].slot.value().live_timers == 0, "timeout retires children and timer")
 
 
 def main():

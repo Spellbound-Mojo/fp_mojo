@@ -150,7 +150,7 @@ struct Caller(Movable):
         self.result = Atomic(0)
 
 
-def caller_body(state: Pointer[Caller, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def caller_body(state: Pointer[Caller, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     if state[].programs == 0:
         state[].result.store(value_of(state[].runtime.run(waiters(state[].waiting, state[].cell))))
         return None
@@ -175,7 +175,7 @@ struct Dumper(Movable):
         self.listed = Atomic(0)
 
 
-def dumper_body(state: Pointer[Dumper, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def dumper_body(state: Pointer[Dumper, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     while state[].stop.load() == 0:
         var fibers = state[].runtime.fibers()
         for info in fibers:

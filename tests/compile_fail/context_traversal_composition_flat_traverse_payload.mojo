@@ -1,5 +1,5 @@
 # error: no matching method
-# error: CarrierCompatible
+# error: FamilyCompatible
 from fp.functions import pipeline
 from fp.algebra import OptionalFamily, ResultFamily
 from fp.data import Result, Ok

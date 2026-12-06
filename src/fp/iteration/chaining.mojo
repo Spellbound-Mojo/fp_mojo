@@ -5,8 +5,8 @@ from .scans import ScanMapIterator, scan_map as _scan_map, _map_accumulate_owned
 from ._callbacks import _LazyScanStep
 from std.builtin.variadics import TypeList
 from std.iter import _Enumerate, _ZipIterator, _ChainedIterator, enumerate as _std_enumerate
-from std.itertools import take as _std_take, drop as _std_drop, take_while as _std_take_while, drop_while as _std_drop_while
-from std.itertools.itertools import _TakeIterator, _DropIterator, _TakeWhileIterator, _DropWhileIterator
+from std.itertools import take as _std_take, drop as _std_drop
+from std.itertools.itertools import _TakeIterator, _DropIterator
 from fp.iteration._native import _OwnedSource, _NativeSources, _NativeTail, _SameSource, _native_zip, _native_chain
 from fp.iteration.indexed import ZipWithIterator, IndexedMapIterator, zip_with as _zip_with, map_with_index as _map_with_index
 from fp.iteration.prefixes import TakeWhileIterator, DropWhileIterator, take_while as _take_while, drop_while as _drop_while
@@ -225,35 +225,35 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """
         return Iter(_native_chain(self._iterator^, *others^))
 
-    def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable):
-        """Apply native take_while with a compile-time thin predicate.
+    def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable):
+        """Apply take_while with a compile-time thin predicate through the shared prefix adapter.
 
         Construction pulls nothing. Take consumes the first rejected candidate;
-        drop yields it and stops testing. Bounds and exhaustion remain native.
+        drop yields it and stops testing. Exhaustion is fused.
         Use the value-taking overload for an owned closure or library predicate.
 
         Parameters:
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] with the ownership, timing and empty-input behavior described above.
+            Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
         """
-        return Iter(_std_take_while[predicate=predicate](_OwnedSource(self._iterator^)))
+        return Iter(_take_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
-    def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable):
-        """Apply native drop_while with a compile-time thin predicate.
+    def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable):
+        """Apply drop_while with a compile-time thin predicate through the shared prefix adapter.
 
         Construction pulls nothing. Take consumes the first rejected candidate;
-        drop yields it and stops testing. Bounds and exhaustion remain native.
+        drop yields it and stops testing. Exhaustion is fused.
         Use the value-taking overload for an owned closure or library predicate.
 
         Parameters:
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] with the ownership, timing and empty-input behavior described above.
+            Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
         """
-        return Iter(_std_drop_while[predicate=predicate](_OwnedSource(self._iterator^)))
+        return Iter(_drop_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
     def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W, var function: def(var A, var B) thin -> R) -> Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]] where Self.I.Element == A and _Source[W].Element == B:
         """Lazily combine pairs using native left-to-right zip followed by map.
@@ -431,7 +431,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """
         return _is_empty(self._iterator^)
 
-    def count(deinit self) -> Int where conforms_to(Self.I.Element, Deinitable):
+    def count(var self) -> Int:
         """Consume and count every remaining element; empty input returns zero.
 
         The source is consumed without restarting. Values are moved or destroyed
@@ -442,7 +442,8 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         Returns:
             Int with the ownership, timing and empty-input behavior described above.
         """
-        return _count(self._iterator^)
+        comptime assert conforms_to(Self.I.Element, Deinitable)
+        return _count(self^)
 
     def contains[T: Equatable & Movable & Deinitable, o: ImmOrigin](deinit self, ref[o] value: T) -> Bool where Self.I.Element == T and conforms_to(Self.I.Element, Movable & Deinitable):
         """Borrow candidates for native equality and stop at the first match.

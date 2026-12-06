@@ -25,7 +25,7 @@ struct TVOnce(BorrowOnceCallable):
     comptime Payload = TVOwner
     comptime Result = Optional[Int]
     var output: TVOwner
-    def invoke_once(deinit self, ref payload: TVOwner) raises Never capturing -> Optional[Int]:
+    def invoke_once(deinit self, ref payload: TVOwner) raises Never -> Optional[Int]:
         return Optional(payload.name.byte_length() + self.output.name.byte_length())
 
 

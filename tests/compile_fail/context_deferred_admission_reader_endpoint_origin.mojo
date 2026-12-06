@@ -12,7 +12,7 @@ struct ReadError[T: Copyable & Deinitable](BorrowCallable):
     var error: Self.T
     comptime Payload = Int
     comptime Result = Result[Int, Self.T]
-    def invoke(self, ref value: Int) raises Never capturing -> Self.Result:
+    def invoke(self, ref value: Int) raises Never -> Self.Result:
         return Err(self.error.copy())
 
 def check(left: List[Int], right: List[Int]):

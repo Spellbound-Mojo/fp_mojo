@@ -1,4 +1,4 @@
-# error: cannot implicitly convert
+# error: invalid call to '__init__': lacking evidence to prove correctness
 # error: origin_of(other)
 from fp.data import ok
 from fp.functions import pipeline

@@ -1,7 +1,7 @@
 from fp.functions import pipeline
 # Library branches keep their exact error origin; it cannot escape as another origin.
-# error: cannot call function that may raise
-# error: in context that supports an error type of 'Span[Int, origin_of(right)]'
+# error: invalid call to '__init__': lacking evidence to prove correctness
+# error: identical(origin_of(left), origin_of(right))
 from fp.data import Result, Ok
 from fp.callables import OnceThunk
 

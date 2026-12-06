@@ -8,7 +8,7 @@ struct Bad[o:ImmOrigin](BorrowCallable):
     comptime Payload=Int
     comptime Result=Optional[Bool]
     comptime Failure=Span[Int,Self.o]
-    def invoke(self,ref value:Int) raises Self.Failure capturing ->Self.Result:
+    def invoke(self,ref value:Int) raises Self.Failure ->Self.Result:
         raise self.error
 def mismatch(left:List[Int],right:List[Int]):
     try: _=find_effect[OptionalFamily,X=Span[Int,origin_of(right)]](range(3),Bad(Span(left)))

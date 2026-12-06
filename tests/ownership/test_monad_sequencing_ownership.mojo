@@ -21,7 +21,7 @@ struct MSOnce(BorrowOnceCallable):
     var present: Bool
     comptime Payload = MSOwner
     comptime Result = Optional[Int]
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Never -> Self.Result:
         if self.present: return Optional(payload.id)
         return None
 
@@ -39,7 +39,7 @@ struct MSPairOnce(BorrowOnceCallable):
     var present: Bool
     comptime Payload = MSOwner
     comptime Result = Optional[MSOwner]
-    def invoke_once(deinit self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.Payload) raises Never -> Self.Result:
         if self.present: return Optional(self.projected^)
         return None
 

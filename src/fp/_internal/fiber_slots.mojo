@@ -155,7 +155,7 @@ struct _FiberSlots(Movable):
 
     def __deinit__(deinit self):
         for k in range(_CHUNK_LIMIT):
-            var address = self._chunks.unsafe_offset(k)[].load[ordering=Ordering.RELAXED]()
+            var address = self._chunks.unsafe_offset(k)[].load[ordering=Ordering.relaxed]()
             if address:
                 var chunk = Pointer[_SlotEntry, MutUntrackedOrigin](unsafe_from_address=Int(address))
                 for i in range(1 << (_BASE_SHIFT + k)):
@@ -185,7 +185,7 @@ struct _FiberSlots(Movable):
 
     def share_snapshots(self):
         """Allow snapshots from any thread; before the table is shared (see the module docstring)."""
-        self._shared_flag().store[ordering=Ordering.RELAXED](1)
+        self._shared_flag().store[ordering=Ordering.relaxed](1)
 
     @always_inline
     def shards(self) -> Int:
@@ -197,14 +197,14 @@ struct _FiberSlots(Movable):
         if place[0] >= _CHUNK_LIMIT:
             abort("fiber slots exhausted")
         var directory = self._chunks.unsafe_offset(place[0])
-        var address = directory[].load[ordering=Ordering.ACQUIRE]()
+        var address = directory[].load[ordering=Ordering.acquire]()
         if not address:
             var size = 1 << (_BASE_SHIFT + place[0])
             var chunk = unsafe_alloc[_SlotEntry](size)
             for i in range(size):
                 chunk.unsafe_offset(i).unsafe_write(_SlotEntry())
             var expected = UInt64(0)
-            if directory[].compare_exchange[failure_ordering=Ordering.ACQUIRE, success_ordering=Ordering.ACQUIRE_RELEASE](expected, UInt64(Int(chunk))):
+            if directory[].compare_exchange[failure_ordering=Ordering.acquire, success_ordering=Ordering.acquire_release](expected, UInt64(Int(chunk))):
                 address = UInt64(Int(chunk))
             else:
                 for i in range(size):
@@ -215,14 +215,14 @@ struct _FiberSlots(Movable):
 
     def _pop_from(self, shard: Int) -> Int:
         """Pop a free index from one shard's stack; -1 when it is empty."""
-        var head = self._head(shard).load[ordering=Ordering.ACQUIRE]()
+        var head = self._head(shard).load[ordering=Ordering.acquire]()
         while True:
             var top = Int(head & 0xFFFFFFFF)
             if top == 0:
                 return -1
-            var following = UInt64(self._entry(top - 1)[].next.load[ordering=Ordering.RELAXED]())
+            var following = UInt64(self._entry(top - 1)[].next.load[ordering=Ordering.relaxed]())
             var next = (((head >> 32) + 1) << 32) | following
-            if self._head(shard).compare_exchange[failure_ordering=Ordering.ACQUIRE, success_ordering=Ordering.ACQUIRE](head, next):
+            if self._head(shard).compare_exchange[failure_ordering=Ordering.acquire, success_ordering=Ordering.acquire](head, next):
                 return top - 1
 
     def _pop(self, shard: Int) -> Int:
@@ -234,63 +234,63 @@ struct _FiberSlots(Movable):
             index = self._pop_from((shard + offset) % self._shards)
             if index >= 0:
                 return index
-        return Int(self._high().fetch_add[ordering=Ordering.RELAXED](1))
+        return Int(self._high().fetch_add[ordering=Ordering.relaxed](1))
 
     def _push(self, index: Int, shard: Int):
         var entry = self._entry(index)
-        var head = self._head(shard).load[ordering=Ordering.RELAXED]()
+        var head = self._head(shard).load[ordering=Ordering.relaxed]()
         while True:
-            entry[].next.store[ordering=Ordering.RELAXED](UInt32(head & 0xFFFFFFFF))
+            entry[].next.store[ordering=Ordering.relaxed](UInt32(head & 0xFFFFFFFF))
             var next = (((head >> 32) + 1) << 32) | UInt64(index + 1)
-            if self._head(shard).compare_exchange[failure_ordering=Ordering.RELAXED, success_ordering=Ordering.RELEASE](head, next):
+            if self._head(shard).compare_exchange[failure_ordering=Ordering.relaxed, success_ordering=Ordering.release](head, next):
                 return
 
     def register(self, owner: Int, task: UInt64, shard: Int = 0) -> Int:
         """Take a slot for a live fiber, preferring `shard`'s free indices; returns its index from 1 (0 is the root program)."""
         var index = self._pop(shard)
         var entry = self._entry(index)
-        entry[].owner.store[ordering=Ordering.RELAXED](owner)
-        entry[].draining.store[ordering=Ordering.RELAXED](0)
-        entry[].task.store[ordering=Ordering.RELEASE](task)
+        entry[].owner.store[ordering=Ordering.relaxed](owner)
+        entry[].draining.store[ordering=Ordering.relaxed](0)
+        entry[].task.store[ordering=Ordering.release](task)
         return index + 1
 
     def set_draining(self, slot: Int):
-        self._entry(slot - 1)[].draining.store[ordering=Ordering.RELAXED](1)
+        self._entry(slot - 1)[].draining.store[ordering=Ordering.relaxed](1)
 
     def release(self, slot: Int, shard: Int = 0):
         """Free a completed fiber's slot for reuse, onto `shard`'s free stack."""
         var entry = self._entry(slot - 1)
-        if self._shared_flag().load[ordering=Ordering.RELAXED]() == 0:
-            entry[].task.store[ordering=Ordering.RELEASE](0)
+        if self._shared_flag().load[ordering=Ordering.relaxed]() == 0:
+            entry[].task.store[ordering=Ordering.release](0)
         else:
             # The Dekker handshake with snapshots (module docstring).
-            entry[].task.store[ordering=Ordering.SEQUENTIAL](0)
-            if self._readers().load[ordering=Ordering.SEQUENTIAL]() != 0:
-                while self._readers().load[ordering=Ordering.ACQUIRE]() != 0:
+            entry[].task.store[ordering=Ordering.sequential](0)
+            if self._readers().load[ordering=Ordering.sequential]() != 0:
+                while self._readers().load[ordering=Ordering.acquire]() != 0:
                     pass
         self._push(slot - 1, shard)
 
     def high_water(self) -> Int:
         """Slots ever handed out; the bound of every index."""
-        return Int(self._high().load[ordering=Ordering.ACQUIRE]())
+        return Int(self._high().load[ordering=Ordering.acquire]())
 
     def snapshot(self) -> List[_SlotView]:
         """The registered slots in index order with their tasks' states; see the module docstring for when it is safe."""
         var views = List[_SlotView]()
-        var shared = self._shared_flag().load[ordering=Ordering.RELAXED]() != 0
+        var shared = self._shared_flag().load[ordering=Ordering.relaxed]() != 0
         if shared:
-            _ = self._readers().fetch_add[ordering=Ordering.SEQUENTIAL](1)
+            _ = self._readers().fetch_add[ordering=Ordering.sequential](1)
         for index in range(self.high_water()):
             var entry = self._entry(index)
             var task: UInt64
             if shared:
-                task = entry[].task.load[ordering=Ordering.SEQUENTIAL]()
+                task = entry[].task.load[ordering=Ordering.sequential]()
             else:
-                task = entry[].task.load[ordering=Ordering.ACQUIRE]()
+                task = entry[].task.load[ordering=Ordering.acquire]()
             if task:
-                var state = Pointer[Atomic[UInt8], MutUntrackedOrigin](unsafe_from_address=Int(task))[].load[ordering=Ordering.ACQUIRE]()
-                views.append(_SlotView(index + 1, entry[].owner.load[ordering=Ordering.RELAXED](), entry[].draining.load[ordering=Ordering.RELAXED]() != 0, state))
+                var state = Pointer[Atomic[UInt8], MutUntrackedOrigin](unsafe_from_address=Int(task))[].load[ordering=Ordering.acquire]()
+                views.append(_SlotView(index + 1, entry[].owner.load[ordering=Ordering.relaxed](), entry[].draining.load[ordering=Ordering.relaxed]() != 0, state))
         if shared:
             # After the last dereference: a waiting release may now free its task.
-            _ = self._readers().fetch_sub[ordering=Ordering.RELEASE](1)
+            _ = self._readers().fetch_sub[ordering=Ordering.release](1)
         return views^

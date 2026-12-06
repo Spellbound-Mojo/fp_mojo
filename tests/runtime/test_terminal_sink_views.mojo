@@ -53,6 +53,7 @@ def errors() raises:
             else: _ = iterated(range(4)).collect_fold[StringMonoid](project)
         except error:
             comptime assert type_of(error) == StopIteration
+            _ = error
             caught = True
         assert_equal(caught, True)
     var selected = partial(show, String())

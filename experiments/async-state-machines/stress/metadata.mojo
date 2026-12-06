@@ -10,7 +10,7 @@ def main() raises:
     var window = Window()
     var runtime = _Runtime()
     var event = Signal()
-    var clock = Clock.manual(Int.MAX)
+    var clock = Clock.manual(Int.max)
     var tick = Duration.nanoseconds(1)
     var parent = runtime.allocate(None, 0)
     runtime.begin(parent)
@@ -66,8 +66,8 @@ def main() raises:
         runtime.retire(b)
         check(not runtime.next_deadline() and not runtime.ready(parent), "retirement removes timers and ancestor readiness")
         check(timer_entries(runtime) == 0 and root_live_timers(runtime) == 0, "retirement leaves no timer entries")
-        var guard = _lock_metadata(runtime._cell)
-        ref state = guard.cell[].slot.value()
+        var `guard` = _lock_metadata(runtime._cell)
+        ref state = `guard`.cell[].slot.value()
         check(state.active == 1 and state.live_timers == 0, "only persistent parent remains")
         check(len(state.nodes) == 4 and len(state.free) == 2, "registry retains only peak concurrency")
         if cycles == 0:
@@ -75,7 +75,7 @@ def main() raises:
             free_capacity = state.free.capacity()
         check(state.nodes.capacity() == node_capacity, "node allocation capacity plateaus")
         check(state.free.capacity() == free_capacity, "free slot allocation capacity plateaus")
-        _ = guard^
+        _ = `guard`^
         var subscriptions = _lock_metadata(event._cell)
         ref entries = subscriptions.cell[].slot.value()
         check(entries.active == 0 and len(entries.entries) == 2 and len(entries.free) == 2, "all signal registrations retired and reused")

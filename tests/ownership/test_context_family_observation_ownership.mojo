@@ -18,7 +18,7 @@ struct FlatOnce(BorrowOnceCallable):
     comptime Payload=EOOwner
     comptime Result=Deferred.Pure[EOOwner]
     comptime Failure=Int
-    def invoke_once(deinit self,ref error:EOOwner) raises Int capturing -> Self.Result:
+    def invoke_once(deinit self,ref error:EOOwner) raises Int -> Self.Result:
         if self.kind==2:raise 703
         if self.kind==1:return Deferred.fail[EOOwner](self.output^)
         return Deferred.pure(self.output^)

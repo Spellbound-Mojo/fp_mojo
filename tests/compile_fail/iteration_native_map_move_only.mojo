@@ -1,4 +1,4 @@
-# error: does not conform to trait 'Copyable'
+# error: 'map' parameter 'ResultType' has 'Copyable' type
 from std.iter import map
 
 @fieldwise_init
@@ -9,4 +9,4 @@ def token(var value: Int) -> Token:
     return Token(value)
 
 def main():
-    _ = map[token](range(3))
+    _ = map[ResultType=Token](range(3), token)

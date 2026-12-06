@@ -134,7 +134,7 @@ struct ScheduleTrace(Copyable, Equatable, Writable):
             at = _expect(bytes, choice[1], "/")
             var width = _digits(bytes, at)
             at = width[1]
-            if width[0] < 2 or choice[0] >= width[0] or width[0] > UInt64(Int.MAX):
+            if width[0] < 2 or choice[0] >= width[0] or width[0] > UInt64(Int.max):
                 raise Error("a schedule choice must be below its candidate count, which is at least 2")
             trace._choices.append(Int(choice[0]))
             trace._widths.append(Int(width[0]))
@@ -156,7 +156,7 @@ def _digits(bytes: Span[Byte, _], var at: Int) raises -> Tuple[UInt64, Int]:
     var value = UInt64(0)
     while at < len(bytes) and Int(bytes[at]) >= ord("0") and Int(bytes[at]) <= ord("9"):
         var digit = UInt64(Int(bytes[at]) - ord("0"))
-        if value > (UInt64.MAX - digit) // 10:
+        if value > (UInt64.max - digit) // 10:
             raise Error("a schedule trace number exceeds 64 bits")
         value = value * 10 + digit
         at += 1

@@ -113,18 +113,18 @@ struct Mailbox(Movable):
     def _acquire(self):
         while True:
             var expected = 0
-            if self.lock[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if self.lock[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 return
             sleep(0.0)
 
     def _release(self):
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
 
     def put(self, var completion: Completion[Int, Int]):
         self._acquire()
         self.items[].append(completion^)
         self._release()
-        _ = self.counts.at(0).fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.counts.at(0).fetch_add[ordering=Ordering.relaxed](1)
 
     def take(self) -> Optional[Completion[Int, Int]]:
         self._acquire()
@@ -144,12 +144,12 @@ struct Producer(Movable):
         self.seed = seed
 
 
-def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     var x = state[].seed
     while True:
         var item = state[].mailbox[].take()
         if not item:
-            if state[].mailbox[].counts.at(2).load[ordering=Ordering.ACQUIRE]() != 0:
+            if state[].mailbox[].counts.at(2).load[ordering=Ordering.acquire]() != 0:
                 break
             sleep(0.0)
             continue
@@ -161,8 +161,8 @@ def produce(state: Pointer[Producer, MutAnyOrigin]) abi("C") -> OptionalPointer[
             pass
         var accepted = item.value().complete(Optional(Result[Int, EffectFailure[Int]](Ok(1))))
         check(accepted, "every registration accepts its one completion")
-        _ = state[].mailbox[].counts.at(1).fetch_add[ordering=Ordering.RELAXED](1)
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+        _ = state[].mailbox[].counts.at(1).fetch_add[ordering=Ordering.relaxed](1)
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 @fieldwise_init
@@ -258,7 +258,7 @@ def foreign_storm():
         except:
             abort("wstp_wakes: could not start a producer")
     var outcome = _run_pooled(start_all(0, FIBERS, mailbox, gauge), CancellationToken(), IORuntimeConfig(), WORKERS)
-    mailbox[].counts.at(2).store[ordering=Ordering.RELEASE](1)
+    mailbox[].counts.at(2).store[ordering=Ordering.release](1)
     producers.clear()
     check(Bool(outcome) and outcome.value().is_ok(), "the storm's root succeeds")
     check(outcome.take()._take_ok() == FIBERS * ROUNDS, "every foreign completion reached its fiber once")
@@ -278,7 +278,7 @@ def single_worker():
         var outcome = _run_pooled(start_all(0, 1, mailbox, gauge), CancellationToken(), IORuntimeConfig(), 1)
         check(Bool(outcome) and outcome.value().is_ok(), "the one-worker root succeeds")
         check(outcome.take()._take_ok() == ROUNDS, "every foreign completion reached the one worker's fiber")
-    mailbox[].counts.at(2).store[ordering=Ordering.RELEASE](1)
+    mailbox[].counts.at(2).store[ordering=Ordering.release](1)
     _ = producer^
     check(mailbox[].counts.at(1).load() == SINGLE_RUNS * ROUNDS, "every one-worker registration was completed once")
 
@@ -431,16 +431,16 @@ struct Spin(OnceUnary):
         # Record this thread in the first free of the gauge's thread slots, and count its step.
         var thread = Int(external_call["pthread_self", UInt64]())
         for i in range(WORKERS):
-            var seen = self.gauge[].at(G_THREAD + i).load[ordering=Ordering.RELAXED]()
+            var seen = self.gauge[].at(G_THREAD + i).load[ordering=Ordering.relaxed]()
             if seen == 0:
                 var expected = 0
-                if self.gauge[].at(G_THREAD + i).compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](expected, thread):
-                    self.gauge[].at(G_FIRST + i).store[ordering=Ordering.RELAXED](Int(monotonic()))
+                if self.gauge[].at(G_THREAD + i).compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](expected, thread):
+                    self.gauge[].at(G_FIRST + i).store[ordering=Ordering.relaxed](Int(monotonic()))
                     seen = thread
                 else:
                     seen = expected
             if seen == thread:
-                _ = self.gauge[].at(G_STEPS + i).fetch_add[ordering=Ordering.RELAXED](1)
+                _ = self.gauge[].at(G_STEPS + i).fetch_add[ordering=Ordering.relaxed](1)
                 break
         var bit = spin_bit(self.index, self.step)
         return IO[Int, Int].pure(total + bit).flat_map(Self(self.index, self.step + 1, self.gauge^))
@@ -458,7 +458,7 @@ struct Quiet(OnceUnary):
     def call_once(deinit self, var first: Int) -> IO[Int, Int]:
         check(first == burst_total(), "the first burst's fibers sum to their values")
         for i in range(G_THREAD, G_WORDS):
-            self.gauge[].at(i).store[ordering=Ordering.RELEASE](0)
+            self.gauge[].at(i).store[ordering=Ordering.release](0)
         self.gauge[].at(G_WAKES).store(_pool_at(self.target)[].delivered_wakes())
         return quiet(1, self.target, self.mailbox^, self.gauge^)
 
@@ -604,21 +604,21 @@ struct LateBox(Movable):
     def _acquire(self):
         while True:
             var expected = 0
-            if self.lock[].compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if self.lock[].compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 return
             sleep(0.0)
 
     def put(self, var completion: Completion[Tracked, Int]):
         self._acquire()
         self.items[].append(completion^)
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
 
     def take(self) -> Optional[Completion[Tracked, Int]]:
         self._acquire()
         var taken: Optional[Completion[Tracked, Int]] = None
         if len(self.items[]):
             taken = Optional(self.items[].pop(0))
-        self.lock[].store[ordering=Ordering.RELEASE](0)
+        self.lock[].store[ordering=Ordering.release](0)
         return taken^
 
 
@@ -631,12 +631,12 @@ struct LateProducer(Movable):
         self.counts = counts.copy()
 
 
-def produce_late(state: Pointer[LateProducer, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def produce_late(state: Pointer[LateProducer, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     var x = UInt64(0x1A7E)
     while True:
         var item = state[].box[].take()
         if not item:
-            if state[].box[].stop[].load[ordering=Ordering.ACQUIRE]() != 0:
+            if state[].box[].stop[].load[ordering=Ordering.acquire]() != 0:
                 break
             sleep(0.0)
             continue
@@ -649,7 +649,7 @@ def produce_late(state: Pointer[LateProducer, MutAnyOrigin]) abi("C") -> Optiona
             pass
         # Accepted or rejected, the payload is destroyed exactly once.
         _ = item.value().complete(Optional(Result[Tracked, EffectFailure[Int]](Ok(Tracked(state[].counts)))))
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 @fieldwise_init
@@ -697,7 +697,7 @@ def late_completions():
         var program = waiting^.race(winner^).map(Settled())
         var outcome = _run_pooled(program^, CancellationToken(), IORuntimeConfig(), WORKERS)
         check(Bool(outcome) and outcome.value().is_ok(), "the late round's root succeeds")
-    box[].stop[].store[ordering=Ordering.RELEASE](1)
+    box[].stop[].store[ordering=Ordering.release](1)
     _ = producer^
     check(counts[].at(0).load() > 0, "some registrations reached the foreign thread")
     check(counts[].at(0).load() == counts[].at(1).load(), "every late payload was destroyed exactly once")

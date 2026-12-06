@@ -36,7 +36,7 @@ def _attempt_once[F: ThunkContract & Movable & Deinitable](var function: F) -> R
 
 
 def _attempt_core[R: Movable & Deinitable, E: Movable & Deinitable, C: AnyType,
-                  apply: def(C) raises E capturing -> R](context: C) -> Result[R,E]:
+                  apply: def(C) raises E thin -> R](context: C) -> Result[R,E]:
     try:
         return Result[R,E](Ok(apply(context)))
     except error:
@@ -45,7 +45,7 @@ def _attempt_core[R: Movable & Deinitable, E: Movable & Deinitable, C: AnyType,
 
 def _attempt_consuming[F: ThunkContract & Movable & Deinitable, origin: MutOrigin](
     context: Pointer[Optional[F], origin]
-) raises F.Error capturing -> F.Out:
+) raises F.Error -> F.Out:
     # _attempt_core borrows its native context; this boundary moves the pending
     # owner into call_once. Result/error conversion stays shared.
     var function = context[].take()

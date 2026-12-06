@@ -1,4 +1,4 @@
-# error: context that supports an error type of 'String'
+# error: value to 'String'
 from fp.algebra import Monad, OptionalFamily, ListFamily
 from fp.algebra.contracts import BeforeContract
 from fp.callables import ThunkContract, Thunk, OnceThunk

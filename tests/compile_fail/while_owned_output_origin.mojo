@@ -1,4 +1,4 @@
-# error: cannot implicitly convert
+# error: invalid call to '__init__': lacking evidence to prove correctness
 # error: origin_of(local)
 from fp.control import while_loop
 from fp.callables import MutableUnary, BorrowSignature

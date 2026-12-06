@@ -103,13 +103,13 @@ struct _ExternalQueue[T: Movable & Deinitable](Movable):
     def push(self, var item: Self.T, mut random: _Random):
         """Append one element to a random stripe."""
         ref stripe = self._stripe(random.below(self._count))
-        var guard = _lock_cell(stripe.cell)
-        guard.value().append(item^)
-        var length = len(guard.value())
-        stripe.length.store[ordering=Ordering.RELAXED](length)
+        var `guard` = _lock_cell(stripe.cell)
+        `guard`.value().append(item^)
+        var length = len(`guard`.value())
+        stripe.length.store[ordering=Ordering.relaxed](length)
         # Mojo destroys a value after its last use, here the read inside the
         # length's computation: keep the lock held through the store.
-        _ = guard^
+        _ = `guard`^
 
     def _push_ring(self, buffer: Pointer[Self.T, MutUntrackedOrigin], start: UInt32, count: Int, mask: UInt32, batch: Int, mut random: _Random):
         """Move `count` initialized ring slots from `start` into stripes, `batch` per lock.
@@ -121,14 +121,14 @@ struct _ExternalQueue[T: Movable & Deinitable](Movable):
         while offset < count:
             ref stripe = self._stripe(random.below(self._count))
             var end = min(offset + batch, count)
-            var guard = _lock_cell(stripe.cell)
+            var `guard` = _lock_cell(stripe.cell)
             for i in range(offset, end):
                 var slot = Int((start + UInt32(i)) & mask)
-                guard.value().append(buffer.unsafe_offset(slot).unsafe_take_pointee())
-            var length = len(guard.value())
-            stripe.length.store[ordering=Ordering.RELAXED](length)
+                `guard`.value().append(buffer.unsafe_offset(slot).unsafe_take_pointee())
+            var length = len(`guard`.value())
+            stripe.length.store[ordering=Ordering.relaxed](length)
             # Held through the store, as in `push`.
-            _ = guard^
+            _ = `guard`^
             offset = end
 
     def pop(self, mut random: _Random) -> Optional[Self.T]:
@@ -136,15 +136,15 @@ struct _ExternalQueue[T: Movable & Deinitable](Movable):
         var start = random.below(self._count)
         for i in range(self._count):
             ref stripe = self._stripe((start + i) & (self._count - 1))
-            if stripe.length.load[ordering=Ordering.RELAXED]() == 0:
+            if stripe.length.load[ordering=Ordering.relaxed]() == 0:
                 continue
-            var guard = _lock_cell(stripe.cell)
-            var length = len(guard.value())
+            var `guard` = _lock_cell(stripe.cell)
+            var length = len(`guard`.value())
             if length == 0:
                 continue
-            stripe.length.store[ordering=Ordering.RELAXED](length - 1)
+            stripe.length.store[ordering=Ordering.relaxed](length - 1)
             try:
-                return Optional(guard.value().popleft())
+                return Optional(`guard`.value().popleft())
             except:
                 abort("external queue stripe emptied under its lock")
         return None
@@ -159,19 +159,19 @@ struct _ExternalQueue[T: Movable & Deinitable](Movable):
         var origin = random.below(self._count)
         for i in range(self._count):
             ref stripe = self._stripe((origin + i) & (self._count - 1))
-            if stripe.length.load[ordering=Ordering.RELAXED]() == 0:
+            if stripe.length.load[ordering=Ordering.relaxed]() == 0:
                 continue
-            var guard = _lock_cell(stripe.cell)
-            var length = len(guard.value())
+            var `guard` = _lock_cell(stripe.cell)
+            var length = len(`guard`.value())
             if length == 0:
                 continue
             var take = min(length, limit)
-            stripe.length.store[ordering=Ordering.RELAXED](length - take)
+            stripe.length.store[ordering=Ordering.relaxed](length - take)
             try:
-                var head = guard.value().popleft()
+                var head = `guard`.value().popleft()
                 for j in range(1, take):
                     var slot = Int((start + UInt32(j - 1)) & mask)
-                    buffer.unsafe_offset(slot).unsafe_write(guard.value().popleft())
+                    buffer.unsafe_offset(slot).unsafe_write(`guard`.value().popleft())
                 moved = take - 1
                 return Optional(head^)
             except:
@@ -181,12 +181,12 @@ struct _ExternalQueue[T: Movable & Deinitable](Movable):
     def is_empty(self) -> Bool:
         """Whether every stripe's published length is zero; a hint under concurrency."""
         for i in range(self._count):
-            if self._stripe(i).length.load[ordering=Ordering.RELAXED]() != 0:
+            if self._stripe(i).length.load[ordering=Ordering.relaxed]() != 0:
                 return False
         return True
 
     def approximate_len(self) -> Int:
         var total = 0
         for i in range(self._count):
-            total += self._stripe(i).length.load[ordering=Ordering.RELAXED]()
+            total += self._stripe(i).length.load[ordering=Ordering.relaxed]()
         return total

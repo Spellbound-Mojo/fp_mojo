@@ -52,7 +52,7 @@ Memory ordering of each atomic operation:
   recycled the slot meanwhile, the newer deadline it reads was stored (RELEASE)
   after the old PENDING state was left, so the thief's claim of that old
   state word must fail; a stale deadline never authorizes a claim.
-- The owner stores the root's deadline (or UInt64.MAX when empty) RELAXED
+- The owner stores the root's deadline (or UInt64.max when empty) RELAXED
   whenever the root changes, and thieves load it RELAXED before walking. It is
   a hint: a stale value only skips a steal the owner will fire itself, or
   starts a walk that finds nothing; the walk's own loads carry the ordering.
@@ -174,7 +174,7 @@ struct _HeapShared(Movable):
     var _padding_after_canceled: Array[Int, 7]
 
     def __init__(out self):
-        self.earliest = Atomic(UInt64.MAX)
+        self.earliest = Atomic(UInt64.max)
         self._padding_after_earliest = Array[Int, 7](fill=0)
         self.size = Atomic(0)
         self._padding_after_size = Array[Int, 7](fill=0)
@@ -240,7 +240,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
 
     def __deinit__(deinit self):
         for slot in range(self._owner[].slots):
-            if self._nodes.ptr(slot)[].state.load[ordering=Ordering.RELAXED]() & _STATE_MASK == _PENDING:
+            if self._nodes.ptr(slot)[].state.load[ordering=Ordering.relaxed]() & _STATE_MASK == _PENDING:
                 self._payloads.ptr(slot).unsafe_deinit_pointee()
         self._owner.unsafe_deinit_pointee()
         self._owner.unsafe_free()
@@ -254,10 +254,10 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         self.pack_if_needed()
         var slot = self._allocate()
         var node = self._nodes.ptr(slot)
-        var generation = node[].state.load[ordering=Ordering.RELAXED]() >> 3
+        var generation = node[].state.load[ordering=Ordering.relaxed]() >> 3
         self._payloads.ptr(slot).unsafe_write(payload^)
-        node[].deadline.store[ordering=Ordering.RELEASE](deadline)
-        node[].state.store[ordering=Ordering.RELEASE](_word(generation, _PENDING))
+        node[].deadline.store[ordering=Ordering.release](deadline)
+        node[].state.store[ordering=Ordering.release](_word(generation, _PENDING))
         if self._owner[].length == self._entries.capacity():
             var first = self._entries.capacity()
             var end = self._entries.grow()
@@ -268,7 +268,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         self._owner[].order.append(UInt32(slot))
         self._owner[].keys.append(deadline)
         self._sift_up(position, UInt32(slot), deadline)
-        self._shared[].size.store[ordering=Ordering.RELEASE](self._owner[].length)
+        self._shared[].size.store[ordering=Ordering.release](self._owner[].length)
         return _Ticket(slot, generation)
 
     def poll_expired(self, now: UInt64) -> Optional[Self.T]:
@@ -276,14 +276,14 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         while self._owner[].length > 0:
             var slot = Int(self._owner[].order.unsafe_get(0))
             var node = self._nodes.ptr(slot)
-            var word = node[].state.load[ordering=Ordering.RELAXED]()
+            var word = node[].state.load[ordering=Ordering.relaxed]()
             if word & _STATE_MASK != _PENDING:
                 self._remove_at(0)
                 self._retire(slot)
                 continue
             if self._owner[].keys.unsafe_get(0) > now:
                 return None
-            if node[].state.compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](word, _word(word >> 3, _CLAIMED)):
+            if node[].state.compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](word, _word(word >> 3, _CLAIMED)):
                 var item = self._payloads.ptr(slot).unsafe_take_pointee()
                 self._remove_at(0)
                 self._recycle(slot, word)
@@ -295,7 +295,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         """Owner only: the earliest live deadline, discarding finished entries at the root."""
         while self._owner[].length > 0:
             var slot = Int(self._owner[].order.unsafe_get(0))
-            if self._nodes.ptr(slot)[].state.load[ordering=Ordering.RELAXED]() & _STATE_MASK == _PENDING:
+            if self._nodes.ptr(slot)[].state.load[ordering=Ordering.relaxed]() & _STATE_MASK == _PENDING:
                 return self._owner[].keys.unsafe_get(0)
             self._remove_at(0)
             self._retire(slot)
@@ -305,7 +305,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         """Owner only: cancel and remove immediately, returning the payload if still pending."""
         var node = self._nodes.ptr(ticket.index)
         var word = _word(ticket.generation, _PENDING)
-        if not node[].state.compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](word, _word(ticket.generation, _CLAIMED)):
+        if not node[].state.compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](word, _word(ticket.generation, _CLAIMED)):
             return None
         var item = self._payloads.ptr(ticket.index).unsafe_take_pointee()
         # A PENDING node is always in the heap: entries leave only once claimed.
@@ -316,13 +316,13 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
     def pack_if_needed(self):
         """Owner only: drop finished entries once counted cancellations reach half the heap."""
         self._drain()
-        var canceled = self._shared[].canceled.load[ordering=Ordering.RELAXED]() - self._owner[].accounted
+        var canceled = self._shared[].canceled.load[ordering=Ordering.relaxed]() - self._owner[].accounted
         if canceled == 0 or canceled * 2 < UInt64(self._owner[].length):
             return
         var kept = 0
         for read in range(self._owner[].length):
             var slot = self._owner[].order.unsafe_get(read)
-            if self._nodes.ptr(Int(slot))[].state.load[ordering=Ordering.RELAXED]() & _STATE_MASK == _PENDING:
+            if self._nodes.ptr(Int(slot))[].state.load[ordering=Ordering.relaxed]() & _STATE_MASK == _PENDING:
                 self._place(kept, slot, self._owner[].keys.unsafe_get(read))
                 kept += 1
             else:
@@ -330,14 +330,14 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
                 self._retire(Int(slot))
         self._owner[].length = kept
         if kept == 0:
-            self._shared[].earliest.store[ordering=Ordering.RELAXED](UInt64.MAX)
+            self._shared[].earliest.store[ordering=Ordering.relaxed](UInt64.max)
         self._owner[].order.resize(kept, 0)
         self._owner[].keys.resize(kept, 0)
         var position = kept // 2
         while position > 0:
             position -= 1
             self._sift_down(position, self._owner[].order.unsafe_get(position), self._owner[].keys.unsafe_get(position))
-        self._shared[].size.store[ordering=Ordering.RELEASE](kept)
+        self._shared[].size.store[ordering=Ordering.release](kept)
 
     def len(self) -> Int:
         """Owner only: heap entries, including finished ones not yet removed."""
@@ -353,11 +353,11 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         """
         var node = self._nodes.ptr(ticket.index)
         var word = _word(ticket.generation, _PENDING)
-        if not node[].state.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](word, _word(ticket.generation, _CLAIMED)):
+        if not node[].state.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](word, _word(ticket.generation, _CLAIMED)):
             return None
         var item = self._payloads.ptr(ticket.index).unsafe_take_pointee()
-        _ = self._shared[].canceled.fetch_add[ordering=Ordering.RELAXED](1)
-        node[].state.store[ordering=Ordering.RELEASE](_word(ticket.generation, _CANCELED))
+        _ = self._shared[].canceled.fetch_add[ordering=Ordering.relaxed](1)
+        node[].state.store[ordering=Ordering.release](_word(ticket.generation, _CANCELED))
         return Optional(item^)
 
     def steal_into(self, now: UInt64, mut out: List[Self.T], limit: Int) -> Int:
@@ -366,9 +366,9 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         Walks the heap from the root and descends only below expired nodes, as
         upstream. Returns the number taken. The owner removes the entries later.
         """
-        if limit <= 0 or self._shared[].earliest.load[ordering=Ordering.RELAXED]() > now:
+        if limit <= 0 or self._shared[].earliest.load[ordering=Ordering.relaxed]() > now:
             return 0
-        var size = self._shared[].size.load[ordering=Ordering.ACQUIRE]()
+        var size = self._shared[].size.load[ordering=Ordering.acquire]()
         if size == 0:
             return 0
         comptime depth = 64
@@ -380,15 +380,15 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
             var position = stack[top]
             if position >= size:
                 continue
-            var slot = Int(self._entries.ptr(position)[].load[ordering=Ordering.ACQUIRE]())
+            var slot = Int(self._entries.ptr(position)[].load[ordering=Ordering.acquire]())
             var node = self._nodes.ptr(slot)
-            var word = node[].state.load[ordering=Ordering.ACQUIRE]()
-            if node[].deadline.load[ordering=Ordering.ACQUIRE]() > now:
+            var word = node[].state.load[ordering=Ordering.acquire]()
+            if node[].deadline.load[ordering=Ordering.acquire]() > now:
                 continue
             if word & _STATE_MASK == _PENDING:
-                if node[].state.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](word, _word(word >> 3, _CLAIMED)):
+                if node[].state.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](word, _word(word >> 3, _CLAIMED)):
                     out.append(self._payloads.ptr(slot).unsafe_take_pointee())
-                    node[].state.store[ordering=Ordering.RELEASE](_word(word >> 3, _FIRED))
+                    node[].state.store[ordering=Ordering.release](_word(word >> 3, _FIRED))
                     taken += 1
             if top + 2 <= depth:
                 stack[top] = 2 * position + 2
@@ -398,7 +398,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
 
     def is_empty_hint(self) -> Bool:
         """Any thread: whether the published heap length is zero."""
-        return self._shared[].size.load[ordering=Ordering.RELAXED]() == 0
+        return self._shared[].size.load[ordering=Ordering.relaxed]() == 0
 
     # Owner internals.
 
@@ -421,12 +421,12 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         var generation = _next_generation(word >> 3)
         if generation >= _GENERATION_LIMIT:
             abort("timer generation exhausted")
-        self._nodes.ptr(slot)[].state.store[ordering=Ordering.RELAXED](_word(generation, _FREE))
+        self._nodes.ptr(slot)[].state.store[ordering=Ordering.relaxed](_word(generation, _FREE))
         self._owner[].free.append(slot)
 
     def _retire(self, slot: Int):
         """Recycle a slot whose entry has left the heap, or defer it while a claim is in progress."""
-        var word = self._nodes.ptr(slot)[].state.load[ordering=Ordering.ACQUIRE]()
+        var word = self._nodes.ptr(slot)[].state.load[ordering=Ordering.acquire]()
         var state = word & _STATE_MASK
         if state == _CLAIMED:
             self._owner[].draining.append(slot)
@@ -439,7 +439,7 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         var kept = 0
         for i in range(len(self._owner[].draining)):
             var slot = self._owner[].draining[i]
-            var word = self._nodes.ptr(slot)[].state.load[ordering=Ordering.ACQUIRE]()
+            var word = self._nodes.ptr(slot)[].state.load[ordering=Ordering.acquire]()
             var state = word & _STATE_MASK
             if state == _CLAIMED:
                 self._owner[].draining[kept] = slot
@@ -459,9 +459,9 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
         self._owner[].order.unsafe_get(position) = slot
         self._owner[].keys.unsafe_get(position) = key
         self._owner[].positions.unsafe_get(Int(slot)) = position
-        self._entries.ptr(position)[].store[ordering=Ordering.RELEASE](slot)
+        self._entries.ptr(position)[].store[ordering=Ordering.release](slot)
         if position == 0:
-            self._shared[].earliest.store[ordering=Ordering.RELAXED](key)
+            self._shared[].earliest.store[ordering=Ordering.relaxed](key)
 
     def _remove_at(self, position: Int):
         self._owner[].positions.unsafe_get(Int(self._owner[].order.unsafe_get(position))) = -1
@@ -474,8 +474,8 @@ struct _TimerHeap[T: Movable & Deinitable](Movable):
             else:
                 self._sift_down(position, last, key)
         if self._owner[].length == 0:
-            self._shared[].earliest.store[ordering=Ordering.RELAXED](UInt64.MAX)
-        self._shared[].size.store[ordering=Ordering.RELEASE](self._owner[].length)
+            self._shared[].earliest.store[ordering=Ordering.relaxed](UInt64.max)
+        self._shared[].size.store[ordering=Ordering.release](self._owner[].length)
 
     def _sift_up(self, var position: Int, slot: UInt32, key: UInt64):
         """Place `slot` with `key` at the hole `position` or above it."""

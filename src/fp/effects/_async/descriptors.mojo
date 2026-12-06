@@ -87,9 +87,9 @@ struct _AwaitDescriptor[E: Movable & Deinitable](Machine):
     var _scheduler: Optional[ArcPointer[_Scheduler]]
 
     def __init__(out self, fd: RawFileDescriptor, interest: Int16):
-        if fd.value < 0:
+        if fd._raw() < 0:
             abort("fp.effects: await_readable and await_writable need an open descriptor")
-        self._fd = c_int(fd.value)
+        self._fd = c_int(fd._raw())
         self._interest = interest
         self._signal = Signal()
         self._registration = None

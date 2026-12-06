@@ -10,7 +10,7 @@ struct AELNative(BorrowOnceCallable, Defaultable):
     comptime Payload = Int
     comptime Result = Result[Int, String]
     comptime Failure = Int
-    def invoke_once(deinit self, ref environment: Int) raises Int capturing -> Self.Result:
+    def invoke_once(deinit self, ref environment: Int) raises Int -> Self.Result:
         raise 1
 def restore(var error: String) raises String -> Int: raise String("native")
 def main() raises:

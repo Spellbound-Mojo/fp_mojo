@@ -7,7 +7,7 @@ struct Predicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     var calls: ArcPointer[Int]
-    def invoke(self, ref payload: Int) capturing -> Bool:
+    def invoke(self, ref payload: Int) -> Bool:
         self.calls[] += 1
         return payload > 0
 

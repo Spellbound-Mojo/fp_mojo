@@ -75,7 +75,7 @@ struct Guarded[O: Value](Movable, _Declinable):
 
 
 def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
-         guard: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O](
+         `guard`: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O](
     a: A
 ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:
     """A clause that applies only when `guard` holds for the same argument.
@@ -103,13 +103,13 @@ def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
     """
     comptime E = _CommonError[_NativeError[EG], _NativeError[EB]]
     comptime assert _ErrorCompatible[E, _NativeError[EB]], "when: the guard and the clause raise different error types"
-    if not _forward[E](guard, a):
+    if not _forward[E](`guard`, a):
         return Guarded[O]()
     return Guarded[O](_forward[E](clause, a))
 
 
 def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
-         guard: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O](
+         `guard`: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O](
     a: A, b: B
 ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:
     """A guarded clause with two parameters: a constructor and the context, or two subjects.
@@ -135,13 +135,13 @@ def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
     """
     comptime E = _CommonError[_NativeError[EG], _NativeError[EB]]
     comptime assert _ErrorCompatible[E, _NativeError[EB]], "when: the guard and the clause raise different error types"
-    if not _forward[E](guard, a, b):
+    if not _forward[E](`guard`, a, b):
         return Guarded[O]()
     return Guarded[O](_forward[E](clause, a, b))
 
 
 def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
-         guard: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O](
+         `guard`: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O](
     a: A, b: B, c: C
 ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:
     """A guarded clause with three parameters, for three subjects.
@@ -169,6 +169,6 @@ def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType,
     """
     comptime E = _CommonError[_NativeError[EG], _NativeError[EB]]
     comptime assert _ErrorCompatible[E, _NativeError[EB]], "when: the guard and the clause raise different error types"
-    if not _forward[E](guard, a, b, c):
+    if not _forward[E](`guard`, a, b, c):
         return Guarded[O]()
     return Guarded[O](_forward[E](clause, a, b, c))

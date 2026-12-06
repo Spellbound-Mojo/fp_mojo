@@ -7,7 +7,7 @@ struct Source(BorrowCallable, Defaultable):
     comptime Payload = Int
     comptime Result = Writer[StringMonoid].Told
     comptime Failure = String
-    def invoke(self, ref env: Int) raises String capturing -> Self.Result: raise String("source")
+    def invoke(self, ref env: Int) raises String -> Self.Result: raise String("source")
 def reject(var log: String) raises Int -> String: raise 7
 def main():
     comptime W = Writer[StringMonoid]

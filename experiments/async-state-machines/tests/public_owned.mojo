@@ -15,12 +15,12 @@ struct Guard(Movable):
 
 @fieldwise_init
 struct Count(OnceThunk):
-    var guard: Guard
+    var `guard`: Guard
     var calls: ArcPointer[Int]
     comptime Out = Int
     def call_once(deinit self) -> Int:
         self.calls[] += 1
-        return 41 + self.guard.drops[]
+        return 41 + self.`guard`.drops[]
 
 
 @fieldwise_init

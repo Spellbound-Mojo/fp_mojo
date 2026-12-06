@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(origin_of(owner), origin_of(local)) and identical(origin_of(owner), origin_of(local))
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.data import ok
 from fp.functions import pipeline
 

@@ -12,14 +12,14 @@ struct TextEffects[o: MutOrigin](Iterator, IterableOwned):
     comptime IteratorOwnedType = Self
     var pulls: Pointer[Int, origin=Self.o]
     var index: Int
-    var count: Int
+    var length: Int
     var absent: Int
     def __iter__(var self) -> Self:
         self.index = 0
         return self^
     def __next__(mut self) raises StopIteration -> Self.Element:
         self.pulls[] += 1
-        if self.index == self.count: raise StopIteration()
+        if self.index == self.length: raise StopIteration()
         self.index += 1
         return Optional(String(self.index)) if self.index != self.absent else Optional[String]()
 

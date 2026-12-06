@@ -70,13 +70,13 @@ struct Words(Movable):
         self.words.unsafe_free()
 
     def get(self, index: Int) -> Int:
-        return self.words[unsafe_offset=index].load[ordering=Ordering.ACQUIRE]()
+        return self.words[unsafe_offset=index].load[ordering=Ordering.acquire]()
 
     def set(self, index: Int, value: Int):
-        self.words[unsafe_offset=index].store[ordering=Ordering.RELEASE](value)
+        self.words[unsafe_offset=index].store[ordering=Ordering.release](value)
 
     def bump(self, index: Int):
-        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.words[unsafe_offset=index].fetch_add[ordering=Ordering.relaxed](1)
 
 
 comptime STOP = 0

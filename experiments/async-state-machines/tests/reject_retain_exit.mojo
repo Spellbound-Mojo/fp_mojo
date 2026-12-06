@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: invalid call to '__init__': lacking evidence to prove correctness
+# error: identical(Pointer[ExitCase[Int], origin_of(o)], Pointer[ExitCase[Int], ImmUntrackedOrigin])
 from fp.effects import ExitCase, IOContext
 from state_machine import ScopedMachine, Step
 @fieldwise_init

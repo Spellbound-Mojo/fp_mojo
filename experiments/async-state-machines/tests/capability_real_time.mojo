@@ -51,8 +51,8 @@ def system_time() raises:
     check(text(SystemTime.seconds(951782400)) == "2000-02-29T00:00:00Z", "a leap day")
     var before = SystemTime.nanoseconds(-1)
     check(before.to_seconds() == -1 and text(before) == "1969-12-31T23:59:59.999999999Z", "before the epoch floors")
-    check(text(SystemTime.nanoseconds(Int.MAX)) == "2262-04-11T23:47:16.854775807Z", "the latest time")
-    check(text(SystemTime.nanoseconds(Int.MIN)) == "1677-09-21T00:12:43.145224192Z", "the earliest time")
+    check(text(SystemTime.nanoseconds(Int.max)) == "2262-04-11T23:47:16.854775807Z", "the latest time")
+    check(text(SystemTime.nanoseconds(Int.min)) == "1677-09-21T00:12:43.145224192Z", "the earliest time")
 
     check(before < SystemTime() and SystemTime() <= SystemTime() and moment > SystemTime() and moment != before, "comparison")
     var later = moment + ms(1500)
@@ -62,20 +62,20 @@ def system_time() raises:
     check(Bool(elapsed) and elapsed.value().to_nanoseconds() == 1_500_000_000, "since measures a later time")
     check(not moment.since(later), "since reports a wall clock stepped back as None")
     check(SystemTime.nanoseconds(5).since(before).value().to_nanoseconds() == 6, "since across the epoch")
-    var widest = SystemTime.nanoseconds(Int.MAX).since(SystemTime.nanoseconds(Int.MIN))
+    var widest = SystemTime.nanoseconds(Int.max).since(SystemTime.nanoseconds(Int.min))
     check(widest.value().to_nanoseconds() == 1_000_000_000_000_000_000, "since saturates at the largest Duration")
 
     var failures = 0
     try:
-        _ = SystemTime.nanoseconds(Int.MAX) + Duration.nanoseconds(1)
+        _ = SystemTime.nanoseconds(Int.max) + Duration.nanoseconds(1)
     except:
         failures += 1
     try:
-        _ = SystemTime.nanoseconds(Int.MIN) - Duration.nanoseconds(1)
+        _ = SystemTime.nanoseconds(Int.min) - Duration.nanoseconds(1)
     except:
         failures += 1
     try:
-        _ = SystemTime.seconds(Int.MAX // 1000000000 + 1)
+        _ = SystemTime.seconds(Int.max // 1000000000 + 1)
     except:
         failures += 1
     check(failures == 3, "out-of-range results raise")

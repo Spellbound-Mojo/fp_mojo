@@ -2,7 +2,7 @@
 from fp.callables import BorrowCallContract
 from std.builtin.rebind import rebind_var, downcast
 from std.collections import Deque, LinkedList, StringDict
-from std.hash import default_comp_time_hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp.functions import pipeline, pipeline_values, Pipeline
@@ -24,7 +24,7 @@ struct ContainerFilterPredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     var calls: ArcPointer[Int]
-    def invoke(self, ref payload: Int) capturing -> Bool:
+    def invoke(self, ref payload: Int) -> Bool:
         self.calls[] += 1
         return payload > 0
 
@@ -33,7 +33,7 @@ struct ContainerFilterRaisingPredicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     comptime Failure = ContainerFilterFailure
-    def invoke(self, ref payload: Int) raises Self.Failure capturing -> Bool:
+    def invoke(self, ref payload: Int) raises Self.Failure -> Bool:
         raise ContainerFilterFailure(payload)
 
 
@@ -112,12 +112,12 @@ def filter_shapes() raises:
     var kept_linked = pipeline(linked^).filter(filter_positive).get()
     comptime assert type_of(kept_linked) == LinkedList[Int]
     assert_equal(collect_list(kept_linked^), [7])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict["b"] = 2
     dict["a"] = -1
     dict["c"] = 4
     var kept_dict = pipeline_values(dict^).filter(counted).get()
-    comptime assert type_of(kept_dict) == Dict[String, Int, default_comp_time_hasher]
+    comptime assert type_of(kept_dict) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(kept_dict["b"], 2)
     assert_equal(kept_dict["c"], 4)
     assert_equal(collect_list(kept_dict^), ["b", "c"])

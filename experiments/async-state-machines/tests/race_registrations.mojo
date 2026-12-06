@@ -69,7 +69,7 @@ struct Dropper(WstpJob):
 
     def work(deinit self):
         _ = self.ready[].fetch_add(1)
-        while self.go[].load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.go[].load[ordering=Ordering.acquire]() == 0:
             pass
         var mine = List[Registration]()
         for i in range(self.own):
@@ -102,7 +102,7 @@ def round(per_thread: Int) raises:
     check(not control.is_deadlocked(), "live registrations await external events")
     while ready[].load() < THREADS:
         pass
-    go[].store[ordering=Ordering.RELEASE](1)
+    go[].store[ordering=Ordering.release](1)
     # Each thread holds at most its foreign callbacks plus its own at once.
     var bound = 2 * total
     var sampled = 0

@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: value to 'String'
+# error: cannot implicitly convert
 from fp.functions import pipeline, partial
 
 def fail(offset: Int, value: Int) raises Int -> Int: raise offset + value

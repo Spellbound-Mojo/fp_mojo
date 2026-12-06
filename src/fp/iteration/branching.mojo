@@ -138,9 +138,9 @@ def _queue_pop[T: Movable & Deinitable](mut queue: Deque[T]) -> T:
 
 def _branch_success[T: Movable & Deinitable, P: _BufferPolicy](var value: T) -> Optional[_BranchItem[T, P]]:
     comptime if P.bounded:
-        return Optional(rebind_var[_BranchItem[T, P]](Result[T, BufferLimitExceeded](Ok(value^))))
+        return Optional[_BranchItem[T, P]](rebind_var[_BranchItem[T, P]](Result[T, BufferLimitExceeded](Ok(value^))))
     else:
-        return Optional(rebind_var[_BranchItem[T, P]](value^))
+        return Optional[_BranchItem[T, P]](rebind_var[_BranchItem[T, P]](value^))
 
 
 struct _Broker[I: Iterator, R: _Router, P: _BufferPolicy](Movable):
@@ -188,7 +188,7 @@ struct _Broker[I: Iterator, R: _Router, P: _BufferPolicy](Movable):
                 if not reported:
                     comptime if side: self.second_reported = True
                     else: self.first_reported = True
-                    return Optional(rebind_var[_BranchItem[_BranchValue[Self.R, side], Self.P]](
+                    return Optional[_BranchItem[_BranchValue[Self.R, side], Self.P]](rebind_var[_BranchItem[_BranchValue[Self.R, side], Self.P]](
                         Result[_BranchValue[Self.R, side], BufferLimitExceeded](Err(self.failure.value().copy()))))
         return None
 
@@ -229,8 +229,8 @@ struct _Broker[I: Iterator, R: _Router, P: _BufferPolicy](Movable):
 
 
 @fieldwise_init
-struct _Branch[E: Movable & Deinitable, I: Iterator, R: _Router, P: _BufferPolicy, side: Bool](Iterator, IterableOwned):
-    comptime Element = Self.E
+struct _Branch[ElementType: Movable & Deinitable, I: Iterator, R: _Router, P: _BufferPolicy, side: Bool](Iterator, IterableOwned):
+    comptime Element = Self.ElementType
     comptime IteratorOwnedType = Self
     var owner: ArcPointer[_ExclusiveCell[_Broker[Self.I, Self.R, Self.P]]]
     var closed: Bool
@@ -240,8 +240,8 @@ struct _Branch[E: Movable & Deinitable, I: Iterator, R: _Router, P: _BufferPolic
         var access = _exclusive(self.owner)
         var result = access.value().pull[Self.side]()
         if result:
-            comptime assert Self.E == _BranchItem[_BranchValue[Self.R, Self.side], Self.P]
-            return rebind_var[Self.E](result.unsafe_take())
+            comptime assert Self.ElementType == _BranchItem[_BranchValue[Self.R, Self.side], Self.P]
+            return rebind_var[Self.ElementType](result.unsafe_take())
         raise StopIteration()
     def close(mut self):
         """Release this branch's backlog without evaluating more of the source."""

@@ -145,7 +145,7 @@ def parse_signature(text):
                 inferred = False
                 continue
             name_, _, kind = item.partition(':')
-            parameters.append(dict(name=name_.strip().lstrip('*'), variadic=name_.strip().startswith('*'),
+            parameters.append(dict(name=name_.strip().lstrip('*').strip('`'), variadic=name_.strip().startswith('*'),
                                    type=_without_default(kind), inferred=inferred))
         rest = rest[end:]
     if rest.startswith('(') and callable_:
@@ -157,7 +157,7 @@ def parse_signature(text):
             words = head.split()
             convention = words[0] if len(words) > 1 else ''
             arg = words[-1]
-            arguments.append(dict(name=arg.lstrip('*'), variadic=arg.startswith('*'), convention=convention,
+            arguments.append(dict(name=arg.lstrip('*').strip('`'), variadic=arg.startswith('*'), convention=convention,
                                   type=_without_default(kind)))
         rest = rest[end:]
     where = top_level(rest, ' where ')

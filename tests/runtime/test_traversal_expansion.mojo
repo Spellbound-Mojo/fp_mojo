@@ -158,7 +158,7 @@ struct TXReadGroup(BorrowOnceCallable):
     var value: Int
     comptime Payload = Int
     comptime Result = List[Int]
-    def invoke_once(deinit self, ref env: Int) raises Never capturing -> List[Int]:
+    def invoke_once(deinit self, ref env: Int) raises Never -> List[Int]:
         return [self.value, self.value + env]
 
 

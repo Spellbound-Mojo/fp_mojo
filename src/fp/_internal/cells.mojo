@@ -63,7 +63,7 @@ struct _Cell[T: Movable & Deinitable](Movable):
 
 
 @always_inline
-def _try_acquire_lock[success: Ordering = Ordering.SEQUENTIAL, failure: Ordering = Ordering.SEQUENTIAL](mut lock: Atomic[UInt8]) -> Bool:
+def _try_acquire_lock[success: Ordering = Ordering.sequential, failure: Ordering = Ordering.sequential](mut lock: Atomic[UInt8]) -> Bool:
     var expected = UInt8(0)
     return lock.compare_exchange[success_ordering=success, failure_ordering=failure](expected, UInt8(1))
 
@@ -84,7 +84,7 @@ struct _Patient(_LockWaiter, Defaultable):
         return False
 
 
-def _acquire_lock[spins: Int, success: Ordering = Ordering.SEQUENTIAL, failure: Ordering = Ordering.SEQUENTIAL, W: _LockWaiter = _Patient](mut lock: Atomic[UInt8], waiter: W = _Patient()) -> Bool:
+def _acquire_lock[spins: Int, success: Ordering = Ordering.sequential, failure: Ordering = Ordering.sequential, W: _LockWaiter = _Patient](mut lock: Atomic[UInt8], waiter: W = _Patient()) -> Bool:
     """Acquire `lock`, retrying up to `spins` times between yields; zero yields after every failure.
 
     Before each yield the waiter is asked whether to stop; a stopped wait
@@ -95,7 +95,7 @@ def _acquire_lock[spins: Int, success: Ordering = Ordering.SEQUENTIAL, failure: 
         if attempts < spins:
             # Retry only once the word reads free, so spinning stays in the cache.
             attempts += 1
-            while attempts < spins and lock.load[ordering=Ordering.RELAXED]() != 0:
+            while attempts < spins and lock.load[ordering=Ordering.relaxed]() != 0:
                 attempts += 1
         else:
             if waiter.canceled():
@@ -106,7 +106,7 @@ def _acquire_lock[spins: Int, success: Ordering = Ordering.SEQUENTIAL, failure: 
 
 
 @always_inline
-def _release_lock[ordering: Ordering = Ordering.SEQUENTIAL](mut lock: Atomic[UInt8]):
+def _release_lock[ordering: Ordering = Ordering.sequential](mut lock: Atomic[UInt8]):
     lock.store[ordering=ordering](0)
 
 
@@ -161,7 +161,7 @@ struct _CellGuard[T: Movable & Deinitable, origin: MutOrigin](Movable):
         self._cell = cell
 
     def __deinit__(deinit self):
-        _release_lock[Ordering.RELEASE](self._cell[].lock)
+        _release_lock[Ordering.release](self._cell[].lock)
 
     def value(mut self) -> ref[self] Self.T:
         """The guarded value, for as long as this guard lives."""
@@ -171,5 +171,5 @@ struct _CellGuard[T: Movable & Deinitable, origin: MutOrigin](Movable):
 def _lock_cell[T: Movable & Deinitable, origin: MutOrigin, //](ref[origin] cell: _Cell[T]) -> _CellGuard[T, origin]:
     """Lock a borrowed cell for a short internal section: no user code or held polls."""
     # A failed attempt orders nothing; only the winning compare-exchange acquires.
-    _ = _acquire_lock[_CELL_SPINS, Ordering.ACQUIRE, Ordering.RELAXED](cell.lock)
+    _ = _acquire_lock[_CELL_SPINS, Ordering.acquire, Ordering.relaxed](cell.lock)
     return _CellGuard[T, origin](Pointer(to=cell))

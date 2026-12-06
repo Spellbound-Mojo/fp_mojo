@@ -59,7 +59,7 @@ def checked_no_input(var carry: Int, var value: Tuple[]) raises Int -> Tuple[Int
 struct Predicate(BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
-    def invoke(self, ref value: Int) capturing -> Bool:
+    def invoke(self, ref value: Int)  -> Bool:
         return below(value)
 
 
@@ -140,7 +140,7 @@ def loops() raises:
         assert_equal(error, 73)
     assert_true(caught_4)
     # The dynamic scheduler does not subtract the two bounds.
-    assert_equal(fori_loop(Int.MAX - 1, Int.MAX, add_index, 0), Int.MAX - 1)
+    assert_equal(fori_loop(Int.max - 1, Int.max, add_index, 0), Int.max - 1)
 
 
 def scans() raises:

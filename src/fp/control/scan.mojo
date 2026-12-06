@@ -87,7 +87,7 @@ def _scan_plain[A: Movable & Deinitable, X: Movable & Deinitable,
                 Y: Movable & Deinitable, R: Movable & Deinitable,
                 F: def(var A, var X) -> R](
     var carry: A, var value: X, function: F
-) capturing -> Tuple[A, Y] where R == Tuple[A, Y]:
+) -> Tuple[A, Y] where R == Tuple[A, Y]:
     return rebind_var[Tuple[A, Y]](function(carry^, value^))
 
 
@@ -95,7 +95,7 @@ def _scan_raising[A: Movable & Deinitable, X: Movable & Deinitable,
                   Y: Movable & Deinitable, R: Movable & Deinitable,
                   E: Movable & Deinitable, F: def(var A, var X) raises E -> R](
     var carry: A, var value: X, function: F
-) raises E capturing -> Tuple[A, Y] where R == Tuple[A, Y]:
+) raises E -> Tuple[A, Y] where R == Tuple[A, Y]:
     comptime if E == Never:
         return rebind_var[Tuple[A, Y]](_call_native_binary[A, X, R, Never, F, True](function, carry^, value^))
     else:
@@ -112,10 +112,10 @@ comptime _ScanState[A: Movable & Deinitable, Y: Movable & Deinitable] = _ScanOut
 def _scan_step[A: Movable & Deinitable, X: Movable & Deinitable,
                Y: Movable & Deinitable, F: AnyType, E: Movable & Deinitable,
                fo: ImmOrigin, xo: MutOrigin, no_input: Bool,
-               apply: def(var A, var X, F) raises E capturing -> Tuple[A, Y]](
+               apply: def(var A, var X, F) raises E thin -> Tuple[A, Y]](
     var state: _ScanState[A, Y], index: Int,
     context: Tuple[Pointer[F, fo], Pointer[List[X], xo]]
-) raises E capturing -> _ScanState[A, Y]:
+) raises E -> _ScanState[A, Y]:
     var value = _scan_item[X, no_input](context[1][])
     var pair = apply(state.carry.take(), value^, context[0][])
     state.append(pair^)
@@ -124,7 +124,7 @@ def _scan_step[A: Movable & Deinitable, X: Movable & Deinitable,
 
 def _scan[A: Movable & Deinitable, X: Movable & Deinitable,
           Y: Movable & Deinitable, F: AnyType, E: Movable & Deinitable,
-          apply: def(var A, var X, F) raises E capturing -> Tuple[A, Y],
+          apply: def(var A, var X, F) raises E thin -> Tuple[A, Y],
           unroll: Int, static_length: Int, no_input: Bool = False](
     function: F, var initial: A, var xs: List[X], length: Optional[Int], reverse: Bool
 ) raises ScanError[E] -> Tuple[A, List[Y]]:
@@ -153,7 +153,7 @@ def _scan[A: Movable & Deinitable, X: Movable & Deinitable,
 def _scan_fixed[A: Movable & Deinitable, X: Movable & Deinitable,
                 Y: Movable & Deinitable, F: Binary](
     var carry: A, var value: X, function: F
-) raises F.Error capturing -> Tuple[A, Y]:
+) raises F.Error -> Tuple[A, Y]:
     comptime assert F.First == A and F.Second == X and F.Out == Tuple[A, Y], "scan: the step must take (carry, element) and return (carry, output)"
     return rebind_var[Tuple[A, Y]](function.call(rebind_var[F.First](carry^), rebind_var[F.Second](value^)))
 

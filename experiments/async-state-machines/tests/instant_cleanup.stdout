@@ -1,1 +1,1 @@
-instant cleanup: masked withdrawal past Int.MAX, retained captures, late completion rejection, exact failure
+instant cleanup: masked withdrawal past Int.max, retained captures, late completion rejection, exact failure

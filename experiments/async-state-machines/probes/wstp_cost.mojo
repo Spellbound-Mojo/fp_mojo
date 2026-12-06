@@ -47,15 +47,15 @@ def atomic_costs():
     report("plain load", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n):
-        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.RELAXED]()
+        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.relaxed]()
     report("relaxed load", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n):
-        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.ACQUIRE]()
+        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.acquire]()
     report("acquire load", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n):
-        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.SEQUENTIAL]()
+        total += cells[unsafe_offset=(i * 7) & mask].load[ordering=Ordering.sequential]()
     report("sequential load", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n):
@@ -63,11 +63,11 @@ def atomic_costs():
     report("plain store", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n):
-        cells[unsafe_offset=(i * 7) & mask].store[ordering=Ordering.RELEASE](UInt64(i))
+        cells[unsafe_offset=(i * 7) & mask].store[ordering=Ordering.release](UInt64(i))
     report("release store", perf_counter_ns() - t, n)
     t = perf_counter_ns()
     for i in range(n // 10):
-        cells[unsafe_offset=(i * 7) & mask].store[ordering=Ordering.SEQUENTIAL](UInt64(i))
+        cells[unsafe_offset=(i * 7) & mask].store[ordering=Ordering.sequential](UInt64(i))
     report("sequential store", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
@@ -75,28 +75,28 @@ def atomic_costs():
     report("plain increment", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
-        total += cells[unsafe_offset=(i * 7) & mask].fetch_add[ordering=Ordering.RELAXED](1)
+        total += cells[unsafe_offset=(i * 7) & mask].fetch_add[ordering=Ordering.relaxed](1)
     report("relaxed fetch_add", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
-        total += cells[unsafe_offset=(i * 7) & mask].fetch_add[ordering=Ordering.SEQUENTIAL](1)
+        total += cells[unsafe_offset=(i * 7) & mask].fetch_add[ordering=Ordering.sequential](1)
     report("sequential fetch_add", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
         ref cell = cells[unsafe_offset=(i * 7) & mask]
-        var expected = cell.load[ordering=Ordering.RELAXED]()
-        _ = cell.compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](expected, expected + 1)
+        var expected = cell.load[ordering=Ordering.relaxed]()
+        _ = cell.compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](expected, expected + 1)
     report("load + successful relaxed compare_exchange", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
         ref cell = cells[unsafe_offset=(i * 7) & mask]
-        var expected = cell.load[ordering=Ordering.RELAXED]()
-        _ = cell.compare_exchange[success_ordering=Ordering.ACQUIRE_RELEASE, failure_ordering=Ordering.ACQUIRE](expected, expected + 1)
+        var expected = cell.load[ordering=Ordering.relaxed]()
+        _ = cell.compare_exchange[success_ordering=Ordering.acquire_release, failure_ordering=Ordering.acquire](expected, expected + 1)
     report("load + successful acquire-release compare_exchange", perf_counter_ns() - t, n // 10)
     t = perf_counter_ns()
     for i in range(n // 10):
         plain[unsafe_offset=(i * 7) & mask] = UInt64(i)
-        fence[Ordering.SEQUENTIAL]()
+        fence[Ordering.sequential]()
     report("plain store + sequential fence", perf_counter_ns() - t, n // 10)
     for i in range(mask + 1):
         total += plain[unsafe_offset=i] + cells[unsafe_offset=i].load()
@@ -163,19 +163,19 @@ def external_uncontended():
     for i in range(n):
         while True:
             var expected = UInt8(0)
-            if cell[].lock.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if cell[].lock.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 break
         cell[].slot.value().append(i)
-        cell[].lock.store[ordering=Ordering.RELEASE](0)
+        cell[].lock.store[ordering=Ordering.release](0)
         while True:
             var expected = UInt8(0)
-            if cell[].lock.compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](expected, 1):
+            if cell[].lock.compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](expected, 1):
                 break
         try:
             total += cell[].slot.value().popleft()
         except:
             abort("empty")
-        cell[].lock.store[ordering=Ordering.RELEASE](0)
+        cell[].lock.store[ordering=Ordering.release](0)
     report("hand-written borrowed spin lock push+pop pair", perf_counter_ns() - t, n)
     sink(UInt64(total))
 
@@ -287,7 +287,7 @@ struct Thief(ReaderAction):
         var out = List[Int]()
         var done = 0
         _ = self.shared[].ready.fetch_add(1)
-        while self.shared[].stop.load[ordering=Ordering.RELAXED]() == 0:
+        while self.shared[].stop.load[ordering=Ordering.relaxed]() == 0:
             if self.mode == 0:
                 if self.shared[].ring.steal_into(self.shared[].thieves[self.index]):
                     done += 1
@@ -298,7 +298,7 @@ struct Thief(ReaderAction):
                 if self.shared[].external.pop(random):
                     done += 1
             else:
-                done += self.shared[].heap.steal_into(self.shared[].clock.load[ordering=Ordering.RELAXED](), out, 8)
+                done += self.shared[].heap.steal_into(self.shared[].clock.load[ordering=Ordering.relaxed](), out, 8)
                 out.clear()
         _ = self.shared[].work.fetch_add(done)
         return Outcome[NoneType, Error](None)
@@ -360,7 +360,7 @@ def contended() raises:
     t = perf_counter_ns()
     for i in range(n // 5):
         if i % 64 == 0:
-            shared[].clock.store[ordering=Ordering.RELAXED](UInt64(i))
+            shared[].clock.store[ordering=Ordering.relaxed](UInt64(i))
         _ = shared[].heap.insert(UInt64(i + 1000), i)
         var item = shared[].heap.poll_expired(UInt64(i))
         if item:
@@ -401,21 +401,21 @@ struct LockWorker[spins: Int](ReaderAction):
         var random = _Random(UInt64(self.seed))
         var total = 0
         _ = self.rig[].ready.fetch_add(1)
-        while self.rig[].go.load[ordering=Ordering.ACQUIRE]() == 0:
+        while self.rig[].go.load[ordering=Ordering.acquire]() == 0:
             pass
         for i in range(self.pairs):
             ref first = self.rig[].cells[random.below(4)]
-            _acquire_lock[Self.spins, Ordering.ACQUIRE, Ordering.RELAXED](first.lock)
+            _acquire_lock[Self.spins, Ordering.acquire, Ordering.relaxed](first.lock)
             first.slot.value().append(i)
-            _release_lock[Ordering.RELEASE](first.lock)
+            _release_lock[Ordering.release](first.lock)
             ref second = self.rig[].cells[random.below(4)]
-            _acquire_lock[Self.spins, Ordering.ACQUIRE, Ordering.RELAXED](second.lock)
+            _acquire_lock[Self.spins, Ordering.acquire, Ordering.relaxed](second.lock)
             if len(second.slot.value()) > 0:
                 try:
                     total += second.slot.value().popleft()
                 except:
                     abort("empty")
-            _release_lock[Ordering.RELEASE](second.lock)
+            _release_lock[Ordering.release](second.lock)
         sink(UInt64(total))
         return Outcome[NoneType, Error](None)
 
@@ -429,7 +429,7 @@ def lock_variant[spins: Int](label: String) raises:
     while rig[].ready.load() < 4:
         sleep(0.0001)
     var t = perf_counter_ns()
-    rig[].go.store[ordering=Ordering.RELEASE](1)
+    rig[].go.store[ordering=Ordering.release](1)
     while workers:
         _ = workers.pop().join()
     report(label, perf_counter_ns() - t, pairs)

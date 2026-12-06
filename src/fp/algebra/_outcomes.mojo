@@ -77,9 +77,9 @@ struct _Ensure[I: ApplicativeError, A: Movable & Deinitable,
         comptime assert Self.C.Payload == Self.A and Self.C.Result == Bool
         comptime assert Self.G.Payload == Self.A and Self.G.Result == Self.I.Failure
         comptime assert _ErrorCompatible[Self.Error, Self.G.Failure] and _ErrorCompatible[Self.Error, Self.I.FailError[Self.A]], "ensure: incompatible native errors"
-        def keep(var value: Self.A) raises Self.Error capturing -> Self.Out:
+        def keep(var value: Self.A) raises Self.Error -> Self.Out:
             return Self.I._join_left[Self.I.Pure[Self.A], Self.I.Failed[Self.A]](_pure[Self.I](value^))
-        def reject(var value: Self.A, var factory: Self.G) raises Self.Error capturing -> Self.Out:
+        def reject(var value: Self.A, var factory: Self.G) raises Self.Error -> Self.Out:
             var error = _borrow_once_as[Self.Error](value, factory^)
             return Self.I._join_right[Self.I.Pure[Self.A], Self.I.Failed[Self.A]](
                 _fail_as[Self.Error, Self.I, Self.A](rebind_var[Self.I.Failure](error^)))
@@ -144,7 +144,7 @@ def _outcome_arm[I: ApplicativeError, L: Movable & Deinitable, R: Movable & Dein
                  effect: Bool, left: Bool, H: UnaryContract & Movable & Deinitable,
                  P: Movable & Deinitable, O: Movable & Deinitable](
     var payload: P, var handler: H
-) raises H.Error capturing -> O:
+) raises H.Error -> O:
     comptime assert P == H.Arg and O == (I._Joined[L, R] if effect else L)
     var value = _unary_once_as[H.Error](handler^, rebind_var[H.Arg](payload^))
     comptime if effect:
@@ -214,9 +214,9 @@ struct _Restore[I: ApplicativeError, A: Movable & Deinitable](Unary, Copyable, D
     comptime Out = Self.I._Joined[Self.I.Pure[Self.A], Self.I.Failed[Self.A]]
     comptime Error = Self.I.FailError[Self.A]
     def call(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
-        def success(var value: Self.A, var unused: NoneType) raises Never capturing -> Self.Out:
+        def success(var value: Self.A, var unused: NoneType) raises Never -> Self.Out:
             return Self.I._join_left[Self.I.Pure[Self.A], Self.I.Failed[Self.A]](_pure[Self.I](value^))
-        def failure(var error: Self.I.Failure, var unused: NoneType) raises Self.Error capturing -> Self.Out:
+        def failure(var error: Self.I.Failure, var unused: NoneType) raises Self.Error -> Self.Out:
             return Self.I._join_right[Self.I.Pure[Self.A], Self.I.Failed[Self.A]](Self.I.fail[Self.A](error^))
         return _fold_result_owned[Self.A, Self.I.Failure, Self.Out, Self.Error, Never, Self.Error,
             NoneType, NoneType, success, failure](arg^, NoneType(), NoneType())

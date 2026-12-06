@@ -14,7 +14,7 @@ struct Read(BorrowOnceCallable):
     comptime Payload=Int
     comptime Result=Int
     comptime Failure=String
-    def invoke_once(deinit self,ref environment:Int) raises String capturing ->Int:
+    def invoke_once(deinit self,ref environment:Int) raises String ->Int:
         self.runs[]+=1
         if environment<0:raise String("run failure")
         return self.item+environment

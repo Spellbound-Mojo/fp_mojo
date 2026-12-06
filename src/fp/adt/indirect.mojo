@@ -160,7 +160,7 @@ struct Indirect[T: Value](
             True when the atomic reference count exceeds one.
         """
         debug_assert[assert_mode="safe"](self._ptr != 0, "Indirect.shared: handle was detached during iterative teardown")
-        return _indirect_count[Self.T](self._ptr)[].load[ordering=Ordering.RELAXED]() > 1
+        return _indirect_count[Self.T](self._ptr)[].load[ordering=Ordering.relaxed]() > 1
 
     @always_inline
     def __is__(self, other: Self) -> Bool:

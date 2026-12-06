@@ -35,7 +35,7 @@ trait _RefAction(ReaderAction):
         ...
     def _changes(self) -> _Event:
         ...
-    def _locked(deinit self, var guard: _Guard[Self.State], context: IOContext[Self.SelectedError], notify: Bool) -> Outcome[Self.Value, Self.SelectedError]:
+    def _locked(deinit self, var `guard`: _Guard[Self.State], context: IOContext[Self.SelectedError], notify: Bool) -> Outcome[Self.Value, Self.SelectedError]:
         ...
 
 
@@ -76,19 +76,19 @@ struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable &
             return None
         return self^._locked(locked.take(), context, True)
 
-    def _locked(deinit self, var guard: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.A, Self.E]:
+    def _locked(deinit self, var `guard`: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.A, Self.E]:
         comptime assert Self.F.Arg == Self.T and Self.F.Out == Tuple[Self.T, Self.A] and Self.F.Error == Never
-        var old = guard.cell[].slot.take()
+        var old = `guard`.cell[].slot.take()
         var changed = _unary_once_as[Never](self.function^, rebind_var[Self.F.Arg](old^))
         var state = MaybeUninit[Self.T]()
         var output = MaybeUninit[Self.A]()
         _take_pair(rebind_var[Tuple[Self.T, Self.A]](changed^), state, output)
         var next = state^.unsafe_assume_init()
         var value = output^.unsafe_assume_init()
-        guard.cell[].slot = Optional(next^)
+        `guard`.cell[].slot = Optional(next^)
         # A canceled result's destructor may access this Ref (e.g. Permit).
         # Unlock before settling and possibly destroying that result.
-        _ = guard^
+        _ = `guard`^
         if notify:
             self.changed.notify()
         return _settle(Optional(Result[Self.A, EffectFailure[Self.E]](Ok(value^))), context)
@@ -115,10 +115,10 @@ struct _RefInspect[T: Movable & Deinitable, E: Movable & Deinitable, F: BorrowCa
             return None
         return self^._locked(locked.take(), context, False)
 
-    def _locked(deinit self, var guard: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.Value, Self.E]:
+    def _locked(deinit self, var `guard`: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.Value, Self.E]:
         comptime assert Self.F.Payload == Self.T and _ErrorCompatible[Self.E, Self.F.Failure]
-        var result = _capture[Self.E](_BorrowThunk(self.function^, Pointer(to=rebind[Self.F.Payload](guard.cell[].slot.value()))))
-        _ = guard^
+        var result = _capture[Self.E](_BorrowThunk(self.function^, Pointer(to=rebind[Self.F.Payload](`guard`.cell[].slot.value()))))
+        _ = `guard`^
         return _settle(Optional(result^), context)
 
 

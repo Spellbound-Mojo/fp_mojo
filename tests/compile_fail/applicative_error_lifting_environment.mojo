@@ -10,7 +10,7 @@ comptime Outer = ReaderT[Inner, String]
 struct AELRead(BorrowOnceCallable, Defaultable):
     comptime Payload = String
     comptime Result = Inner.Pure[Int]
-    def invoke_once(deinit self, ref environment: String) raises Never capturing -> Self.Result:
+    def invoke_once(deinit self, ref environment: String) raises Never -> Self.Result:
         return pure[Inner](environment.byte_length())
 def restore(var error: String) -> type_of(action[Outer, Int](AELRead())):
     return action[Outer, Int](AELRead())

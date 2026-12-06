@@ -103,8 +103,9 @@ def native_methods():
         typ='_ZipIterator[MutUntrackedOrigin, *_NativeTail[Self.I, *Ss]]' if name=='zip' else '_ChainedIterator[*_NativeTail[Self.I, *Ss]]'
         cond='' if name=='zip' else 'TypeList[Trait=Movable & Deinitable, Ss.values]().all[_SameSource[Self.I.Element, _]]()'
         out+=emit(name,[f'*Ss: {MD}'],['deinit self','var *others: *Ss'],f'Iter[{typ}]',cond,f'return Iter(_native_{name}(self._iterator^, *others^))','Combine the remaining sources through native '+name+'.','Sources are consumed once and never restarted. Zip yields flat tuples,\nstopping at the shortest input; earlier inputs may be pulled before a later\ninput ends. Chain yields same-typed elements in source order. Construction\npulls nothing; native bounds, ownership and exhaustion remain unchanged.',indent='    ')
-    for name,typ in [('take_while','_TakeWhileIterator'),('drop_while','_DropWhileIterator')]:
-        out+=emit(name,['predicate: def(Self.I.Element) thin -> Bool'],['deinit self'],f'Iter[{typ}[InnerIteratorType=Self.I, predicate=predicate]]','conforms_to(Self.I.Element, Deinitable)',f'return Iter(_std_{name}[predicate=predicate](_OwnedSource(self._iterator^)))','Apply native '+name+' with a compile-time thin predicate.','Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Bounds and exhaustion remain native.\nUse the value-taking overload for an owned closure or library predicate.',indent='    ')
+    for name,typ in [('take_while','TakeWhileIterator'),('drop_while','DropWhileIterator')]:
+        t=f'downcast[Self.I.Element, {MD}]'
+        out+=emit(name,['predicate: def(Self.I.Element) thin -> Bool'],['deinit self'],f'Iter[{typ}[{t}, Self.I, def(Self.I.Element) thin -> Bool]]','conforms_to(Self.I.Element, Deinitable)',f'return Iter(_{name}[{t}, Self.I](self._iterator^, rebind[def({t}) thin -> Bool](predicate)))','Apply '+name+' with a compile-time thin predicate through the shared prefix adapter.','Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Exhaustion is fused.\nUse the value-taking overload for an owned closure or library predicate.',indent='    ')
     return out
 
 def terminals(mode):
@@ -126,6 +127,10 @@ def terminals(mode):
         else:
             policy=f'_Last[{t}]' if name=='last' else f'_Count[{t}]';acc=f'Optional[{t}]()' if name=='last' else '0'
             body=f'return _map_accumulate[_Source[V], Identity[{t}], {policy}, Never](Identity[{t}](), _source(source^), {acc})'
+        if mode=='iter' and name=='count':
+            # Match Iterator.count's receiver and consume the complete owner.
+            args=['var self'];cond=''
+            body='comptime assert conforms_to(Self.I.Element, Deinitable)\nreturn _count(self^)'
         summary={'first':'Consume at most one element and return it, or None for empty input.','last':'Consume every remaining element and return the last, or None.','is_empty':'Consume at most one element and report whether none was present.','count':'Consume and count every remaining element; empty input returns zero.','contains':'Borrow candidates for native equality and stop at the first match.','to_non_empty_list':'Collect once into a checked NonEmptyList, returning None when empty.','combine_all_optional':'Combine left to right with a Semigroup; empty input returns None.'}[name]
         out+=emit(name,params,args,result,cond,body,summary,'The source is consumed without restarting. Values are moved or destroyed\nwithout requiring copies. Early exit destroys the unconsumed owner; no\nadditional value is pulled. Collection and full reductions require finite\ninput; count visits every element even when bounds give its length.',error,ind)
     for name in ['count_where','for_each','collect_fold']:

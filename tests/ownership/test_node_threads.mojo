@@ -21,7 +21,7 @@ struct ThreadsCount(Movable):
         self.drops = drops.copy()
 
     def __deinit__(deinit self):
-        _ = self.drops[].fetch_add[ordering=Ordering.RELAXED](1)
+        _ = self.drops[].fetch_add[ordering=Ordering.relaxed](1)
 
 
 @fieldwise_init
@@ -65,7 +65,7 @@ struct ThreadsState(Movable):
         self.made = made.copy()
 
 
-def threads_worker(state: Pointer[ThreadsState, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def threads_worker(state: Pointer[ThreadsState, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     # The worker owns its handle to the root and releases it when it ends.
     var root = state[].root.take()
     var made = 0
@@ -80,7 +80,7 @@ def threads_worker(state: Pointer[ThreadsState, MutAnyOrigin]) abi("C") -> Optio
             made += 1
             _ = fresh^
             node = next
-    _ = state[].made[].fetch_add[ordering=Ordering.RELAXED](made)
+    _ = state[].made[].fetch_add[ordering=Ordering.relaxed](made)
     _ = root^
     return None
 

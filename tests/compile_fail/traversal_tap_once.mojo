@@ -6,7 +6,7 @@ from fp.callables import BorrowOnceCallable
 struct TTOnce(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Optional[Int]
-    def invoke_once(deinit self, ref value: Int) raises Never capturing -> Optional[Int]: return Optional(value)
+    def invoke_once(deinit self, ref value: Int) raises Never -> Optional[Int]: return Optional(value)
 def main():
     var values: List[Int] = [1, 2]
     _ = pipeline(values^).traverse_tap[OptionalFamily](TTOnce())

@@ -189,7 +189,7 @@ def canceled_marks(pool: ArcPointer[_Pool]) -> Int:
     for i in range(WORKERS):
         var heap = pool[].opened_heap(i)
         if heap:
-            total += Int(heap.value()[]._shared[].canceled.load[ordering=Ordering.RELAXED]())
+            total += Int(heap.value()[]._shared[].canceled.load[ordering=Ordering.relaxed]())
     return total
 
 
@@ -200,7 +200,7 @@ def heaps_settle(pool: ArcPointer[_Pool]):
         if not opened:
             continue
         var heap = opened.value()
-        check(not heap[].poll_expired(UInt64.MAX), "no timer is still pending after its root")
+        check(not heap[].poll_expired(UInt64.max), "no timer is still pending after its root")
         check(heap[].len() == 0, "every finished entry leaves its heap")
 
 
@@ -603,10 +603,10 @@ struct CancelLater(Movable):
         self.delay = delay
 
 
-def cancel_later(state: Pointer[CancelLater, MutAnyOrigin]) abi("C") -> OptionalPointer[NoneType, MutUntrackedOrigin]:
+def cancel_later(state: Pointer[CancelLater, MutAnyOrigin]) abi("C") -> Optional[Pointer[NoneType, MutUntrackedOrigin]]:
     sleep(state[].delay)
     state[].token.cancel()
-    return OptionalPointer[NoneType, MutUntrackedOrigin]()
+    return Optional[Pointer[NoneType, MutUntrackedOrigin]]()
 
 
 def foreign_cancel():

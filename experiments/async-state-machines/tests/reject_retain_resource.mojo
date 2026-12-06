@@ -1,4 +1,5 @@
-# error: cannot implicitly convert 'Optional[Pointer[String, p]]' value to 'Optional[Pointer[String, o]]'
+# error: invalid call to '__init__': lacking evidence to prove correctness
+# error: identical(Pointer[String, o], Pointer[String, origin_of(p)])
 from state_machine import ScopedMachine, Step, Wait
 from fp.effects import IOContext, CancellationToken
 

@@ -5,5 +5,5 @@ from fp.callables import BorrowOnceCallable
 struct Once(BorrowOnceCallable):
     comptime Payload = Int
     comptime Result = Optional[Bool]
-    def invoke_once(deinit self, ref value: Int) raises Never capturing -> Self.Result: return Optional(value > 0)
+    def invoke_once(deinit self, ref value: Int) raises Never -> Self.Result: return Optional(value > 0)
 def main(): _ = iterated(range(2)).filter_effect(Once())

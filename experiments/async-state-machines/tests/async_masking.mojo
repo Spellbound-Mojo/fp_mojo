@@ -92,9 +92,9 @@ def active_and_stale():
     check(driver.poll(100).completed and calls[] == 4, "active Poll restores cancellation to structured children")
     var runtime = driver.task.context._runtime.value().copy()
     check(not driver^.finish(), "restored cancellation retained")
-    var guard = _lock_metadata(runtime._cell)
-    check(guard.cell[].slot.value().active == 0, "restoration preserves current scheduler parent and retires subtree")
-    _ = guard^
+    var `guard` = _lock_metadata(runtime._cell)
+    check(`guard`.cell[].slot.value().active == 0, "restoration preserves current scheduler parent and retires subtree")
+    _ = `guard`^
     masked_timer(uncancelable(saved[].value().apply(Sleep[Int](50))))
     var later = run(saved[].value().apply(pure[Int](42)))
     check(later.take()._take_ok() == 42, "escaped Poll does not restore its old canceled token")

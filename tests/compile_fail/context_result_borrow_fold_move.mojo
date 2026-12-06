@@ -9,7 +9,7 @@ struct Handler(BorrowOnceCallable):
     comptime Result = Int
     comptime Failure = Never
     var offset: Int
-    def invoke_once(deinit self, ref value: Int) capturing -> Int:
+    def invoke_once(deinit self, ref value: Int) -> Int:
         return value + self.offset
 
 def same(value: Int) -> Int: return value

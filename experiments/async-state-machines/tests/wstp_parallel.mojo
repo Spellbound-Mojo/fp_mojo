@@ -56,17 +56,17 @@ struct Gauge(Movable):
         self.words.unsafe_free()
 
     def enter(self):
-        var now = self.words[unsafe_offset=0].fetch_add[ordering=Ordering.ACQUIRE_RELEASE](1) + 1
-        var high = self.words[unsafe_offset=1].load[ordering=Ordering.RELAXED]()
+        var now = self.words[unsafe_offset=0].fetch_add[ordering=Ordering.acquire_release](1) + 1
+        var high = self.words[unsafe_offset=1].load[ordering=Ordering.relaxed]()
         while now > high:
-            if self.words[unsafe_offset=1].compare_exchange[success_ordering=Ordering.RELAXED, failure_ordering=Ordering.RELAXED](high, now):
+            if self.words[unsafe_offset=1].compare_exchange[success_ordering=Ordering.relaxed, failure_ordering=Ordering.relaxed](high, now):
                 break
 
     def leave(self):
-        _ = self.words[unsafe_offset=0].fetch_sub[ordering=Ordering.ACQUIRE_RELEASE](1)
+        _ = self.words[unsafe_offset=0].fetch_sub[ordering=Ordering.acquire_release](1)
 
     def high(self) -> Int:
-        return self.words[unsafe_offset=1].load[ordering=Ordering.ACQUIRE]()
+        return self.words[unsafe_offset=1].load[ordering=Ordering.acquire]()
 
 
 def spin(seed: Int) -> Int:
@@ -188,7 +188,7 @@ def trial(workers: Int, mut high: Int) -> Int:
 
 
 def best(workers: Int, mut high: Int) -> Int:
-    var fastest = Int.MAX
+    var fastest = Int.max
     for _ in range(TRIALS):
         fastest = min(fastest, trial(workers, high))
     return fastest

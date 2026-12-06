@@ -1,6 +1,6 @@
 """Pipeline.map preserves native shape, evaluation, ownership and exact errors."""
 from std.collections import Array, Deque, LinkedList, StringDict
-from std.hash import default_comp_time_hasher, Hasher
+from std.hash import DefaultHashBuilder, DefaultComptimeHasher, Hasher, HasherBuilder
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp.functions import pipeline, pipeline_values, Pipeline
@@ -72,6 +72,33 @@ def container_generic_raised[T: Movable & Deinitable, U: Movable & Deinitable,
     return pipeline[ListFamily](values^).raising[E]().map(function).get()
 
 
+struct ContainerHashState(HasherBuilder, Copyable, Defaultable):
+    comptime Hasher = DefaultComptimeHasher
+    var seed: Int
+
+    def __init__(out self, seed: Int = 0):
+        self.seed = seed
+
+    def build_hasher(self) -> Self.Hasher:
+        var hasher = Self.Hasher()
+        self.seed.__hash__(hasher)
+        return hasher^
+
+
+def container_hash_state() raises:
+    var values = Dict[String, Int, ContainerHashState](state=ContainerHashState(37))
+    values["b"] = 2
+    values["a"] = 3
+    var mapped = pipeline_values(values^).map(container_square).get()
+    assert_equal(mapped.hasher().seed, 37)
+    assert_equal(mapped["b"], 4)
+    assert_equal(mapped["a"], 9)
+    var filtered = pipeline_values(mapped^).filter(lambda (value: Int) -> Bool: value > 5).get()
+    assert_equal(filtered.hasher().seed, 37)
+    assert_equal(filtered["a"], 9)
+    assert_equal(collect_list(filtered^), ["a"])
+
+
 def container_shapes() raises:
     var calls = 0
     def counted(value: Int) {mut calls} -> String:
@@ -114,12 +141,12 @@ def container_shapes() raises:
     var mapped_linked = pipeline(linked^).map(container_text).get()
     comptime assert type_of(mapped_linked) == LinkedList[String]
     assert_equal(collect_list(mapped_linked^), ["3", "1"])
-    var dict = Dict[String, Int, default_comp_time_hasher]()
+    var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict["b"] = 2
     dict["a"] = 1
     dict["b"] = 3
     var mapped_dict = pipeline_values(dict^).map(container_text).get()
-    comptime assert type_of(mapped_dict) == Dict[String, String, default_comp_time_hasher]
+    comptime assert type_of(mapped_dict) == Dict[String, String, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(mapped_dict["b"], "3")
     assert_equal(collect_list(mapped_dict^), ["b", "a"])
     var kw = StringDict[Int]()
@@ -278,6 +305,7 @@ def container_more_cleanup() raises:
 
 def main() raises:
     container_shapes()
+    container_hash_state()
     container_origins([11, 12])
     container_cleanup()
     container_more_cleanup()

@@ -35,8 +35,8 @@
     ],
     "get": [
      {
-      "sha256": "766381feba6200ab541afff81c6660b9cae33e87a45fe0fca71d1edbbebc2c1e",
-      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:"
+      "sha256": "130b562aaf2f6c876ea7adac1479694f330119cfad7effe309607f61f53372cb",
+      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]:"
      }
     ],
     "is_case": [
@@ -86,8 +86,8 @@
     ],
     "get": [
      {
-      "sha256": "766381feba6200ab541afff81c6660b9cae33e87a45fe0fca71d1edbbebc2c1e",
-      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]:"
+      "sha256": "130b562aaf2f6c876ea7adac1479694f330119cfad7effe309607f61f53372cb",
+      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]:"
      }
     ],
     "is_case": [
@@ -234,10 +234,16 @@
   },
   "adt.GraphScratch": {
    "declarations": [
-    "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable):"
+    "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable, Sized):"
    ],
    "kind": "type or alias",
    "methods": {
+    "bytes_used": [
+     {
+      "sha256": "9bc1add522e681b8f62621c1d18643aee32b457c9303810efd5694b4e6cce518",
+      "signature": "def bytes_used(self) -> Int:"
+     }
+    ],
     "capacity": [
      {
       "sha256": "6e903e7a3a6b5f9d171120153dee474f356f31a023d6ab3e72ee0cd897297fba",
@@ -286,6 +292,12 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "should_stop": [
+     {
+      "sha256": "f437e2c3ed398723fbb9d52ee709d714bbc08f1f4448477db5fffbc3ac4cddd5",
+      "signature": "def should_stop(self) -> Bool:"
+     }
+    ],
     "visit": [
      {
       "sha256": "4c41ebda8763c38d14ebf669f77b662252c84e6f2ac48799cb01407591128939",
@@ -2339,8 +2351,8 @@
    "methods": {
     "invoke": [
      {
-      "sha256": "c60befb92ea072d81a407809b2b369ac1297801abc89053afaf7049b5fd42d76",
-      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:"
+      "sha256": "e5c4f5dbb26ba96a8fbd4e26456ff354273e9276839de5b0a6a6ace6eb6698ac",
+      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:"
      }
     ]
    },
@@ -2354,8 +2366,8 @@
    "methods": {
     "invoke_mut": [
      {
-      "sha256": "cba39b821a00abbd6bb64f374321eaf79b5541be2ffe7d55103a748dd748bb92",
-      "signature": "def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:"
+      "sha256": "805b81881b6582e4fdbce372716e8afd3e49e12450082a0289e9376a14f71d67",
+      "signature": "def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:"
      }
     ]
    },
@@ -2369,8 +2381,8 @@
    "methods": {
     "invoke_once": [
      {
-      "sha256": "3a67a0336a75cd4514f423d65e297c4a5c9d268b0ea70d32fe8fe41635cdd75c",
-      "signature": "def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:"
+      "sha256": "2d01602dc0ea3966de2e738ed614194695a31212af3d474ce114b4ab36380472",
+      "signature": "def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:"
      }
     ]
    },
@@ -2541,14 +2553,14 @@
     ],
     "invoke_mut": [
      {
-      "sha256": "efc9c0bc4749345de6ea498eb62b66352810c3b105d3dabeb53f9b72e24bb786",
-      "signature": "def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]:"
+      "sha256": "262ec4cb84544f7bb2c98a495fce21c50c853c299fff2877956efd10bd413219",
+      "signature": "def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]:"
      }
     ],
     "invoke_once": [
      {
-      "sha256": "f10ca16fdfcd43fad97d8a344dca3b755d28bf32e5ca615324348bae9dc81ba9",
-      "signature": "def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]:"
+      "sha256": "c98f3791fd05115829f04c9f3a1f34fcaa61bf55f77fccd56aabcf59a63a1a5f",
+      "signature": "def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]:"
      }
     ]
    },
@@ -2598,8 +2610,8 @@
     ],
     "function": [
      {
-      "sha256": "d1c160031933531b372446bb13cd04509ea0e9b6f2254cffc123448673689921",
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F:"
+      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
      }
     ],
     "into_function": [
@@ -2619,8 +2631,8 @@
    "methods": {
     "function": [
      {
-      "sha256": "d1c160031933531b372446bb13cd04509ea0e9b6f2254cffc123448673689921",
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F:"
+      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
      }
     ],
     "into_function": [
@@ -2631,8 +2643,8 @@
     ],
     "invoke": [
      {
-      "sha256": "b1bcae3d4a195410754f232fcfad7d110aa678d07944f69ed8fa0cde52e416c1",
-      "signature": "def invoke(self, ref payload: Self.P) raises Self.E capturing -> Self.R:"
+      "sha256": "37b733d283fcad3a0130c603c54da3115e346378c37b4bf5565ffcc2b21329c8",
+      "signature": "def invoke(self, ref payload: Self.P) raises Self.E -> Self.R:"
      }
     ]
    },
@@ -2652,8 +2664,8 @@
     ],
     "function": [
      {
-      "sha256": "d1c160031933531b372446bb13cd04509ea0e9b6f2254cffc123448673689921",
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F:"
+      "sha256": "54f5d35d118f119a4106d4fb67641027212a4438fad55de624a50284e070c079",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F:"
      }
     ],
     "into_function": [
@@ -2760,8 +2772,8 @@
     ],
     "invoke": [
      {
-      "sha256": "9b5b18fad4a84db0567aac509cd0410e01ece05a78b7eac00ccfaf191db56617",
-      "signature": "def invoke(self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where conforms_to(Self.F, BorrowCallable):"
+      "sha256": "b0c2e06fc8a1232fb2bed5976d7f064e4487f8b0025c613dce9c30414c1e40f9",
+      "signature": "def invoke(self, ref value: Self.Payload) raises Self.Failure -> Self.Result where conforms_to(Self.F, BorrowCallable):"
      }
     ]
    },
@@ -10394,8 +10406,8 @@
     ],
     "invoke": [
      {
-      "sha256": "c60befb92ea072d81a407809b2b369ac1297801abc89053afaf7049b5fd42d76",
-      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result:"
+      "sha256": "e5c4f5dbb26ba96a8fbd4e26456ff354273e9276839de5b0a6a6ace6eb6698ac",
+      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result:"
      }
     ]
    },
@@ -19895,8 +19907,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "e01d8a5a39e6dab458cfbb5a512ef1520453cc4df14df1612fda83e04ed89d96",
-     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:"
+     "sha256": "0ce3043e80f72808c749af5a1622c1ca040037e9d2e301d7b267590b80b3657f",
+     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:"
     },
     {
      "sha256": "c4b873248600a8773a593ccc0d5b0149aba60e2c591ab2c7c41c3337edd3ce78",
@@ -20835,8 +20847,8 @@
     ],
     "count": [
      {
-      "sha256": "5f3f5597eb07992cba2b356065ea89c48e21df5d49788b315e32b3021eb82865",
-      "signature": "def count(deinit self) -> Int where conforms_to(Self.I.Element, Deinitable):"
+      "sha256": "b0793d6424ea52d8ca3394b927baaf4d4c8996477982d5a6ca624e7fcd680250",
+      "signature": "def count(var self) -> Int:"
      }
     ],
     "count_where": [
@@ -20865,8 +20877,8 @@
     ],
     "drop_while": [
      {
-      "sha256": "c1568d23ecbb7f9c96d5c6fcf7ca6b08e7e0d513848ed38a31677991a2e76638",
-      "signature": "def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable):"
+      "sha256": "e1bb48e1c2b9fa85ae1a8895a41ae2416e5e35a849be93170b1d1c28ae0442b9",
+      "signature": "def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable):"
      },
      {
       "sha256": "ae2e90e3269824691246168b9e2fd8c11eb3f547651112d300ac8b66fbad1d95",
@@ -21667,8 +21679,8 @@
     ],
     "take_while": [
      {
-      "sha256": "cb91927d247ea12cf911a7ae70f5faca4aec0b423ceafbcb22e90f884ce3c232",
-      "signature": "def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable):"
+      "sha256": "8a7890cc8ad6fa6947176deb5c627740e16752e4bde2f4c1949aa549aeee82be",
+      "signature": "def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable):"
      },
      {
       "sha256": "6905ef2f0778ffc225521f366c0cc9424d877bebad17e0c0c85a8b0664bab177",
@@ -23950,16 +23962,16 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "65597fa8821f1b6f9b3ec5ea5cea9dd770a2c702ddbedbf6051262b9692bf9c7",
-     "signature": "def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O]( a: A ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
+     "sha256": "592b2261c5a2f61e83d97ad8453566060e9d2ba8d74837af1c80a6574bedec47",
+     "signature": "def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O]( a: A ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
     },
     {
-     "sha256": "c7cd5fff756d56bf66e70d426d6f0769d0a6cbc499aae8edeabc8ec039b8f79c",
-     "signature": "def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O]( a: A, b: B ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
+     "sha256": "444637da5b8cf3e0d051da8f0d834b2a47f23e0a4ad7ce760213c605deb715ae",
+     "signature": "def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O]( a: A, b: B ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
     },
     {
-     "sha256": "33298e94da9e6b83126304657f15bd08f2d2ed9dbb3e37a0f4cfdb6d13c7a104",
-     "signature": "def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O]( a: A, b: B, c: C ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
+     "sha256": "0470cbcab34979efe7292dd956c2e5b867b1b3edfd46eb73966ada1829435112",
+     "signature": "def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O]( a: A, b: B, c: C ) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]:"
     }
    ],
    "provider": "matching/clauses"

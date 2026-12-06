@@ -189,12 +189,12 @@ struct _IgnoreInput[T: Movable & Deinitable, F: ThunkContract & Movable & Deinit
     comptime Failure = Self.F.Error
     def call_once(deinit self, var arg: Self.T) raises Self.Error -> Self.Out:
         return call_once(self.function^)
-    def invoke_once(deinit self, ref payload: Self.T) raises Self.Failure capturing -> Self.Result:
+    def invoke_once(deinit self, ref payload: Self.T) raises Self.Failure -> Self.Result:
         return call_once(self.function^)
     def call_mut(mut self, var arg: Self.T) raises Self.Error -> Self.Out:
         comptime assert RepeatableThunk[Self.F]
         return call_repeated(self.function)
-    def invoke_mut(mut self, ref payload: Self.T) raises Self.Failure capturing -> Self.Result:
+    def invoke_mut(mut self, ref payload: Self.T) raises Self.Failure -> Self.Result:
         comptime assert RepeatableThunk[Self.F]
         return call_repeated(self.function)
 

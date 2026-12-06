@@ -84,7 +84,7 @@ def _accumulate_child[F: Data](child: Node[F], mut best: Int, mut may_share: Boo
     var h = Int(hw & _HEIGHT_MASK)
     if h > best:
         best = h
-    if (hw & _MAY_SHARE_BIT) != 0 or hdr[].count.load[ordering=Ordering.RELAXED]() > 1:
+    if (hw & _MAY_SHARE_BIT) != 0 or hdr[].count.load[ordering=Ordering.relaxed]() > 1:
         may_share = True
 
 
@@ -384,7 +384,7 @@ struct Node[F: Data](
     @always_inline
     def _shared(self) -> Bool:
         """Whether another handle refers to the value too."""
-        return self._header()[].count.load[ordering=Ordering.RELAXED]() > 1
+        return self._header()[].count.load[ordering=Ordering.relaxed]() > 1
 
     @always_inline
     def tag(self) -> Int:
@@ -612,7 +612,7 @@ struct Choice[F: Data](
         comptime assert i >= 0, "Choice.isa: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
         return Self.Layer.is_case[i](self._value)
 
-    def __getitem_param__[C: AnyType](ref self) -> ref[self._value] C:
+    def __getitem_param__[C: AnyType](ref self) -> ref[origin_of(self._value)._get_owned_interior["value"]] C:
         """The constructor the value holds, which must be `C`.
 
         Parameters:

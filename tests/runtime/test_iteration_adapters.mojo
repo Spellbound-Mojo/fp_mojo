@@ -17,11 +17,11 @@ struct Item(Movable):
 struct Source(Iterator):
     comptime Element = Item
     var index: Int
-    var count: Int
+    var length: Int
     var trace: Trace
     def __next__(mut self) raises StopIteration -> Item:
         record(self.trace, self.index)
-        if self.index == self.count: raise StopIteration()
+        if self.index == self.length: raise StopIteration()
         self.index += 1
         return Item(self.index, self.trace)
 
@@ -162,10 +162,10 @@ def main() raises:
     var skipped = drop(iter([1, 2, 3]), 2)
     expected = [3]
     assert_equal(collect_list(skipped^), expected)
-    var prefix = take_while[positive]([1, 2, 0, 3])
+    var prefix = take_while([1, 2, 0, 3], positive)
     expected = [1, 2]
     assert_equal(collect_list(prefix^), expected)
-    var suffix = drop_while[positive]([1, 2, 0, 3])
+    var suffix = drop_while([1, 2, 0, 3], positive)
     expected = [0, 3]
     assert_equal(collect_list(suffix^), expected)
     var peek = peekable(once(7))

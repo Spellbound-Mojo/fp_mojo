@@ -8,8 +8,8 @@ from fp._internal.errors import _ErrorCompatible
 def _guard_owned[P: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable,
                  G: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable,
                  selected: Bool,
-                 keep: def(var P) raises X capturing -> R,
-                 apply: def(var P, var G) raises X capturing -> R](
+                 keep: def(var P) raises X thin -> R,
+                 apply: def(var P, var G) raises X thin -> R](
     var payload: P, var predicate: C, var function: G
 ) raises X -> R:
     comptime assert C.Payload == P and C.Result == Bool, "conditional: predicate must borrow the selected payload and return Bool"

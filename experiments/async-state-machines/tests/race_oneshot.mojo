@@ -149,9 +149,9 @@ def races(rounds: Int) raises -> List[Int]:
 def guard_holds_lock():
     var cell = _Cell(Atomic(UInt8(0)), Optional(List[Int]()))
     var observer = Pointer(to=cell.lock).unsafe_origin_cast[MutUntrackedOrigin]()
-    var guard = _lock_cell(cell)
+    var `guard` = _lock_cell(cell)
     # The guard's final use is the write: the lock must still be held during it.
-    guard.value().append(Int(observer[].load()))
+    `guard`.value().append(Int(observer[].load()))
     check(cell.slot.value()[0] == 1, "a guard's final use runs under the lock")
     check(cell.lock.load() == 0, "the lock is released afterwards")
 

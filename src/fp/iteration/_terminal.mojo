@@ -13,7 +13,7 @@ from fp.iteration._advance import _next_optional
 
 def _drive[A: Movable & Deinitable, B: Movable & Deinitable,
            T: Movable & Deinitable, I: Iterator, E: AnyType, C: AnyType,
-           apply: def(var A, var T, C) raises E capturing -> ControlFlow[B, A]](
+           apply: def(var A, var T, C) raises E thin -> ControlFlow[B, A]](
     context: C, var initial: A, var iterator: I
 ) raises E -> ControlFlow[B, A]:
     """Stop once on exhaustion, Break or failure, with native owned cleanup."""
@@ -31,15 +31,15 @@ def _drive[A: Movable & Deinitable, B: Movable & Deinitable,
 
 def _control_step[A: Movable & Deinitable, B: Movable & Deinitable,
                   T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
-                  apply: def(var A, var T, F) raises E capturing -> ControlFlow[B, A]](
+                  apply: def(var A, var T, F) raises E thin -> ControlFlow[B, A]](
     var accumulator: A, var value: T, function: Pointer[F, origin=origin]
-) raises E capturing -> ControlFlow[B, A]:
+) raises E -> ControlFlow[B, A]:
     return apply(accumulator^, value^, function[])
 
 
 def _fold_until[A: Movable & Deinitable, B: Movable & Deinitable,
                 T: Movable & Deinitable, I: Iterator, E: AnyType, F: AnyType,
-                apply: def(var A, var T, F) raises E capturing -> ControlFlow[B, A]](
+                apply: def(var A, var T, F) raises E thin -> ControlFlow[B, A]](
     step: F, var initial: A, var iterator: I
 ) raises E -> ControlFlow[B, A]:
     return _drive[A, B, T, I, E, Pointer[F, origin=origin_of(step)],
@@ -49,15 +49,15 @@ def _fold_until[A: Movable & Deinitable, B: Movable & Deinitable,
 
 def _continue_step[A: Movable & Deinitable, T: Movable & Deinitable,
                    E: AnyType, F: AnyType, origin: ImmOrigin,
-                   apply: def(var A, var T, F) raises E capturing -> A](
+                   apply: def(var A, var T, F) raises E thin -> A](
     var accumulator: A, var value: T, function: Pointer[F, origin=origin]
-) raises E capturing -> ControlFlow[Never, A]:
+) raises E -> ControlFlow[Never, A]:
     return ControlFlow[Never, A](Continue(apply(accumulator^, value^, function[])))
 
 
 def _fold_left[A: Movable & Deinitable, T: Movable & Deinitable,
                I: Iterator, E: AnyType, F: AnyType,
-               apply: def(var A, var T, F) raises E capturing -> A](
+               apply: def(var A, var T, F) raises E thin -> A](
     step: F, var initial: A, var iterator: I
 ) raises E -> A:
     var result = _drive[A, Never, T, I, E, Pointer[F, origin=origin_of(step)],
@@ -68,7 +68,7 @@ def _fold_left[A: Movable & Deinitable, T: Movable & Deinitable,
 
 def _reduce_optional[T: Movable & Deinitable, I: Iterator, E: AnyType,
                      F: AnyType,
-                     apply: def(var T, var T, F) raises E capturing -> T](
+                     apply: def(var T, var T, F) raises E thin -> T](
     step: F, var iterator: I
 ) raises E -> Optional[T]:
     var first = _next_optional[T, I](iterator)
@@ -79,16 +79,16 @@ def _reduce_optional[T: Movable & Deinitable, I: Iterator, E: AnyType,
 
 
 def _find_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
-               apply: def(T, F) raises E capturing -> Bool](
+               apply: def(T, F) raises E thin -> Bool](
     var state: Tuple[], var value: T, predicate: Pointer[F, origin=origin]
-) raises E capturing -> ControlFlow[T, Tuple[]]:
+) raises E -> ControlFlow[T, Tuple[]]:
     if apply(value, predicate[]):
         return ControlFlow[T, Tuple[]](Break(value^))
     return ControlFlow[T, Tuple[]](Continue(state^))
 
 
 def _find[T: Movable & Deinitable, I: Iterator, E: AnyType,
-          F: AnyType, apply: def(T, F) raises E capturing -> Bool](
+          F: AnyType, apply: def(T, F) raises E thin -> Bool](
     predicate: F, var source: I
 ) raises E -> Optional[T]:
     var result = _drive[Tuple[], T, T, I, E, Pointer[F, origin=origin_of(predicate)],
@@ -100,16 +100,16 @@ def _find[T: Movable & Deinitable, I: Iterator, E: AnyType,
 
 
 def _quantify_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
-                   apply: def(T, F) raises E capturing -> Bool](
+                   apply: def(T, F) raises E thin -> Bool](
     var stop_value: Bool, var value: T, predicate: Pointer[F, origin=origin]
-) raises E capturing -> ControlFlow[Bool, Bool]:
+) raises E -> ControlFlow[Bool, Bool]:
     if apply(value, predicate[]) == stop_value:
         return ControlFlow[Bool, Bool](Break(stop_value))
     return ControlFlow[Bool, Bool](Continue(stop_value))
 
 
 def _quantify[T: Movable & Deinitable, I: Iterator, E: AnyType,
-              F: AnyType, apply: def(T, F) raises E capturing -> Bool](
+              F: AnyType, apply: def(T, F) raises E thin -> Bool](
     predicate: F, var source: I, stop_value: Bool
 ) raises E -> Bool:
     var result = _drive[Bool, Bool, T, I, E, Pointer[F, origin=origin_of(predicate)],
@@ -122,7 +122,7 @@ def _quantify[T: Movable & Deinitable, I: Iterator, E: AnyType,
 
 def _append[T: Movable & Deinitable](
     var values: List[T], var value: T, context: Tuple[]
-) capturing -> List[T]:
+) -> List[T]:
     values.append(value^)
     return values^
 

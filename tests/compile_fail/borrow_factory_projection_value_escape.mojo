@@ -1,4 +1,5 @@
-# error: cannot implicitly convert
+# error: identical(origin_of(owner), ImmUntrackedOrigin) and identical(origin_of(owner), ImmUntrackedOrigin)
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.effects import Reader, asks, run
 def read[o: ImmOrigin](value: Span[Int,o]) -> Span[Int,o]: return value
 def project(owner: List[Int]) -> Span[Int,origin_of(owner)]:

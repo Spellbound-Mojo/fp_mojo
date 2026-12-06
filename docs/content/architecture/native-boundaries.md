@@ -1,10 +1,33 @@
 # Native Mojo boundaries
 
-FP Mojo 1.0.2 is pinned to Mojo 1.2.0 (2016d0cd). The tables below
-record the Mojo 1.1 behaviors that originally shaped the design. They remain
-historical evidence for retained boundaries, not a claim that every defect
-persists in 1.2. New native features do not broaden the library's supported
-API without a separate review.
+The `mojo_13` migration branch pins Mojo 1.3.0.dev2026120405 (06742f62).
+The full maintained admission matrix is `pixi run boundaries-test`: every
+selected Capture, Pipeline and native-view client against source and a fresh
+package at O0 and O3, with warnings treated as errors. Compiler crashes,
+timeouts and unexpected acceptance of invalid clients fail this gate.
+
+The Mojo 1.2 notes and Mojo 1.1 tables below preserve the behaviors that shaped
+the existing design. They are historical evidence, not a claim that every
+defect persists in Mojo 1.3. New native features do not broaden the library's
+supported API without a separate review.
+
+## Mojo 1.3 origin-checking blocker
+
+On `1.3.0.dev2026120405` (`06742f62`), a raising function can return
+`Optional[Span[Int, o]].take()` directly as `Span[Int, ImmUntrackedOrigin]`
+without an origin diagnostic. The native-only, compile-only reproducer is
+`experiments/async-state-machines/probes/native_optional_return_origin.mojo`.
+It compiles at O0 and O3, including a use after the original owner is consumed;
+it must not be executed. Removing `raises`, or first materializing the taken
+value in a local, restores the constructor's origin-constraint diagnostic.
+A counterpart returning the original `Span[Int, o]` passes its runtime check.
+
+The async `reject_queue_origin_escape` fixture encounters this native boundary
+and remains an expected rejection. Unexpected acceptance fails qualification;
+the fixture is not replaced with the local-variable workaround. The library
+continues to expose the exact payload type, including its origin. These
+observations identify an origin-checking failure outside FP Mojo; they do not
+establish its internal compiler or standard-library cause.
 
 ## Mojo 1.2 compatibility
 

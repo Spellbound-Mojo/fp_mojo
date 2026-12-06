@@ -1,4 +1,5 @@
-# error: cannot call function that may raise
+# error: identical(o, origin_of(local)) and identical(origin_of(o), origin_of(local))
+# error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.control import while_loop_mut
 from fp.callables import mut_ref
 from while_predicate_support import Predicate, Body, Bare, Once, Both

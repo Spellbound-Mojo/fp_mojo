@@ -167,7 +167,7 @@ struct _Parking(Movable):
         for i in range(threads):
             self._flags.unsafe_offset(i).unsafe_write(_PaddedFlag())
             if i >= running:
-                self._flags[unsafe_offset=i].value.store[ordering=Ordering.RELAXED](_NOT_STARTED)
+                self._flags[unsafe_offset=i].value.store[ordering=Ordering.relaxed](_NOT_STARTED)
 
     def __deinit__(deinit self):
         self._state.unsafe_deinit_pointee()
@@ -190,25 +190,25 @@ struct _Parking(Movable):
 
     def active(self) -> Int:
         """Unparked workers; a hint."""
-        return _active_of(self._word().load[ordering=Ordering.RELAXED]())
+        return _active_of(self._word().load[ordering=Ordering.relaxed]())
 
     def searching(self) -> Int:
         """Searching workers; a hint."""
-        return _searching_of(self._word().load[ordering=Ordering.RELAXED]())
+        return _searching_of(self._word().load[ordering=Ordering.relaxed]())
 
     # Worker transitions.
 
     def transition_to_searching(self) -> Bool:
         """Become a searcher if fewer than half the workers search."""
-        var state = self._word().load[ordering=Ordering.RELAXED]()
+        var state = self._word().load[ordering=Ordering.relaxed]()
         while 2 * _searching_of(state) < self._threads:
-            if self._word().compare_exchange[success_ordering=Ordering.SEQUENTIAL, failure_ordering=Ordering.RELAXED](state, state + _SEARCHING_ONE):
+            if self._word().compare_exchange[success_ordering=Ordering.sequential, failure_ordering=Ordering.relaxed](state, state + _SEARCHING_ONE):
                 return True
         return False
 
     def transition_from_searching(self) -> Bool:
         """Stop searching after finding work; True when the caller should `notify_parked`."""
-        var previous = self._word().fetch_sub[ordering=Ordering.SEQUENTIAL](_SEARCHING_ONE)
+        var previous = self._word().fetch_sub[ordering=Ordering.sequential](_SEARCHING_ONE)
         return _searching_of(previous) == 1
 
     def prepare_to_park(self, worker: Int):
@@ -227,31 +227,31 @@ struct _Parking(Movable):
         store cannot be separated by another claim.
         """
         var spins = 0
-        while self._flag(worker).load[ordering=Ordering.ACQUIRE]() == _INTERRUPTING:
+        while self._flag(worker).load[ordering=Ordering.acquire]() == _INTERRUPTING:
             _pause(spins)
-        self._flag(worker).store[ordering=Ordering.RELEASE](_PARKED)
+        self._flag(worker).store[ordering=Ordering.release](_PARKED)
 
     def transition_to_parked(self):
         """Park a worker that is not searching."""
-        _ = self._word().fetch_sub[ordering=Ordering.SEQUENTIAL](_ACTIVE_ONE)
+        _ = self._word().fetch_sub[ordering=Ordering.sequential](_ACTIVE_ONE)
 
     def transition_to_parked_when_searching(self) -> Bool:
         """Park a searcher; True when it was the last, so the caller must re-check the queues."""
-        var previous = self._word().fetch_sub[ordering=Ordering.SEQUENTIAL](_ACTIVE_ONE + _SEARCHING_ONE)
-        fence[Ordering.SEQUENTIAL]()
+        var previous = self._word().fetch_sub[ordering=Ordering.sequential](_ACTIVE_ONE + _SEARCHING_ONE)
+        fence[Ordering.sequential]()
         return _searching_of(previous) == 1
 
     def wake_self(self, worker: Int):
         """`worker` leaves its park for its own reason and counts itself unless a notifier did."""
         var spins = 0
         while True:
-            var flag = self._flag(worker).load[ordering=Ordering.ACQUIRE]()
+            var flag = self._flag(worker).load[ordering=Ordering.acquire]()
             if flag == _UNPARKED:
                 return
             if flag == _INTERRUPTING:
                 _pause(spins)
                 continue
-            if self._flag(worker).compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](flag, _UNPARKED):
+            if self._flag(worker).compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](flag, _UNPARKED):
                 self._done_sleeping()
                 return
 
@@ -259,7 +259,7 @@ struct _Parking(Movable):
         """After `worker`'s parker returns: True when a notifier woke it, False when spurious."""
         var spins = 0
         while True:
-            var flag = self._flag(worker).load[ordering=Ordering.ACQUIRE]()
+            var flag = self._flag(worker).load[ordering=Ordering.acquire]()
             if flag == _UNPARKED:
                 return True
             if flag == _PARKED:
@@ -287,18 +287,18 @@ struct _Parking(Movable):
         return self._claim[True](random)
 
     def _claim[lazy: Bool](self, mut random: _Random) -> _Notified:
-        fence[Ordering.SEQUENTIAL]()
-        var state = self._word().load[ordering=Ordering.ACQUIRE]()
+        fence[Ordering.sequential]()
+        var state = self._word().load[ordering=Ordering.acquire]()
         if _searching_of(state) != 0 or _active_of(state) >= self._threads:
             return _Notified(-1, False)
         var origin = random.below(self._threads)
         for i in range(self._threads):
             var worker = (origin + i) % self._threads
-            var flag = self._flag(worker).load[ordering=Ordering.RELAXED]()
+            var flag = self._flag(worker).load[ordering=Ordering.relaxed]()
             var claimable = flag == _PARKED
             comptime if lazy:
                 claimable = claimable or flag == _NOT_STARTED
-            if claimable and self._flag(worker).compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](flag, _INTERRUPTING):
+            if claimable and self._flag(worker).compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](flag, _INTERRUPTING):
                 self._done_sleeping()
                 return _Notified(worker, flag == _NOT_STARTED)
         return _Notified(-1, False)
@@ -310,7 +310,7 @@ struct _Parking(Movable):
         thread, then calls `finish_unpark`.
         """
         var flag = _NOT_STARTED
-        if self._flag(worker).compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](flag, _INTERRUPTING):
+        if self._flag(worker).compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](flag, _INTERRUPTING):
             self._done_sleeping()
             return True
         return False
@@ -322,7 +322,7 @@ struct _Parking(Movable):
         such as starting the worker's thread, is visible.
         """
         var spins = 0
-        while self._flag(worker).load[ordering=Ordering.ACQUIRE]() == _INTERRUPTING:
+        while self._flag(worker).load[ordering=Ordering.acquire]() == _INTERRUPTING:
             _pause(spins)
 
     def start_failed(self, worker: Int):
@@ -332,18 +332,18 @@ struct _Parking(Movable):
         change of the state word; the flag is stored with RELEASE. A later
         notifier may claim the worker and try again.
         """
-        _ = self._word().fetch_sub[ordering=Ordering.SEQUENTIAL](_ACTIVE_ONE + _SEARCHING_ONE)
-        self._flag(worker).store[ordering=Ordering.RELEASE](_NOT_STARTED)
+        _ = self._word().fetch_sub[ordering=Ordering.sequential](_ACTIVE_ONE + _SEARCHING_ONE)
+        self._flag(worker).store[ordering=Ordering.release](_NOT_STARTED)
 
     def stop(self, worker: Int) -> Bool:
         """Claim a not-started worker so that it never starts; for shutdown. True when claimed."""
         var flag = _NOT_STARTED
-        return self._flag(worker).compare_exchange[success_ordering=Ordering.ACQUIRE, failure_ordering=Ordering.RELAXED](flag, _INTERRUPTING)
+        return self._flag(worker).compare_exchange[success_ordering=Ordering.acquire, failure_ordering=Ordering.relaxed](flag, _INTERRUPTING)
 
     def finish_unpark(self, worker: Int):
         """The notifier has unparked `worker`; let it proceed."""
-        self._flag(worker).store[ordering=Ordering.RELEASE](_UNPARKED)
+        self._flag(worker).store[ordering=Ordering.release](_UNPARKED)
 
     @always_inline
     def _done_sleeping(self):
-        _ = self._word().fetch_add[ordering=Ordering.SEQUENTIAL](_ACTIVE_ONE + _SEARCHING_ONE)
+        _ = self._word().fetch_add[ordering=Ordering.sequential](_ACTIVE_ONE + _SEARCHING_ONE)

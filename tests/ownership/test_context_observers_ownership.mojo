@@ -17,7 +17,7 @@ struct ContextObserversOwnedCallback(BorrowCallable):
     var calls: ArcPointer[Int]
     comptime Payload = ContextObserversOwner
     comptime Result = Int
-    def invoke(self, ref input: Self.Payload) capturing -> Int:
+    def invoke(self, ref input: Self.Payload) -> Int:
         self.calls[] += 1
         return self.token.id + input.id
 

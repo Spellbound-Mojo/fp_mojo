@@ -10,7 +10,7 @@ from std.builtin.rebind import rebind_var, downcast
 from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
 from std.collections.dict import DictEntry
 from std.iter import IterableOwned
-from std.hash import Hasher, default_comp_time_hasher
+from std.hash import HasherBuilder, DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import MaybeUninit
 from fp._internal.native_collections import _empty_deque_like, _take_string_dict, _string_dict_from_native
 from fp.callables.products import _take_pair
@@ -192,9 +192,9 @@ struct _LinkedListFamily(Functor, Filterable, FunctorFilter):
 
 
 @fieldwise_init
-struct _EntryValues[K: KeyElement & Deinitable, H: Hasher & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable](MutableUnary):
+struct _EntryValues[K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable](MutableUnary):
     var function: Self.F
-    comptime Arg = DictEntry[Self.K, Self.F.Arg, Self.H]
+    comptime Arg = DictEntry[Self.K, Self.F.Arg]
     comptime Out = Tuple[Self.K, Self.F.Out]
     comptime Error = Self.F.Error
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:
@@ -208,7 +208,7 @@ struct _EntryValues[K: KeyElement & Deinitable, H: Hasher & Defaultable & Deinit
         return (key^, mapped^)
 
 
-struct _DictInsert[K: KeyElement & Deinitable, T: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](_Accumulate):
+struct _DictInsert[K: KeyElement & Deinitable, T: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](_Accumulate):
     comptime Acc = Dict[Self.K, Self.T, Self.H]
     comptime Item = Tuple[Self.K, Self.T]
     @staticmethod
@@ -337,7 +337,7 @@ comptime _CanonicalEffectMonoid[R: Movable & Deinitable]: Monoid = _CanonicalMon
 ]
 
 
-struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](RebindingFunctor, Filterable, FunctorFilter, _ValueFolding):
+struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](RebindingFunctor, Filterable, FunctorFilter, _ValueFolding):
     comptime FoldSource[V: Movable & Deinitable] = List[Self.A]
     @staticmethod
     def fold_source[V: Movable & Deinitable](var value: V) -> List[Self.A]:
@@ -405,14 +405,14 @@ def _fold_source[I: AnyType, V: Movable & Deinitable](var value: V) -> _FoldSour
         return rebind_var[_FoldSource[I, V]](value^)
 
 
-def _dict_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](
+def _dict_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](
     var source: Dict[K, A, H]
 ) -> List[A]:
     """Move every value out in insertion order; keys are destroyed, nothing is copied."""
     var values = List[A](capacity=len(source))
     var entries = source.take_items()
     while True:
-        var entry = _next_optional[DictEntry[K, A, H]](entries)
+        var entry = _next_optional[DictEntry[K, A]](entries)
         if not entry:
             break
         var key_slot = MaybeUninit[K]()
@@ -424,11 +424,11 @@ def _dict_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher 
 
 
 def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Movable & Deinitable,
-                     H: Hasher & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable, S: _Accumulate](
+                     H: HasherBuilder & Copyable & Defaultable & Deinitable, F: UnaryContract & Movable & Deinitable, S: _Accumulate](
     var f: F, var source: Dict[K, A, H]
 ) raises F.Error -> Dict[K, B, H]:
     comptime assert S.Acc == Dict[K, B, H] and S.Error == Never
-    var result = Dict[K, B, H](capacity=len(source))
+    var result = Dict[K, B, H](state=source.hasher().copy())
     # Native take_items drains in insertion order, preserving move-only keys and
     # values. Dict's owning key iterator would discard the values.
     var entries = source.take_items()
@@ -436,8 +436,8 @@ def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Mov
         f^, entries^, rebind_var[S.Acc](result^)))
 
 
-def _take_entry[K: KeyElement & Deinitable, T: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](
-    var entry: DictEntry[K, T, H], mut key: MaybeUninit[K], mut value: MaybeUninit[T]
+def _take_entry[K: KeyElement & Deinitable, T: Movable & Deinitable](
+    var entry: DictEntry[K, T], mut key: MaybeUninit[K], mut value: MaybeUninit[T]
 ):
     def take(var k: K, var v: T) {ref key, ref value}:
         key.unsafe_write(k^)
@@ -466,7 +466,7 @@ struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, 
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == StringDict[Self.A] and F.Arg == Self.A
         var native = _take_string_dict(rebind_var[StringDict[Self.A]](value^))
-        return _string_dict_from_native(_DictFamily[String, Self.A, default_comp_time_hasher].filter_map(f^, native^))
+        return _string_dict_from_native(_DictFamily[String, Self.A, DefaultHashBuilder[DefaultComptimeHasher]].filter_map(f^, native^))
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -474,7 +474,7 @@ struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, 
         comptime assert V == StringDict[F.Arg] and Self.A == F.Arg, "map: StringDict carrier required"
         var source = rebind_var[StringDict[F.Arg]](value^)
         var native = _take_string_dict(source^)
-        return _string_dict_from_native(_DictFamily[String, F.Arg, default_comp_time_hasher].map(f^, native^))
+        return _string_dict_from_native(_DictFamily[String, F.Arg, DefaultHashBuilder[DefaultComptimeHasher]].map(f^, native^))
 
     @staticmethod
     def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
@@ -487,10 +487,10 @@ struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, 
 
 
 @fieldwise_init
-struct _FilterValues[K: KeyElement & Deinitable, U: Movable & Deinitable, H: Hasher & Defaultable & Deinitable,
+struct _FilterValues[K: KeyElement & Deinitable, U: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable,
                      F: UnaryContract & Movable & Deinitable](MutableUnary):
     var entry: _EntryValues[Self.K, Self.H, Self.F]
-    comptime Arg = DictEntry[Self.K, Self.F.Arg, Self.H]
+    comptime Arg = DictEntry[Self.K, Self.F.Arg]
     comptime Out = Optional[Tuple[Self.K, Self.U]]
     comptime Error = Self.F.Error
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:

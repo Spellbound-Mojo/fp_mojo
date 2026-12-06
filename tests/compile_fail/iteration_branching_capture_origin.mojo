@@ -7,7 +7,7 @@ struct I3BorrowedPredicate[o: ImmOrigin](BorrowCallable):
     comptime Payload = Int
     comptime Result = Bool
     var pointer: Pointer[Int,Self.o]
-    def invoke(self, ref payload: Self.Payload) raises Never capturing -> Self.Result:
+    def invoke(self, ref payload: Self.Payload) raises Never -> Self.Result:
         return payload > self.pointer[]
 
 def check(anchor: Int):

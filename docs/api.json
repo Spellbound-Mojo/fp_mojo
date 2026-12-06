@@ -163,9 +163,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the stored constructor.",
-       "type": "ref[subject] Self.Case[i]"
+       "type": "ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]"
       },
-      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]",
+      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]",
       "summary": "The constructor `subject` holds; it must be constructor `i`."
      }
     ],
@@ -426,9 +426,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the stored constructor.",
-       "type": "ref[subject] Self.Case[i]"
+       "type": "ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]"
       },
-      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[subject] Self.Case[i]",
+      "signature": "def get[i: Int](ref subject: Self.Subject) -> ref[origin_of(subject)._get_owned_interior[\"value\"]] Self.Case[i]",
       "summary": "The constructor `subject` holds; it must be constructor `i`."
      }
     ],
@@ -1075,6 +1075,22 @@
    "fields": [],
    "kind": "struct",
    "methods": {
+    "bytes_used": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "Total allocated bytes across the key, stamp, and value buffers.",
+       "type": "Int"
+      },
+      "signature": "def bytes_used(self) -> Int",
+      "summary": "Return the heap bytes currently allocated by the memo table."
+     }
+    ],
     "capacity": [
      {
       "args": [],
@@ -1115,9 +1131,11 @@
     }
    ],
    "provider": "adt/graph",
-   "signature": "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable)",
+   "signature": "struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable, Sized)",
    "summary": "Reusable generation-stamped memo workspace for zero-allocation-per-call DAG traversals.",
-   "traits": []
+   "traits": [
+    "Sized"
+   ]
   },
   "adt.GraphView": {
    "aliases": [
@@ -1235,6 +1253,22 @@
    "fields": [],
    "kind": "trait",
    "methods": {
+    "should_stop": [
+     {
+      "args": [],
+      "description": "Defaults to False; override for search predicates that stop as soon as a\nmatch or counterexample is found.",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True to stop traversal immediately, False to continue.",
+       "type": "Bool"
+      },
+      "signature": "def should_stop(self) -> Bool",
+      "summary": "Return True to halt the entire traversal immediately after `visit` returns."
+     }
+    ],
     "visit": [
      {
       "args": [
@@ -17380,7 +17414,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "`Failure`, the callable's own error type; nothing when it is `Never`.",
@@ -17388,7 +17422,7 @@
        "doc": "The result.",
        "type": "Self.Result"
       },
-      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result",
+      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
       "summary": "Call with a borrowed argument."
      }
     ]
@@ -17419,7 +17453,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "`Failure`, the callable's exact error; `Never` for a pure call.",
@@ -17427,7 +17461,7 @@
        "doc": "The result, retaining its native type and origins.",
        "type": "Self.Result"
       },
-      "signature": "def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result",
+      "signature": "def invoke_mut(mut self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
       "summary": "Call with exclusive receiver access and a borrowed payload."
      }
     ]
@@ -17458,7 +17492,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "`Failure`, the callable's own error type; nothing when it is `Never`.",
@@ -17466,7 +17500,7 @@
        "doc": "The result.",
        "type": "Self.Result"
       },
-      "signature": "def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result",
+      "signature": "def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
       "summary": "Call once with a borrowed argument, consuming the receiver."
      }
     ]
@@ -18762,7 +18796,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "`Failure`, the original callback's exact error; nothing for `Never`.",
@@ -18770,7 +18804,7 @@
        "doc": "The original callback's result, with its exact type and origins.",
        "type": "Self.Result"
       },
-      "signature": "def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]",
+      "signature": "def invoke_mut(mut self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]",
       "summary": "Invoke the original callback while borrowing its input."
      }
     ],
@@ -18786,7 +18820,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "`Failure`, the original callback's exact error; nothing for `Never`.",
@@ -18794,7 +18828,7 @@
        "doc": "The original callback's result, with its exact type and origins.",
        "type": "Self.Result"
       },
-      "signature": "def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where RepeatableBorrow[Self.F]",
+      "signature": "def invoke_once(deinit self, ref value: Self.Payload) raises Self.Failure -> Self.Result where RepeatableBorrow[Self.F]",
       "summary": "Consume this reference and borrow the input for the original callback."
      }
     ]
@@ -19002,9 +19036,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference retaining the stored callable's exact type and origins.",
-       "type": "ref[self._function._value] Self.F"
+       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
       },
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
       "summary": "Borrow the stored native callable with the receiver's mutability."
      }
     ],
@@ -19110,9 +19144,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the exact native callback, retaining its captures.",
-       "type": "ref[self._function._value] Self.F"
+       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
       },
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
       "summary": "Borrow the stored native callback with the receiver's mutability."
      }
     ],
@@ -19144,7 +19178,7 @@
        }
       ],
       "description": "",
-      "error": "Self.E capturing",
+      "error": "Self.E",
       "parameters": [],
       "raises": true,
       "raises_doc": "The callback's exact native error type.",
@@ -19152,7 +19186,7 @@
        "doc": "The callback's exact result, including its declared origins.",
        "type": "Self.R"
       },
-      "signature": "def invoke(self, ref payload: Self.P) raises Self.E capturing -> Self.R",
+      "signature": "def invoke(self, ref payload: Self.P) raises Self.E -> Self.R",
       "summary": "Invoke the stored callback while keeping the payload borrowed."
      }
     ]
@@ -19281,9 +19315,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reference to the exact native callable, retaining its captures.",
-       "type": "ref[self._function._value] Self.F"
+       "type": "ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F"
       },
-      "signature": "def function(ref self) -> ref[self._function._value] Self.F",
+      "signature": "def function(ref self) -> ref[origin_of(self._function)._get_owned_interior[\"value\"]] Self.F",
       "summary": "Borrow the stored native function with the receiver's mutability."
      }
     ],
@@ -19670,7 +19704,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "The original `Failure`, or nothing when it is `Never`.",
@@ -19678,7 +19712,7 @@
        "doc": "The original callback's `Result`, with its exact type and origins.",
        "type": "Self.Result"
       },
-      "signature": "def invoke(self, ref value: Self.Payload) raises Self.Failure capturing -> Self.Result where conforms_to(Self.F, BorrowCallable)",
+      "signature": "def invoke(self, ref value: Self.Payload) raises Self.Failure -> Self.Result where conforms_to(Self.F, BorrowCallable)",
       "summary": "Read the argument through the original shared borrowing receiver."
      }
     ]
@@ -61035,7 +61069,7 @@
   },
   "effects.async_runtime.Instant": {
    "aliases": [],
-   "description": "Compare points only within a shared clock origin. Add checked Duration\nvalues with after or the addition operator. The private two-word counter\npermits ordinary timer arithmetic across Int.MAX and the low-word boundary;\nit does not expose arbitrary numeric construction or a wall-clock timestamp.\nCounter exhaustion, like wake-generation exhaustion, ends the runtime's\nfinite operational lifetime; ordinary bounded configuration cannot approach\nits 128-bit horizon in one operation.",
+   "description": "Compare points only within a shared clock origin. Add checked Duration\nvalues with after or the addition operator. The private two-word counter\npermits ordinary timer arithmetic across Int.max and the low-word boundary;\nit does not expose arbitrary numeric construction or a wall-clock timestamp.\nCounter exhaustion, like wake-generation exhaustion, ends the runtime's\nfinite operational lifetime; ordinary bounded configuration cannot approach\nits 128-bit horizon in one operation.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -61764,7 +61798,7 @@
     {
      "description": "The winner's settled outcome.",
      "name": "outcome",
-     "type": "Optional[Result[T, EffectFailure[E]]]"
+     "type": "Outcome[T, E]"
     },
     {
      "description": "The fiber that had not finished.",
@@ -76643,7 +76677,7 @@
        }
       ],
       "description": "",
-      "error": "Self.Failure capturing",
+      "error": "Self.Failure",
       "parameters": [],
       "raises": true,
       "raises_doc": "The native function's error, unchanged.",
@@ -76651,7 +76685,7 @@
        "doc": "The native function's result.",
        "type": "Self.Result"
       },
-      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure capturing -> Self.Result",
+      "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
       "summary": "Call a unary partial while borrowing its argument."
      }
     ]
@@ -208614,10 +208648,10 @@
        "variadic": false
       },
       {
-       "description": "The native dictionary hasher type, preserved by transformations.",
+       "description": "The copyable native hash-builder type; transformations copy its state.",
        "inferred": false,
        "name": "H",
-       "type": "Hasher & Defaultable & Deinitable",
+       "type": "HasherBuilder & Copyable & Defaultable & Deinitable",
        "variadic": false
       }
      ],
@@ -208627,8 +208661,8 @@
       "doc": "The pipeline containing the operation result, retaining its selected native error.",
       "type": "Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]"
      },
-     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hasher & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]",
-     "summary": "Select dictionary values, preserving keys, hasher type and insertion order."
+     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]",
+     "summary": "Select dictionary values, preserving keys, hash-builder state and insertion order."
     },
     {
      "args": [
@@ -220227,7 +220261,7 @@
        "doc": "Int with the ownership, timing and empty-input behavior described above.",
        "type": "Int"
       },
-      "signature": "def count(deinit self) -> Int where conforms_to(Self.I.Element, Deinitable)",
+      "signature": "def count(var self) -> Int",
       "summary": "Consume and count every remaining element; empty input returns zero."
      }
     ],
@@ -220436,7 +220470,7 @@
     "drop_while": [
      {
       "args": [],
-      "description": "Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Bounds and exhaustion remain native.\nUse the value-taking overload for an owned closure or library predicate.",
+      "description": "Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Exhaustion is fused.\nUse the value-taking overload for an owned closure or library predicate.",
       "error": "",
       "parameters": [
        {
@@ -220450,11 +220484,11 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] with the ownership, timing and empty-input behavior described above.",
-       "type": "Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]]"
+       "doc": "Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "type": "Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]]"
       },
-      "signature": "def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_DropWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable)",
-      "summary": "Apply native drop_while with a compile-time thin predicate."
+      "signature": "def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable)",
+      "summary": "Apply drop_while with a compile-time thin predicate through the shared prefix adapter."
      },
      {
       "args": [
@@ -228748,7 +228782,7 @@
     "take_while": [
      {
       "args": [],
-      "description": "Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Bounds and exhaustion remain native.\nUse the value-taking overload for an owned closure or library predicate.",
+      "description": "Construction pulls nothing. Take consumes the first rejected candidate;\ndrop yields it and stops testing. Exhaustion is fused.\nUse the value-taking overload for an owned closure or library predicate.",
       "error": "",
       "parameters": [
        {
@@ -228762,11 +228796,11 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] with the ownership, timing and empty-input behavior described above.",
-       "type": "Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]]"
+       "doc": "Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "type": "Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]]"
       },
-      "signature": "def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[_TakeWhileIterator[InnerIteratorType=Self.I, predicate=predicate]] where conforms_to(Self.I.Element, Deinitable)",
-      "summary": "Apply native take_while with a compile-time thin predicate."
+      "signature": "def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable)",
+      "summary": "Apply take_while with a compile-time thin predicate through the shared prefix adapter."
      },
      {
       "args": [
@@ -276093,7 +276127,7 @@
       "doc": "The clause's result, or nothing when the guard does not hold.",
       "type": "Guarded[O]"
      },
-     "signature": "def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O](a: A) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
+     "signature": "def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A) raises EG thin -> Bool, clause: def(A) raises EB thin -> O](a: A) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
      "summary": "A clause that applies only when `guard` holds for the same argument."
     },
     {
@@ -276172,7 +276206,7 @@
       "doc": "The clause's result, or nothing when the guard does not hold.",
       "type": "Guarded[O]"
      },
-     "signature": "def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O](a: A, b: B) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
+     "signature": "def when[A: AnyType, B: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A, B) raises EG thin -> Bool, clause: def(A, B) raises EB thin -> O](a: A, b: B) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
      "summary": "A guarded clause with two parameters: a constructor and the context, or two subjects."
     },
     {
@@ -276265,7 +276299,7 @@
       "doc": "The clause's result, or nothing when the guard does not hold.",
       "type": "Guarded[O]"
      },
-     "signature": "def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType, //, guard: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O](a: A, b: B, c: C) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
+     "signature": "def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType, //, `guard`: def(A, B, C) raises EG thin -> Bool, clause: def(A, B, C) raises EB thin -> O](a: A, b: B, c: C) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> Guarded[O]",
      "summary": "A guarded clause with three parameters, for three subjects."
     }
    ],

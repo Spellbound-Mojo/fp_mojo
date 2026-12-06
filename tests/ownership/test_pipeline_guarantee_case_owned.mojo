@@ -17,13 +17,13 @@ struct CaseOwnedBody(OnceThunk):
 
 @fieldwise_init
 struct CaseOwnedFactory(BorrowOnceCallable):
-    var guard: FinalizationOwnedGuard
+    var lifetime_guard: FinalizationOwnedGuard
     var calls: ArcPointer[Int]
     comptime Payload = ExitCase[Int]
     comptime Result = IO[Int].Pure[NoneType]
     def invoke_once(deinit self, ref exit: Self.Payload) -> Self.Result:
         self.calls[] += 1
-        _ = self.guard^
+        _ = self.lifetime_guard^
         var unit: NoneType = None
         return pure[IO[Int]](unit)
 
@@ -70,9 +70,9 @@ def main() raises:
     _ = values^
     assert_equal(errors[],2)
     var drops = ArcPointer(0)
-    var guard = FinalizationOwnedGuard(drops.copy())
-    def borrowed(exit: ExitCase[Int]) {var guard^} -> IO[Int].Pure[NoneType]:
-        guard.drops[] += 10
+    var lifetime_guard = FinalizationOwnedGuard(drops.copy())
+    def borrowed(exit: ExitCase[Int]) {var lifetime_guard^} -> IO[Int].Pure[NoneType]:
+        lifetime_guard.drops[] += 10
         var unit: NoneType = None
         return pure[IO[Int]](unit)
     var done = pipeline(pure[IO[Int]](7)).guarantee_case(borrowed).run_io()

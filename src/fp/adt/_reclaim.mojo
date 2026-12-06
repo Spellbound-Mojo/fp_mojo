@@ -18,7 +18,7 @@ comptime _ONE = 1
 comptime _MANY = 2
 comptime _MAYBE = 3
 
-comptime _MAX_COUNT = Int(UInt32.MAX)
+comptime _MAX_COUNT = Int(UInt32.max)
 """The most shared handles one value can have."""
 
 
@@ -45,7 +45,7 @@ def _has_child_fields[Child: Value, C: AnyType]() -> Bool:
 @always_inline
 def _retain_count(count: Pointer[Atomic[UInt32], MutUntrackedOrigin]):
     """Increment an atomic reference count, aborting on 32-bit overflow."""
-    if count[].fetch_add[ordering=Ordering.RELAXED](1) == UInt32(_MAX_COUNT):
+    if count[].fetch_add[ordering=Ordering.relaxed](1) == UInt32(_MAX_COUNT):
         abort("fp.adt: more than 4,294,967,295 handles to one value")
 
 
@@ -57,11 +57,11 @@ def _release_count(count: Pointer[Atomic[UInt32], MutUntrackedOrigin]) -> Bool:
     handle exists to copy it. The ACQUIRE load (or fence) orders every earlier
     release of the value before its destruction.
     """
-    if count[].load[ordering=Ordering.ACQUIRE]() == 1:
+    if count[].load[ordering=Ordering.acquire]() == 1:
         return True
-    if count[].fetch_sub[ordering=Ordering.RELEASE](1) != 1:
+    if count[].fetch_sub[ordering=Ordering.release](1) != 1:
         return False
-    fence[ordering=Ordering.ACQUIRE]()
+    fence[ordering=Ordering.acquire]()
     return True
 
 
