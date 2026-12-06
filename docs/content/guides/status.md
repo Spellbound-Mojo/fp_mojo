@@ -7,6 +7,13 @@ compiler constraints behind these choices.
 
 ## Platforms
 
+The platform qualifications below apply to released FP Mojo 1.0.2 on Mojo 1.2.0.
+The `mojo_13` branch is being checked on Linux x86-64 with
+Mojo 1.3.0.dev2026120405 (`06742f62`). Its
+[origin-checking blocker](../architecture/native-boundaries.md#mojo-13-origin-checking-blocker)
+prevents full qualification. Mojo 1.3 macOS and GPU execution have not been
+qualified by this migration.
+
 | Item | Status |
 |---|---|
 | Compiler | Mojo 1.2.0, pinned through Pixi; FP Mojo 1.0.2 requires it. FP Mojo 1.0.0 and 1.0.1 require Mojo 1.1.0 |

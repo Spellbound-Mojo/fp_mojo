@@ -12,6 +12,13 @@ and exact compiler error types without runtime overhead.
 FP Mojo 1.0.2 targets **Mojo 1.2.0**, qualified on **64-bit Linux** and **macOS arm64**.
 (FP Mojo 1.0.0 and 1.0.1 target Mojo 1.1.0; see [installation](docs/content/start/installation.md)).
 
+This `mojo_13` checkout develops support for **Mojo 1.3.0.dev2026120405**
+(`06742f62`). Qualification is in progress and includes a known
+[native origin-checking blocker](docs/content/architecture/native-boundaries.md#mojo-13-origin-checking-blocker).
+Follow the [migration guide](docs/content/contributing/development.md#mojo-13-migration)
+for the pinned environment and verification gates. The release claims below
+describe FP Mojo 1.0.2 on Mojo 1.2.0.
+
 ![Mojo 1.2.0](https://img.shields.io/badge/Mojo-1.2.0-orange)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20x86--64%20%7C%20macOS%20arm64-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
