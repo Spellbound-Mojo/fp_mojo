@@ -29,6 +29,21 @@ continues to expose the exact payload type, including its origin. These
 observations identify an origin-checking failure outside FP Mojo; they do not
 establish its internal compiler or standard-library cause.
 
+The smaller `native_identity_return_origin.mojo` probe reproduces the escape
+with a generic `identity[T](var item: T) -> T`. At O0 and O3, a raising caller
+accepts its result as a span with an unrelated origin. The same caller rejects
+a direct `Span(owner)` return, a locally materialized result, and a direct
+optional return after removing `raises`. Returning the original origin passes
+the runtime control. Both probes are compile-only.
+
+The generic identity preserves its exact result type, as do `Queue.take`
+(`IO[T, E]`) and the test's `value` helper (`P.Value`). Changing Queue storage
+cannot repair the demonstrated caller conversion. Restricting queues to values
+without external origins would change their supported API. The migration keeps
+the origin-bearing payload contract and records this compiler qualification
+blocker. The local-variable workaround belongs to callers while the pinned
+toolchain is under investigation.
+
 ## Mojo 1.2 compatibility
 
 - A struct that stores a function type whose result contains that struct
