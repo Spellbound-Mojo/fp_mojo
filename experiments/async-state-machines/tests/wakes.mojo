@@ -75,7 +75,9 @@ def main():
     # the failure cancels it, and the pair completes only after it drains.
     check(failed.value().is_err(), "immediate failure cancels the sibling and fails the pair")
     var failure_value = failed.take()._take_err()
-    check(failure_value.canceled and failure_value.errors.first().code == 91, "unopened sibling cancellation retained")
+    # The initiating failure determines cancellation; stopping its sibling is cleanup.
+    check(not failure_value.canceled, "ordinary failure stays uncanceled while its sibling drains")
+    check(failure_value.errors.first().code == 91, "initial error retained while its sibling drains")
     var next_calls = ArcPointer(0)
     var stopped = run(bind(FailNow(failed_stats.copy()), Next(next_calls.copy())))
     check(stopped.value().is_err() and next_calls[] == 0, "source failure skips continuation")

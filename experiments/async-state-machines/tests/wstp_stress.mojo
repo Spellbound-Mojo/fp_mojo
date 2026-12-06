@@ -818,12 +818,13 @@ def account(plan: Plan, shared: ArcPointer[Shared], pipe: Pipe, label: String, m
     var reported = List[Int](length=MAX_FAILURES, fill=0)
     for line in read_reports(pipe):
         var start = line.find(": ")
-        if start < 0:
+        if not start:
             fail(label + ": an unexpected report: " + line)
-        var digits = String(line[byte=start + 2:])
+            return
+        var digits = String(line[byte=start.value() + 2:])
         var space = digits.find(" ")
-        if space >= 0:
-            var head = String(digits[byte=:space])
+        if space:
+            var head = String(digits[byte=:space.value()])
             digits = head^
         var code: Int
         try:
