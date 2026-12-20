@@ -6,9 +6,9 @@ on which side of a race a schedule reaches.
 """
 from std.memory import ArcPointer
 from std.os import abort
-from fp.callables import Unary
+from fp.callables import Unary, OnceUnary
 from fp.effects import Outcome
-from fp.algebra import par_traverse
+from fp.algebra import par_traverse, par_traverse_n, par_traverse_void_n
 from fp.effects.async_runtime import IO, Ref, Duration, Instant, TestControl, IORuntimeConfig, run
 
 
@@ -28,7 +28,7 @@ def inc(var count: Int) -> Int:
     return count + 1
 
 
-def errors_of(var outcome: Outcome[List[Int], Int]) -> Tuple[List[Int], Bool]:
+def errors_of[T: Movable & Deinitable](var outcome: Outcome[T, Int]) -> Tuple[List[Int], Bool]:
     if not outcome or outcome.value().is_ok():
         abort("expected a failure")
     var failure = outcome.take()._take_err()
@@ -49,9 +49,9 @@ struct Value(Unary, Copyable):
 
 @fieldwise_init
 struct Element(Unary, Copyable):
-    """Element 7 fails at once and element 2's finalizer fails; the rest sleep 100 ms.
+    """Element 7 fails at once and element 2's finalizer fails.
 
-    Every element except 7 counts its finalizer, and the callback counts its calls.
+    Negative indices succeed immediately. Sleeping elements count their finalizers.
     """
     var finalized: Ref[Int]
     var calls: ArcPointer[Int]
@@ -64,6 +64,8 @@ struct Element(Unary, Copyable):
         self.calls[] += 1
         if index == self.raising_at:
             raise index
+        if index < 0:
+            return IO[Int, Int].pure(index)
         if index == 7:
             return IO[Int, Int].raise_error(7)
         var body = IO[NoneType, Int].sleep(ms(100)).map(Value(index)).guarantee(self.finalized.update[Int](inc))
@@ -117,6 +119,19 @@ def callback_error_stops_pulling() raises:
     # mark the failure canceled.
     check(len(seen[0]) == 1 and seen[0][0] == 5 and not seen[1], "the callback's error alone, not marked canceled")
     check(count_of(finalized) == 0, "elements stopped before they ran run no finalizer")
+
+
+def discard_after_reuse() raises:
+    # The first success frees slot 0. Element 7 reuses it while element 2
+    # sleeps in slot 1, so the two failures are in reverse physical order.
+    var finalized = Ref[Int](0)
+    var calls = ArcPointer[Int](0)
+    var elements = List[Int]([-1, 2, 7])
+    var control = TestControl(par_traverse_void_n(2, elements^, Element(finalized.copy(), calls.copy(), -2)))
+    control.tick_all()
+    var seen = errors_of(control^.results())
+    check(len(seen[0]) == 2 and seen[0][0] == 2 and seen[0][1] == 7, "recycled slots keep error order")
+    check(not seen[1] and count_of(finalized) == 1, "one loser finalizes without canceling the failure")
 
 
 def cancel_drains_every_child() raises:
@@ -187,7 +202,66 @@ def late_announcements() raises:
         check(len(seen[0]) == 1 and seen[0][0] == 2, "a late failing record still stops the rest and reports its error")
 
 
+@fieldwise_init
+struct Payload(Movable):
+    var index: Int
+    var drops: ArcPointer[Int]
+
+    def __deinit__(deinit self):
+        self.drops[] += 1
+
+
+@fieldwise_init
+struct Deliver(OnceUnary):
+    var payload: Payload
+    comptime Arg = NoneType
+    comptime Out = Payload
+
+    def call_once(deinit self, var unit: NoneType) -> Payload:
+        return self.payload^
+
+
+@fieldwise_init
+struct DelayedFirst(Unary, Copyable):
+    var drops: ArcPointer[Int]
+    comptime Arg = Int
+    comptime Out = IO[Payload, Int]
+    comptime Error = Never
+
+    def call(self, var index: Int) -> IO[Payload, Int]:
+        var payload = Payload(index, self.drops.copy())
+        if index == 0:
+            return IO[NoneType, Int].sleep(ms(100)).map(Deliver(payload^))
+        return IO[Payload, Int].pure(payload^)
+
+
+def slow_first():
+    comptime n = 257
+    var drops = ArcPointer[Int](0)
+    var discard = TestControl(par_traverse_void_n(2, indices(n), DelayedFirst(drops.copy())))
+    discard.tick()
+    check(not discard.is_completed(), "the first child is still asleep")
+    check(drops[] == n - 1, "later successes are released before the first child wakes")
+    discard.tick_all()
+    var discarded = discard^.results()
+    check(discarded.take().is_ok() and drops[] == n, "each discarded payload drops once")
+
+    var ordered = TestControl(par_traverse_n(2, indices(n), DelayedFirst(drops.copy())))
+    ordered.tick()
+    check(drops[] == n, "ordered traversal retains later payloads")
+    ordered.tick_all()
+    var collected = ordered^.results()
+    var values = collected.take()._take_ok()
+    check(len(values) == n, "no ordered result lost")
+    for i in range(n):
+        check(values[i].index == i, "ordered traversal preserves source order")
+    _ = values^
+    check(drops[] == 2 * n, "each collected payload drops once")
+
+
 def main() raises:
+    slow_first()
+    discard_after_reuse()
     failure_stops_the_rest()
     callback_error_stops_pulling()
     cancel_drains_every_child()

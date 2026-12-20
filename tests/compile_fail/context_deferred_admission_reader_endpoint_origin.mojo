@@ -1,5 +1,5 @@
-# error: invalid call to 'action': lacking evidence to prove correctness
-# error: EndpointCompatible
+# error: @22 invalid call to 'action': lacking evidence to prove correctness
+# error: constraint declared here needs evidence
 # error: origin_of(left["element"])
 # error: origin_of(right["element"])
 from fp.effects import ReaderT, action

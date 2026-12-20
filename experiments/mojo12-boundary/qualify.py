@@ -9,7 +9,6 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import json
 from pathlib import Path
-import re
 import shutil
 import sys
 
@@ -18,7 +17,7 @@ ROOT = EXPERIMENT.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from fp_tools.artifacts import library_inputs
-from fp_tools.cases import CompileCase, audit_case, execute_case
+from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
 from fp_tools.library import precompile
 from fp_tools.runs import RunContext
 from fp_tools.runtime import accepted, positive_int, sha, write_json
@@ -88,7 +87,7 @@ def main():
             raise SystemExit("Client must be within the experiment's clients directory")
         if item["kind"] not in ("positive", "rejection"):
             raise SystemExit("Unknown client kind")
-        errors = tuple(re.findall(r"^# error: (.+)$", source.read_text(), re.M))
+        errors = rejection_markers(source)
         if bool(errors) != (item["kind"] == "rejection"):
             raise SystemExit("Client diagnostics disagree with its declared kind")
         for route, include in (("source", library), ("package", package)):

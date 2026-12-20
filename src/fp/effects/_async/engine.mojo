@@ -15,6 +15,7 @@ from std.iter import Iterator, IterableOwned
 from std.memory import MutOpaquePointer, OwnedPointer, MaybeUninit, ArcPointer
 from std.os import abort
 from std.atomic import Atomic, Ordering
+from fp.algebra._traversal import _Discard
 from fp.algebra.protocols import Parallel, Applicative, Monad, ErrorRecovery, _FamilyCarrier, _Accumulate, _LiveAccumulator, _AccumulatePair, _start_as, _combine_as, _LimitedLoop
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, BorrowCallContract, BorrowCallable, OnceUnary, OnceThunk, MutableBinary
 from fp.callables.invoke import _OnceUnaryAvailable, _OnceBinaryAvailable, _OnceThunkAvailable, _OnceBorrowAvailable, RepeatableUnary, RepeatableBinary
@@ -26,6 +27,7 @@ from fp.callables.native import NativeUnary, _NativeThunk, _NativeOwnedArg, _Nat
 from fp.algebra._outcomes import _Materialize
 from fp.iteration._advance import _Source, _source, _next_optional
 from fp._internal.erased import _Erased
+from .ordered_slots import _OrderedSlots
 from fp._internal.closable_stack import _ClosableStack, _StackLink, _Linked
 from fp._internal.waking import _Event as _Signal
 from fp.functions.tupled import Tupled
@@ -2704,9 +2706,10 @@ pending announcement also sends the loop to the leaf early.
 struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate, E: Movable & Deinitable](Movable):
     """The loop's state, owned by whichever step runs: a launch or the waiting leaf.
 
-    `slots` holds the elements from `base`, the first not yet accumulated, to
-    `next`; finished ones keep their outcome until every earlier one has
-    finished. `live` counts started children whose outcome is not yet taken.
+    Slot indices stay fixed from launch through settlement. The active chain
+    preserves source order for accumulation, stopping and error reporting.
+    Only the canonical discard policy can retire a success out of order.
+    `live` counts started children whose outcome is not yet taken.
     """
     comptime T = Self.K.Item
     var source: _Source[Self.V]
@@ -2715,9 +2718,7 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
     var poll: Poll[Self.E]
     var group: ArcPointer[_ParGroup]
     var slots: List[_ParSlot[Self.T, Self.E]]
-    var head: Int
-    var base: Int
-    var next: Int
+    var order: _OrderedSlots[False]
     var live: Int
     var late: List[Int]
     var acc: Optional[Self.K.Acc]
@@ -2736,9 +2737,7 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
         self.poll = poll^
         self.group = ArcPointer(_ParGroup())
         self.slots = List[_ParSlot[Self.T, Self.E]]()
-        self.head = 0
-        self.base = 0
-        self.next = 0
+        self.order = _OrderedSlots[False]()
         self.live = 0
         self.late = List[Int]()
         self.acc = Optional(acc^)
@@ -2747,41 +2746,48 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
         self.forwarded = False
         self.abandoned = False
         self.batch = 0
-        self.cursor = 0
-
-    def position(self, index: Int) -> Int:
-        """Where element `index` sits in `slots`."""
-        return self.head + index - self.base
+        self.cursor = -1
 
     def stop(mut self):
-        """Stop every live child once."""
+        """Stop every live child once, freezing the chain for draining."""
         if self.stopping:
             return
         self.stopping = True
-        self.cursor = self.base
-        for position in range(self.head, len(self.slots)):
+        self.cursor = self.order.head
+        var position = self.order.head
+        while position >= 0:
             if self.slots[position].fiber:
                 _stop_child(self.slots[position].fiber.value()._claim.record[])
+            position = self.order.next(position)
 
     def fail_at(mut self, index: Int, var error: Self.E):
         """An error that belongs to element `index`: its callback's or its accumulation's."""
-        self.slots[self.position(index)].outcome = Optional(Outcome[Self.T, Self.E](Result[Self.T, EffectFailure[Self.E]](Err(EffectFailure[Self.E](NonEmptyList(error^), False)))))
+        self.slots[index].outcome = Optional(Outcome[Self.T, Self.E](Result[Self.T, EffectFailure[Self.E]](Err(EffectFailure[Self.E](NonEmptyList(error^), False)))))
         self.stop()
 
-    def settle(mut self, index: Int) -> Bool:
+    def settle(mut self, position: Int) -> Bool:
         """Take a finished child's outcome; false if its record has not completed yet."""
-        var position = self.position(index)
         if not self.slots[position].fiber:
             return True
         if not self.slots[position].fiber.value()._claim.record[].done():
             return False
         var after_stop = self.stopping
         var outcome = _typed[Self.T](self.slots[position].fiber.take()._take_outcome())
+        self.live -= 1
         if not outcome or outcome.value().is_err():
             self.stop()
+        else:
+            # Other accumulators may raise, short circuit or observe order,
+            # even when their accumulator type happens to be NoneType.
+            comptime if Self.K == _Discard[Self.T]:
+                _ = _Discard[Self.T].combine(None, outcome.take()._take_ok())
+                # Draining may take a record before its announcement. Freeze
+                # the chain once stopped, so no late notice can see a reused slot.
+                if not after_stop:
+                    self.order.release(position)
+                return True
         self.slots[position].outcome = Optional(outcome^)
         self.slots[position].stopped = after_stop
-        self.live -= 1
         return True
 
     def gather(mut self):
@@ -2799,34 +2805,24 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
 
     def accumulate(mut self):
         """Fold the finished successful prefix into the accumulator, in source order."""
-        while not self.stopping and self.base < self.next:
-            if not self.slots[self.head].outcome or not self.slots[self.head].outcome.value() or self.slots[self.head].outcome.value().value().is_err():
+        while not self.stopping and self.order.head >= 0:
+            var index = self.order.head
+            if not self.slots[index].outcome:
                 return
-            var outcome = self.slots[self.head].outcome.take()
+            # Any non-success has already stopped the loop in settle().
+            var outcome = self.slots[index].outcome.take()
             var item = outcome.take()._take_ok()
-            var index = self.base
-            self.head += 1
-            self.base += 1
             comptime assert _ErrorCompatible[Self.E, Self.K.Error]
             try:
                 var next = _combine_as[Self.E, Self.K](self.acc.take(), item^)
                 self.acc = Optional(next^)
             except error:
-                # The accumulator is gone with the failed step, as in sequence.
-                self.base -= 1
-                self.head -= 1
                 self.fail_at(index, error^)
                 return
+            self.order.release(index)
             if not Self.K.live(self.acc.value()):
                 self.abandoned = True
                 self.stop()
-        if self.head > 64 and 2 * self.head > len(self.slots):
-            var kept = List[_ParSlot[Self.T, Self.E]](capacity=len(self.slots) - self.head)
-            for position in range(self.head, len(self.slots)):
-                kept.append(_ParSlot[Self.T, Self.E]())
-                swap(kept[len(kept) - 1], self.slots[position])
-            self.slots = kept^
-            self.head = 0
 
     def outcome(mut self) -> Outcome[NoneType, Self.E]:
         """After draining: every unaccumulated element's outcome folded in element order.
@@ -2839,12 +2835,14 @@ struct _ParState[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
         """
         var unit: NoneType = None
         var folded: Outcome[NoneType, Self.E] = Optional(Result[NoneType, EffectFailure[Self.E]](Ok(unit)))
-        for position in range(self.head, len(self.slots)):
+        var position = self.order.head
+        while position >= 0:
             if self.slots[position].outcome:
                 if self.slots[position].stopped:
                     folded = _finish(folded^, _loser(self.slots[position].outcome.take()))
                 else:
                     folded = _finish(folded^, self.slots[position].outcome.take())
+            position = self.order.next(position)
         if self.forwarded:
             if not folded:
                 return None
@@ -2891,8 +2889,8 @@ struct _ParWait[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable
         var draining: Optional[_Signal] = None
         var drain_revision = UInt64(0)
         if state.stopping:
-            while state.cursor < state.next:
-                var position = state.position(state.cursor)
+            while state.cursor >= 0:
+                var position = state.cursor
                 if state.slots[position].fiber:
                     var signal = state.slots[position].fiber.value()._claim.record[].signal.copy()
                     var record_revision = signal.revision()
@@ -2900,7 +2898,7 @@ struct _ParWait[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable
                         draining = Optional(signal^)
                         drain_revision = record_revision
                         break
-                state.cursor += 1
+                state.cursor = state.order.next(position)
             if state.live == 0:
                 if state.abandoned:
                     return Step[Self.Value, Self.E].ready(Optional(Result[Self.Value, EffectFailure[Self.E]](Ok(self.state.take()))))
@@ -2917,7 +2915,7 @@ struct _ParWait[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable
             return Step[Self.Value, Self.E].pending(wait^)
         for index in state.late:
             # Announced before its record published: wait on the record itself.
-            ref record = state.slots[state.position(index)].fiber.value()._claim.record[]
+            ref record = state.slots[index].fiber.value()._claim.record[]
             var late_revision = record.signal.revision()
             if record.done():
                 return Step[Self.Value, Self.E].pending(Wait())
@@ -2954,7 +2952,7 @@ struct _ParAdopt[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
         # program, with the announcing finalizer, never runs. Announce for it;
         # a child that already ran has announced, and announcing is idempotent.
         var refused = fiber._claim.record[].done()
-        state.slots[state.position(self.node[].index)].fiber = Optional(fiber^)
+        state.slots[self.node[].index].fiber = Optional(fiber^)
         state.live += 1
         if refused:
             state.group[].finished(self.node^)
@@ -2971,9 +2969,9 @@ def _par_step[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, 
         if not item:
             s.exhausted = True
         else:
-            var index = s.next
-            s.next += 1
-            s.slots.append(_ParSlot[T, E]())
+            var index = s.order.acquire()
+            if index == len(s.slots):
+                s.slots.append(_ParSlot[T, E]())
             var program: Optional[IO[T, E]] = None
             comptime if F.Error == Never:
                 program = Optional(rebind_var[IO[T, E]](_unary_repeated_as[Never](s.function, item.take())))

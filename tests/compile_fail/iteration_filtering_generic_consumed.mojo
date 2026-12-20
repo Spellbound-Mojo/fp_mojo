@@ -1,6 +1,6 @@
-# error: use of uninitialized value 'predicate'
-# error: use of uninitialized value 'optional'
-# error: use of uninitialized value 'expand'
+# error: @47 use of uninitialized value 'predicate'
+# error: @51 use of uninitialized value 'optional'
+# error: @55 use of uninitialized value 'expand'
 from fp.iteration import FilterIterator, FilterMapIterator, FlatMapIterator, filter, filter_map, flat_map, collect_list
 from std.iter import Iterator, IterableOwned, iter, next
 

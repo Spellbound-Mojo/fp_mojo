@@ -1,7 +1,6 @@
 """Independent audit of compile-failure runs: flags are conclusions, not evidence."""
-import re
 from fp_tools.runtime import ROOT, PIN, sha, normalized
-from fp_tools.cases import CompileCase, audit_case
+from fp_tools.cases import CompileCase, audit_case, rejection_markers
 from fp_tools.runs import audit_run_paths
 from fp_tools.artifacts import audit_library_binding
 
@@ -39,7 +38,7 @@ def audit_report(report, *, folder, optimization, include, filter='', werror=Fal
             if path not in expected:
                 continue
             source = root / path
-            errors = tuple(re.findall(r'^# error: (.+)$', source.read_text(), re.M))
+            errors = rejection_markers(source)
             case = CompileCase.from_source(path, int(optimization), root=root,
                                            include=str(include), werror=werror, reject=errors,
                                            compile_timeout=timeout)

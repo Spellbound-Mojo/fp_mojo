@@ -1,5 +1,5 @@
-# error: constraint failed
-# error: comptime assert Self.F.Arg == Self.Input
+# error: @8 function instantiation failed
+# error: comptime assert Self.F.Arg == Self.Input and _OnceUnaryAvailable[Self.F]
 from state_machine import pure, bind, run
 from composition import Transfer
 from foundation import Failure

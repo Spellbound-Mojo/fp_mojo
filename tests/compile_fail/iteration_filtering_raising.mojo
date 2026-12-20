@@ -1,6 +1,6 @@
-# error: no matching function in call to 'filter'
-# error: no matching function in call to 'filter_map'
-# error: no matching function in call to 'flat_map'
+# error: @18 no matching function in call to 'filter'
+# error: @19 no matching function in call to 'filter_map'
+# error: @20 no matching function in call to 'flat_map'
 from fp.iteration import filter, filter_map, flat_map
 from std.iter import iter
 

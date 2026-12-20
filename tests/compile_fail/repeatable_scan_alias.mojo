@@ -1,4 +1,4 @@
-# error: aliasing values passed mutably
+# error: @16 aliasing values passed mutably
 from fp.callables import MutableBinary
 from fp.iteration import iterated
 @fieldwise_init
@@ -15,3 +15,4 @@ def main():
     var view = Span(local)
     var output = iterated(range(2)).scan_left(Keep[type_of(view).origin](0), view).collect_list()
     _ = output^
+# error: @5 aliasing values passed mutably

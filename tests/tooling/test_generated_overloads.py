@@ -21,6 +21,14 @@ class GeneratedOverloadTests(unittest.TestCase):
     def test_selected_context_matches_the_generator(self):
         self.assertEqual(context.OUTPUT.read_text(), context.source())
 
+    def test_pipeline_native_error_order(self):
+        conditions = [context.ThinError("Self.E", "X"), "Other", context.ThinError("Self.E", "Y")]
+        self.assertEqual(context.pipeline_guards(conditions), (
+            "_CommonError[_CommonError[Self.E, X], Y]",
+            "_CommonErrorCompatible[Self.E, X] and Other and _CommonErrorCompatible[_CommonError[Self.E, X], Y]",
+        ))
+        self.assertEqual(context.pipeline_guards(["Self.E != Never"]), ("Self.E", "Self.E != Never"))
+
     def test_context_documentation_preserves_handwritten_regions(self):
         before = ('    def run_io(deinit self, token: CancellationToken) -> Outcome:\n'
                   '        """Preserve the token and return an IO outcome."""\n'

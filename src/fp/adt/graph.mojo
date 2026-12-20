@@ -19,7 +19,7 @@ Design properties:
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible, _propagate_error
 from fp.adt.protocols import Value
-from fp.adt._memo import _GenMemoTable, _MEMO_INIT_CAP
+from fp.adt._memo import _GenMemoTable, _MEMO_INIT_CAP, _NoMemo, _MemoWord
 from fp.adt._stack import _SMALL_STACK_DEFAULT, _SmallStack, _small_inline_cap
 
 
@@ -337,13 +337,18 @@ def _handler_fold[H: GraphFoldHandler, E: Value](
         _propagate_error[E](err^)
 
 
+# Non-memoized walks have neither a table allocation nor a Copyable
+# requirement on a fold result. Only the memoized branch uses Memo.
+comptime _WalkScratch[memoize: Bool, Memo: Copyable & Deinitable]: Value = GraphScratch[Memo] if memoize else _NoMemo
+
+
 # ----------------------------------------------------------------- pre-order DAG visit
 
 def _dag_visit_impl[G: GraphView, V: GraphVisitor, E: Value, memoize: Bool](
     graph: G,
     root: G.Node,
     mut visitor: V,
-    mut scratch: GraphScratch[UInt8],
+    mut scratch: _WalkScratch[memoize, UInt8],
     keep_memo: Bool,
 ) raises E:
     comptime if memoize:
@@ -356,9 +361,8 @@ def _dag_visit_impl[G: GraphView, V: GraphVisitor, E: Value, memoize: Bool](
         var node = pending.pop()
         comptime if memoize:
             var key = graph.node_key(node)
-            if scratch._memo.contains(UInt64(0), key):
+            if not scratch._memo.insert_if_absent(UInt64(0), key, UInt8(1)):
                 continue
-            scratch._memo.put(UInt64(0), key, UInt8(1))
         var descend = _visitor_visit[V, E](visitor, rebind[V.Node](node))
         if visitor.should_stop():
             return
@@ -399,21 +403,8 @@ def dag_visit[G: GraphView, V: GraphVisitor](
     comptime err_ok = _CommonErrorCompatible[G.Error, V.Error]
     comptime assert err_ok, "dag_visit: GraphView.Error and GraphVisitor.Error must be compatible"
     comptime if node_ok and err_ok:
-        comptime E = _CommonError[G.Error, V.Error]
-        comptime stack_cap = _small_inline_cap[G.Node, _SMALL_STACK_DEFAULT]()
-        var pending = _SmallStack[G.Node, stack_cap]()
-        pending.push(root.copy())
-        while pending:
-            var node = pending.pop()
-            var descend = _visitor_visit[V, E](visitor, rebind[V.Node](node))
-            if visitor.should_stop():
-                return
-            if descend:
-                var count = _graph_child_count[G, E](graph, node)
-                var idx = count
-                while idx > 0:
-                    idx -= 1
-                    pending.push(_graph_child[G, E](graph, node, idx))
+        var scratch = _NoMemo()
+        _dag_visit_impl[G, V, _CommonError[G.Error, V.Error], False](graph, root, visitor, scratch, False)
 
 
 def dag_visit_memoized[G: GraphView, V: GraphVisitor](
@@ -453,11 +444,12 @@ def dag_visit_memoized[G: GraphView, V: GraphVisitor](
 
 # ----------------------------------------------------------------- bottom-up DAG fold
 
-struct _GraphFoldFrame[Node: Copyable & Deinitable, State: Copyable & Deinitable](Movable):
+struct _GraphFoldFrame[Node: Copyable & Deinitable, State: Copyable & Deinitable, memoize: Bool](Movable):
     var node: Self.Node
     var state: Self.State
-    var skey: UInt64
-    var nkey: UInt64
+    comptime Key = _MemoWord[Self.memoize, UInt64]
+    var skey: Self.Key
+    var nkey: Self.Key
     var arity: Int
     var next_child: Int
     var base: Int
@@ -475,79 +467,31 @@ struct _GraphFoldFrame[Node: Copyable & Deinitable, State: Copyable & Deinitable
     ):
         self.node = node^
         self.state = state^
-        self.skey = skey
-        self.nkey = nkey
+        comptime if Self.memoize:
+            self.skey = rebind_var[Self.Key](skey)
+            self.nkey = rebind_var[Self.Key](nkey)
+        else:
+            self.skey = rebind_var[Self.Key](_NoMemo())
+            self.nkey = rebind_var[Self.Key](_NoMemo())
         self.arity = arity
         self.next_child = next_child
         self.base = base
 
 
-def _dag_fold_unmemoized_impl[G: GraphView, H: GraphFoldHandler, E: Value](
-    graph: G, root: G.Node, mut handler: H, initial_state: H.State
-) raises E -> H.Result:
-    comptime Frame = _GraphFoldFrame[G.Node, H.State]
-    comptime frame_cap = _small_inline_cap[Frame, _SMALL_STACK_DEFAULT]()
-    comptime val_cap = _small_inline_cap[H.Result, _SMALL_STACK_DEFAULT]()
-    var frames = _SmallStack[Frame, frame_cap]()
-    var results = _SmallStack[H.Result, val_cap]()
-    var cur_node = root.copy()
-    var cur_state = initial_state.copy()
-    while True:
-        while True:
-            var early = _handler_enter[H, E](handler, rebind[H.Node](cur_node), cur_state)
-            if early:
-                results.push(early.take())
-                break
-            var arity = _graph_child_count[G, E](graph, cur_node)
-            if arity == 0:
-                results.push(
-                    _handler_fold[H, E](handler, rebind[H.Node](cur_node), cur_state, results.empty_span())
-                )
-                break
-            var base = len(results)
-            var c0 = _graph_child[G, E](graph, cur_node, 0)
-            var cs0 = _handler_child_state[H, E](
-                handler, rebind[H.Node](cur_node), cur_state, 0, rebind[H.Node](c0)
-            )
-            frames.push(Frame(cur_node^, cur_state^, UInt64(0), UInt64(0), arity, 1, base))
-            cur_node = c0^
-            cur_state = cs0^
-        while True:
-            if not frames:
-                return results.pop()
-            ref top = frames.top()
-            if top.next_child < top.arity:
-                var idx = top.next_child
-                top.next_child = idx + 1
-                var ck = _graph_child[G, E](graph, top.node, idx)
-                var csk = _handler_child_state[H, E](
-                    handler, rebind[H.Node](top.node), top.state, idx, rebind[H.Node](ck)
-                )
-                cur_node = ck^
-                cur_state = csk^
-                break
-            var res = _handler_fold[H, E](
-                handler, rebind[H.Node](top.node), top.state, results.span_from(top.base)
-            )
-            var base = top.base
-            frames.drop()
-            results.shrink(base)
-            results.push(res^)
-
-
-def _dag_fold_memoized_impl[
-    G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable, E: Value
+def _dag_fold_impl[
+    G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable, E: Value, memoize: Bool
 ](
     graph: G,
     root: G.Node,
     mut handler: H,
     initial_state: H.State,
-    mut scratch: GraphScratch[Memo],
+    mut scratch: _WalkScratch[memoize, Memo],
     keep_memo: Bool,
 ) raises E -> H.Result:
-    if not keep_memo:
-        scratch.clear()
-    comptime Frame = _GraphFoldFrame[G.Node, H.State]
+    comptime if memoize:
+        if not keep_memo:
+            scratch.clear()
+    comptime Frame = _GraphFoldFrame[G.Node, H.State, memoize]
     comptime frame_cap = _small_inline_cap[Frame, _SMALL_STACK_DEFAULT]()
     comptime val_cap = _small_inline_cap[H.Result, _SMALL_STACK_DEFAULT]()
     var frames = _SmallStack[Frame, frame_cap]()
@@ -556,16 +500,20 @@ def _dag_fold_memoized_impl[
     var cur_state = initial_state.copy()
     while True:
         while True:
-            var skey = handler.state_key(cur_state)
-            var nkey = graph.node_key(cur_node)
-            var cached = scratch._memo.get(skey, nkey)
-            if cached:
-                results.push(rebind_var[H.Result](cached.take()))
-                break
+            var skey = UInt64(0)
+            var nkey = UInt64(0)
+            comptime if memoize:
+                skey = handler.state_key(cur_state)
+                nkey = graph.node_key(cur_node)
+                var cached = scratch._memo.get(skey, nkey)
+                if cached:
+                    results.push(rebind_var[H.Result](cached.take()))
+                    break
             var early = _handler_enter[H, E](handler, rebind[H.Node](cur_node), cur_state)
             if early:
                 var res = early.take()
-                scratch._memo.put(skey, nkey, rebind[Memo](res).copy())
+                comptime if memoize:
+                    scratch._memo.put(skey, nkey, rebind[Memo](res).copy())
                 results.push(res^)
                 break
             var arity = _graph_child_count[G, E](graph, cur_node)
@@ -573,7 +521,8 @@ def _dag_fold_memoized_impl[
                 var res = _handler_fold[H, E](
                     handler, rebind[H.Node](cur_node), cur_state, results.empty_span()
                 )
-                scratch._memo.put(skey, nkey, rebind[Memo](res).copy())
+                comptime if memoize:
+                    scratch._memo.put(skey, nkey, rebind[Memo](res).copy())
                 results.push(res^)
                 break
             var base = len(results)
@@ -601,7 +550,8 @@ def _dag_fold_memoized_impl[
             var res = _handler_fold[H, E](
                 handler, rebind[H.Node](top.node), top.state, results.span_from(top.base)
             )
-            scratch._memo.put(top.skey, top.nkey, rebind[Memo](res).copy())
+            comptime if memoize:
+                scratch._memo.put(rebind[UInt64](top.skey), rebind[UInt64](top.nkey), rebind[Memo](res).copy())
             var base = top.base
             frames.drop()
             results.shrink(base)
@@ -637,8 +587,9 @@ def dag_fold[G: GraphView, H: GraphFoldHandler](
     comptime err_ok = _CommonErrorCompatible[G.Error, H.Error]
     comptime assert err_ok, "dag_fold: GraphView.Error and GraphFoldHandler.Error must be compatible"
     comptime if node_ok and err_ok:
-        return _dag_fold_unmemoized_impl[G, H, _CommonError[G.Error, H.Error]](
-            graph, root, handler, initial_state
+        var scratch = _NoMemo()
+        return _dag_fold_impl[G, H, UInt8, _CommonError[G.Error, H.Error], False](
+            graph, root, handler, initial_state, scratch, False
         )
     else:
         from std.os import abort
@@ -709,7 +660,7 @@ def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinit
     comptime memo_ok = H.Result == Memo
     comptime assert memo_ok, "dag_fold_memoized: GraphScratch element type must equal GraphFoldHandler.Result"
     comptime if node_ok and err_ok and memo_ok:
-        return _dag_fold_memoized_impl[G, H, Memo, _CommonError[G.Error, H.Error]](
+        return _dag_fold_impl[G, H, Memo, _CommonError[G.Error, H.Error], True](
             graph, root, handler, initial_state, scratch, keep_memo
         )
     else:

@@ -13,6 +13,11 @@ from .runtime import (ROOT, accepted, audit_command, cache_populated, command, i
                       normalized, resolved, sha, timed_argv)
 
 
+def rejection_markers(path):
+    """A fixture may pin its primary error to a line with '# error: @12 text'."""
+    return tuple(re.findall(r"^# error: (.+)$", path.read_text(), re.M))
+
+
 @dataclass(frozen=True)
 class CompileCase:
     source: str
@@ -101,7 +106,7 @@ def execute_case(case, executable, prefix):
     if cache is not None:
         compiled["cache"] = cache
     execution = None
-    ok = accepted(compiled, case.reject)
+    ok = accepted(compiled, case.reject, source=case.source)
     if case.werror and re.search(r"\bwarning:", compiled["stdout"] + compiled["stderr"], re.I):
         ok = False
     if case.reject is None and ok:
@@ -127,7 +132,7 @@ def audit_case(case, record, executable, *, root=ROOT, folder=None):
         if sha(root / case.source) != case.source_sha256:
             raise ValueError("source changed")
         compiled = record.get("compilation")
-        if not accepted(compiled, case.reject) or not audit_command(compiled, root):
+        if not accepted(compiled, case.reject, source=case.source, root=root) or not audit_command(compiled, root):
             raise ValueError("compilation outcome/diagnostic/raw log")
         expected = timed_argv(case.argv(executable)) if case.measured else case.argv(executable)
         if ([normalized(x, root) for x in compiled.get("command", [])]

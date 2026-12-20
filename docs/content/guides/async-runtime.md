@@ -212,11 +212,12 @@ The contract follows `both`:
 `par_traverse_void_n` run at most `limit` elements at once, Cats Effect's
 `parTraverseN` with a live limit instead of a semaphore: a finished element
 frees its place for the next, so at most `limit` children are live for a
-source of any length. A finished value waits for the elements before it, so a
-slow early element holds the values that finished after it; `_void_n` keeps
-none. `limit = 1` behaves as `traverse`, in outcome and in effect order. A
-limit below one aborts at the call. These take owned iterables and iterators
-and produce a `List`.
+source of any length. The collecting operations return a `List` in source
+order. A slow early element can hold later values until it finishes.
+For `Async`, `par_traverse_void_n` releases each successful payload when the
+parent takes its outcome and reuses the slot immediately. It returns a unit
+value. All three accept owned iterables and iterators. A limit of one keeps
+sequential effect order. A limit below one aborts at the call.
 
 Each element costs about one fiber start, around 5 µs, about the cost of a
 bare `start` and `join`; a sequential `traverse` costs about 70 ns per element.

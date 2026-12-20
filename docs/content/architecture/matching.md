@@ -167,6 +167,18 @@ optional top-down `State` / `child_state` / `state_key`), and reusable
 table) powering `dag_visit`, `dag_visit_memoized`, `dag_fold`, and
 `dag_fold_memoized` with zero heap allocation per call once warmed (depth ≤ 64).
 
+Memoized and ordinary walks share the same iterative visit and fold loops.
+The compiler removes the scratch table and frame keys for an ordinary walk,
+so its fold can still return a move-only value. A memoized fold copies a
+completed value into the table. Pruning runs before child lookup in both
+cases. A visit marks a node when it pops the node from the stack, preserving
+left-to-right order when several pending paths share a child.
+
+The generation table probes for a matching key or the first vacant slot.
+A visit can test and mark a node in one probe sequence. Replacing a live
+entry keeps the table size and capacity unchanged. A stale slot still owns
+its previous value until reuse, growth, generation wrap or destruction.
+
 ## Matching
 
 ```text

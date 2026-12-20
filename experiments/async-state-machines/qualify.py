@@ -9,7 +9,6 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
-import re
 import shutil
 import sys
 
@@ -19,7 +18,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from suite_contract import inventory as suite_inventory
 from fp_tools.artifacts import manifest, audit as audit_artifacts
-from fp_tools.cases import CompileCase, audit_case, execute_case
+from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
 from fp_tools.evidence import run_inputs
 from fp_tools.library import precompile
 from fp_tools.runs import RunContext, audit_run_paths
@@ -283,7 +282,7 @@ def main():
 
     jobs = []
     for client in clients:
-        errors = tuple(re.findall(r"^# error: (.+)$", client.read_text(), re.M))
+        errors = rejection_markers(client)
         regression = str(client.relative_to(ROOT)) in REGRESSIONS
         if not regression and client.stem not in POSITIVE and not errors:
             raise SystemExit(f"Undeclared test kind: {client.name}")

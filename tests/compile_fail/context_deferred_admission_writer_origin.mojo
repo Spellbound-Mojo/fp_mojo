@@ -1,5 +1,5 @@
-# error: invalid call to 'writer': lacking evidence to prove correctness
-# error: CarrierCompatible
+# error: @13 invalid call to 'writer': lacking evidence to prove correctness
+# error: constraint declared here needs evidence
 # error: origin_of(left["element"])
 # error: origin_of(right["element"])
 from fp.effects import WriterT, writer

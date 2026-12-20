@@ -519,8 +519,13 @@ _CONVENTIONS = {"owned": "o", "borrow": "r", "binary": "o", "thunk": ""}
 _NATIVE = {"owned": "Unary", "borrow": "Borrowing", "binary": "Binary", "thunk": "Thunk"}
 
 
+def _thin_guard(selected, error):
+    return f"_ErrorCompatible[{selected}, {error}]"
+
+
 def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_closure=False,
-               library=True, view=True, plain=True, repeatable=False, names=None, result_register=None):
+               library=True, view=True, plain=True, repeatable=False, names=None, result_register=None,
+               thin_guard=_thin_guard):
     """Every form an entry point declares for one callback, and nothing else.
 
     `elements` are the callback's operand types, already known from earlier
@@ -600,7 +605,7 @@ def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_clo
             adapter = native_adapter(mode, list(abi.payloads), R, error, f"type_of({arg})", raising)
             conditions = tuple(c for c in abi.conditions if not (raising and c == f"not conforms_to({R}, RegisterPassable)"))
             if raising and fixed_error:
-                conditions += (f"_ErrorCompatible[{fixed_error}, {X}]",)
+                conditions += (thin_guard(fixed_error, X),)
             out.append(Admission(
                 "thin", raising, tuple(f"{p}: {b}" for p, b in abi.parameters) + ((f"{X}: {MD}",) if raising else ()), (),
                 f"{arg}: {signature}", adapter, f"{adapter}({arg})", tuple(abi.payloads), R, error, conditions))

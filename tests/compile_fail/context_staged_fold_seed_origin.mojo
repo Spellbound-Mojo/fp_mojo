@@ -1,5 +1,5 @@
-# error: invalid call to 'run': lacking evidence to prove correctness
-# error: C.First == Self.A
+# error: @9 invalid call to 'run': lacking evidence to prove correctness
+# error: identical(OriginStep[a].First, List[Pointer[Int, b]])
 from context_staged_fold_contract_support import OriginStep
 from fp.algebra import OptionalFamily
 from fp.functions import pipeline

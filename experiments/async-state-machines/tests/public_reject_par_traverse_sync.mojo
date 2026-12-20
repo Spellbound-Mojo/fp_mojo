@@ -1,6 +1,7 @@
 # error: 'par_traverse' parameter 'I' has 'Functor' type, but value has type 'AnyStruct[SyncIO[Int]]'
 from fp.algebra import par_traverse
-from fp.effects import SyncIO, IO, delay
+from fp.effects import SyncIO
+from fp.effects.async_runtime import IO
 from fp.callables import Unary
 
 
@@ -17,5 +18,6 @@ struct Lift(Unary, Copyable):
 def main():
     var values = List[Int]()
     values.append(1)
-    # SyncIO is a capability dictionary, not a Functor, and has no Parallel: nothing runs concurrently.
+    # SyncIO is a capability dictionary with no Parallel instance.
     _ = par_traverse[SyncIO[Int]](values^, Lift())
+# error: @22 no matching function in call to 'par_traverse'

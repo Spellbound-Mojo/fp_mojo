@@ -1,17 +1,17 @@
-# error: invalid call to 'present_again'
+# error: @20 invalid call to 'present_again'
 from fp.iteration import FilterMapIterator, filter_map
 from std.iter import Iterator, iter
 
-def present[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator, R: Movable & Deinitable, //,
-            F: def(var T) -> R](
+def present[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator, //,
+            F: def(var T) -> Optional[U]](
     var function: F, var source: I
-) -> FilterMapIterator[T, U, I, F] where I.Element == T and R == Optional[U]:
+) -> FilterMapIterator[T, U, I, F] where I.Element == T:
     return filter_map(source^, function^)
 
-def present_again[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator, R: Movable & Deinitable, //,
-                  F: def(var T) -> R](
+def present_again[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator, //,
+                  F: def(var T) -> Optional[U]](
     var function: F, var source: I
-) -> FilterMapIterator[T, U, I, F] where I.Element == T and R == Optional[U]:
+) -> FilterMapIterator[T, U, I, F] where I.Element == T:
     return present(function^, source^)
 
 def main():

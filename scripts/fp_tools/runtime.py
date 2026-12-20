@@ -260,7 +260,60 @@ def command(argv, log, timeout=180, env=None, timed=False, memory_limit_bytes=No
     return record
 
 
-def accepted(record, expected_errors=None):
+# Only compiler diagnostics supply evidence. Paths, source echoes, import
+# chains, carets and the driver's final "failed to parse" do not.
+_DIAGNOSTIC = re.compile(r'^(\S.*?\.mojo):(\d+)(?::\d+)?: (error|note): (.+)$', re.M)
+
+
+def _rejected(output, expected, source, root):
+    if not isinstance(expected, (list, tuple)) or not expected:
+        return False
+    errors, messages, assertions = [], [], []
+    output = normalized(output, root)
+    fixture = normalized(source, root).removeprefix('<PROJECT>/') if source else None
+    for diagnostic in _DIAGNOSTIC.finditer(output):
+        path, line, kind, message = diagnostic.groups()
+        if kind == 'error':
+            # A few ABI probes deliberately exercise a known compiler
+            # limitation. Require its exact text and the fixture location.
+            if message.startswith('TODO:') and f'@{line} {message}' not in expected:
+                return False
+            if message.startswith('internal compiler error'):
+                return False
+            if fixture and path.removeprefix('<PROJECT>/') != fixture:
+                return False
+            errors.append((line, message))
+        elif message.rstrip() == 'constraint failed:':
+            # Without a custom message Mojo prints the failed assertion
+            # directly under this empty note. Only a full assertion marker
+            # may use it. Ordinary markers never match the source excerpt.
+            start = diagnostic.end() + 1
+            end = output.find('\n', start)
+            assertions.append(output[start:end if end >= 0 else None].strip())
+        messages.append(message)
+    # Legacy fixtures expect one primary. For multi-error programs each
+    # primary must be explicitly accounted for, in diagnostic order.
+    pinned = 0
+    for marker in expected:
+        if not isinstance(marker, str) or not marker.strip():
+            return False
+        if marker.startswith('@'):
+            match = re.fullmatch(r'@([1-9]\d*) (\S.*)', marker)
+            if not match or not source or pinned >= len(errors):
+                return False
+            line, message = errors[pinned]
+            if line != match[1] or match[2] not in message:
+                return False
+            pinned += 1
+        elif marker.startswith('comptime assert '):
+            if marker not in assertions:
+                return False
+        elif not any(marker in message for message in messages):
+            return False
+    return len(errors) == (pinned or 1)
+
+
+def accepted(record, expected_errors=None, *, source=None, root=ROOT):
     # Re-evaluate the diagnostic as well as flags: child reports cannot turn a
     # fatal compiler message into a pass by omitting or falsifying metadata.
     if not isinstance(record, dict) or any(k not in record for k in
@@ -276,9 +329,8 @@ def accepted(record, expected_errors=None):
         return False
     if expected_errors is None:
         return record['exit_code'] == 0
-    return (record['exit_code'] == 1 and bool(expected_errors)
-            and all(isinstance(text, str) and text for text in expected_errors)
-            and all(text in record['stdout'] + record['stderr'] for text in expected_errors))
+    return (record['exit_code'] == 1
+            and _rejected(record['stdout'] + '\n' + record['stderr'], expected_errors, source, root))
 
 
 def environment(*, measured=False):

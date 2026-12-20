@@ -1,4 +1,4 @@
-# error: no matching method
+# error: @4 no matching method
 from fp.functions import pipeline
 def callback(value: String) raises String -> Int: raise String("wrong")
-def main() raises Int: _ = pipeline(List[String](["value"])).raising[Int]().tap_each(callback).get()
+def main(): _ = pipeline(List[String](["value"])).raising[Int]().tap_each(callback).get()

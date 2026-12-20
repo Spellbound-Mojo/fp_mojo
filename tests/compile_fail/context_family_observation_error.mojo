@@ -1,10 +1,10 @@
-# error: no matching method
+# error: @10 no matching method
 from fp.functions import pipeline
 from fp.algebra import ListFamily
 from fp.effects import ResultT
 from fp.data import Result, Ok
 comptime I=ResultT[ListFamily,String]
-def main() raises Int:
+def main():
     var state=0
     def wrong(error:String) raises String {ref state} ->Int:raise String(state)
     _ = pipeline[I](I.fail[Int](String("x"))).raising[Int]().tap_err(wrong).get()

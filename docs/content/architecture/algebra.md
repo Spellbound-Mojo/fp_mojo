@@ -564,6 +564,19 @@ and `par_traverse_void_n` call it with the `_Append` and `_Discard` rules that
 loop is rejected at their constraint. The loop's execution, error order and
 costs are described with the [async runtime](../guides/async-runtime.md#run-a-collection-concurrently).
 
+The parent links outstanding child slots in launch order. The completion
+notice identifies a stable slot until the parent takes the published
+outcome. With the exact `_Discard` policy, a success releases its payload
+and its slot immediately, even when the first child is still pending. A
+bounded discard loop therefore needs at most `limit` slots. Other policies
+can observe order, raise or stop early, even when their accumulator is
+`NoneType`. They retain successes until the preceding items finish.
+
+Stopping freezes the slot order and prevents further launches. The parent
+can then drain records directly, including children stopped before their
+first poll, and report errors in source order. A late notice cannot reach a
+different child in a recycled slot.
+
 The fluent `par_traverse` and `par_sequence` choose by the callback's or
 element's family, and `par_map_n` and `par_product_n` by the pipeline's: a
 `Parallel` family selects its `Par`, and a `Result` keeps

@@ -1,6 +1,6 @@
-# error: cannot implicitly convert
+# error: @11 cannot implicitly convert
 # error: value to 'R'
-from fp.functions import as_unary, pipe
+from fp.functions import pipe
 
 
 def forward[A: Movable & Deinitable, B: Movable & Deinitable,
@@ -12,10 +12,8 @@ def forward[A: Movable & Deinitable, B: Movable & Deinitable,
 
 
 def label(var value: Int) -> String: return String(value)
-def size(value: String) -> Int: return value.byte_length()
+def size(var value: String) -> Int: return value.byte_length()
 
 
 def main():
-    var a = as_unary(label)
-    var b = as_unary(size)
-    _ = forward(123, a, b)
+    _ = forward(123, label, size)

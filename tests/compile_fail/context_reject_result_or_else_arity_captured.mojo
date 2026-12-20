@@ -1,4 +1,4 @@
-# error: no matching method
+# error: @15 no matching method
 from fp.functions import pipeline
 from fp.data import Result, Ok, Err
 @fieldwise_init
@@ -7,7 +7,7 @@ struct ContextRejectResultOrElseArityCapturedFault(Movable):
 @fieldwise_init
 struct ContextRejectResultOrElseArityCapturedOther(Movable):
     var code:Int
-def main() raises ContextRejectResultOrElseArityCapturedFault:
+def main():
     var calls = 0
     def cb(var value: String, extra: Int) raises ContextRejectResultOrElseArityCapturedFault {mut calls} -> Result[Int,String]:
         calls += 1

@@ -116,6 +116,7 @@ from std.os import abort
 from std.time import monotonic, sleep
 from fp._internal.os import OSError, POLLIN, POLLOUT, Pipe, PollFd, poll as _poll_descriptors
 from fp._internal.time import Duration
+from .ordered_slots import _OrderedSlots
 from fp._internal.waking import Signal, _next_generation, _Scheduler, _WakeHook
 from .scheduling.parking import _PaddedState
 from .scheduling.timer_heap import _StableChunks
@@ -400,9 +401,8 @@ struct _Poller(Movable):
     var _wake: ArcPointer[_WakeState]
     var _entries: List[_Entry]
     var _shared: Pointer[_RegistrationWords, MutUntrackedOrigin]
-    var _free: List[Int]
+    var _active: _OrderedSlots[True]
     var _armed: Int
-    var _live: Int
     var _accounted: UInt64
     """Releases from other threads that the owner has removed."""
     var _descriptors: List[PollFd]
@@ -422,9 +422,8 @@ struct _Poller(Movable):
         self._entries = List[_Entry]()
         self._shared = unsafe_alloc[_RegistrationWords](1)
         self._shared.unsafe_write(_RegistrationWords(Int(self._wake.ptr())))
-        self._free = List[Int]()
+        self._active = _OrderedSlots[True]()
         self._armed = 0
-        self._live = 0
         self._accounted = 0
         self._descriptors = List[PollFd]()
         self._descriptors.append(PollFd(self._wake[]._read_fd, POLLIN))
@@ -434,7 +433,7 @@ struct _Poller(Movable):
 
     def __deinit__(deinit self):
         _ = self._wake[].close()
-        _retire(self._entries, self._shared, self._armed)
+        _retire(self._entries, self._active, self._shared, self._armed)
         self._shared.unsafe_deinit_pointee()
         self._shared.unsafe_free()
         # Keep the shared state alive until after the close above.
@@ -499,7 +498,7 @@ struct _Poller(Movable):
         Returns:
             True while any registration is live.
         """
-        return self._live > 0
+        return self._active.head >= 0
 
     def _pipe_descriptor(self) -> c_int:
         """The self-pipe's read end, for tests that check its release."""
@@ -526,12 +525,10 @@ struct _Poller(Movable):
             self._retire()
             return None
         var entry = _Entry(fd, interest, 0, Optional(signal.copy()))
-        var index: Int
-        if len(self._free):
-            index = self._free.pop()
+        var index = self._active.acquire()
+        if index < len(self._entries):
             self._entries[index] = entry^
         else:
-            index = len(self._entries)
             self._entries.append(entry^)
             if index == self._shared[].words.capacity():
                 var end = self._shared[].words.grow()
@@ -541,7 +538,6 @@ struct _Poller(Movable):
         var generation = word[].load[ordering=Ordering.relaxed]() >> 3
         word[].store[ordering=Ordering.release](_word(generation, _ARMED))
         self._armed += 1
-        self._live += 1
         self._dirty = True
         return _Registration(index, generation)
 
@@ -583,17 +579,19 @@ struct _Poller(Movable):
             self._armed -= 1
             self._dirty = True
         self._entries[index].signal = None
-        self._live -= 1
-        self._free.append(index)
+        self._active.release(index)
 
     def _sweep(mut self):
         """Remove the registrations other threads released, once any were counted."""
         if self._shared[].released[].value.load[ordering=Ordering.acquire]() <= self._accounted:
             return
-        for i in range(len(self._entries)):
+        var i = self._active.head
+        while i >= 0:
+            var following = self._active.next(i)
             var word = self._shared[].at(i)[].load[ordering=Ordering.acquire]()
             if word & _RELEASED_BIT and _state_of(word) != _FREE:
                 self._remove(i)
+            i = following
 
     def readiness(self, handle: _Registration) -> _Readiness:
         """Report what a registration has observed.
@@ -684,10 +682,12 @@ struct _Poller(Movable):
         while len(self._descriptors) > 1:
             _ = self._descriptors.pop()
         self._slots.clear()
-        for i in range(len(self._entries)):
+        var i = self._active.head
+        while i >= 0:
             if self._shared[].at(i)[].load[ordering=Ordering.relaxed]() & _LOW_BITS == UInt64(_ARMED):
                 self._descriptors.append(PollFd(self._entries[i].fd, self._entries[i].interest))
                 self._slots.append(i)
+            i = self._active.next(i)
 
     def _wait(mut self, timeout: Optional[Duration]) raises OSError -> Bool:
         """Poll until something is ready or the timeout expires; True on expiry."""
@@ -745,17 +745,20 @@ struct _Poller(Movable):
             return
         self._retired = True
         self._dirty = True
-        _retire(self._entries, self._shared, self._armed)
+        _retire(self._entries, self._active, self._shared, self._armed)
 
 
-def _retire(mut entries: List[_Entry], shared: Pointer[_RegistrationWords, MutUntrackedOrigin], mut armed: Int):
+def _retire(mut entries: List[_Entry], active: _OrderedSlots[True], shared: Pointer[_RegistrationWords, MutUntrackedOrigin], mut armed: Int):
     """Mark armed registrations closed and notify their signals, once.
 
     A registration another thread released meanwhile keeps its released word
     and is not notified; the owner's sweep or destruction removes it.
     """
     var signals = List[Signal]()
-    for i in range(len(entries)):
+    var index = active.head
+    while index >= 0:
+        var i = index
+        index = active.next(i)
         var word = shared[].at(i)
         var current = word[].load[ordering=Ordering.relaxed]()
         if current & _LOW_BITS != UInt64(_ARMED):

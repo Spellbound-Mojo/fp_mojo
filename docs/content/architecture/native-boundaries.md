@@ -13,6 +13,21 @@ the existing design. They are historical evidence, not a claim that every
 defect persists in Mojo 1.3. New native features do not broaden the library's
 supported API without a separate review.
 
+## Generating selected Pipeline methods
+
+`scripts/generate_context.py` constructs the Pipeline and both effect fold
+stages in one pass. A fold source pairs the carrier type with the expression
+that consumes it. The family selects that pair before the generator builds
+the callback signature. A seeded stage already owns the selected source.
+Library predicates and borrowed views keep their existing carrier contract.
+
+A raising thin pointer contributes its native error at its position in the
+argument list. The generator builds each compatibility constraint and the
+next selected error together. Both the returned Pipeline and its constructor
+use that selection. Closures keep the selected signature, and a stored
+Result failure remains independent. The generated-overloads test compares
+the complete rendered file with the checked-in source.
+
 ## Mojo 1.3 list element origins
 
 Stable Mojo 1.3.0 (`421b1046`) rejected both compile-only probes below at the

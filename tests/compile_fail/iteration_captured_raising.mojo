@@ -1,5 +1,5 @@
-# error: no matching function in call to 'map'
-# error: no matching function in call to 'scan_left'
+# error: @14 no matching function in call to 'map'
+# error: @15 no matching function in call to 'scan_left'
 from fp.iteration import map, scan_left
 from std.iter import iter
 

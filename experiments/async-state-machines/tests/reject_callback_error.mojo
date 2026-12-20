@@ -1,4 +1,4 @@
-# error: constraint failed
+# error: @7 function instantiation failed
 # error: comptime assert _CallbackUnit[Self.C.Value] and Self.C.Error == Self.Error
 from std.memory import ArcPointer
 from callbacks import Register

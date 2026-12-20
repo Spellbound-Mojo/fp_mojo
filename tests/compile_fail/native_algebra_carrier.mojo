@@ -1,5 +1,5 @@
-# error: no matching function
-# error: MapCompatible
+# error: @10 no matching function in call to 'map'
+# error: MapContract[
 from fp.algebra import map, OptionalFamily
 
 def twice(value: Int) -> Int:

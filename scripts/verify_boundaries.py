@@ -9,10 +9,9 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
-import re
 
 from fp_tools.artifacts import library_inputs, library_binding, audit_library_binding
-from fp_tools.cases import CompileCase, audit_case, execute_case
+from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
 from fp_tools.library import precompile
 from fp_tools.runs import RunContext
 from fp_tools.runtime import ROOT, accepted, positive_int, write_json
@@ -30,7 +29,7 @@ def inventory(filter_=""):
                 or filter_ not in stem
             ):
                 continue
-            errors = tuple(re.findall(r"^# error: (.+)$", path.read_text(), re.M))
+            errors = rejection_markers(path)
             if bool(errors) != (folder == "compile_fail"):
                 raise ValueError(f"Fixture diagnostics disagree with directory: {path}")
             paths.append((str(path.relative_to(ROOT)), errors))

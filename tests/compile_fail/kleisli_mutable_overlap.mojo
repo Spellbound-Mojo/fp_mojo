@@ -1,4 +1,4 @@
-# error: alias
+# error: @20 aliasing values passed mutably
 from fp.functions import kleisli
 from fp.algebra import ResultFamily, OptionalFamily, ListFamily
 from fp.data import Result, Ok
@@ -18,3 +18,4 @@ def main():
     var first = chain.call_mut(1)
     var second = chain.call_mut(2)
     _ = (first^, second^)
+# error: @20 aliasing values passed mutably

@@ -263,7 +263,7 @@ results on the release toolchain.
 | `src/fp/` | The library, one directory per public package plus `_internal` |
 | `tests/runtime/`, `ownership/`, `laws/`, `integration/` | Programs with a `main` that assert their results |
 | `tests/benchmarks/` | Programs that time library code against hand-written loops; the suite reports them as diagnostics |
-| `tests/compile_fail/` | Programs that must be rejected, with `# error:` lines naming the expected diagnostics |
+| `tests/compile_fail/` | Programs that must be rejected, with `# error:` lines naming the [expected diagnostics](../architecture/verification.md#rejection-diagnostics) |
 | `tests/tooling/` | Python unit tests for the scripts |
 | `scripts/` | Test, build, measurement and documentation tooling, and the generator of plain-function `pipe`, `flow`, `compose`, `match` and `rewrite` overloads (`python scripts/generate_plain_overloads.py`; `--check` reports drift). Capture and selected Pipeline signatures use `generate_capture.py` and `generate_context.py`; tooling tests check their generated output |
 | `docs/content/` | This site's pages; navigation is in `mkdocs.yml` |

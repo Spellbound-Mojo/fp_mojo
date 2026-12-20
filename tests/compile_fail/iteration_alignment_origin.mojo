@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: @9 cannot implicitly convert
 from fp.iteration import align, pad_zip
 from std.iter import iter
 
@@ -13,3 +13,5 @@ def check(anchor: List[Int]):
 def main():
     var anchor: List[Int] = [1,2]
     check(anchor)
+# error: @12 cannot implicitly convert
+# error: origin_of(local)

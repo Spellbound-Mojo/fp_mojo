@@ -1,6 +1,6 @@
-# error: invalid call to 'selected_again'
-# error: invalid call to 'present_again'
-# error: invalid call to 'expanded_again'
+# error: @50 invalid call to 'selected_again'
+# error: @51 invalid call to 'present_again'
+# error: @52 invalid call to 'expanded_again'
 from fp.iteration import FilterIterator, FilterMapIterator, FlatMapIterator, filter, filter_map, flat_map, collect_list
 from std.iter import Iterator, IterableOwned, iter, next
 

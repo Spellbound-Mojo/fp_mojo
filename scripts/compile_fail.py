@@ -6,11 +6,10 @@ first failing compiler phase. Contracts are reconstructed independently.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import os
-import re
 import sys
 import uuid
 
-from fp_tools.cases import CompileCase, execute_case
+from fp_tools.cases import CompileCase, execute_case, rejection_markers
 from fp_tools.library import add_library_arguments, library_include
 from fp_tools.artifacts import library_inputs, library_binding
 from fp_tools.runs import RunContext
@@ -37,7 +36,7 @@ def main():
     include, package = library_include(args, run.folder)
     library_before = library_inputs(include)
     cases = [CompileCase.from_source(path, int(args.optimization), include=include, werror=args.werror,
-                                     reject=tuple(re.findall(r'^# error: (.+)$', (ROOT / path).read_text(), re.M)),
+                                     reject=rejection_markers(ROOT / path),
                                      compile_timeout=args.compile_timeout)
              for path in declared]
     print(run.host['compiler'], f'- {len(cases)} fixtures against {include}', flush=True)

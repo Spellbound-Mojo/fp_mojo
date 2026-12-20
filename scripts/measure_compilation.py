@@ -7,10 +7,9 @@ Stop at the first failure.
 import argparse
 from dataclasses import asdict
 from pathlib import Path
-import re
 import uuid
 
-from fp_tools.cases import CompileCase, audit_case, execute_case
+from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
 from fp_tools.artifacts import library_inputs, library_binding
 from fp_tools.runtime import (ROOT, binary_directory, environment, input_changes,
                               inputs, positive_int, reserve_output, write_json)
@@ -36,7 +35,7 @@ def main():
                   library_inputs=library_before)
     for index, source in enumerate(args.sources):
         path = ROOT/source
-        rejected = (tuple(re.findall(r'^# error: (.+)$', path.read_text(), re.M))
+        rejected = (rejection_markers(path)
                     if path.resolve().parent.name == 'compile_fail' else None)
         case = CompileCase.from_source(source, args.level, include=args.include,
                                        compiler_threads=args.threads, measured=True, cold_cache=True,

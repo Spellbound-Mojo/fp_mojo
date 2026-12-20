@@ -11,7 +11,7 @@ from std.time import monotonic
 from fp._internal.os import OSThread, Pipe
 from fp._internal.time import Duration
 from fp._internal.waking import Signal
-from fp.effects._async.polling import READ_INTEREST, _Interrupter, _Poller
+from fp.effects._async.polling import READ_INTEREST, _Interrupter, _Poller, _Registration
 
 
 def per_operation(label: String, start: Int, count: Int):
@@ -43,7 +43,34 @@ def pong_body(state: Pointer[Pong, MutAnyOrigin]) abi("C") -> Optional[Pointer[N
     return None
 
 
+def churn(peak: Int) raises:
+    """Keep one descriptor live while repeatedly replacing a second watch."""
+    var pipe = Pipe.open_self_pipe()
+    var signal = Signal()
+    var poller = _Poller()
+    var handles = List[_Registration]()
+    for _ in range(peak):
+        var registered = poller.register(pipe.read_end.fd, READ_INTEREST, signal)
+        handles.append(registered.take())
+    for i in range(1, peak):
+        _ = poller.deregister(handles[i])
+    comptime rounds = 20_000
+    var start = Int(monotonic())
+    for _ in range(rounds):
+        var registered = poller.register(pipe.read_end.fd, READ_INTEREST, signal)
+        var handle = registered.take()
+        _ = poller.poll(Duration())
+        if not poller.deregister(handle):
+            abort("lost registration")
+    per_operation(String("register/poll/deregister, peak ", peak), start, rounds)
+    _ = poller.deregister(handles[0])
+    _ = poller^
+    _ = pipe^
+
+
 def main() raises:
+    churn(2)
+    churn(16_384)
     comptime count = 1_000_000
     var poller = _Poller()
     var zero = Duration()

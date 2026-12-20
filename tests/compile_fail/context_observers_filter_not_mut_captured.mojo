@@ -1,6 +1,6 @@
-# error: no matching method
+# error: @8 no matching method
 from fp.functions import pipeline
-def main() raises Int:
+def main():
     var calls = 0
     def callback(mut value: String) raises Int {mut calls} -> Bool:
         calls += 1

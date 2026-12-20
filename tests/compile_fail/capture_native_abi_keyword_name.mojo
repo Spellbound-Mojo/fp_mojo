@@ -1,4 +1,4 @@
-# error: function type conversions between closures not supported yet
+# error: @9 TODO: function type conversions between closures not supported yet
 # Mojo 1.2 also rejects this conversion without fp; the stored pointer's
 # homogeneous keyword pack must be named kwargs in its explicit native type.
 from fp.data import Capture

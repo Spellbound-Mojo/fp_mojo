@@ -11,7 +11,7 @@ from std.time import monotonic, sleep
 from fp._internal.os import OSThread, Pipe, is_nonblocking, thread_cpu_nanoseconds, write
 from fp._internal.time import Duration
 from fp._internal.waking import Signal
-from fp.effects._async.polling import READ_INTEREST, WRITE_INTEREST, _Interrupter, _Poller, _PollResult, _Registration
+from fp.effects._async.polling import READ_INTEREST, WRITE_INTEREST, _Interrupter, _Poller, _PollResult, _Registration, _release_registration
 from fp.effects._async.scheduling.random import _Random
 
 comptime millisecond = 1_000_000
@@ -238,6 +238,34 @@ def write_readiness() raises:
     print("write readiness: waits while full, notified when writable")
 
 
+def sparse_registrations() raises:
+    var poller = _Poller()
+    var data = Pipe.open_self_pipe()
+    var signal = Signal()
+    var handles = List[_Registration]()
+    for _ in range(257):
+        handles.append(poller.register(data.read_end.fd, READ_INTEREST, signal).value())
+    # Remove neighbours in both orders, including the head and tail.
+    for offset in range(2):
+        for i in range(offset, len(handles), 2):
+            if i != 127:
+                check(poller.deregister(handles[i]), "sparse removal")
+    for _ in range(200):
+        var handle = poller.register(data.read_end.fd, READ_INTEREST, signal).value()
+        check(poller.readiness(handles[handle.index]).stale(), "old generation stays stale")
+        handles[handle.index] = handle
+    _ = poller.poll(Duration())
+    check(len(poller._slots) == 201, "each armed descriptor appears once")
+    for i in range(1, len(poller._slots)):
+        check(poller._slots[i - 1] < poller._slots[i], "descriptor order survives reuse")
+    for index in poller._slots:
+        _ = _release_registration(poller.shared(), handles[index])
+    _ = poller.poll(Duration())
+    check(not poller.has_registrations() and not poller.needs_poll(), "sweep removes adjacent releases")
+    _ = poller^
+    _ = data^
+
+
 def removal_and_stale_handles() raises:
     var poller = _Poller()
     var data = Pipe.open_self_pipe()
@@ -405,6 +433,7 @@ def main() raises:
     read_readiness()
     write_readiness()
     removal_and_stale_handles()
+    sparse_registrations()
     close_during_poll()
     close_on_owner()
     close_racing_interrupts(100 * scale)

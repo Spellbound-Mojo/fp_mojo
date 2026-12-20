@@ -213,13 +213,16 @@ class EffectReduction:
     def searching(self):
         return self.accumulation == "present"
 
-    def bind(self, family, source, element, callback, build, result, *,
-             accumulator="", initial="", monoid="", retained=""):
+    def contract(self, family, source, callback, *, monoid=""):
         # Public contracts describe the original callback. The execution plan
         # may then wrap it for retention or accumulation without changing that
         # admission identity.
         contract_arguments = [family, *([monoid] if self.mapped else []), source, callback]
-        contract = f"{self.contract_name}[{', '.join(contract_arguments)}]"
+        return f"{self.contract_name}[{', '.join(contract_arguments)}]"
+
+    def bind(self, family, source, element, callback, build, result, *,
+             accumulator="", initial="", monoid="", retained=""):
+        contract = self.contract(family, source, callback, monoid=monoid)
         # The caller supplies the exact retention alias used by its admission
         # surface. Both aliases delegate to the same existing runtime owner.
         if self.accumulation == "bool":

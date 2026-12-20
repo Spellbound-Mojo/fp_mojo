@@ -1,6 +1,6 @@
-# error: use of uninitialized value 'predicate'
-# error: use of uninitialized value 'optional'
-# error: use of uninitialized value 'expand'
+# error: @15 use of uninitialized value 'predicate'
+# error: @19 use of uninitialized value 'optional'
+# error: @23 use of uninitialized value 'expand'
 from fp.iteration import filter, filter_map, flat_map
 from std.iter import iter
 

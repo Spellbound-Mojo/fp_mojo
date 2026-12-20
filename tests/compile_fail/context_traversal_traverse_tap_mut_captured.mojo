@@ -1,7 +1,7 @@
-# error: no matching method
+# error: @9 no matching method
 from fp.functions import pipeline
 from fp.algebra import OptionalFamily
-def main() raises Int:
+def main():
     var calls = 0
     def callback(mut value: String) raises Int {mut calls} -> Optional[Bool]:
         calls += 1

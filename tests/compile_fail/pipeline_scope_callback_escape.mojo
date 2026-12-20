@@ -1,4 +1,4 @@
-# error: origin
+# error: @14 cannot implicitly convert
 from fp.functions import pipeline
 from fp.effects import Reader, ask
 from fp.callables import BorrowCallable
@@ -13,3 +13,4 @@ def escape() -> R.Localized[R.Asked,Shift[ImmUntrackedOrigin]]:
     var amount = 2
     return pipeline(ask[R]()).local(Shift(Pointer(to=amount))).get()
 def main(): _ = escape()
+# error: Shift[origin_of(amount)]

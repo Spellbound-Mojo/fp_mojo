@@ -37,8 +37,8 @@ struct _NoMemo(Copyable, Movable):
         pass
 
 
-comptime _MemoWord[memoize: Bool]: Value = Int if memoize else _NoMemo
-"""One machine word (`Int`) when `memoize` is True, or zero bytes (`_NoMemo`) when False."""
+comptime _MemoWord[memoize: Bool, Word: Value = Int]: Value = Word if memoize else _NoMemo
+"""One machine word (default `Int`) when `memoize` is True, or zero bytes (`_NoMemo`) when False."""
 
 
 struct _MemoTable[V: Copyable & Deinitable](Movable):
@@ -323,44 +323,51 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         self._gen = UInt32(1)
 
     @always_inline
-    def get(self, a: UInt64, b: UInt64) -> Optional[Self.V]:
+    def _slot(self, a: UInt64, b: UInt64) -> Int:
+        """The matching live slot or first vacant slot in this generation."""
         var mask = self._cap - 1
         var idx = _gen_memo_slot(a, b, self._shift)
-        var gen = self._gen
-        while self._stamps.unsafe_offset(idx)[] == gen:
+        while self._stamps.unsafe_offset(idx)[] == self._gen:
             if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
-                return Optional(self._vals.unsafe_offset(idx)[].copy())
+                break
             idx = (idx + 1) & mask
+        return idx
+
+    @always_inline
+    def get(self, a: UInt64, b: UInt64) -> Optional[Self.V]:
+        var idx = self._slot(a, b)
+        if self._stamps.unsafe_offset(idx)[] == self._gen:
+            return Optional(self._vals.unsafe_offset(idx)[].copy())
         return None
 
     @always_inline
     def contains(self, a: UInt64, b: UInt64) -> Bool:
-        var mask = self._cap - 1
-        var idx = _gen_memo_slot(a, b, self._shift)
-        var gen = self._gen
-        while self._stamps.unsafe_offset(idx)[] == gen:
-            if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
-                return True
-            idx = (idx + 1) & mask
-        return False
+        return self._stamps.unsafe_offset(self._slot(a, b))[] == self._gen
+
+    @always_inline
+    def _store[replace: Bool](mut self, a: UInt64, b: UInt64, var value: Self.V) -> Bool:
+        var idx = self._slot(a, b)
+        var fresh = self._stamps.unsafe_offset(idx)[] != self._gen
+        if not fresh and not replace:
+            return False
+        if fresh and self._len * 10 >= self._cap * 7:
+            self._grow()
+            idx = self._slot(a, b)
+        # Both stale and replaced entries own an initialized value.
+        if self._stamps.unsafe_offset(idx)[] != UInt32(0):
+            self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
+        if fresh:
+            self._stamps.unsafe_offset(idx)[] = self._gen
+            self._ka.unsafe_offset(idx)[] = a
+            self._kb.unsafe_offset(idx)[] = b
+            self._len += 1
+        self._vals.unsafe_offset(idx).unsafe_write(value^)
+        return fresh
 
     @always_inline
     def put(mut self, a: UInt64, b: UInt64, var value: Self.V):
-        if self._len * 10 >= self._cap * 7:
-            self._grow()
-        var mask = self._cap - 1
-        var idx = _gen_memo_slot(a, b, self._shift)
-        var gen = self._gen
-        while self._stamps.unsafe_offset(idx)[] == gen:
-            if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
-                self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
-                self._vals.unsafe_offset(idx).unsafe_write(value^)
-                return
-            idx = (idx + 1) & mask
-        if self._stamps.unsafe_offset(idx)[] != UInt32(0):
-            self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
-        self._stamps.unsafe_offset(idx)[] = gen
-        self._ka.unsafe_offset(idx)[] = a
-        self._kb.unsafe_offset(idx)[] = b
-        self._vals.unsafe_offset(idx).unsafe_write(value^)
-        self._len += 1
+        _ = self._store[True](a, b, value^)
+
+    @always_inline
+    def insert_if_absent(mut self, a: UInt64, b: UInt64, var value: Self.V) -> Bool:
+        return self._store[False](a, b, value^)

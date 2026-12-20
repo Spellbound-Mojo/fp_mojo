@@ -1,4 +1,4 @@
-# error: constraint failed
+# error: @14 function instantiation failed
 # error: comptime assert Self.Item == ControlFlow[Self.Value, Self.F.Arg]
 from fp.callables import MutableUnary
 from fp.data import ControlFlow, Break

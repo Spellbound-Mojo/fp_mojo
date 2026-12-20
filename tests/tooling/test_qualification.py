@@ -15,7 +15,7 @@ class QualificationTests(unittest.TestCase):
         good = dict(timeout=False, crashed=False, exit_code=0, stdout='', stderr='')
         self.assertTrue(accepted(good))
         self.assertFalse(accepted(good, ['expected error']))
-        bad = good | dict(exit_code=1, stderr='expected error')
+        bad = good | dict(exit_code=1, stderr='x.mojo:3:4: error: expected error')
         self.assertTrue(accepted(bad, ['expected error']))
         self.assertFalse(accepted(bad, []))
         self.assertFalse(accepted(bad, ['']))
@@ -27,6 +27,40 @@ class QualificationTests(unittest.TestCase):
             for fatal in ('LLVM ERROR: synthetic', 'Assertion x failed', 'Segmentation fault'):
                 self.assertFalse(accepted(bad | {stream: 'expected error\n' + fatal}, ['expected error']))
         self.assertFalse(accepted({}))
+
+    def test_rejection_diagnostics(self):
+        fixture = 'tests/origin.mojo'
+        error = '<PROJECT>/tests/origin.mojo:8:5: error: failed conversion\n'
+        note = 'src/owner.mojo:5:4: note: mismatched types\n'
+
+        def check(output, *expected):
+            return accepted(dict(timeout=False, crashed=False, exit_code=1,
+                                 stdout='', stderr=output), expected, source=fixture)
+
+        self.assertTrue(check(error + note, '@8 failed conversion', 'mismatched types'))
+        self.assertFalse(check(error + '    # error: origin\n', 'origin'))
+        self.assertFalse(check(note, 'mismatched types'))
+        self.assertFalse(check(error + note, '@8 mismatched types'))
+        self.assertFalse(check(error, '@7 failed conversion'))
+        self.assertFalse(check(error.replace('tests/', 'elsewhere/'), 'failed conversion'))
+        self.assertFalse(check(error.replace('tests/', 'elsewhere/'), '@8 failed conversion'))
+        self.assertFalse(check(error + error, '@8 failed conversion'))
+        self.assertFalse(check(error + error, 'failed conversion'))
+        other = error.replace(':8:', ':10:').replace('failed conversion', 'wrong type')
+        self.assertTrue(check(error + other, '@8 failed conversion', '@10 wrong type'))
+        self.assertFalse(check(error, '@8 failed conversion', '@10 wrong type'))
+        self.assertFalse(check(error + 'lib.mojo:1:9: error: TODO: unsupported\n', 'failed conversion'))
+        todo = error.replace('failed conversion', 'TODO: unsupported')
+        self.assertFalse(check(todo, 'unsupported'))
+        self.assertFalse(check(todo, '@8 TODO: unsup'))
+        self.assertTrue(check(todo, '@8 TODO: unsupported'))
+        assertion = 'comptime assert Self.X == Self.Y'
+        failed = error + 'lib.mojo:3:7: note: constraint failed: \n    ' + assertion
+        self.assertTrue(check(failed, '@8 failed conversion', assertion))
+        self.assertFalse(check(error + note + '    ' + assertion, assertion))
+        self.assertFalse(check(failed, 'Self.X'))
+        self.assertFalse(check(failed, assertion + ' and True'))
+        self.assertFalse(check('mojo: error: failed to parse', 'failed to parse'))
 
     def test_process_and_timeout(self):
         with tempfile.TemporaryDirectory(dir=ROOT / '.cache') as folder:

@@ -32,6 +32,26 @@ comment lines; `pixi run compile-fail` compiles each one separately, requires
 each diagnostic, checks the useful cause rather than exact compiler wording, and
 never executes a program the compiler unexpectedly accepts.
 
+### Rejection diagnostics
+
+A fixture normally expects one primary error in its own source file. Each `# error: text` marker
+matches a substring of an error or note message. A filename, source listing
+or compiler exit message cannot satisfy that check. Both the runner and the
+independent audit read the markers from the fixture.
+
+Use `# error: @12 cannot implicitly convert` to require a primary error
+on line 12 of the fixture itself. Count lines from one, including comments.
+A fixture that deliberately tests several failures needs one such marker per
+primary in diagnostic order. Additional text markers can check details such
+as the two incompatible origins. Unexpected primary errors fail the check.
+
+Two cases need more precise evidence. An empty `constraint failed:` note
+can identify the failed assertion by the exact `comptime assert ...` line
+immediately below it. A marker for this case must name the full assertion.
+A compiler `TODO:` diagnostic counts only when a fixture explicitly pins
+the complete limitation message and its source line. This keeps a failed
+closure conversion from concealing a separate ownership failure.
+
 ## Import routes and optimization levels
 
 Library code is checked four ways: importing the source tree (`-I src`) and

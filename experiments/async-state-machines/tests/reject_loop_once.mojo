@@ -1,4 +1,4 @@
-# error: constraint failed
+# error: @14 function instantiation failed
 # error: comptime assert RepeatableUnary[Self.F]
 from fp.callables import OnceUnary
 from fp.data import ControlFlow, Break

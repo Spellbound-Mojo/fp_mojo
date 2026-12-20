@@ -1,5 +1,5 @@
-# error: invalid call to 'pipe': lacking evidence to prove correctness
-from fp.functions import as_unary, pipe
+# error: @11 invalid call to 'pipe': lacking evidence to prove correctness
+from fp.functions import pipe
 from std.builtin.rebind import rebind_var
 
 
@@ -23,11 +23,9 @@ def label(var value: Int) raises Failure -> String:
     return String(value)
 
 
-def size(value: String) raises Failure -> Int: return value.byte_length()
+def size(var value: String) raises Failure -> Int: return value.byte_length()
 
 
 def main():
-    var a = as_unary(label)
-    var b = as_unary(size)
-    try: _ = forward(123, a, b)
+    try: _ = forward(123, label, size)
     except: pass

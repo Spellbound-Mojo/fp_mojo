@@ -1,4 +1,4 @@
-# error: no matching method in call to 'fold'
+# error: @12 no matching method in call to 'fold'
 from fp.data import Result, Ok
 
 def number(value: Int) raises Int -> Int:
@@ -7,6 +7,6 @@ def number(value: Int) raises Int -> Int:
 def text(value: Int) raises String -> Int:
     raise String("different")
 
-def main() raises Int:
+def main():
     var value = Result[Int, Int](Ok(1))
     _ = value.fold(number, text)

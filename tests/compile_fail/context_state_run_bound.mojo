@@ -1,5 +1,5 @@
-# error: invalid call to 'run': lacking evidence to prove correctness
-# error: RunCompatible
+# error: @12 invalid call to 'run': lacking evidence to prove correctness
+# error: identical(Produce[origin_of(first), origin_of(second)].Error,
 from context_state_run_support import Produce, Length, Continue
 from fp.effects import State, run
 

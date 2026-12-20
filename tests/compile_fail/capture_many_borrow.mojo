@@ -1,4 +1,4 @@
-# error: function type conversions
+# error: @8 TODO: function type conversions between closures not supported yet
 from fp.data import Capture
 
 def wrong(a: Int, var b: String, var c: Int) -> Int: return a+c

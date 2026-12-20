@@ -1,5 +1,5 @@
-# error: invalid call to 'run': lacking evidence to prove correctness
-# error: RunCompatible
+# error: @14 invalid call to 'run': lacking evidence to prove correctness
+# error: identical(Produce[origin_of(first)].Error, Pointer[Int, origin_of(second)])
 from context_reader_run_support import Produce, Once, Length
 from fp.effects import Reader, run
 from fp.algebra import ListFamily, traverse, map

@@ -1,5 +1,5 @@
-# error: invalid call to 'run': lacking evidence to prove correctness
-# error: RunCompatible
+# error: @22 invalid call to 'run': lacking evidence to prove correctness
+# error: constraint declared here needs evidence
 # error: origin_of(left["element"])
 # error: origin_of(right["element"])
 from fp.effects import ReaderT, ReaderAction, run

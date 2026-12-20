@@ -1417,6 +1417,32 @@ in one per call.
   another worker; see [timers and descriptors per
   worker](#timers-and-descriptors-per-worker).
 
+The owner keeps live indices in slot order with the same `_OrderedSlots`
+used for concurrent traversal. Descriptor rebuilds, release sweeps and
+close notifications visit only live indices. The poller restores a reused
+index between its previous neighbours. The free list is last-in, first-out,
+so any neighbour removed later has already returned. Traversal instead
+appends each reused index in launch order. Both operations take constant
+time, and only the owner touches the links. Storage follows peak occupancy.
+
+The churn case in `probes/poller_cost.mojo` keeps one watch and replaces a
+second on every nonblocking poll. Compare its two runs after peaks of 2 and
+16,384 registrations. Both runs have the same descriptor count during the
+timed loop.
+
+On a Linux x86-64 High RAM Colab instance with Mojo 1.3.0 at O3, three
+alternating runs of 20,000 cycles each gave these medians. The owner pays
+for maintaining the links even when all slots are occupied. The larger
+saving comes from skipping vacancies on a sparse poller.
+
+| Peak registrations | Before (ns/cycle) | With live indices (ns/cycle) |
+| ---: | ---: | ---: |
+| 2 | 350 | 396 |
+| 16,384 | 19,595 | 395 |
+
+These observations cover one descriptor watched twice on an idle host.
+They do not measure end-to-end throughput under real traffic.
+
 The `poller` client runs every cross-thread case on `OSThread`s:
 
 - interrupts racing a park, with randomized delays on both sides, a time

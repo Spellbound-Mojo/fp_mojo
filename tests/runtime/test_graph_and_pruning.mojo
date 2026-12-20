@@ -1,6 +1,7 @@
 """Tests for `borrowed_visit_memoized`, `should_descend`/`enter` pruning, `_SmallStack`, and `GraphView`/`GraphScratch`."""
 from std.testing import assert_equal, assert_false, assert_true
 import fp
+from fp.adt._memo import _GenMemoTable, _gen_memo_slot
 from fp.adt import (
     BorrowVisitor,
     Cases,
@@ -408,6 +409,25 @@ struct GpArenaPruneFold[o: ImmOrigin](GraphFoldHandler):
         return children[0] + children[1]
 
 
+@fieldwise_init
+struct GpCount(Movable):
+    var count: Int
+
+
+struct GpMoveFold(GraphFoldHandler):
+    comptime Node = Int
+    comptime Result = GpCount
+
+    def __init__(out self):
+        pass
+
+    def fold(mut self, node: Int, state: NoneType, children: Span[GpCount, _]) -> GpCount:
+        var total = 1
+        for i in range(len(children)):
+            total += children[i].count
+        return GpCount(total)
+
+
 struct GpArenaStringFold[o: ImmOrigin](GraphFoldHandler):
     """Non-trivial String result to verify GraphScratch generation clear/grow/deinit safety."""
     comptime Node = Int
@@ -502,6 +522,8 @@ def test_graph_view_and_scratch() raises:
     snodes.append(GpArenaNode(2, 1, 0, 0, 1))      # 2: app(0 at d=0 => 3, 1 at d=0 => 13) => 16
     snodes.append(GpArenaNode(2, 1, 0, 2, 1))      # 3: app(2 => 16, 1 => 13 cached!) => 29
     var sgv = GpArenaGraph[origin_of(snodes)](snodes)
+    var move_fold = GpMoveFold()
+    assert_equal(dag_fold(sgv, 3, move_fold).count, 7)
     var fscratch = GraphScratch[Int](64)
     var sf = GpArenaStatefulFold(snodes)
     assert_equal(dag_fold_memoized(sgv, 3, sf, UInt32(0), fscratch), 29)
@@ -572,7 +594,32 @@ def test_graph_view_and_scratch() raises:
     assert_equal(len(bscratch), 3)
 
 
+def test_memo_replacement() raises:
+    var table = _GenMemoTable[String]()
+    # Fill a single probe chain right up to the growth threshold.
+    var b = UInt64(0)
+    while table._len < 45:
+        if _gen_memo_slot(0, b, table._shift) == 0:
+            assert_true(table.insert_if_absent(0, b, String(b)))
+        b += 1
+    var capacity = table._cap
+    assert_false(table.insert_if_absent(0, 0, "ignored"))
+    assert_equal(table.get(0, 0).value(), "0")
+    table.put(0, 0, "changed")
+    assert_equal(table.get(0, 0).value(), "changed")
+    assert_equal(table._cap, capacity)
+    assert_equal(table._len, 45)
+    table.clear()
+    assert_false(table.contains(0, 0))
+    assert_true(table.insert_if_absent(0, 0, "fresh"))
+    table._gen = UInt32.max
+    table.clear()
+    assert_false(table.contains(0, 0))
+    assert_true(table.insert_if_absent(0, 0, "after reset"))
+
+
 def main() raises:
+    test_memo_replacement()
     test_borrowed_visit_memoized_and_pruning()
     test_fold_enter_pruning_and_smallstack_spillover()
     test_graph_view_and_scratch()

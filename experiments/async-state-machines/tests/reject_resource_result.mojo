@@ -1,4 +1,4 @@
-# error: cannot be converted from 'Span[Int, p]' to 'Span[Int, o]'
+# error: @14 cannot be converted from 'Span[Int, origin_of(_mlir_origin["element"])]' to 'Span[Int, o]'
 from state_machine import ScopedMachine, Step
 from fp.effects import IOContext, CancellationToken
 from foundation import success
