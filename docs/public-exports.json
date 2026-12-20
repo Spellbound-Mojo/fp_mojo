@@ -19709,40 +19709,40 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "7aebf34936a080f15584ea4c4c1c1ba20e53dcca3b483952b028c2b98eaec394",
-     "signature": "def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(*args: *Rs) raises E thin -> R ) -> Partial[R, E, TypeList.of[Trait=_Bound](), Rs]:"
+     "sha256": "0a5175aec8fde9d26d1c259eca8230a3fc538b98ea37b9c64b5aca6555806faf",
+     "signature": "def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(*args: *Rs) raises E thin -> R ) -> Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]:"
     },
     {
-     "sha256": "b805804a1384c8ddacec67121ad26754c2af16a2be938defe5656da255d5a751",
-     "signature": "def partial[A0: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, *args: *Rs) raises E thin -> R, a0: A0 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0](), Rs]:"
+     "sha256": "ef50a0d10cff73f33bc58f40a7f221cbf910e939f16238a263235dfdd272d4f4",
+     "signature": "def partial[A0: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, *args: *Rs) raises E thin -> R, a0: A0 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0](), Rs]:"
     },
     {
-     "sha256": "5d292b532e25c747d61793ea38e8ae672244ea28a0f2f3afb9d91630da75a14f",
-     "signature": "def partial[A0: _Bound, A1: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, *args: *Rs) raises E thin -> R, a0: A0, a1: A1 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1](), Rs]:"
+     "sha256": "c2756d0874e8c76840bd86d9a9ba0ded6e4c0df7b5729ce6f4898a51b474979a",
+     "signature": "def partial[A0: _Bound, A1: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, *args: *Rs) raises E thin -> R, a0: A0, a1: A1 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1](), Rs]:"
     },
     {
-     "sha256": "312707f1e9eb5959dca154380ca84fba0f609164169087dbd90c2b7259b0d7c0",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2](), Rs]:"
+     "sha256": "5e6926eb4498efdad09a90fc298c73565a2a583a03b798c42d78785b30a4e1c1",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2](), Rs]:"
     },
     {
-     "sha256": "e22a8cb01cab5f36047c84cce932264477b97fd0884c31c37b508e896b425cbf",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3](), Rs]:"
+     "sha256": "67907008d3b2172f463d7fa32b3281ce195ce11a5b49b644e1e7568e20a33f8d",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3](), Rs]:"
     },
     {
-     "sha256": "89fc57536c66b20cb556f936784f1289c3064ab2d7a7eb71fda178abe5f9bdd7",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]:"
+     "sha256": "be0a51c1920fb6e8f3b6bf423479e0b9e1640afe50f222d69e4fa376f1ad04ae",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]:"
     },
     {
-     "sha256": "e1bb5644a4c48c5f2661e4f0718d4df5f213f8f5d6342e0b355432d1c331a139",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]:"
+     "sha256": "e5f10e81ee4ca0e6b099bb6c318e19d56546867dd8074d5512775fd89acdea6d",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]:"
     },
     {
-     "sha256": "39388d0a50a4de3f35fb897ef5c63253149c21ac7a3e666c73f39340d0c67a1c",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]:"
+     "sha256": "bea8a7ffb9984e3c274c2d6e1560111b38d08bf989d068b91596a5750f74659c",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]:"
     },
     {
-     "sha256": "77a673d961250457dcbf46c6264f7de527aa692be0915262f11318cbbcae38d7",
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, A7: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, var a7: A7, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7 ) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]:"
+     "sha256": "6187d252d11751aeeb062ae608d8fcdc8b76c801725df59b032972ba07b74c8a",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, A7: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //]( function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, var a7: A7, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7 ) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]:"
     }
    ],
    "provider": "functions/partial"

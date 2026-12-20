@@ -48,8 +48,8 @@ def exercise[route: Int](fail: Bool) raises:
         assert_equal(carry.value,7 if route >= 3 else 10)
     assert_equal(payloads[].drops[1],1)
 
-def external(owner: List[Int]) -> Span[Int,origin_of(owner)]:
-    return fori_loop(0,3,Keep[origin_of(owner)](0),Span(owner))
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    return fori_loop(0,3,Keep[type_of(Span(owner)).origin](0),Span(owner))
 
 def main() raises:
     for fail in [False,True]:

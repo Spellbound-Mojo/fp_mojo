@@ -1,10 +1,10 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.functions import pipeline, kleisli
 from fp.algebra import ResultFamily
 from fp.data import Result, Err
 
-def wrong(owner: List[Int], other: List[Int]) -> Result[Int, Span[Int, origin_of(other)]]:
+def wrong(owner: List[Int], other: List[Int]) -> Result[Int, type_of(Span(other))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def retry(var reason: String) {view} -> Result[Int, View]: return Err(view)

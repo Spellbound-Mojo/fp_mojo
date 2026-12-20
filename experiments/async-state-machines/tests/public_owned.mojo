@@ -38,9 +38,10 @@ def unopened(drops: ArcPointer[Int], calls: ArcPointer[Int]):
 
 
 def external[o: ImmOrigin](ref[o] owner: List[Int]):
+    comptime Payload = type_of(Span(owner))
     # The callback's origin is also the value's, so the IO's type keeps it.
-    var kept = run(IO[Span[Int, o], Int].delay(View(Span(owner))))
-    def first(var result: Span[Int, o]) -> Int:
+    var kept = run(IO[Payload, Int].delay(View(Span(owner))))
+    def first(var result: Payload) -> Int:
         return result[0]
     var value = fold_outcome(kept^, first, failure, canceled)
     check(value == 42, "result retains the independent external origin")

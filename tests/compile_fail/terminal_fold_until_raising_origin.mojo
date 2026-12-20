@@ -1,13 +1,13 @@
 # error: invalid call to 'fold_until': lacking evidence to prove correctness
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.iteration import fold_until
 from fp.data import ControlFlow, Break
 from std.iter import iter
 
-def escape(first: List[Int]) raises Error -> Span[Int, origin_of(first)]:
+def escape(first: List[Int]) raises Error -> type_of(Span(first)):
     var local: List[Int] = [22]
     var a = Span(first)
-    var b: Span[Int, ImmOrigin(origin_of(local))] = Span(local)
+    var b = Span(local).as_imm()
     comptime A = type_of(a)
     comptime B = type_of(b)
     def step(var acc: A, var item: Int) raises Error {b} -> ControlFlow[B, A]:

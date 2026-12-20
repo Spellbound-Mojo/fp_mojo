@@ -17,7 +17,7 @@ struct Change[a: ImmOrigin, b: ImmOrigin](OnceUnary):
     comptime Out = Optional[Span[Int, Self.b]]
     def call_once(deinit self, var log: Self.Arg) -> Self.Out: return self.other^
 def bad(left: List[Int], right: List[Int]):
-    comptime W = Writer[Log[origin_of(left)]]
+    comptime W = Writer[Log[type_of(Span(left)).origin]]
     comptime C = LiftCensor[ReaderT[W, Int], W]
-    _ = censor[C](tell[C](Optional(Span(left))), Change[origin_of(left), origin_of(right)](Optional(Span(right))))
+    _ = censor[C](tell[C](Optional(Span(left))), Change[type_of(Span(left)).origin, type_of(Span(right)).origin](Optional(Span(right))))
 def main(): bad([1], [2])

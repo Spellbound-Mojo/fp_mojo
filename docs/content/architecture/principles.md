@@ -95,8 +95,9 @@ Some words have deliberately narrow meanings:
 
 ## Compiler pin
 
-The library is pinned to one exact compiler, Mojo 1.2.0, through
-Pixi. The supported range grows only after the full verification gates pass on
+Each checkout pins one exact compiler through Pixi. See the
+[checkout instructions](../start/installation.md#work-from-a-checkout) for the
+branch pins. The supported range grows only after the full verification gates pass on
 a new compiler. Checking a newer compiler for new features or breakage never
 silently changes the compiler used to qualify a release. The upgrade procedure is
 in [native Mojo boundaries](native-boundaries.md#upgrading-the-compiler).

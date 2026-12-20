@@ -16,14 +16,14 @@ def discarded(ok: Bool) raises:
     assert_equal(state[].drops[2], Int(not ok))
 
 
-def views(values: List[Int], errors: List[Int], ok: Bool) -> Result[Span[Int, origin_of(values)], Span[Int, origin_of(errors)]]:
-    comptime E = Span[Int, origin_of(errors)]
+def views(values: List[Int], errors: List[Int], ok: Bool) -> Result[type_of(Span(values)), type_of(Span(errors))]:
+    comptime E = type_of(Span(errors))
     var source = Result[Int, E](Ok(1)) if ok else Result[Int, E](Err(Span(errors)))
     return source^.fill(Span(values))
 
 
-def discarded_view(errors: List[Int]) -> Result[NoneType, Span[Int, origin_of(errors)]]:
-    return Result[Int, Span[Int, origin_of(errors)]](Err(Span(errors))).void()
+def discarded_view(errors: List[Int]) -> Result[NoneType, type_of(Span(errors))]:
+    return Result[Int, type_of(Span(errors))](Err(Span(errors))).void()
 
 
 def main() raises:

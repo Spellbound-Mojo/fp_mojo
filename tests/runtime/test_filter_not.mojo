@@ -285,8 +285,8 @@ def filter_not_errors() raises:
 
 
 def filter_not_origins(anchor: List[Int]) raises:
-    var views: List[Span[Int, origin_of(anchor)]] = [Span(anchor)]
-    def filter_not_empty(value: Span[Int, origin_of(anchor)]) {anchor} -> Bool:
+    var views: List[type_of(Span(anchor))] = [Span(anchor)]
+    def filter_not_empty(value: type_of(Span(anchor))) {anchor} -> Bool:
         return len(value) == 0
     var kept = pipeline(views^).filter_not(filter_not_empty).get()
     assert_equal(kept[0][0], 11)

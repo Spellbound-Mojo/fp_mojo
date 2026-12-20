@@ -16,7 +16,7 @@ waits for the supervisor fiber, which drains its scope as any owner does. A
 canceled, and its program never runs. The stop request is a
 `CancellationToken`, an atomic flag and a signal that are safe from any thread.
 """
-from std.memory import ArcPointer
+from std.memory import MutOpaquePointer, ArcPointer
 from fp._internal.erased import _Erased
 from std.builtin.rebind import downcast
 from fp.callables.protocols import UnaryContract, OnceUnary

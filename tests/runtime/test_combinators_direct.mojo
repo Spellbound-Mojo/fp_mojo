@@ -118,7 +118,7 @@ def direct_folded[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator,
 def direct_origins(anchor: List[Int]) raises:
     assert_equal(collect_list(map(iter(anchor), combinator_square)), [121, 144])
     var calls = 0
-    def view(var value: Int) {mut calls, anchor} -> Span[Int, origin_of(anchor)]:
+    def view(var value: Int) {mut calls, anchor} -> type_of(Span(anchor)):
         calls += 1
         return Span(anchor)
     var mapped = direct_mapped(view, iter(range(2)))

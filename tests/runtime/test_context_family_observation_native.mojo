@@ -28,8 +28,7 @@ def effected(value: Int) raises Never -> Result[String,Int]: return Err(value + 
 def raised(value: Int) raises Int -> Int: raise value + 2
 
 
-def origins(owner: List[Int]) raises:
-    var view = Span(owner)
+def origins[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     def inspect(value: View) -> View: return value
     def effect(value: View) -> Result[NoneType,View]: return Err(value)
@@ -71,4 +70,5 @@ def main() raises:
         comptime assert type_of(error) == Int
         code = error
     assert_equal(code,6)
-    origins(List[Int]([3,7]))
+    var owner: List[Int] = [3, 7]
+    origins(owner, Span(owner))

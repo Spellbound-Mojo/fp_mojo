@@ -1,7 +1,7 @@
 # error: invalid call to 'writer': lacking evidence to prove correctness
 # error: CarrierCompatible
-# error: origin_of(left)
-# error: origin_of(right)
+# error: origin_of(left["element"])
+# error: origin_of(right["element"])
 from fp.effects import WriterT, writer
 from fp.algebra import ResultFamily, StringMonoid
 from fp.data import Result, Err

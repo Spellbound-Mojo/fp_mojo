@@ -11,7 +11,7 @@ struct EnvRaises(ReaderAction, Defaultable):
     comptime Env = List[Int]
     comptime Value = Int
     comptime Out[o: ImmOrigin] = Result[Int,String]
-    comptime Error[o: ImmOrigin] = Span[Int,o]
+    comptime Error[o: ImmOrigin] = Span[Int, List[Int]._InteriorOrigin[o]]
     def run[o: ImmOrigin](deinit self, ref[o] env: Self.Env) raises Self.Error[o] -> Self.Out[o]:
         raise Span(env)
 

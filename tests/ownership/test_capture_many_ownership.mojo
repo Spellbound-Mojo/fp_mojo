@@ -26,8 +26,7 @@ def forward[E: Movable & Deinitable, A: Movable & Deinitable,
 def views[T: Copyable & Deinitable](var first: T, var second: T, var third: T) raises T -> T:
     raise second^
 
-def origins(owner: List[Int]) raises:
-    var view = Span(owner)
+def origins[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     var pointer: def(var View, var View, var View) raises View thin -> View = views[View]
     var error = Capture[View].args(view, view, view).run(pointer)
@@ -78,4 +77,4 @@ def main() raises:
     _ = combined^
     assert_equal(drops[], 21)
     var owner: List[Int] = [3, 7]
-    origins(owner)
+    origins(owner, Span(owner))

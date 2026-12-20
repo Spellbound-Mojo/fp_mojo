@@ -16,9 +16,9 @@ from fp.callables._receiver import _SharedUnaryRef
 from fp.callables.products import _OptionalCell as _Cell
 
 
-comptime _AllShared[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.map[_Classify]().all_conforms_to[_SharedCapability]()
-comptime _AllMutable[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.map[_Classify]().all_conforms_to[_MutableCapability]()
-comptime _AllOnce[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.map[_Classify]().all_conforms_to[_OnceCapability]()
+comptime _AllShared[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Classify]().all_conforms_to[_SharedCapability]()
+comptime _AllMutable[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Classify]().all_conforms_to[_MutableCapability]()
+comptime _AllOnce[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Classify]().all_conforms_to[_OnceCapability]()
 
 
 def _stored_cell[index: Int, reverse: Bool, arity: Int, origin: Origin, *Fs: Movable & Deinitable](
@@ -63,7 +63,7 @@ struct _StoredExclusive[reverse: Bool, arity: Int, once: Bool, origin: MutOrigin
 @fieldwise_init
 struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
     CallContract,
-    Movable, Copyable where Fs.map[_Cell]().all_conforms_to[Copyable](),
+    Movable, Copyable where Fs.Map[_Cell]().all_conforms_to[Copyable](),
     ThunkContract where arity == 0,
     UnaryContract where arity == 1,
     BinaryContract where arity == 2,
@@ -103,9 +103,9 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         arity: The number of arguments the first stage takes: 0, 1 or 2.
         Fs: The stage types, in the order they were passed.
     """
-    comptime Cells = Self.Fs.map[_Cell]()
+    comptime Cells = Self.Fs.Map[_Cell]()
     comptime Stage[index: Int]: Movable & Deinitable = Self.Fs[Self.Fs.length - index - 1 if Self.reverse else index]
-    comptime Ordered = TypeList.tabulate[Self.Fs.length, Self.Stage[_]]()
+    comptime Ordered = TypeList.Tabulate[Self.Fs.length, Self.Stage[_]]()
     comptime Plan = _Plan[*Self.Ordered]
     comptime _HeadContract = downcast[Self.Stage[0], BinaryContract]
     comptime Arg: Movable & Deinitable = _StageIn[Self.Stage[0]]
@@ -119,7 +119,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
     @staticmethod
     def _validate() -> Bool:
         comptime assert Self.Fs.length >= 2, "composition: use flow or compose for zero or one component"
-        comptime assert Self.Fs.map[_Classify]().all_conforms_to[_OnceCapability](), "composition: unsupported component; use a Thunk, Unary or Binary value or as_unary, or pass only plain functions whose types line up"
+        comptime assert Self.Fs.Map[_Classify]().all_conforms_to[_OnceCapability](), "composition: unsupported component; use a Thunk, Unary or Binary value or as_unary, or pass only plain functions whose types line up"
         comptime assert _Arity[Self.Stage[0]] >= 0, "composition: the first stage must be a Thunk, Unary or Binary value or a native function promoted with as_unary, or every stage must be a plain function whose types line up"
         comptime assert Self.arity == _Arity[Self.Stage[0]], "composition: arity must match the first stage"
         comptime for index in range(1, Self.Fs.length):
@@ -142,7 +142,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         F if (index == 0 if Self.reverse != before else index == Self.Fs.length)
         else Self.Fs[index - 1 if Self.reverse != before else index]
     )
-    comptime _Extended[F: Movable & Deinitable, before: Bool] = TypeList.tabulate[Self.Fs.length + 1, Self._ExtendedStage[F, before, _]]()
+    comptime _Extended[F: Movable & Deinitable, before: Bool] = TypeList.Tabulate[Self.Fs.length + 1, Self._ExtendedStage[F, before, _]]()
     comptime _WithStage[F: Movable & Deinitable, before: Bool] = Composition[Self.reverse, _Arity[F] if before else Self.arity, *Self._Extended[F, before]]
     comptime _WithNext[F: Movable & Deinitable] = Self._WithStage[F, False]
     comptime _WithPrevious[F: Movable & Deinitable] = Self._WithStage[F, True]

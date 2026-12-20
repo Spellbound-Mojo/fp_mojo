@@ -129,7 +129,7 @@ def overloads():
         )
         doc = BIND_DOC.strip("\n") if n == 1 else f'    """{summary}"""'
         rows.append(
-            f"def partial[{', '.join(parameters)}](\n    {', '.join(args)}\n) -> Partial[R, E, TypeList.of[{bound}](), Rs]:\n"
+            f"def partial[{', '.join(parameters)}](\n    {', '.join(args)}\n) -> Partial[R, E, TypeList.Of[{bound}](), Rs]:\n"
             + doc
             + "\n"
             + "    return {function, Tuple("

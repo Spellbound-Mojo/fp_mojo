@@ -71,7 +71,7 @@ def errors() raises:
     _ = value^
     assert_equal(payloads[].drops[1], 1)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def external(owner: List[Int]) -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def project(value: Int) {view} -> View:

@@ -1,6 +1,6 @@
 # error: lacking evidence to prove correctness
-# error: origin_of(anchor)
-# error: origin_of(local)
+# error: origin_of(anchor["element"])
+# error: origin_of(local["element"])
 from fp.algebra import map2, ResultFamily, ValidationFamily, StringMonoid
 from fp.callables import OnceBinary
 from fp.data import Result, Ok

@@ -67,8 +67,8 @@ def view[T: Copyable & Deinitable](mut state: T, var fail: Bool) raises T -> T:
     return state.copy()
 
 
-def external(owner: List[Int]) -> List[Result[Span[Int, origin_of(owner)], Span[Int, origin_of(owner)]]]:
-    comptime V = Span[Int, origin_of(owner)]
+def external(owner: List[Int]) -> List[Result[type_of(Span(owner)), type_of(Span(owner))]]:
+    comptime V = type_of(Span(owner))
     var callback = Capture[V]().stateful(view[V], Span(owner))
     return pipeline[List[Bool]]([False, True]).map(callback^).get()
 

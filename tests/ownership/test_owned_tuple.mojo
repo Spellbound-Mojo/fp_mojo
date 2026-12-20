@@ -124,9 +124,9 @@ def construction_error() raises:
     assert_equal(state[].drops[3], 1)
 
 
-def views[route: Int](left: List[Int], right: List[Int], errors: List[Int], ok: Bool) -> Result[Tuple[Span[Int, origin_of(left)], Span[Int, origin_of(right)]], Span[Int, origin_of(errors)]]:
-    comptime L = Span[Int, origin_of(left)]
-    comptime E = Span[Int, origin_of(errors)]
+def views[route: Int](left: List[Int], right: List[Int], errors: List[Int], ok: Bool) -> Result[Tuple[type_of(Span(left)), type_of(Span(right))], type_of(Span(errors))]:
+    comptime L = type_of(Span(left))
+    comptime E = type_of(Span(errors))
     var source = Result[L, E](Ok(Span(left))) if ok else Result[L, E](Err(Span(errors)))
     comptime if route == 0:
         return pipeline(source^).tuple_right(Span(right)).get()

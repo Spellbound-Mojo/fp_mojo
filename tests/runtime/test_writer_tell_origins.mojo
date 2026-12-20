@@ -16,10 +16,10 @@ struct Views[o: ImmOrigin](Monoid):
 
 
 def borrowed(log: List[Int], payload: List[Int]) raises:
-    comptime L = Span[Int,origin_of(log)]
-    comptime P = Span[Int,origin_of(payload)]
+    comptime L = type_of(Span(log))
+    comptime P = type_of(Span(payload))
     comptime R = Reader[Int]
-    comptime W = WriterT[R,Views[origin_of(log)]]
+    comptime W = WriterT[R,Views[L.origin]]
     var value = writer[W,P](R.pure((Optional[L](),Span(payload))))
     var pending = pipeline(value^).tell(Optional(Span(log))).run()
     var result = pipeline(pending^).run(0)

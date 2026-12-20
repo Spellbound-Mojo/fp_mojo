@@ -40,7 +40,7 @@ def efg_raise() raises EFGenericFailure -> Optional[Int]: raise EFGenericFailure
 
 
 def efg_origins(anchor: List[Int]) raises:
-    comptime View = Span[Int, origin_of(anchor)]
+    comptime View = type_of(Span(anchor))
     def last(var first: View,var second: View) -> Optional[View]: return Optional(second)
     var values = List[View]()
     values.append(Span(anchor)); values.append(Span(anchor))

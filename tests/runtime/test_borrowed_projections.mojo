@@ -39,6 +39,6 @@ def main() raises:
 struct IndependentProjection[o: ImmOrigin](BorrowCallable):
     var values: Pointer[List[Int], Self.o]
     comptime Payload = Int
-    comptime Result = Span[Int, Self.o]
+    comptime Result = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def invoke(self, ref ignored: Int) -> Self.Result:
         return Span(self.values[])

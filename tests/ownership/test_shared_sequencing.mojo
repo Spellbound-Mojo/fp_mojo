@@ -60,13 +60,13 @@ struct External[o:ImmOrigin](Thunk):
         return Ok(self.values)
 
 
-def external[fluent:Bool](owner:List[Int],fail:Bool) -> Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]]:
+def external[fluent:Bool](owner:List[Int],fail:Bool) -> Result[type_of(Span(owner)),type_of(Span(owner))]:
     var factory=External(Span(owner),fail)
     try:
         comptime if fluent: return Ok(pipeline(Result[Int,Int](Ok(4))).followed_by(factory).get_or(Span(owner)))
         else: return Ok(Result[Int,Int](Ok(4)).followed_by(factory).get_or(Span(owner)))
     except error:
-        comptime assert type_of(error)==Span[Int,origin_of(owner)]
+        comptime assert type_of(error)==type_of(Span(owner))
         return Err(error)
 
 

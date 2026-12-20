@@ -89,7 +89,7 @@ def origins(values: List[Int], anchor: List[Int]) raises:
     assert_equal(same_inner^.to_list(), [11, 12])
     _ = expected_inner^
     var calls = 0
-    def capture(var value: Int) {mut calls, anchor} -> Span[Int, origin_of(anchor)]:
+    def capture(var value: Int) {mut calls, anchor} -> type_of(Span(anchor)):
         calls += value
         return Span(anchor)
     var views = mapped(capture, iter(values))

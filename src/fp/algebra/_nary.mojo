@@ -18,7 +18,7 @@ struct _Singleton[A: Movable & Deinitable](Unary, Copyable, Defaultable):
 struct _AppendTuple[B: Movable & Deinitable, *As: Movable & Deinitable](Binary, Copyable, Defaultable):
     comptime First = Tuple[*Self.As]
     comptime Second = Self.B
-    comptime Out = Tuple[*TypeList._concat[Self.As.values, TypeList.of[Trait=Movable & Deinitable, Self.B]().values]()]
+    comptime Out = Tuple[*TypeList._Concat[Self.As.values, TypeList.Of[Trait=Movable & Deinitable, Self.B]().values]()]
     def call(self, var first: Self.First, var second: Self.Second) -> Self.Out:
         var joined = first^.concat((second^,))
         comptime assert type_of(joined) == Self.Out
@@ -33,15 +33,15 @@ struct _ProductRun[I: Applicative, V: Movable & Deinitable, *Ws: Movable & Deini
     """
     comptime Element[index: Int]: Movable & Deinitable = Self.I.Element[Self.V] if index == 0 else Self.I.Element[Self.Ws[index-1]]
     comptime Of[From: Movable & Deinitable]: Movable & Deinitable = Self.I.Element[From]
-    comptime Elements = TypeList._concat[TypeList.of[Trait=Movable & Deinitable, Self.I.Element[Self.V]]().values, Self.Ws.map[Self.Of[_]]().values]()
-    comptime Prefix[index: Int] = Self.Elements.slice[0,index]()
+    comptime Elements = TypeList._Concat[TypeList.Of[Trait=Movable & Deinitable, Self.I.Element[Self.V]]().values, Self.Ws.Map[Self.Of[_]]().values]()
+    comptime Prefix[index: Int] = Self.Elements.Slice[0,index]()
     comptime Step[index: Int] = _AppendTuple[Self.Element[index], *Self.Prefix[index]]
     comptime Native[W: Movable & Deinitable]: Bool = W == Self.I.Pure[Self.I.Element[W]]
     comptime NativeInputs = Self.Native[Self.V] and Self.Ws.all[Self.Native[_]]()
     comptime Admitted[W: Movable & Deinitable] = _CarrierCompatible[Self.I, W]
     comptime AdmittedInputs = Self.Admitted[Self.V] and Self.Ws.all[Self.Admitted[_]]()
     comptime Payload = Tuple[*Self.Elements]
-    comptime Slots = Self.Ws.map[_OptionalCell]()
+    comptime Slots = Self.Ws.Map[_OptionalCell]()
     @staticmethod
     def step[index: Int, Out: Movable & Deinitable, X: Movable & Deinitable, Current: Movable & Deinitable](var value: Current, mut cells: Tuple[*Self.Slots]) raises X -> Out:
         comptime if index == Self.Ws.length:

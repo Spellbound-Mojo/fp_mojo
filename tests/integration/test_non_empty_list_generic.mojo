@@ -18,14 +18,14 @@ def nelg_borrows(values: List[Int]) raises:
     var view = Span(values)
     comptime View = type_of(view)
     var source = NonEmptyList(view)
-    var mapped = nelg_map(source^, nelg_same[origin_of(values)])
+    var mapped = nelg_map(source^, nelg_same[View.origin])
     comptime assert type_of(mapped) == NonEmptyList[View]
     assert_equal(mapped.first()[1], 8)
     var joined = NonEmptyListSemigroup[View].combine(mapped^, NonEmptyList(view))
     assert_equal(joined^.into_list()[1][0], 7)
     var projected: NonEmptyList[View]
     try:
-        projected = pipeline[NonEmptyListFamily](NonEmptyList(view)).map(nelg_same[origin_of(values)]).get()
+        projected = pipeline[NonEmptyListFamily](NonEmptyList(view)).map(nelg_same[View.origin]).get()
     except error:
         comptime assert type_of(error) == String
         raise Error(error)

@@ -1,4 +1,4 @@
-# error: identical(origin_of(left), origin_of(right)) and identical(origin_of(left), origin_of(right))
+# error: identical(origin_of(left["element"]), origin_of(right["element"])) and identical(origin_of(left["element"]), origin_of(right["element"]))
 # error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.effects import Reader, StateT, LiftLocal, ask, local, run
 from fp.callables import BorrowOnceCallable
@@ -10,11 +10,11 @@ struct Reject[o: ImmOrigin](BorrowOnceCallable):
     comptime Failure = Span[Int, Self.o]
     def invoke_once(deinit self, ref value: Int) raises Self.Failure -> Int: raise self.view
 
-def bad(left: List[Int], right: List[Int]) raises Span[Int, origin_of(left)]:
+def bad(left: List[Int], right: List[Int]) raises type_of(Span(left)):
     comptime R = Reader[Int]
     comptime S = StateT[R, Int]
     comptime C = LiftLocal[S, R]
-    var base = run[S](local[C](ask[C](), Reject[origin_of(right)](Span(right))), 0)
+    var base = run[S](local[C](ask[C](), Reject[type_of(Span(right)).origin](Span(right))), 0)
     _ = run[R](base^, 1)
 def main() raises:
     var left: List[Int] = [1]

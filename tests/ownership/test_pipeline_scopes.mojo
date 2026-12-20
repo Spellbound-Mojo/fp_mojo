@@ -73,10 +73,10 @@ def listen_copy() raises:
     assert_equal(result[1][1].text, "a")
 
 def borrowed(owner: List[Int]) raises:
-    comptime View = Span[Int,origin_of(owner)]
-    comptime W = Writer[WCViewMonoid[origin_of(owner)]]
+    comptime View = type_of(Span(owner))
+    comptime W = Writer[WCViewMonoid[View.origin]]
     var source = writer[W,View]((Optional(Span(owner)),Span(owner)))
-    var result = pipeline(source^).censor(WCViewIdentity[origin_of(owner)]()).listen().run()
+    var result = pipeline(source^).censor(WCViewIdentity[View.origin]()).listen().run()
     comptime assert type_of(result) == Tuple[Optional[View],Tuple[View,Optional[View]]]
     assert_equal(Pointer(to=result[1][0][0]) == Pointer(to=owner[0]), True)
     var caught = False

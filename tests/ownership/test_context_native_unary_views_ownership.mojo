@@ -49,7 +49,7 @@ def origins(owner: List[Int]) raises:
     assert_true(Pointer(to=result[1]) == Pointer(to=owner[1]))
 
 
-def outside(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def outside(owner: List[Int]) -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(var value: Int) {view} -> View: return view

@@ -94,8 +94,8 @@ struct Tail[o:ImmOrigin](MutableBinary):
     comptime Out=Self.First
     def call_mut(mut self,var carry:Self.First,var item:Int)->Self.Out:return carry[item:]
 
-def external(owner:List[Int])->Span[Int,origin_of(owner)]:
-    return iterated([1]).fold_left(Tail[origin_of(owner)](),Span(owner))
+def external(owner:List[Int])->type_of(Span(owner)):
+    return iterated([1]).fold_left(Tail[type_of(Span(owner)).origin](),Span(owner))
 
 def main() raises:
     for length in range(4):

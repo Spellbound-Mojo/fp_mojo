@@ -1,10 +1,9 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.iteration import find_map_effect
 from fp.algebra import OptionalFamily
-def mismatch(anchor:List[Int]):
-    var local:List[Int]=[1]
-    comptime View=Span[Int,origin_of(local)]
-    def wrong(var value:Int)->Optional[Optional[View]]:return Optional(Optional(Span(local)))
-    var escaped:Optional[Optional[Span[Int,origin_of(anchor)]]]=find_map_effect[OptionalFamily](range(3),wrong)
+def mismatch(anchor:List[Int], local:List[Int]):
+    comptime View=type_of(Span(local))
+    def wrong(var value:Int) {ref local} ->Optional[Optional[View]]:return Optional(Optional(Span(local)))
+    var escaped:Optional[Optional[type_of(Span(anchor))]]=find_map_effect[OptionalFamily](range(3),wrong)
     _=escaped^
-def main():mismatch([1])
+def main():mismatch([1], [2])

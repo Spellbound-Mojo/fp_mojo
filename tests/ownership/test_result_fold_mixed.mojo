@@ -112,18 +112,19 @@ def view[o:ImmOrigin](value:Span[Int,o]) raises Span[Int,o] -> Span[Int,o]:
     return value
 
 
-def external[owned:Bool,native_ok:Bool](owner:List[Int]) -> Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]]:
-    var callback=Identity[origin_of(owner)]()
-    var source=Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]](Ok(Span(owner))) if native_ok else Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]](Err(Span(owner)))
+def external[owned:Bool,native_ok:Bool](owner:List[Int]) -> Result[type_of(Span(owner)),type_of(Span(owner))]:
+    comptime View = type_of(Span(owner))
+    var callback=Identity[View.origin]()
+    var source=Result[View,View](Ok(Span(owner))) if native_ok else Result[View,View](Err(Span(owner)))
     try:
         comptime if owned:
-            comptime if native_ok: return Ok(source^.fold_owned(view[origin_of(owner)],callback))
-            else: return Ok(source^.fold_owned(callback,view[origin_of(owner)]))
+            comptime if native_ok: return Ok(source^.fold_owned(view[View.origin],callback))
+            else: return Ok(source^.fold_owned(callback,view[View.origin]))
         else:
-            comptime if native_ok: return Ok(source.fold(view[origin_of(owner)],callback))
-            else: return Ok(source.fold(callback,view[origin_of(owner)]))
+            comptime if native_ok: return Ok(source.fold(view[View.origin],callback))
+            else: return Ok(source.fold(callback,view[View.origin]))
     except error:
-        comptime assert type_of(error)==Span[Int,origin_of(owner)]
+        comptime assert type_of(error)==View
         return Err(error)
 
 

@@ -1,9 +1,9 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.callables import BinarySignature
 
-def select[a: ImmOrigin, b: ImmOrigin](ref[a] source: List[Int], ref[b] owner: List[Int]) -> Span[Int, a]:
-    comptime View = Span[Int, a]
+def select[a: ImmOrigin, b: ImmOrigin](ref[a] source: List[Int], ref[b] owner: List[Int]) -> type_of(Span(source)):
+    comptime View = type_of(Span(source))
     var view = Span(source)
     def choose(var first: View, var second: View) {ref owner} -> View:
         _ = len(owner)

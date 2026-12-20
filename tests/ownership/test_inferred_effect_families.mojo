@@ -76,8 +76,8 @@ def deferred_traversal[execute: Bool]() raises:
     assert_equal(state[].drops[5], Int(execute))
 
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    comptime V = Span[Int, origin_of(owner)]
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    comptime V = type_of(Span(owner))
     var recipe = pipeline(R.pure(Span(owner))).map(Identity[V]()).get()
     return run[R](recipe^, 0)
 

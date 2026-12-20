@@ -5,7 +5,7 @@ from async_coordination import value
 
 
 def exercise[o: ImmOrigin](ref[o] owner: List[Int]) raises:
-    comptime View = Span[Int, o]
+    comptime View = type_of(Span(owner))
     var deferred = Deferred[View]()
     var reader = Driver(deferred.get[View]())
     check(not reader.poll(10).runnable, "borrowed reader parks")

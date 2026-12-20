@@ -9,7 +9,7 @@ struct Keep[o: ImmOrigin](BorrowMutableCallable):
 
 def wrong[o: ImmOrigin](ref[o] source: List[Int]) -> List[Span[Int, o]]:
     var local: List[Int] = [1, 2]
-    comptime View = Span[Int, ImmOrigin(origin_of(local))]
+    comptime View = type_of(Span(local).as_imm())
     var values: List[View] = [Span(local)]
-    return pipeline(values^).filter(Keep[ImmOrigin(origin_of(local))]()).get()
+    return pipeline(values^).filter(Keep[View.origin]()).get()
 def main(): pass

@@ -20,8 +20,7 @@ def identity[V: Movable & Deinitable](var value: V) -> V:
 def failure[V: Movable & Deinitable](var value: V) raises V -> V:
     raise value^
 
-def origins(owner: List[Int]) raises:
-    var view = Span(owner)
+def origins[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     var pointer: def(var View) thin -> View = identity[View]
     var callback = as_unary(pointer)
@@ -67,4 +66,4 @@ def main() raises:
     except error: raise Error("unexpected extracted error")
     assert_equal(drops[], 3)
     var owner: List[Int] = [3, 7]
-    origins(owner)
+    origins(owner, Span(owner))

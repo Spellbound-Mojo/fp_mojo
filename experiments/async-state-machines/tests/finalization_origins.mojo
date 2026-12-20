@@ -8,7 +8,7 @@ from foundation import Borrowed, check, success
 struct BorrowExit[o: ImmOrigin](ScopedMachine):
     var owner: Pointer[List[Int], Self.o]
     var phase: Int
-    comptime View = Span[Int, Self.o]
+    comptime View = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     comptime Input = ExitCase[Self.View]
     comptime Value = Self.View
     comptime Error = Self.View
@@ -26,9 +26,9 @@ struct BorrowExit[o: ImmOrigin](ScopedMachine):
 struct Factory[o: ImmOrigin](OnceUnary):
     var owner: Pointer[List[Int], Self.o]
     var fail: Bool
-    comptime View = Span[Int, Self.o]
+    comptime View = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     comptime Arg = Poll[Self.View]
-    comptime Out = Poll[Self.View].Applied[Borrowed[Self.o]]
+    comptime Out = Poll[Self.View].Applied[Borrowed[Self.View.origin]]
     comptime Error = Self.View
     def call_once(deinit self, var poll: Self.Arg) raises Self.Error -> Self.Out:
         if self.fail:
@@ -37,13 +37,14 @@ struct Factory[o: ImmOrigin](OnceUnary):
 
 
 def exercise[o: ImmOrigin](ref[o] owner: List[Int]):
+    comptime View = type_of(Span(owner))
     var success_result = run(guarantee_case(Borrowed(Span(owner), 0, False), BorrowExit(Pointer(to=owner), 0)))
     check(success_result.take()._take_ok()[1] == 17, "body result retains external origin")
     var failed = run(guarantee_case(Borrowed(Span(owner), 0, True), BorrowExit(Pointer(to=owner), 0)))
     check(failed.take()._take_err().errors.first()[0] == 13, "borrowed body error retained")
-    var masked = run(uncancelable_with[Span[Int, o]](Factory(Pointer(to=owner), False)))
+    var masked = run(uncancelable_with[View](Factory(Pointer(to=owner), False)))
     check(masked.take()._take_ok()[1] == 17, "masked factory and restored result preserve origin")
-    var factory_failed = run(uncancelable_with[Span[Int, o]](Factory(Pointer(to=owner), True)))
+    var factory_failed = run(uncancelable_with[View](Factory(Pointer(to=owner), True)))
     check(factory_failed.take()._take_err().errors.first()[0] == 13, "factory retains exact borrowed error")
 
 

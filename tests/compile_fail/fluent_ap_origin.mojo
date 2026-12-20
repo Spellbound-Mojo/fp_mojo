@@ -7,5 +7,5 @@ struct APView[o: ImmOrigin](Unary):
     comptime Out = Int
     def call(self, var arg: Self.Arg) -> Int: return arg[0]
 def mismatch(left: List[Int],right: List[Int]):
-    _ = pipeline(Optional(APView[origin_of(left)]())).ap(Optional(Span(right)))
+    _ = pipeline(Optional(APView[type_of(Span(left)).origin]())).ap(Optional(Span(right)))
 def main(): mismatch([1],[2])

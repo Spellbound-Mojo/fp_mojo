@@ -18,7 +18,7 @@ def join_forward[P: ReaderAction](var child: Fiber[P]) -> IOContract[P].Out:
 @fieldwise_init
 struct FiberIndependent[o: ImmOrigin](OnceThunk):
     var owner: Pointer[List[Int], Self.o]
-    comptime Out = Span[Int, Self.o]
+    comptime Out = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def call_once(deinit self) -> Self.Out:
         return Span(self.owner[])
 
@@ -27,13 +27,13 @@ struct FiberIndependent[o: ImmOrigin](OnceThunk):
 struct RefIndependent[o: ImmOrigin](BorrowCallable):
     var owner: Pointer[List[Int], Self.o]
     comptime Payload = Int
-    comptime Result = Span[Int, Self.o]
+    comptime Result = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def invoke(self, ref value: Int) -> Self.Result:
         return Span(self.owner[])
 
 
 def queue_borrow[o: ImmOrigin](ref[o] owner: List[Int]) raises:
-    var queue = Queue[Span[Int, o]](1)
+    var queue = Queue[type_of(Span(owner))](1)
     _ = run_io(queue.offer[Error](Span(owner)))
     var taken = run_io(queue.take[Error]())
     var taken_result = taken.take()

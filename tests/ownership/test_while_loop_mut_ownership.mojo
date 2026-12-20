@@ -43,10 +43,10 @@ struct Tail[o: ImmOrigin](MutableUnary):
         self.calls += 1
         return value[1:]
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    comptime View = Span[Int, origin_of(owner)]
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    comptime View = type_of(Span(owner))
     def more(value: View) -> Bool: return len(value) > 1
-    var body = Tail[origin_of(owner)](0)
+    var body = Tail[View.origin](0)
     return while_loop_mut(BorrowSignature[View, Bool].capture(more), body, View(owner))
 
 def main() raises:

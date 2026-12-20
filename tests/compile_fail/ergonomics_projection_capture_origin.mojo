@@ -1,9 +1,9 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.effects import Reader, asks, run
 
-def project[a: ImmOrigin](ref[a] local: List[Int]) -> Span[Int, a]:
-    def projection(value: Int) {ref local} -> Span[Int, a]:
+def project[a: ImmOrigin](ref[a] local: List[Int]) -> type_of(Span(local)):
+    def projection(value: Int) {ref local} -> type_of(Span(local)):
         return Span(local)
     var program = asks[Reader[Int]](projection)
     var environment = 1

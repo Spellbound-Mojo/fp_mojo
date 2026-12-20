@@ -67,7 +67,7 @@ def combinator_generic_checked(var total: Int, var value: Int) raises Combinator
 
 def combinator_generic_origins(anchor: List[Int]) raises:
     var calls = 0
-    def captured(var value: Int) {mut calls, anchor} -> Span[Int, origin_of(anchor)]:
+    def captured(var value: Int) {mut calls, anchor} -> type_of(Span(anchor)):
         calls += value
         return Span(anchor)
     var views = combinator_mapped(captured, List[Int]([1, 2]))
@@ -87,9 +87,9 @@ def combinator_generic_origins(anchor: List[Int]) raises:
     assert_equal(collect_list(combinator_rejected(selected, iter(range(4)))), [0, 1])
     assert_equal(collect_list(combinator_direct_rejected(selected, iter(range(4)))), [0, 1])
     assert_equal(combinator_eager_rejected(selected, List[Int]([0, 1, 2])), [0, 1])
-    def combinator_rejected_view(value: Span[Int, origin_of(anchor)]) {anchor} -> Bool:
+    def combinator_rejected_view(value: type_of(Span(anchor))) {anchor} -> Bool:
         return len(value) == 0
-    var retained_views: List[Span[Int, origin_of(anchor)]] = [Span(anchor)]
+    var retained_views: List[type_of(Span(anchor))] = [Span(anchor)]
     var retained = combinator_eager_rejected(combinator_rejected_view, retained_views^)
     assert_equal(retained[0][0], 11)
 

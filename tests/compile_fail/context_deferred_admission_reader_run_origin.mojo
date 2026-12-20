@@ -1,7 +1,7 @@
 # error: invalid call to 'run': lacking evidence to prove correctness
 # error: RunCompatible
-# error: origin_of(left)
-# error: origin_of(right)
+# error: origin_of(left["element"])
+# error: origin_of(right["element"])
 from fp.effects import ReaderT, ReaderAction, run
 from fp.algebra import ResultFamily
 from fp.data import Result, Err
@@ -17,8 +17,8 @@ struct Wrong[expected: ImmOrigin, actual: ImmOrigin](ReaderAction):
         return Err(self.error)
 
 def check(left: List[Int], right: List[Int]):
-    comptime I = ReaderT[ResultFamily[Span[Int, origin_of(left)]], Int]
-    var wrong = Wrong[origin_of(left), origin_of(right)](Span(right))
+    comptime I = ReaderT[ResultFamily[type_of(Span(left))], Int]
+    var wrong = Wrong[type_of(Span(left)).origin, type_of(Span(right)).origin](Span(right))
     _ = run[I](wrong^, 0)
 
 def main():

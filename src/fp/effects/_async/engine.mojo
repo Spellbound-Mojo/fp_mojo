@@ -12,7 +12,7 @@ shares it.
 """
 from std.builtin.rebind import downcast, rebind_var
 from std.iter import Iterator, IterableOwned
-from std.memory import OwnedPointer, MaybeUninit, ArcPointer
+from std.memory import MutOpaquePointer, OwnedPointer, MaybeUninit, ArcPointer
 from std.os import abort
 from std.atomic import Atomic, Ordering
 from fp.algebra.protocols import Parallel, Applicative, Monad, ErrorRecovery, _FamilyCarrier, _Accumulate, _LiveAccumulator, _AccumulatePair, _start_as, _combine_as, _LimitedLoop

@@ -67,16 +67,14 @@ def errors() raises:
     assert_equal(captures[].drops[6], 1)
     assert_equal(captures[].drops[7], 1)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    var view = Span(owner)
+def external[o: ImmOrigin](view: Span[Int, o]) -> Span[Int, o]:
     comptime View = type_of(view)
     var pointer: def(var View) thin -> View = identity[View]
     var first = flow(pointer, Identity[View]())
     var second = compose(pointer, Identity[View]())
     return second(first(view))
 
-def origin_errors(owner: List[Int]) raises:
-    var view = Span(owner)
+def origin_errors[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     var pointer: def(var View) raises View thin -> View = failure[View]
     var chain = flow(Identity[View](), pointer)
@@ -92,6 +90,6 @@ def main() raises:
     owned()
     errors()
     var owner: List[Int] = [7, 11]
-    var result = external(owner)
+    var result = external(Span(owner))
     assert_true(Pointer(to=result[0]) == Pointer(to=owner[0]))
-    origin_errors(owner)
+    origin_errors(owner, Span(owner))

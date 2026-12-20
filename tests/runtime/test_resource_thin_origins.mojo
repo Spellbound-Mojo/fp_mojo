@@ -15,21 +15,21 @@ def build[v: ImmOrigin, e: ImmOrigin](views: Views[v,e]) raises Span[Int,e] -> I
     return IO[Span[Int,e]].pure(views.value)
 
 
-def borrow_views(values: List[Int], errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime E = Span[Int,origin_of(errors)]
-    comptime T = Views[origin_of(values),origin_of(errors)]
-    var pointer: def(T) raises E thin -> IO[E].Pure[V] = build[origin_of(values),origin_of(errors)]
+def borrow_views[v: ImmOrigin, e: ImmOrigin](values: Span[Int, v], errors: Span[Int, e]) raises:
+    comptime V = type_of(values)
+    comptime E = type_of(errors)
+    comptime T = Views[v,e]
+    var pointer: def(T) raises E thin -> IO[E].Pure[V] = build[v,e]
     for operation in range(3):
         for fail in range(2):
-            var resource = lift_resource(pure_resource[E](T(Span(values),Span(errors),Bool(fail))))
+            var resource = lift_resource(pure_resource[E](T(values,errors,Bool(fail))))
             var outcome: Outcome[V,E]
             if operation == 0:
                 outcome = run_io(resource^.use(pointer))
             elif operation == 1:
-                outcome = run_io(resource^.eval_map(pointer).surround(IO[E].pure(Span(values))))
+                outcome = run_io(resource^.eval_map(pointer).surround(IO[E].pure(values)))
             else:
-                outcome = run_io(resource^.eval_tap(pointer).surround(IO[E].pure(Span(values))))
+                outcome = run_io(resource^.eval_tap(pointer).surround(IO[E].pure(values)))
             var result = outcome.take()
             assert_equal(result.is_err(),Bool(fail))
             if fail:
@@ -40,4 +40,6 @@ def borrow_views(values: List[Int], errors: List[Int]) raises:
 
 
 def main() raises:
-    borrow_views([11],[71])
+    var values: List[Int] = [11]
+    var errors: List[Int] = [71]
+    borrow_views(Span(values), Span(errors))

@@ -19,16 +19,17 @@ def forwarded[I: ErrorRecovery, V: Movable & Deinitable](var source: V) raises A
 
 
 def exercise[o: ImmOrigin](ref[o] values: List[Int]) raises:
-    comptime I = ResultFamily[Owned[o]]
+    comptime Payload = Owned[type_of(Span(values)).origin]
+    comptime I = ResultFamily[Payload]
     var success_drops = ArcPointer(0)
     var error_drops = ArcPointer(0)
-    var success = forwarded[I](Result[Owned[o], Owned[o]](Ok(Owned(Span(values), success_drops.copy()))))
+    var success = forwarded[I](Result[Payload, Payload](Ok(Owned(Span(values), success_drops.copy()))))
     var value = success^._take_ok()._take_ok()
     assert_equal(value.span[0], 41)
     assert_equal(success_drops[], 0)
     _ = value^
     assert_equal(success_drops[], 1)
-    var failed = forwarded[I](Result[Owned[o], Owned[o]](Err(Owned(Span(values), error_drops.copy()))))
+    var failed = forwarded[I](Result[Payload, Payload](Err(Owned(Span(values), error_drops.copy()))))
     var error = failed^._take_ok()._take_err()
     assert_equal(error.span[0], 41)
     assert_equal(error_drops[], 0)

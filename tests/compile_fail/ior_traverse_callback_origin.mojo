@@ -8,6 +8,6 @@ struct Step[o: ImmOrigin](Unary, Copyable):
     comptime Out = Ior[String, Span[Int, Self.o]]
     def call(self, var value: Self.Arg) -> Self.Out: return Right(value)
 def check(left: List[Int], right: List[Int]):
-    comptime Other = Span[Int, origin_of(right)]
-    _ = traverse[IorFamily[StringMonoid], ListFamily](List[Other]([Span(right)]), Step[origin_of(left)]())
+    comptime Other = type_of(Span(right))
+    _ = traverse[IorFamily[StringMonoid], ListFamily](List[Other]([Span(right)]), Step[type_of(Span(left)).origin]())
 def main(): check(List[Int]([1]), List[Int]([2]))

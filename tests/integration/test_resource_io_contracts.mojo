@@ -22,13 +22,13 @@ def scope_contract_release(var value: Int): pass
 struct ScopeIndependentProjection[o: ImmOrigin](BorrowCallable):
     var owner: Pointer[List[Int], Self.o]
     comptime Payload = Int
-    comptime Result = Span[Int, Self.o]
+    comptime Result = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def invoke(self, ref value: Int) -> Self.Result: return Span(self.owner[])
 
 @fieldwise_init
 struct IOIndependentProjection[o: ImmOrigin](OnceThunk):
     var owner: Pointer[List[Int], Self.o]
-    comptime Out = Span[Int, Self.o]
+    comptime Out = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def call_once(deinit self) -> Self.Out: return Span(self.owner[])
 
 def main() raises:

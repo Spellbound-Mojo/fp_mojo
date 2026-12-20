@@ -58,7 +58,7 @@ def errors() raises:
     _ = callback^
     assert_equal(captured[].drops[7], 1)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def external(owner: List[Int]) -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def choose(var first: View, var second: View) {ref owner} -> View:

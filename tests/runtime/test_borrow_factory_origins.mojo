@@ -19,14 +19,14 @@ def effect[v: ImmOrigin,e: ImmOrigin](view: BorrowFactoryViews[v,e]) raises Span
     return IO[Span[Int,e]].pure(project(view))
 
 
-def borrowed(values: List[Int], errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime E = Span[Int,origin_of(errors)]
-    comptime T = BorrowFactoryViews[origin_of(values),origin_of(errors)]
-    var pointer: def(T) raises E thin -> V = project[origin_of(values),origin_of(errors)]
-    var io_pointer: def(T) raises E thin -> IO[E].Pure[V] = effect[origin_of(values),origin_of(errors)]
+def borrowed[v: ImmOrigin, e: ImmOrigin](values: Span[Int, v], errors: Span[Int, e]) raises:
+    comptime V = type_of(values)
+    comptime E = type_of(errors)
+    comptime T = BorrowFactoryViews[v,e]
+    var pointer: def(T) raises E thin -> V = project[v,e]
+    var io_pointer: def(T) raises E thin -> IO[E].Pure[V] = effect[v,e]
     for fail in range(2):
-        var view = T(Span(values),Span(errors),Bool(fail))
+        var view = T(values,errors,Bool(fail))
         var reader = asks[Reader[T]](pointer)
         comptime assert type_of(reader).Value == V
         comptime assert type_of(reader).Error[origin_of(view)] == E
@@ -61,4 +61,6 @@ def borrowed(values: List[Int], errors: List[Int]) raises:
 
 
 def main() raises:
-    borrowed([11],[71])
+    var values: List[Int] = [11]
+    var errors: List[Int] = [71]
+    borrowed(Span(values), Span(errors))

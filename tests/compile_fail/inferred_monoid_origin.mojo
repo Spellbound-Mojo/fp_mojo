@@ -1,9 +1,9 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.functions import pipeline
 from fp.algebra import StringMonoid
 from fp.data import Result, Err
-def wrong(owner: List[Int], other: List[Int]) -> Result[String, Span[Int, origin_of(other)]]:
+def wrong(owner: List[Int], other: List[Int]) -> Result[String, type_of(Span(other))]:
     comptime Failure = type_of(Span(owner))
     var failure = Span(owner)
     def reject(var x: Int) {failure} -> Result[String, Failure]: return Err(failure)

@@ -67,7 +67,7 @@ def pvg_origins(values:List[Int]) raises:
     assert_equal(combined._ok().value[1],8)
     var piped_result=pvg_piped(Result[View,List[String]](Ok(view)),Result[Int,List[String]](Ok(1)),keep)
     assert_equal(piped_result._ok().value[0],7)
-    var owned=pipeline(Result[View,List[String]](Ok(view))).par_map_n((Result[Int,List[String]](Ok(2)),),PVGKeep[origin_of(values)]()).get()
+    var owned=pipeline(Result[View,List[String]](Ok(view))).par_map_n((Result[Int,List[String]](Ok(2)),),PVGKeep[View.origin]()).get()
     assert_equal(owned._ok().value[1],8)
     # Error origins also survive list concatenation, without copying payloads.
     var first:List[View]=[view]

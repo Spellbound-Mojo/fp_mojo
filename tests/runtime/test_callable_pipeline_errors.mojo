@@ -33,7 +33,7 @@ def exercise(mode: Int, fail_at: Int, input_value: Int) -> Tuple[Int, Int, Int]:
     var c = as_unary(second)
     var d = as_unary(pure)
     var e = as_unary(third)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, String, Int, Int, Int, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, String, Int, Int, Int, Int]()
     var value = 0
     var code = 0
     try:

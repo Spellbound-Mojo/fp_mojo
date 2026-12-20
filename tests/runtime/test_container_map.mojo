@@ -187,7 +187,7 @@ def container_shapes() raises:
 
 
 def container_origins(anchor: List[Int]) raises:
-    def view(value: Int) {anchor} -> Span[Int, origin_of(anchor)]:
+    def view(value: Int) {anchor} -> type_of(Span(anchor)):
         return Span(anchor)
     var xs: List[Int] = [1, 2]
     var views = container_generic(view, xs^)

@@ -326,8 +326,8 @@ def filter_errors() raises:
 
 
 def filter_origins(anchor: List[Int]) raises:
-    var views: List[Span[Int, origin_of(anchor)]] = [Span(anchor)]
-    def has_items(value: Span[Int, origin_of(anchor)]) {anchor} -> Bool:
+    var views: List[type_of(Span(anchor))] = [Span(anchor)]
+    def has_items(value: type_of(Span(anchor))) {anchor} -> Bool:
         return len(value) > 0
     var kept = pipeline(views^).filter(has_items).get()
     assert_equal(kept[0][0], 11)

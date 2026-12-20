@@ -1,4 +1,4 @@
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.data import Result, err
 
 def check(owner: List[Int], other: List[Int]):

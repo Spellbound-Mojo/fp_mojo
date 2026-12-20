@@ -71,8 +71,8 @@ def body() -> Int: return 21
 def twice(var value: Int) -> Int: return value * 2
 def finish(): pass
 
-def external(owner: List[Int]) raises -> Span[Int, origin_of(owner)]:
-    def view() {imm owner} -> Span[Int, origin_of(owner)]: return Span(owner)
+def external(owner: List[Int]) raises -> type_of(Span(owner)):
+    def view() {imm owner} -> type_of(Span(owner)): return Span(owner)
     var outcome = pipeline(delay[Never](view)).run_io()
     assert_true(Bool(outcome))
     var result = outcome.take()

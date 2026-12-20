@@ -1,6 +1,6 @@
 # A library callable keeps its exact error origin; it cannot escape as another origin.
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: identical(origin_of(left), origin_of(right))
+# error: identical(origin_of(left["element"]), origin_of(right["element"]))
 from fp.functions import pipeline
 from fp.algebra import OptionalFamily
 from fp.callables import BorrowCallable
@@ -11,7 +11,7 @@ struct EFErrorOrigin[o: ImmOrigin](BorrowCallable):
     comptime Result = Optional[Bool]
     comptime Failure = Span[Int, Self.o]
     def invoke(self, ref x: Int) raises Self.Failure -> Self.Result: raise self.error
-def mismatch(left: List[Int],right: List[Int]) raises Span[Int,origin_of(right)]:
+def mismatch(left: List[Int],right: List[Int]) raises type_of(Span(right)):
     var xs: List[Int] = [1]
     _ = pipeline(xs^).any_effect[OptionalFamily](EFErrorOrigin(Span(left)))
 def main():

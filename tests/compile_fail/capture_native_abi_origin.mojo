@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(anchor["element"])
 from fp.data import Capture
 @fieldwise_init
 struct Fault(Movable):
@@ -13,8 +13,7 @@ from fp.data import Result
 def callback[V:Copyable & Deinitable](mut state:V,var flag:Bool) raises V->V:
     if flag:raise state.copy()
     return state.copy()
-def check(anchor:List[Int],local:List[Int]):
-    var view=Span(local)
+def check[local: ImmOrigin](anchor: List[Int], view: Span[Int, local]):
     var other=Span(anchor)
     comptime V = type_of(view)
     var pointer: def(mut V, var Bool) raises V thin -> V = callback[V]
@@ -24,4 +23,4 @@ def check(anchor:List[Int],local:List[Int]):
 def main():
     var a:List[Int]=[3]
     var b:List[Int]=[7]
-    check(a,b)
+    check(a,Span(b))

@@ -17,9 +17,9 @@ def pure_run[I: WriterFamily,A: Movable & Deinitable](var value: A) -> I.Unwrapp
 
 
 def origins(values: List[Int],logs: List[Int],errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime L = Span[Int,origin_of(logs)]
-    comptime E = Span[Int,origin_of(errors)]
+    comptime V = type_of(Span(values))
+    comptime L = type_of(Span(logs))
+    comptime E = type_of(Span(errors))
     comptime W = Writer[ListMonoid[L]]
     var pair = unwrap[W](writer[W,V]((List[L]([Span(logs)]),Span(values))))
     comptime assert type_of(pair) == Tuple[List[L],V]

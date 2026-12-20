@@ -1,7 +1,7 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.iteration import iterated
-def wrong(owner: List[Int], other: List[Int]) -> Optional[List[Span[Int, origin_of(other)]]]:
+def wrong(owner: List[Int], other: List[Int]) -> Optional[List[type_of(Span(other))]]:
     comptime View = type_of(Span(owner))
     def keep(var view: View) -> Optional[View]: return Optional(view)
     return iterated(List[View]([Span(owner)])).traverse(keep)

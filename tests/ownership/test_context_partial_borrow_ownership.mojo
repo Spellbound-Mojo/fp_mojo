@@ -50,7 +50,7 @@ def copies() raises:
     for i in range(1, 6): assert_equal(payloads[].drops[i], 1)
 
 
-def outside(owner: List[Int]) raises -> Span[Int, origin_of(owner)]:
+def outside(owner: List[Int]) raises -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(var prefix: View, value: Int) -> View: return prefix

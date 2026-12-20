@@ -2,8 +2,8 @@
 from fp.functions import pipeline
 
 def mismatch(left: List[Int], right: List[Int]):
-    var views: List[Span[Int, origin_of(left)]] = [Span(left)]
-    def select(view: Span[Int, origin_of(right)]) {right} -> Bool:
+    var views: List[type_of(Span(left))] = [Span(left)]
+    def select(view: type_of(Span(right))) {right} -> Bool:
         return len(view) > 0
     _ = pipeline(views^).filter_not(select).get()
 

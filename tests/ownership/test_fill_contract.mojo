@@ -36,8 +36,8 @@ def raised() raises:
     assert_equal(state[].drops[3], 1)
 
 
-def external(values: List[Int], errors: List[Int], ok: Bool) -> Result[Span[Int, origin_of(values)], Span[Int, origin_of(errors)]]:
-    comptime E = Span[Int, origin_of(errors)]
+def external(values: List[Int], errors: List[Int], ok: Bool) -> Result[type_of(Span(values)), type_of(Span(errors))]:
+    comptime E = type_of(Span(errors))
     var source = Result[Int, E](Ok(1)) if ok else Result[Int, E](Err(Span(errors)))
     return filled[ResultFamily[E]](source^, Span(values))
 

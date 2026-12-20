@@ -160,7 +160,7 @@ def fixed_arity_views() raises:
     assert_equal(partial(add, 1, 2).call(), 3)
     assert_equal(partial(add, 1).call(2), 3)
     assert_equal(partial(add).call(1, 2), 3)
-    comptime assert type_of(partial(add, 1)) == Partial[Int, Never, TypeList.of[Trait=Copyable & Deinitable, Int](), TypeList.of[Trait=Movable, Int]()]
+    comptime assert type_of(partial(add, 1)) == Partial[Int, Never, TypeList.Of[Trait=Copyable & Deinitable, Int](), TypeList.Of[Trait=Movable, Int]()]
 
 
 def algebra() raises:

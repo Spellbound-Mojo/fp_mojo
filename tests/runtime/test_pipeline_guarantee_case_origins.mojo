@@ -9,11 +9,11 @@ from std.testing import assert_equal
 @fieldwise_init
 struct CaseBorrowed[o: ImmOrigin](OnceThunk):
     var owner: Pointer[List[Int],Self.o]
-    comptime Out = Span[Int,Self.o]
+    comptime Out = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     def call_once(deinit self) -> Self.Out: return Span(self.owner[])
 
 
-def external[o: ImmOrigin](ref[o] owner: List[Int]) raises -> Outcome[Span[Int,o],Error]:
+def external[o: ImmOrigin](ref[o] owner: List[Int]) raises -> Outcome[type_of(Span(owner)),Error]:
     var calls = 0
     def cleanup(exit: ExitCase[Error]) {mut calls} -> IO[Error].Pure[Int]:
         calls += 1

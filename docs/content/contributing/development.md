@@ -21,15 +21,82 @@ tooling does this for you).
 
 ## Mojo 1.3 migration
 
-The `mojo_13` branch starts from `nightly` and pins Mojo
-`1.3.0.dev2026120405` (`06742f62`). `pixi.toml`, `pixi.lock` and the tooling's
-compiler-version check must agree. Install with `pixi install --locked`; avoid
-updating to a newer nightly while qualifying this milestone. The changes follow
-the [nightly release notes](https://mojolang.org/releases/nightly/).
+On `nightly`, `pixi install --locked` selects [stable Mojo 1.3.0](https://mojolang.org/releases/v1.3.0/)
+from Modular's `max` channel. Check that `pixi run --locked mojo --version`
+reports `Mojo 1.3.0 (421b1046)`. The package lock and the verification
+scripts require the same compiler. The optional `device` environment pairs
+it with MAX 26.8.0.
 
-The first milestone migrates the shared callback and collection foundations:
+The [release qualification](../guides/compatibility.md#qualification-checkpoint)
+covers FP Mojo 1.0.2 on Mojo 1.2.0. The six commits from `mojo_13` through
+`2c5433f` are now part of `nightly`. Their
+[development compiler results](#pinned-development-compiler-checkpoint)
+remain historical evidence.
 
-- Native closure signatures omit the removed `capturing` effect; compile-time
+### Stable compiler checks on Linux x86-64
+
+On December 20, 2026, two isolated source snapshots ran on High RAM Colab
+with the same release manifest, lockfile and compiler check. Both failed
+`pixi run --locked build --format precompiled --compile-timeout 180` during
+package precompilation with `--Werror`. The counts include follow-on diagnostics.
+
+| Snapshot | Source diagnostics | Files | Pipeline quickstart from source at O3 |
+|---|---:|---:|---|
+| Before integration (`7d9465a`) | 714 | 72 | Failed to compile |
+| Integrated sources (`2c5433f`) | 50 | 11 | Printed `42` |
+
+The integrated sources passed the Reader and State run-origin tests,
+`test_iterated` and all 18 `iteration_filtering` rejection fixtures from
+source at O3. All 74 tooling tests and strict documentation checks also
+passed. The O0 `test_container_map` source build failed at the callback
+returning `Span(anchor)`.
+
+### Stable compiler fixes
+
+- The library and partial-application generator use the current `TypeList`
+  operations. The three sites that concatenate native parameter lists use
+  the standard library's `_Concat` spelling. The `map_n` and `par_map_n`
+  constraints compiled without changes to the overloads.
+- Erased storage uses `is_trivially_movable` and `is_trivially_deinitable`.
+  Modules that need `MutOpaquePointer` import it from `std.memory`.
+- Test clients preserve the [interior origin of list elements](../architecture/native-boundaries.md#mojo-13-list-element-origins)
+  when building spans and specializing callbacks. For stored `thin` pointers
+  with origin-dependent signatures, the affected tests take a
+  [span with a named origin](../architecture/native-boundaries.md#stored-function-pointers)
+  at the helper boundary.
+
+After these changes, the full package precompiled with `--Werror` and the
+O3 package smoke test produced its expected output. The source runs of
+`test_container_map` at O0 and both `test_partial.mojo` programs at O3
+passed. The focused checks also covered the following cases.
+
+| Check | Configuration | Passed |
+|---|---|---:|
+| Host clients | Precompiled package, O0 | 227/227 |
+| Stored pointers and related callbacks | Source, O3 | 24/24 |
+| Callable pipeline suite | Precompiled package, O3 | 12/12 |
+| Native context suite | Source, O3 | 12/12 |
+| Rejection fixtures | Precompiled package, O3, including 386 origin, 28 related and 24 callable pipeline cases | 438/438 |
+| Async clients | 18 clients across source and package at O0 and O3, with extra work-stealing runs for pool clients | 80/80 |
+| Tooling | Linux x86-64 | 74/74 |
+
+The focused host checks used the suite drivers and checked each program's
+result. The 227 programs include all 195 standalone host tests that construct
+a span directly. The O3 runs overlap with the O0 selection. Both named
+suites and the 386-case origin run passed their independent audits. The
+async checks include the four queue rejections that failed on the development
+compiler. The generated API reference and strict documentation checks passed.
+
+### Remaining work
+
+Repeat the [verification gates](#verification-gates) with fresh source and
+package builds at O0 and O3. The focused checks leave the full host, native
+admission, documentation example and async matrices outstanding. macOS, GPU
+execution and sustained load require separate evidence.
+
+### Changes integrated from `mojo_13`
+
+- Native closure signatures omit the removed `capturing` effect. Compile-time
   function pointers retain `thin`. Borrowed callbacks retain their origins and
   exact error types. References to owned optional payloads use interior origins.
 - Dictionaries take a `HasherBuilder`, and `DictEntry` takes only key and value
@@ -38,16 +105,18 @@ The first milestone migrates the shared callback and collection foundations:
   native-collection helper reserves the source length before inserting keys,
   then installs the copied hash builder while the destination is still empty.
   This preserves capacity planning despite the separate native state and
-  capacity constructors. StringDict's
-  private bridge uses `DefaultHashBuilder[DefaultComptimeHasher]`.
+  capacity constructors. The private `StringDict` bridge uses
+  `DefaultHashBuilder[DefaultComptimeHasher]`.
 - Compile-time `Iter.take_while` and `drop_while` delegate to the existing shared
   prefix adapters. `Iter.count` matches the new native `Iterator` receiver and
   consumes the complete iterator owner. Generator output tracks these changes.
 - Renamed ordering, numeric-limit, origin and optional-pointer APIs follow the
-  pinned standard library. Existing `guard` identifiers use keyword escaping.
+  Mojo 1.3 standard library. Existing `guard` identifiers use keyword escaping.
   Conditional associated types are selected before projecting their members.
 
-Validate with a precompiled package build (which uses `--Werror`) and focused
+### Verifying the port
+
+Start with a precompiled package build (which uses `--Werror`) and focused
 `suite --werror` runs for `test_callable`, `test_iteration`, `dict`,
 `test_container_map`, `test_result`, `test_control` and `test_native`. Check
 `compile-fail --werror --filter iteration_filtering` as well. Use a fresh output
@@ -77,7 +146,7 @@ Qualify the remaining clients with the runner's repeatable `--client` selection.
 Preserve the timing assertions and include both bundles when auditing the
 complete async inventory.
 
-The pinned compiler changes several test boundaries:
+### Changes to test fixtures
 
 - Native iterators can store callbacks constrained by a function-type trait now
   that `capturing` is removed. The former native closure rejection is an
@@ -95,12 +164,12 @@ The pinned compiler changes several test boundaries:
   selects `ResultType` explicitly and checks the native `Copyable` bound.
 - Caught errors used only in compile-time assertions need a runtime use, and
   locals assigned by every successful branch are declared without an unused
-  initial value. Captured locals formerly named `guard` use `lifetime_guard`;
-  keyword escaping is not accepted inside capture lists on this nightly.
+  initial value. Captured locals formerly named `guard` use `lifetime_guard`
+  because the development compiler rejected keyword escaping in capture lists.
 
 ### Pinned development-compiler checkpoint
 
-The Linux x86-64 checkpoint uses Mojo `1.3.0.dev2026120405` (`06742f62`).
+The earlier Linux x86-64 checkpoint used Mojo `1.3.0.dev2026120405` (`06742f62`).
 Host suites, rejection fixtures, documentation examples and the initial async
 matrix tested commit `d9127a8b61f434b202d265ce64f812f812cc93c9`.
 The focused async follow-ups and native-admission matrix tested `0b69f1bc3ec18ea03510219165934e5e4fc16335`.
@@ -137,10 +206,11 @@ idle-host checkpoint, not a timer-latency guarantee under arbitrary load.
 The initial matrix and scoped follow-ups account for all 1,192 maintained
 async checks. Taking the follow-up outcome for the selected clients leaves
 1,188 passing checks and the four unresolved origin rejections. The initial
-failed bundle remains failed, and full async qualification remains blocked.
+failed bundle records the development compiler result. The stable compiler
+passes the four queue checks described above.
 `reject_queue_origin_escape` must be rejected on source/package O0/O3;
 its invalid programs were compiled only and never executed. The
-[native-boundary investigation](../architecture/native-boundaries.md#mojo-13-origin-checking-blocker)
+[native-boundary investigation](../architecture/native-boundaries.md#mojo-13-list-element-origins)
 retains native-only reproducers and valid controls. The payload contract and
 the expected rejection remain intact.
 
@@ -180,12 +250,11 @@ and [isolated timing clients](../architecture/evidence/mojo13-dev2026120405-asyn
 
 </details>
 
-This host has a four-core CPU quota and 32 GiB memory. Functional checks share
-the host; timing-sensitive clients run serially while other qualification jobs
-are idle. Host benchmark timings are diagnostics. Mojo 1.3 overnight sustained
-load, macOS and GPU execution remain unqualified. Resolve the origin blocker
-and requalify against the official release before claiming stable Mojo 1.3
-support.
+The development compiler ran on a host with a four-core CPU quota and 32 GiB
+of memory. Functional checks shared the host. Timing-sensitive clients ran
+serially while other jobs were idle. See the
+[stable compiler checks](#stable-compiler-checks-on-linux-x86-64) for the
+results on the release toolchain.
 
 ## Repository layout
 

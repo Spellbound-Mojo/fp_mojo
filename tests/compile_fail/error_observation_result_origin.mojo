@@ -2,7 +2,7 @@
 from fp.data import Result, Err
 
 def bad(left: List[Int], right: List[Int]):
-    comptime L = Span[Int, origin_of(left)]
+    comptime L = type_of(Span(left))
     var view = Span(right)
     def inspect(error: L) {view} -> Result[Int, type_of(view)]: return Err(view)
     _ = Result[Int, L](Err(Span(left))).flat_tap_err(inspect)

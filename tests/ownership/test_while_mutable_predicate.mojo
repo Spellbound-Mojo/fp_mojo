@@ -64,9 +64,9 @@ struct ViewPredicate[o: ImmOrigin](BorrowMutableCallable):
         self.calls += 1
         return len(value) > 1
 
-def external(owner: List[Int]) -> Span[Int,origin_of(owner)]:
-    var body = Tail[origin_of(owner)](0)
-    return while_loop_mut(ViewPredicate[origin_of(owner)](0),body,Span(owner))
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    var body = Tail[type_of(Span(owner)).origin](0)
+    return while_loop_mut(ViewPredicate[type_of(Span(owner)).origin](0),body,Span(owner))
 
 def main() raises:
     for scenario in range(4):

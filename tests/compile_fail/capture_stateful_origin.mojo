@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.data import Capture
 @fieldwise_init
 struct Fault(Movable):

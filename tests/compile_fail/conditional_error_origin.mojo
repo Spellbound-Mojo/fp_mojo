@@ -5,7 +5,7 @@ from fp.functions import pipeline
 from fp.callables import OnceUnary, BorrowOnceCallable
 from fp.data import Result, Ok, Err
 def bad(left: List[Int], right: List[Int]):
-    comptime L = Span[Int, origin_of(left)]
+    comptime L = type_of(Span(left))
     comptime I = ReaderT[ResultFamily[String], Int]
     var view = Span(right)
     def predicate(error: String) -> Bool: return True

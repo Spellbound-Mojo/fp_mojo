@@ -1,6 +1,6 @@
 # error: invalid call to 'map_n'
-# error: origin_of(local)
-# error: origin_of(anchor)
+# error: origin_of(local["element"])
+# error: origin_of(anchor["element"])
 from fp.functions import pipeline
 from fp.data import Result, Ok, Err
 from fp.algebra import ResultFamily

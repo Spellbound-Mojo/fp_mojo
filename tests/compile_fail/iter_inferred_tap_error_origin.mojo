@@ -1,9 +1,9 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.iteration import iterated
 from fp.callables import BorrowSignature
 from fp.data import Result,Err
-def wrong(owner: List[Int], other: List[Int]) -> Result[List[Int],Span[Int,origin_of(other)]]:
+def wrong(owner: List[Int], other: List[Int]) -> Result[List[Int],type_of(Span(other))]:
     var view = Span(owner)
     comptime Failure = type_of(view)
     def fail(value: Int) {view} -> Result[Int,Failure]: return Err(view)

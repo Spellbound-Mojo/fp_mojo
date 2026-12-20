@@ -37,7 +37,7 @@ def exercise(mode: Int, library: Bool, copies: ArcPointer[Int], drops: ArcPointe
         if library:
             var copy_stage = as_unary(duplicate)
             var read_stage = as_unary(read)
-            comptime Path = TypeList.of[Trait=Movable & Deinitable, Large, Int]()
+            comptime Path = TypeList.Of[Trait=Movable & Deinitable, Large, Int]()
             return pipe[Path](value^, copy_stage, read_stage)
         return read(duplicate(value))
     if mode == 1:

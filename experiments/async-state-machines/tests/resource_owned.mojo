@@ -44,17 +44,18 @@ struct Release[o: ImmOrigin](CleanupMachine):
         return .ready(Optional(Result[NoneType, EffectFailure[Int]](Ok(unit))))
 
 def exercise[o: ImmOrigin](ref[o] values: List[Int]):
+    comptime element = type_of(Span(values)).origin
     var resources = ArcPointer(0)
     var results = ArcPointer(0)
     var calls = ArcPointer(0)
-    var recipe = Resource[Owned[o], Int].make_case(IO[Owned[o], Int].pure(Owned(Span(values), resources.copy())), Release[o](resources.copy(), results.copy(), calls.copy(), 0))
-    var outcome = run(recipe^.use(Body[o](results.copy())))
+    var recipe = Resource[Owned[element], Int].make_case(IO[Owned[element], Int].pure(Owned(Span(values), resources.copy())), Release[element](resources.copy(), results.copy(), calls.copy(), 0))
+    var outcome = run(recipe^.use(Body[element](results.copy())))
     check(resources[] == 1 and results[] == 0 and calls[] == 1, "release precedes resource destruction and result transfer")
     var result = outcome.take()._take_ok()
     check(result.span[0] == 41, "the external result origin remains valid")
     _ = result^
     check(results[] == 1, "successful owned result is destroyed exactly once")
-    var unopened = Resource[Owned[o], Int].make_case(IO[Owned[o], Int].pure(Owned(Span(values), resources.copy())), Release[o](resources.copy(), results.copy(), calls.copy(), 0))
+    var unopened = Resource[Owned[element], Int].make_case(IO[Owned[element], Int].pure(Owned(Span(values), resources.copy())), Release[element](resources.copy(), results.copy(), calls.copy(), 0))
     _ = unopened^
     check(resources[] == 2 and calls[] == 1, "dropping an unopened recipe runs no release")
 

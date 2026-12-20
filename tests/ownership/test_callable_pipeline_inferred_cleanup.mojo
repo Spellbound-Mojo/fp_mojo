@@ -41,7 +41,7 @@ def exercise(mode: Int, fail_at: Int, drops: ArcPointer[Int],
     var a = as_unary(first^)
     var b = as_unary(second^)
     var c = as_unary(third^)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Envelope, CallablePipelineInferredCleanupToken, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Envelope, CallablePipelineInferredCleanupToken, Int]()
     var total = 0
     for i in range(1, 4):
         try:

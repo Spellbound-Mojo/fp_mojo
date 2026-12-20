@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.iteration import iterated
 from fp.callables import Binary
 from std.iter import next
@@ -15,7 +15,7 @@ struct I12View[o: ImmOrigin](Binary):
 def check(anchor: List[Int]) raises:
     var local: List[Int] = [1,2]
     var mapped = iterated(range(2)).map_with_index(I12View(Span(local)))
-    var result: Span[Int,origin_of(anchor)] = next(mapped)
+    var result: type_of(Span(anchor)) = next(mapped)
     print(result[0])
 
 def main() raises:

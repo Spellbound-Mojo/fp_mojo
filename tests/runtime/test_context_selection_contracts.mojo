@@ -71,7 +71,7 @@ struct NonemptyView[o: ImmOrigin](BorrowCallable):
 
 def origins(owner: List[Int]) raises:
     comptime View = type_of(Span(owner))
-    var result = selected[ListFamily](List[View]([Span(owner)]), NonemptyView[origin_of(owner)]())
+    var result = selected[ListFamily](List[View]([Span(owner)]), NonemptyView[View.origin]())
     comptime assert type_of(result) == List[View]
     assert_equal(result[0].unsafe_ptr() == Span(owner).unsafe_ptr(), True)
 

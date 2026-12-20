@@ -72,9 +72,9 @@ struct KeepSpan[o: ImmOrigin](MutableBinary):
         self.calls += 1
         return carry
 
-def external(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
-    return iterated(range(2)).scan_left(KeepSpan[origin_of(owner)](0), view).collect_list()
+    return iterated(range(2)).scan_left(KeepSpan[type_of(Span(owner)).origin](0), view).collect_list()
 
 def main() raises:
     snapshots()

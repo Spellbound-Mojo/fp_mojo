@@ -34,7 +34,7 @@ def tg_checked(value: Int) raises TGFailure -> Optional[Int]:
 
 
 def tg_views(anchor: List[Int]) raises:
-    comptime View = Span[Int, origin_of(anchor)]
+    comptime View = type_of(Span(anchor))
     def tg_measure(value: View) raises TGFailure -> Optional[Int]: return Optional(len(value))
     var values = List[View]()
     values.append(Span(anchor))

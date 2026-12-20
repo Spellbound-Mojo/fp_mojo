@@ -71,7 +71,7 @@ def shared_pair[borrowed:Bool](ok:Bool,fail:Bool) raises:
     assert_equal(state[].drops[7],Int(fail))
 
 
-def external[consume:Bool](owner:List[Int],state:ArcPointer[Trace],fail:Bool) -> Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]]:
+def external[consume:Bool](owner:List[Int],state:ArcPointer[Trace],fail:Bool) -> Result[type_of(Span(owner)),type_of(Span(owner))]:
     var yes=External(Span(owner),Token(5,state),fail)
     var no=External(Span(owner),Token(6,state),fail)
     try:

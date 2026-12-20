@@ -1,12 +1,12 @@
 # error: cannot implicitly convert
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.functions import partial
 from fp.iteration import collect_fold
 from fp.algebra import ListMonoid
 
 def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
     var local: List[Int] = [1]
-    comptime View = Span[Int, ImmOrigin(origin_of(local))]
+    comptime View = type_of(Span(local).as_imm())
     var view: View = Span(local)
     def select(size: Int, value: View) -> Optional[List[View]]:
         if len(value) >= size: return Optional(List[View]([value]))

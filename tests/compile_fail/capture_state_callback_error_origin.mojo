@@ -1,4 +1,4 @@
-# error: identical(origin_of(owner), origin_of(local)) and identical(origin_of(owner), origin_of(local))
+# error: identical(origin_of(owner["element"]), origin_of(local["element"])) and identical(origin_of(owner["element"]), origin_of(local["element"]))
 # error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.data import Capture, Result
 from fp.callables import mut_ref, shared_ref
@@ -13,12 +13,12 @@ def step(mut state: Int, var value: Int) raises Int -> Int:
 def view[T: Copyable & Deinitable](mut state: T, var fail: Bool) raises T -> T:
     if fail: raise state.copy()
     return state.copy()
-def captured(values: List[Int]) -> Span[Int, origin_of(values)]:
-    comptime V = Span[Int, origin_of(values)]
+def captured(values: List[Int]) -> type_of(Span(values)):
+    comptime V = type_of(Span(values))
     var callback = Capture[V]().stateful(view[V], Span(values))
     var outputs = pipeline[List[Bool]]([True]).map(callback^).get()
     return outputs.pop().swap().get_or(Span(values))
-def wrong(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def wrong(owner: List[Int]) -> type_of(Span(owner)):
     var local: List[Int] = [1]
     return captured(local)
 def main():

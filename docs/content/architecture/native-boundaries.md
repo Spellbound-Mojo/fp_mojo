@@ -1,19 +1,51 @@
 # Native Mojo boundaries
 
-The `mojo_13` migration branch pins Mojo 1.3.0.dev2026120405 (06742f62).
-The full maintained admission matrix is `pixi run boundaries-test`: every
-selected Capture, Pipeline and native-view client against source and a fresh
+The `nightly` branch pins [stable Mojo 1.3.0](../contributing/development.md#mojo-13-migration).
+Run `pixi run boundaries-test` to check each maintained Capture, Pipeline
+and native-view client against source and a fresh
 package at O0 and O3, with warnings treated as errors. Compiler crashes,
 timeouts and unexpected acceptance of invalid clients fail this gate.
-The [Linux checkpoint](../contributing/development.md#pinned-development-compiler-checkpoint)
-records the completed matrix and the separate async origin blocker.
+The [development compiler checkpoint](../contributing/development.md#pinned-development-compiler-checkpoint)
+records the earlier matrix and the separate async origin failure.
 
 The Mojo 1.2 notes and Mojo 1.1 tables below preserve the behaviors that shaped
 the existing design. They are historical evidence, not a claim that every
 defect persists in Mojo 1.3. New native features do not broaden the library's
 supported API without a separate review.
 
-## Mojo 1.3 origin-checking blocker
+## Mojo 1.3 list element origins
+
+Stable Mojo 1.3.0 (`421b1046`) rejected both compile-only probes below at the
+invalid return at O0 and O3. The initial queue fixture also failed at
+`queue.offer`, before the invalid return, and the valid control failed too.
+
+For a borrowed list, `Span(owner)` carries the interior origin of its
+elements. Use `comptime View = type_of(Span(owner))` for the exact payload
+type and `View.origin` when a callback takes an origin parameter. A pointer
+to the list itself still carries the list's own origin. The queue stores
+the original view unchanged.
+
+The corrected `coordination_origins` control passed with both execution
+profiles. The queue, deferred, masked and racing fixtures each failed at
+the attempt to return a view with `ImmUntrackedOrigin`. All 24 checks
+passed against source and a fresh package at O0 and O3.
+
+### Stored function pointers
+
+Some overloaded calls on this compiler report a function-type conversion
+error when the stored `thin` pointer's signature contains the interior
+origin of a list. In a paired `merge` test, naming the list borrow with
+`ref[o]` still failed. Passing `Span(owner)` to a helper whose parameter
+is `view: Span[Int, o]` passed. This names the origin of the elements at
+the function boundary. The helper can specialize the pointer on
+`type_of(view)` and return the same origin.
+
+The ownership tests check the returned addresses against the original
+storage. Corresponding negative tests reject the attempt to return a
+local view under an unrelated origin. Check that the compiler reaches
+that mismatch without first failing to pass the callback.
+
+### Development compiler behavior
 
 On `1.3.0.dev2026120405` (`06742f62`), a raising function can return
 `Optional[Span[Int, o]].take()` directly as `Span[Int, ImmUntrackedOrigin]`
@@ -41,10 +73,8 @@ the runtime control. Both probes are compile-only.
 The generic identity preserves its exact result type, as do `Queue.take`
 (`IO[T, E]`) and the test's `value` helper (`P.Value`). Changing Queue storage
 cannot repair the demonstrated caller conversion. Restricting queues to values
-without external origins would change their supported API. The migration keeps
-the origin-bearing payload contract and records this compiler qualification
-blocker. The local-variable workaround belongs to callers while the pinned
-toolchain is under investigation.
+without external origins would change their supported API. The migration
+keeps the origin-bearing payload contract.
 
 ## Mojo 1.2 compatibility
 

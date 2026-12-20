@@ -94,7 +94,7 @@ def drop_prefix() raises:
     assert_equal(payloads[].drops[5], 1)
 
 
-def outside(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def outside(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(size: Int, value: View) -> Bool: return len(value) >= size

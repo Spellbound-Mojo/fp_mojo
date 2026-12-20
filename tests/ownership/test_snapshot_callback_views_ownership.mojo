@@ -97,7 +97,7 @@ def prefix_copies() raises:
     _ = prefix^
     assert_equal(ledger[].drops[0], 4)
 
-def external(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(preferred: View, carry: View, item: Int) -> View:

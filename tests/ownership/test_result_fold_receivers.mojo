@@ -119,7 +119,7 @@ struct External[o: ImmOrigin](BorrowMutableCallable, MutableUnary):
     def call_mut(mut self, var value: Int) raises Self.Error -> Self.Out:
         return self.invoke_mut(value)
 
-def external[route: Int](owner: List[Int], state: ArcPointer[Trace], fail: Bool) -> Result[Span[Int, origin_of(owner)], Span[Int, origin_of(owner)]]:
+def external[route: Int](owner: List[Int], state: ArcPointer[Trace], fail: Bool) -> Result[type_of(Span(owner)), type_of(Span(owner))]:
     var yes = External(Span(owner), Token(5, state), fail)
     var no = External(Span(owner), Token(6, state), fail)
     try:
@@ -128,7 +128,7 @@ def external[route: Int](owner: List[Int], state: ArcPointer[Trace], fail: Bool)
         elif route == 1:
             return Ok(Result[Int,Int](Ok(4)).fold_owned_once(yes^, no^))
         else:
-            return Ok(invoke_borrowed_once[Span[Int,origin_of(owner)]](4, yes^))
+            return Ok(invoke_borrowed_once[type_of(Span(owner))](4, yes^))
     except error:
         return Err(error)
 

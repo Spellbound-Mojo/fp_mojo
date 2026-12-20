@@ -88,7 +88,7 @@ struct Project[o: ImmOrigin](MutableUnary):
         return self.values[offset:]
 
 
-def external(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external(owner: List[Int]) -> List[type_of(Span(owner))]:
     var callback = Project(Span(owner), 0)
     return pipeline[List[Int]]([0, 1]).map(mut_ref(callback)).get()
 

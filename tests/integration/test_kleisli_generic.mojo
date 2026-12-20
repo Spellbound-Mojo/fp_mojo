@@ -41,7 +41,7 @@ def kg_views(values: List[Int]) raises:
     except:
         raise Error("unexpected native failure")
     assert_equal(output[1], 8)
-    var chain = kleisli[OptionalFamily](KGView[origin_of(values)]()).then(KGView[origin_of(values)]())
+    var chain = kleisli[OptionalFamily](KGView[View.origin]()).then(KGView[View.origin]())
     var same = chain.call(view)
     comptime assert type_of(same) == Optional[View]
     assert_equal(same.take()[0], 7)
@@ -49,7 +49,7 @@ def kg_views(values: List[Int]) raises:
     assert_equal(moved.take()[1], 8)
     var code = 0
     try:
-        _ = kleisli[OptionalFamily](KGView[origin_of(values)]()).then(KGViewError[origin_of(values)]()).call_once(view)
+        _ = kleisli[OptionalFamily](KGView[View.origin]()).then(KGViewError[View.origin]()).call_once(view)
     except error:
         comptime assert type_of(error) == View
         code = error[1]
@@ -57,7 +57,7 @@ def kg_views(values: List[Int]) raises:
     # Native callbacks can raise a borrowed view passed as their explicit input.
     def fail(var x: View) raises View -> Optional[Int]: raise x
     try:
-        _ = kleisli[OptionalFamily](KGView[origin_of(values)]()).then(fail).call_once(view)
+        _ = kleisli[OptionalFamily](KGView[View.origin]()).then(fail).call_once(view)
     except error:
         comptime assert type_of(error) == View
         code = error[0]

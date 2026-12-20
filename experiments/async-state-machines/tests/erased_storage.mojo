@@ -194,9 +194,9 @@ def canceled_after_entry():
     check(stats[][MACHINES] == 1 and stats[][TOKENS] == 0, "canceled machine destroyed once")
 
 
-def borrowed_erased[o: ImmOrigin](ref[o] owner: List[Int]) -> Outcome[Span[Int, o], Span[Int, o]]:
+def borrowed_erased[o: ImmOrigin](ref[o] owner: List[Int]) -> Outcome[type_of(Span(owner)), type_of(Span(owner))]:
     # The result and error types keep the owner's origin in the carrier type.
-    var program = ErasedMachine[Span[Int, o], Span[Int, o]](Borrowed(Span(owner), 0, False))
+    var program = ErasedMachine[type_of(Span(owner)), type_of(Span(owner))](Borrowed(Span(owner), 0, False))
     return run(program^)
 
 

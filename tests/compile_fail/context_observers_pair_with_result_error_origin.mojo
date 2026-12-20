@@ -1,6 +1,6 @@
 # error: lacking evidence to prove correctness
-# error: origin_of(anchor)
-# error: origin_of(local)
+# error: origin_of(anchor["element"])
+# error: origin_of(local["element"])
 from fp.functions import pipeline
 from fp.algebra import ResultFamily, ValidationFamily, ListMonoid
 from fp.data import Result, Err

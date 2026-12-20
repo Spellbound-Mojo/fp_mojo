@@ -14,7 +14,7 @@ struct ObserverGuard(Movable):
 def paired(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]) raises:
     var lifetime_guard = ObserverGuard(calls, drops)
     @always_inline
-    def project(value: Int) {anchor, var lifetime_guard^} -> Span[Int, origin_of(anchor)]:
+    def project(value: Int) {anchor, var lifetime_guard^} -> type_of(Span(anchor)):
         lifetime_guard.calls[] += value + 1
         return Span(anchor)
     var lazy = iterated(range(2)).pair_with(project^)
@@ -31,7 +31,7 @@ def paired(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]) ra
 def untouched(anchor: List[Int], calls: ArcPointer[Int], drops: ArcPointer[Int]):
     var lifetime_guard = ObserverGuard(calls, drops)
     @always_inline
-    def project(value: Int) {anchor, var lifetime_guard^} -> Span[Int, origin_of(anchor)]:
+    def project(value: Int) {anchor, var lifetime_guard^} -> type_of(Span(anchor)):
         lifetime_guard.calls[] += value + 1
         return Span(anchor)
     var lazy = iterated(range(2)).pair_with(project^)

@@ -1,10 +1,10 @@
-# error: identical(origin_of(owner), ImmUntrackedOrigin) and identical(origin_of(owner), ImmUntrackedOrigin)
+# error: identical(origin_of(owner["element"]), ImmUntrackedOrigin) and identical(origin_of(owner["element"]), ImmUntrackedOrigin)
 # error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.effects import State, run_value, inspect
 def fail[o: ImmOrigin](value: Span[Int,o]) raises Span[Int,o] -> Int: raise value
-def observe(owner: List[Int]) -> Span[Int,origin_of(owner)]:
-    comptime E = Span[Int,origin_of(owner)]
-    var pointer: def(E) raises E thin -> Int = fail[origin_of(owner)]
+def observe(owner: List[Int]) -> type_of(Span(owner)):
+    comptime E = type_of(Span(owner))
+    var pointer: def(E) raises E thin -> Int = fail[E.origin]
     try: _ = run_value[State[E]](inspect[State[E]](pointer),Span(owner))
     except error: return error
     return Span(owner)

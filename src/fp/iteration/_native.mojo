@@ -18,8 +18,8 @@ struct _OwnedSource[S: Movable & Deinitable](IterableOwned, Movable):
 
 
 comptime _NativeSource[S: Movable & Deinitable]: Iterator = _Source[S]
-comptime _NativeSources[*Ss: Movable & Deinitable] = TypeList[Trait=Movable & Deinitable, Ss.values]().map[_NativeSource]()
-comptime _NativeTail[I: Iterator, *Ss: Movable & Deinitable] = TypeList._concat[TypeList.of[Trait=Iterator, I]().values, _NativeSources[*Ss].values]()
+comptime _NativeSources[*Ss: Movable & Deinitable] = TypeList[Trait=Movable & Deinitable, Ss.values]().Map[_NativeSource]()
+comptime _NativeTail[I: Iterator, *Ss: Movable & Deinitable] = TypeList._Concat[TypeList.Of[Trait=Iterator, I]().values, _NativeSources[*Ss].values]()
 comptime _SameSource[T: Movable, S: Movable & Deinitable]: Bool = _Source[S].Element == T
 
 

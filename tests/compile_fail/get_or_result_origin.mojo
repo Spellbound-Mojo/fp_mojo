@@ -1,5 +1,5 @@
 # error: cannot be converted
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.data import ok
 from fp.functions import pipeline
 

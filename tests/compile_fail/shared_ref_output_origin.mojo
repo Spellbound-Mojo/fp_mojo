@@ -1,4 +1,4 @@
-# error: identical(o, origin_of(local)) and identical(origin_of(o), origin_of(local))
+# error: identical(o, origin_of(local["element"])) and identical(origin_of(o), origin_of(local["element"]))
 # error: invalid call to '__init__': lacking evidence to prove correctness
 from fp.callables import shared_ref,call_once
 from shared_defaults_support import Factory

@@ -48,7 +48,7 @@ def main() raises:
 
     var unary = as_unary[F=type_of(rb_tuple)](rb_tuple)
     assert_equal(pipe((1, String("xy")), unary), 3)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Int]()
     assert_equal(pipe[Path]((2, String("xyz")), unary), 5)
     var summed = pipeline(Optional(1)).map_n((Optional(2),), rb_add).get()
     assert_equal(summed.take(), 3)

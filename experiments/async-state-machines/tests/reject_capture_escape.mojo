@@ -1,5 +1,5 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: identical(origin_of(owner), ImmUntrackedOrigin)
+# error: identical(origin_of(owner["element"]), ImmUntrackedOrigin)
 from foundation import Borrowed
 from state_machine import run
 

@@ -59,8 +59,7 @@ def captures() raises:
     _ = extracted^
     assert_equal(captures[].drops[7], 1)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    var view = Span(owner)
+def external[o: ImmOrigin](view: Span[Int, o]) -> Span[Int, o]:
     comptime View = type_of(view)
     var pointer: def(var View, var View) thin -> View = keep[View]
     return as_binary(pointer)(view, view)
@@ -69,5 +68,5 @@ def main() raises:
     payloads()
     captures()
     var owner: List[Int] = [7, 11]
-    var result = external(owner)
+    var result = external(Span(owner))
     assert_true(Pointer(to=result[1]) == Pointer(to=owner[1]))

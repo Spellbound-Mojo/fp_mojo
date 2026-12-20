@@ -184,7 +184,7 @@ keeps its explicit grouping.
 
 The existing constructor and extension share `_validate`, which uses the original
 planner's stage, arity and error checks. The extended type uses known-length
-`TypeList.tabulate`. Concat and tabulate spell symbolic packs differently, so
+`TypeList.Tabulate`. Concat and tabulate spell symbolic packs differently, so
 extension asserts exact cell-tuple equality before the checked native expression
 rebind. The fieldwise constructor then stores that tuple; no callback, capture
 copy or new invocation loop is introduced. Both native admission methods use

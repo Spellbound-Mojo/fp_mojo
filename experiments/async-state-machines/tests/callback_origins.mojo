@@ -8,7 +8,7 @@ from foundation import success, check
 struct BorrowRegister[o: ImmOrigin](OnceUnary):
     var owner: Pointer[List[Int], Self.o]
     var fail: Bool
-    comptime View = Span[Int, Self.o]
+    comptime View = Span[Int, List[Int]._InteriorOrigin[Self.o]]
     comptime Arg = Completion[Self.View, Self.View]
     comptime Out = NoneType
     comptime Error = Self.View
@@ -20,10 +20,11 @@ struct BorrowRegister[o: ImmOrigin](OnceUnary):
 
 
 def exercise[o: ImmOrigin](ref[o] owner: List[Int]):
+    comptime View = type_of(Span(owner))
     var unit: NoneType = None
-    var succeeded = run(callback(BorrowRegister(Pointer(to=owner), False), pure[Span[Int, o]](unit)))
+    var succeeded = run(callback(BorrowRegister(Pointer(to=owner), False), pure[View](unit)))
     check(succeeded.take()._take_ok()[1] == 17, "borrowed value survives callback cleanup")
-    var failed = run(callback(BorrowRegister(Pointer(to=owner), True), pure[Span[Int, o]](unit)))
+    var failed = run(callback(BorrowRegister(Pointer(to=owner), True), pure[View](unit)))
     var error = failed.take()._take_err()
     check(error.errors.first()[0] == 13 and not error.canceled, "borrowed registration failure retains origin")
 

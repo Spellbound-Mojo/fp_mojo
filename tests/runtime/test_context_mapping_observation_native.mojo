@@ -49,17 +49,17 @@ def native_cases() raises:
     assert_equal(calls,1)
 
 
-def origins(input_owner:List[Int],output_owner:List[Int]) raises:
-    comptime Stored=type_of(Span(input_owner))
+def origins[o: ImmOrigin](input_view: Span[Int, o], output_owner: List[Int]) raises:
+    comptime Stored=type_of(input_view)
     comptime Produced=type_of(Span(output_owner))
     comptime I=ReaderT[MappingMonad[Stored],Int]
     def inspect(error:Stored) {ref output_owner}->Produced:return Span(output_owner)
-    var pending=pipeline[I](I.lift(Result[Int,Stored](Err(Span(input_owner))))).tap_err(inspect).get()
+    var pending=pipeline[I](I.lift(Result[Int,Stored](Err(input_view)))).tap_err(inspect).get()
     var kept=run[I](pending^,0)
     comptime assert type_of(kept)==Result[Int,Stored]
-    assert_equal(kept._err().value.unsafe_ptr()==Span(input_owner).unsafe_ptr(),True)
+    assert_equal(kept._err().value.unsafe_ptr()==input_view.unsafe_ptr(),True)
     def fail(error:Stored) raises Produced {ref output_owner}->Int:raise Span(output_owner)
-    var raised=pipeline[I](I.lift(Result[Int,Stored](Err(Span(input_owner))))).raising[Produced]().tap_err(fail).get()
+    var raised=pipeline[I](I.lift(Result[Int,Stored](Err(input_view)))).raising[Produced]().tap_err(fail).get()
     var same=False
     try:_=run[I](raised^,0)
     except error:
@@ -68,10 +68,11 @@ def origins(input_owner:List[Int],output_owner:List[Int]) raises:
     assert_equal(same,True)
     def identity(error:Stored)->Stored:return error
     var pointer:def(Stored) thin->Stored=identity
-    var eager=pipeline[Probe[Stored]](Result[Int,Stored](Err(Span(input_owner)))).tap_err(pointer).get()
-    assert_equal(eager._err().value.unsafe_ptr()==Span(input_owner).unsafe_ptr(),True)
+    var eager=pipeline[Probe[Stored]](Result[Int,Stored](Err(input_view))).tap_err(pointer).get()
+    assert_equal(eager._err().value.unsafe_ptr()==input_view.unsafe_ptr(),True)
 
 
 def main() raises:
     native_cases()
-    origins(List[Int]([1,2]),List[Int]([3,4]))
+    var input_owner: List[Int] = [1, 2]
+    origins(Span(input_owner), List[Int]([3, 4]))

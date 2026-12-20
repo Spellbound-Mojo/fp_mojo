@@ -50,7 +50,7 @@ def fcg_views(values: List[Int]) raises:
     var pair = result^.raise_on_err()
     comptime assert type_of(pair) == Tuple[type_of(view), Int]
     assert_equal(pair[0][0] + pair[1], 10)
-    var function = Result[FCGView[origin_of(values)], String](Ok(FCGView[origin_of(values)]()))
+    var function = Result[FCGView[type_of(view).origin], String](Ok(FCGView[type_of(view).origin]()))
     var applied = fcg_apply_piped(function^, Result[type_of(view), String](Ok(view))).raise_on_err()
     assert_equal(applied[1], 8)
 

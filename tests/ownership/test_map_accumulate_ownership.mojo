@@ -74,8 +74,8 @@ struct Keep[o: ImmOrigin](MutableBinary):
     def call_mut(mut self,var carry: Self.First,var item: Int) -> Self.Out:
         return (carry,carry[item:])
 
-def external(owner: List[Int]) -> Tuple[Span[Int,origin_of(owner)],List[Span[Int,origin_of(owner)]]]:
-    return map_accumulate([0,1],Span(owner),Keep[origin_of(owner)]())
+def external(owner: List[Int]) -> Tuple[type_of(Span(owner)),List[type_of(Span(owner))]]:
+    return map_accumulate([0,1],Span(owner),Keep[type_of(Span(owner)).origin]())
 
 def origins() raises:
     var owner: List[Int] = [7,11]

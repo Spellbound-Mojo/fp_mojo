@@ -102,7 +102,7 @@ struct View[o:ImmOrigin](BorrowMutableCallable):
         self.calls+=1
         return self.view[item:]
 
-def external(owner:List[Int])->Span[Int,origin_of(owner)]:
+def external(owner:List[Int])->type_of(Span(owner)):
     var callback=View(Span(owner),0)
     var offset=1
     return invoke_borrowed_repeated[Never](offset,callback)

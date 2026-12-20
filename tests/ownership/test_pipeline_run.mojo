@@ -10,7 +10,7 @@ def identifier(value: Token) -> Int: return value.id
 def reject(var value: Token) raises Token -> Token:
     raise Token(5, value.trace)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def external(owner: List[Int]) -> type_of(Span(owner)):
     return pipeline(Reader[Int].pure(Span(owner))).run(0)
 
 def main() raises:

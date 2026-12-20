@@ -92,7 +92,7 @@ def partial_capture() raises:
     for i in range(1, 4): assert_equal(payloads[].drops[i], 1)
 
 
-def outside(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def outside(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(size: Int, value: View) -> Optional[View]:
@@ -103,7 +103,7 @@ def outside(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
     return iterated(values^).filter_map(project).collect_list()
 
 
-def captured_output(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def captured_output(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(var value: Int) {view} -> Optional[View]:

@@ -48,15 +48,16 @@ struct External[o:ImmOrigin](Thunk):
         return self.values
 
 
-def external[route:Int](owner:List[Int],fail:Bool) -> Result[Span[Int,origin_of(owner)],Span[Int,origin_of(owner)]]:
+def external[route:Int](owner:List[Int],fail:Bool) -> Result[type_of(Span(owner)),type_of(Span(owner))]:
+    comptime View = type_of(Span(owner))
     var factory=External(Span(owner),fail)
     try:
-        comptime if route==0: return Ok(Result[Span[Int,origin_of(owner)],Int](Err(0)).get_or_else(factory))
-        elif route==1: return Ok(pipeline(Result[Span[Int,origin_of(owner)],Int](Err(0))).get_or_else(factory))
-        elif route==2: return Ok(pipeline(Optional[Span[Int,origin_of(owner)]]()).get_or_else(factory))
-        else: return pipeline(Optional[Span[Int,origin_of(owner)]]()).to_result(factory).get()
+        comptime if route==0: return Ok(Result[View,Int](Err(0)).get_or_else(factory))
+        elif route==1: return Ok(pipeline(Result[View,Int](Err(0))).get_or_else(factory))
+        elif route==2: return Ok(pipeline(Optional[View]()).get_or_else(factory))
+        else: return pipeline(Optional[View]()).to_result(factory).get()
     except error:
-        comptime assert type_of(error)==Span[Int,origin_of(owner)]
+        comptime assert type_of(error)==View
         return Err(error)
 
 

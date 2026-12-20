@@ -68,8 +68,8 @@ def exercise[route:Int](fail:Bool) raises:
         assert_equal(state[].drops[index],0 if route==4 or (route==5 and failed and index==3) else 1)
 
 
-def external(owner:List[Int]) raises ScanLengthError -> Tuple[Span[Int,origin_of(owner)],List[Span[Int,origin_of(owner)]]]:
-    return scan(Keep[origin_of(owner)](),Span(owner),iter(range(2)))
+def external(owner:List[Int]) raises ScanLengthError -> Tuple[type_of(Span(owner)),List[type_of(Span(owner))]]:
+    return scan(Keep[type_of(Span(owner)).origin](),Span(owner),iter(range(2)))
 
 
 def main() raises:
@@ -94,7 +94,7 @@ struct Separate[a:ImmOrigin,y:ImmOrigin](MutableBinary):
         return(carry,self.output)
 
 def distinct(first:List[Int],second:List[Int]) raises:
-    var result=scan(Separate[origin_of(first),origin_of(second)](Span(second)),Span(first),iter(range(2)))
+    var result=scan(Separate[type_of(Span(first)).origin,type_of(Span(second)).origin](Span(second)),Span(first),iter(range(2)))
     assert_equal(Pointer(to=result[0][0])==Pointer(to=first[0]),True)
     assert_equal(Pointer(to=result[1][1][0])==Pointer(to=second[0]),True)
 

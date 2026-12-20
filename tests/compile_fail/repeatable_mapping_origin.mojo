@@ -1,5 +1,5 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.callables import MutableUnary
 from fp.iteration import iterated
 from std.iter import next
@@ -12,6 +12,6 @@ struct View[o: ImmOrigin](MutableUnary):
 def wrong[o: ImmOrigin](ref[o] owner: List[Int]) raises -> Span[Int, o]:
     var local: List[Int] = [1]
     var view = Span(local)
-    var pending = iterated(range(1)).map(View[origin_of(local)](view))
+    var pending = iterated(range(1)).map(View[type_of(view).origin](view))
     return next(pending)
 def main(): pass

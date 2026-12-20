@@ -96,7 +96,7 @@ def exercise(mode: Int, fail_at: Int, drops: ArcPointer[Int],
             if mode == 0: result = last(fourth(third(second(first(Input(input_value, drops))))))
             elif mode == 1: result = forward[Output, CallablePipelineGenericFailure](Input(input_value, drops), a, b, c, d, e)
             else:
-                comptime Path = TypeList.of[Trait=Movable & Deinitable, Middle, Int, Output, Output, Output]()
+                comptime Path = TypeList.Of[Trait=Movable & Deinitable, Middle, Int, Output, Output, Output]()
                 result = pipe[Path, CallablePipelineGenericFailure](Input(input_value, drops), a, b, c, d, e)
             observed = result.value
         except error: code = error.code

@@ -33,7 +33,7 @@ def i6g_string(var value:Int) raises I6GenericFailure -> Optional[String]:
 
 
 def origins(anchor:List[Int]) raises:
-    comptime View=Span[Int,origin_of(anchor)]
+    comptime View=type_of(Span(anchor))
     def select(value:View)->Optional[Bool]:return Optional(value[0]==11)
     def project(var value:View)->Optional[Optional[View]]:return Optional(Optional(value))
     def collect(var value:View)->Optional[List[View]]:

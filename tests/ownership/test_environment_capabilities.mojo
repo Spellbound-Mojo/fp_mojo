@@ -73,7 +73,7 @@ def scoped_case(calls: ArcPointer[Int], drops: ArcPointer[Int], mode: Int) raise
 
 
 def borrowed_environment(owner: List[Int]) raises:
-    comptime View = Span[Int, origin_of(owner)]
+    comptime View = type_of(Span(owner))
     comptime R = Reader[View]
     comptime S = StateT[R, Int]
     comptime C = LiftLocal[S, R]
@@ -96,11 +96,11 @@ struct ECReject[o: ImmOrigin](BorrowOnceCallable):
 
 
 def borrowed_error(owner: List[Int]) raises:
-    comptime View = Span[Int, origin_of(owner)]
+    comptime View = type_of(Span(owner))
     comptime R = Reader[Int]
     comptime S = StateT[R, Int]
     comptime C = LiftLocal[S, R]
-    var base = run[S](local[C](ask[C](), ECReject[origin_of(owner)](Span(owner))), 0)
+    var base = run[S](local[C](ask[C](), ECReject[View.origin](Span(owner))), 0)
     try:
         _ = run[R](base^, 5)
     except error:

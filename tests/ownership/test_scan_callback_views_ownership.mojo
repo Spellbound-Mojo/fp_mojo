@@ -85,7 +85,7 @@ def copies() raises:
     _ = prefix^
     assert_equal(ledger[].drops[0], 4)
 
-def external_input(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def step(increment: Int, carry: Int, item: View) -> Tuple[Int, View]: return (carry + increment, item)
@@ -93,7 +93,7 @@ def external_input(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
     var source: List[View] = [view]
     return iterated(source^).scan_map(callback, 0).collect_list()
 
-def external_output(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def add(carry: Int, item: Int) -> Int: return carry + item

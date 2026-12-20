@@ -1,8 +1,8 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.data import Capture, Result
 
-def wrong(owner: List[Int], other: List[Int]) -> Result[Span[Int, origin_of(other)], Never]:
+def wrong(owner: List[Int], other: List[Int]) -> Result[type_of(Span(other)), Never]:
     var view = Span(owner)
     comptime View = type_of(view)
     var state = 0

@@ -1,7 +1,7 @@
 # error: cannot implicitly convert
 from fp.data import Result, Ok, Err
 
-def wrong(mut owner: List[Int]) -> Result[Tuple[Span[Int, origin_of(owner)], Int], Int]:
+def wrong(mut owner: List[Int]) -> Result[Tuple[type_of(Span(owner)), Int], Int]:
     var local: List[Int] = [1]
     return Result[Int, Int](Ok(1)).tuple_left(Span(local))
 

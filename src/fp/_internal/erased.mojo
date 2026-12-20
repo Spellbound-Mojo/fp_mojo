@@ -17,17 +17,17 @@ views such as `Span` are trusted and pass; they still must not borrow state
 that the box can outlive.
 """
 from std.collections.array import Array
-from std.memory import OwnedPointer
+from std.memory import MutOpaquePointer, OwnedPointer
 from std.sys.info import size_of, align_of
-from std.traits.movable import IsTriviallyMovable
-from std.traits.deinitable import IsTriviallyDeinitable
+from std.traits.movable import is_trivially_movable
+from std.traits.deinitable import is_trivially_deinitable
 from .thread_safety import _payload_rejection
 
 comptime _Address = MutOpaquePointer[MutUntrackedOrigin]
 comptime _WORDS = 3
 
 # A trivially movable value moves correctly with the box's own bitwise move.
-comptime _Inline[T: AnyType] = IsTriviallyMovable[T] and size_of[T]() <= 8 * _WORDS and align_of[T]() <= 8
+comptime _Inline[T: AnyType] = is_trivially_movable[T] and size_of[T]() <= 8 * _WORDS and align_of[T]() <= 8
 
 
 def _no_destroy(storage: _Address):
@@ -54,7 +54,7 @@ struct _Erased(Movable):
         self._storage = Array[UInt64, _WORDS](uninitialized=True)
         comptime if _Inline[T]:
             def destroy_inline(storage: _Address):
-                comptime if not IsTriviallyDeinitable[T]:
+                comptime if not is_trivially_deinitable[T]:
                     storage.unsafe_bitcast[T]().unsafe_deinit_pointee()
 
             self._destroy = destroy_inline

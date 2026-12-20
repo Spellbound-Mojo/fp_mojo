@@ -70,10 +70,10 @@ struct KeepSpan[o: ImmOrigin](MutableUnary):
         self.calls += 1
         return value
 
-def external(owner: List[Int]) raises -> Span[Int, origin_of(owner)]:
+def external(owner: List[Int]) raises -> type_of(Span(owner)):
     var view = Span(owner)
     var values: List[type_of(view)] = [view]
-    var output = iterated(values^).map(KeepSpan[origin_of(owner)](0))
+    var output = iterated(values^).map(KeepSpan[type_of(view).origin](0))
     return next(output)
 
 def main() raises:

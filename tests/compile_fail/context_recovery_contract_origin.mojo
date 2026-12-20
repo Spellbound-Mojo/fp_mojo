@@ -5,7 +5,7 @@ from fp.callables import UnaryContract
 from fp.functions import pipeline
 
 def recovered[I: ApplicativeError, V: Movable & Deinitable, H: UnaryContract & Movable & Deinitable](var source: V, var handler: H) raises RecoverContract[I,V,H].Error -> RecoverContract[I,V,H].Out where RecoverContract[I,V,H].Compatible:
-    return pipeline(source^).recover[I](handler^).get()
+    return pipeline[I](source^).recover(handler^).get()
 
 from fp.callables import OnceUnary
 from fp.algebra import ResultFamily, fail

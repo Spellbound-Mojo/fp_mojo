@@ -108,7 +108,7 @@ def deferred[execute: Bool]() raises:
     assert_equal(state[].drops[3], 1)
 
 
-def external(owner: List[Int]) -> Result[Span[Int, origin_of(owner)], Int]:
+def external(owner: List[Int]) -> Result[type_of(Span(owner)), Int]:
     return pipeline(Result[Int, Int](Ok(1))).fill(Span(owner)).get()
 
 

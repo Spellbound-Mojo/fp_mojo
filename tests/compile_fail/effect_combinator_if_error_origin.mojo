@@ -1,7 +1,7 @@
 from fp.functions import pipeline
 # Library branches keep their exact error origin; it cannot escape as another origin.
 # error: invalid call to '__init__': lacking evidence to prove correctness
-# error: identical(origin_of(left), origin_of(right))
+# error: identical(origin_of(left["element"]), origin_of(right["element"]))
 from fp.data import Result, Ok
 from fp.callables import OnceThunk
 
@@ -13,7 +13,7 @@ struct EFBadBranchError[o: ImmOrigin](OnceThunk):
     def call_once(deinit self) raises Self.Error -> Self.Out:
         raise self.error
 
-def mismatch(left: List[Int], right: List[Int]) raises Span[Int, origin_of(right)]:
+def mismatch(left: List[Int], right: List[Int]) raises type_of(Span(right)):
     _ = pipeline(Result[Bool, String](Ok(True))).if_effect(
         EFBadBranchError(Span(left)), EFBadBranchError(Span(left))).get()
 

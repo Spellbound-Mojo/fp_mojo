@@ -1,5 +1,5 @@
 # error: lacking evidence to prove correctness
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.functions import pipeline
 
 def check(owner: List[Int], other: List[Int]):

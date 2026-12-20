@@ -103,11 +103,11 @@ struct SCBorrowedFailure[o: ImmOrigin](OnceUnary):
 
 
 def sc_borrowed(owner: List[Int]) raises:
-    comptime View = Span[Int, origin_of(owner)]
+    comptime View = type_of(Span(owner))
     comptime S = State[View]
     comptime R = ReaderT[S, Int]
     comptime C = LiftStateful[R, S]
-    var base = run[R](modify[C](SCBorrowedUpdate[origin_of(owner)](Span(owner))), 0)
+    var base = run[R](modify[C](SCBorrowedUpdate[View.origin](Span(owner))), 0)
     var result = run[S](base^, Span(owner))
     comptime assert type_of(result) == Tuple[NoneType, View]
     assert_equal(result[1][1], 12)
@@ -118,7 +118,7 @@ def sc_borrowed(owner: List[Int]) raises:
     assert_equal(written[1][0], 11)
     comptime T = ResultT[State[Int], String]
     comptime TC = LiftStateful[T, State[Int]]
-    var pending = modify[TC](SCBorrowedFailure[origin_of(owner)](Span(owner)))
+    var pending = modify[TC](SCBorrowedFailure[View.origin](Span(owner)))
     try: _ = run[State[Int]](pending^, 1)
     except error:
         comptime assert type_of(error) == View

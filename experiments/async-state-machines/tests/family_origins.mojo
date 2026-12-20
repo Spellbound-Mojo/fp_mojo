@@ -29,10 +29,11 @@ struct Keep[o: ImmOrigin](OnceUnary):
 
 
 def exercise[o: ImmOrigin](ref[o] values: List[Int]):
+    comptime View = type_of(Span(values))
     # The leaf's borrowed origin is the value's and error's, so the IO's type keeps it.
-    var success = run(pipeline(IO[Span[Int, o], Span[Int, o]].lift(Leaf(Borrowed(Span(values), 0, False)))).map(Keep[o](False)).get())
+    var success = run(pipeline(IO[View, View].lift(Leaf(Borrowed(Span(values), 0, False)))).map(Keep[View.origin](False)).get())
     check(success.take()._take_ok()[0] == 13, "family mapping must preserve the value origin")
-    var failed = run(pipeline(IO[Span[Int, o], Span[Int, o]].lift(Leaf(Borrowed(Span(values), 0, False)))).map(Keep[o](True)).get())
+    var failed = run(pipeline(IO[View, View].lift(Leaf(Borrowed(Span(values), 0, False)))).map(Keep[View.origin](True)).get())
     var failure = failed.take()._take_err()
     check(failure.errors.first()[1] == 17, "family mapping must preserve the callback error origin")
 

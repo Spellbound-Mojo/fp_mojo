@@ -54,10 +54,10 @@ struct _Plan[*Fs: Movable & Deinitable]:
     """Types of a chain whose stages are listed in execution order."""
     comptime StageOut[index: Int]: Movable & Deinitable = _StageOut[Self.Fs[index]]
     comptime StageError[index: Int]: Movable & Deinitable = _StageError[Self.Fs[index]]
-    comptime Results = TypeList.tabulate[Self.Fs.length, Self.StageOut[_]]()
-    comptime Errors = TypeList.tabulate[Self.Fs.length, Self.StageError[_]]()
+    comptime Results = TypeList.Tabulate[Self.Fs.length, Self.StageOut[_]]()
+    comptime Errors = TypeList.Tabulate[Self.Fs.length, Self.StageError[_]]()
     comptime Inhabited[T: Movable & Deinitable, index: Int] = T != Never
-    comptime Raised = Self.Errors.filter_idx[Self.Inhabited[_, _]]()
+    comptime Raised = Self.Errors.FilterIdx[Self.Inhabited[_, _]]()
     comptime Failure: Movable & Deinitable = Never if Self.Raised.length == 0 else Self.Raised[0]
     comptime Result: Movable & Deinitable = Self.Results[Self.Results.length - 1]
 

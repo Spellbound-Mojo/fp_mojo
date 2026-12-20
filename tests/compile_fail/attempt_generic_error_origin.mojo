@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.data import Result, Capture, raise_on_err
 from std.testing import assert_equal
 

@@ -144,12 +144,12 @@ struct WCReject[o: ImmOrigin](OnceUnary):
 
 
 def wc_borrowed(owner: List[Int]) raises:
-    comptime View = Span[Int, origin_of(owner)]
-    comptime W = Writer[WCViewMonoid[origin_of(owner)]]
+    comptime View = type_of(Span(owner))
+    comptime W = Writer[WCViewMonoid[View.origin]]
     comptime S = StateT[W, Int]
     comptime C = LiftCensor[S, W]
     var source = S.lift(writer[W, View](Tuple(Optional(Span(owner)), Span(owner))))
-    var result = run_writer[W](run[S](listen[C](censor[C](source^, WCViewIdentity[origin_of(owner)]())), 42))
+    var result = run_writer[W](run[S](listen[C](censor[C](source^, WCViewIdentity[View.origin]())), 42))
     comptime assert type_of(result) == Tuple[Optional[View], Tuple[Tuple[View, Optional[View]], Int]]
     assert_equal(result[0].value()[0], 11)
     assert_equal(result[1][0][0][1], 12)
@@ -159,7 +159,7 @@ def wc_borrowed(owner: List[Int]) raises:
     comptime Plain = Writer[StringMonoid]
     comptime R = ReaderT[Plain, Int]
     comptime RC = LiftCensor[R, Plain]
-    var pending = censor[RC](tell[RC](String("a")), WCReject[origin_of(owner)](Span(owner)))
+    var pending = censor[RC](tell[RC](String("a")), WCReject[View.origin](Span(owner)))
     try: _ = run[R](pending^, 0)
     except error:
         comptime assert type_of(error) == View

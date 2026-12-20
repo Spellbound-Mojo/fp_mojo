@@ -1,7 +1,7 @@
 # error: invalid call to 'action': lacking evidence to prove correctness
 # error: EndpointCompatible
-# error: origin_of(left)
-# error: origin_of(right)
+# error: origin_of(left["element"])
+# error: origin_of(right["element"])
 from fp.effects import ReaderT, action
 from fp.algebra import ResultFamily
 from fp.callables import BorrowCallable

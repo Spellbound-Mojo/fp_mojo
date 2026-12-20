@@ -20,9 +20,9 @@ def owned[route:Int]() raises:
     _=result^
     for i in range(1,4): assert_equal(state[].drops[i],Int(i==route+1))
 
-def views[route:Int](values:List[Int],errors:List[Int])->Result[Span[Int,origin_of(values)],Span[Int,origin_of(errors)]]:
-    comptime Value=Span[Int,origin_of(values)]
-    comptime Failure=Span[Int,origin_of(errors)]
+def views[route:Int](values:List[Int],errors:List[Int])->Result[type_of(Span(values)),type_of(Span(errors))]:
+    comptime Value=type_of(Span(values))
+    comptime Failure=type_of(Span(errors))
     comptime Inner=Result[Value,Failure]
     comptime Outer=Result[Inner,Failure]
     comptime if route==0:

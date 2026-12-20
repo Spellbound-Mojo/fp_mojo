@@ -10,7 +10,7 @@ struct Second(Copyable):
     var code: Int
 def fail(var value: Int) raises First -> Int: raise First(value)
 def main():
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Int]()
     var a = as_unary(fail)
     try: _ = pipe[Path, Second](1, a)
     except: pass

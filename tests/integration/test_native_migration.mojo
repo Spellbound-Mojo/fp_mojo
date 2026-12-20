@@ -17,7 +17,7 @@ struct Resource(Movable):
 def views[a: ImmOrigin, b: ImmOrigin](
     left: Span[Int, a], right: Span[Int, b]
 ) raises:
-    comptime native = TypeList.of[Trait=AnyType, Span[Int, a], Span[Int, b], Resource]()
+    comptime native = TypeList.Of[Trait=AnyType, Span[Int, a], Span[Int, b], Resource]()
     comptime assert native[0] == type_of(left)
     comptime assert native[1] == type_of(right)
     comptime assert native[2] == Resource

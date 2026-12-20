@@ -5,11 +5,11 @@ from fp.effects import Reader, ResultT
 from fp.data import Result, Err
 from fp.callables import BorrowCallable
 @fieldwise_init
-struct Different[L:Movable & Deinitable,R:Copyable & Movable & Deinitable](BorrowCallable):
+struct Different[L:Movable & Deinitable,R:Copyable & Deinitable](BorrowCallable):
     var replacement:Self.R
     comptime Payload=Self.L
     comptime Result=Result[Int,Self.R]
-    def invoke(self,ref error:Self.L) -> Self.Result:return Err(self.replacement)
+    def invoke(self,ref error:Self.L) -> Self.Result:return Err(self.replacement.copy())
 def reject(left:List[Int],right:List[Int]):
     comptime Left=type_of(Span(left))
     _ = pipeline(Result[Int,Left](Err(Span(left)))).flat_tap_err(Different[Left,type_of(Span(right))](Span(right))).get()

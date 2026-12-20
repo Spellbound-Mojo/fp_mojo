@@ -82,9 +82,9 @@ struct NonEmpty[o: ImmOrigin](BorrowMutableCallable):
         return len(value) > 0
 
 
-def external(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
-    comptime View = Span[Int, origin_of(owner)]
-    var predicate = NonEmpty[origin_of(owner)](0)
+def external(owner: List[Int]) -> List[type_of(Span(owner))]:
+    comptime View = type_of(Span(owner))
+    var predicate = NonEmpty[View.origin](0)
     var values: List[View] = [Span(owner), Span(owner)[1:]]
     return pipeline(values^).filter(mut_ref(predicate)).get()
 

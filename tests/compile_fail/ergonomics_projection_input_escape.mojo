@@ -1,7 +1,7 @@
 # error: no matching
 from fp.effects import Reader, asks
 
-def escaped(value: List[Int]) -> Span[Int, origin_of(value)]:
+def escaped(value: List[Int]) -> type_of(Span(value)):
     return Span(value)
 
 def main():

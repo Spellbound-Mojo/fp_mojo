@@ -3,9 +3,9 @@ from fp.effects import Outcome
 from state_machine import callback, pure, run
 from callback_origins import BorrowRegister
 
-def registered[o: ImmOrigin](ref[o] owner: List[Int]) -> Outcome[Span[Int, o], Span[Int, o]]:
+def registered[o: ImmOrigin](ref[o] owner: List[Int]) -> Outcome[type_of(Span(owner)), type_of(Span(owner))]:
     var unit: NoneType = None
-    return run(callback(BorrowRegister(Pointer(to=owner), False), pure[Span[Int, o]](unit)))
+    return run(callback(BorrowRegister(Pointer(to=owner), False), pure[type_of(Span(owner))](unit)))
 
 def escape() -> Outcome[Span[Int, ImmUntrackedOrigin], Span[Int, ImmUntrackedOrigin]]:
     var owner = List[Int]([13, 17])

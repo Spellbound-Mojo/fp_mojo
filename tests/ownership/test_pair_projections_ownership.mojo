@@ -119,13 +119,12 @@ def no_value() raises:
 def identity[T: Movable & Deinitable](var value: T) -> T: return value^
 def increment(var value: Int) -> Int: return value + 1
 
-def transformed(owner: List[Int]) -> Tuple[Span[Int, origin_of(owner)], Int]:
-    var view = Span(owner)
+def transformed[o: ImmOrigin](view: Span[Int, o]) -> Tuple[Span[Int, o], Int]:
     comptime View = type_of(view)
     var pointer: def(var View) thin -> View = identity[View]
     return first[Int](pointer)((view, 9))
 
-def untouched(owner: List[Int]) -> Tuple[Span[Int, origin_of(owner)], Int]:
+def untouched(owner: List[Int]) -> Tuple[type_of(Span(owner)), Int]:
     var view = Span(owner)
     return second[type_of(view)](increment)((view, 9))
 
@@ -134,7 +133,7 @@ def main() raises:
     failures()
     no_value()
     var owner: List[Int] = [7, 11]
-    var result = transformed(owner)
+    var result = transformed(Span(owner))
     var other = untouched(owner)
     assert_true(Pointer(to=result[0][1]) == Pointer(to=owner[1]))
     assert_true(Pointer(to=other[0][1]) == Pointer(to=owner[1]))

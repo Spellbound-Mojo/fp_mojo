@@ -109,7 +109,7 @@ def errors() raises:
     assert_equal(ledger[].drops[7], 1)
 
 
-def outside(owner: List[Int]) -> Span[Int, origin_of(owner)]:
+def outside(owner: List[Int]) -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(var prefix: View, value: Int) -> View: return prefix

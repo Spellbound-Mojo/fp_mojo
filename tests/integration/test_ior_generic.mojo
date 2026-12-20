@@ -57,11 +57,11 @@ def ig_borrow(values: List[Int]) raises:
     var view = Span(values)
     comptime View = type_of(view)
     var traversed = ig_family_traverse[ListFamily, IorFamily[StringMonoid]](
-        IGViewStep[origin_of(values)](), List[View]([view]))
+        IGViewStep[View.origin](), List[View]([view]))
     assert_equal(traversed[Both[String, List[View]]].right[0][0], 7)
     var value = Ior[String, View](Both(String("first"), view))
-    var mapped = ig_map(value^, ig_identity[origin_of(values)])
-    var bound = ig_bind(mapped^, ig_next[origin_of(values)])
+    var mapped = ig_map(value^, ig_identity[View.origin])
+    var bound = ig_bind(mapped^, ig_next[View.origin])
     comptime assert type_of(bound) == Ior[String, View]
     assert_equal(bound[Both[String, View]].right[1], 8)
     assert_equal(bound[Both[String, View]].left, "firstnext")
@@ -73,7 +73,7 @@ def ig_borrow(values: List[Int]) raises:
     assert_equal(kept[Both[List[View], Int]].right, 8)
     var raised = False
     try:
-        _ = ig_bind(Ior[String, View](Right(view)), ig_raise_view[origin_of(values)])
+        _ = ig_bind(Ior[String, View](Right(view)), ig_raise_view[View.origin])
     except error:
         raised = True
         comptime assert type_of(error) == View

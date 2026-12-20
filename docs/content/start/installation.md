@@ -2,9 +2,9 @@
 
 FP Mojo can be installed as a [precompiled package](#install-the-package) in an
 existing Pixi project, or used directly from a [source checkout](#work-from-a-checkout).
-FP Mojo 1.0.2 is qualified for Mojo 1.2.0. This `mojo_13` checkout pins
-Mojo 1.3.0.dev2026120405 and Python 3.14 through [Pixi](https://pixi.sh), with
-[Linux verification results and a remaining compiler blocker](../contributing/development.md#pinned-development-compiler-checkpoint).
+FP Mojo 1.0.2 is qualified for Mojo 1.2.0. The `main` branch pins that compiler
+and Python 3.14 through [Pixi](https://pixi.sh). The `nightly` branch is
+[migrating to Mojo 1.3.0](../contributing/development.md#mojo-13-migration).
 For platform qualification,
 release history, and compiler boundaries, see the [compatibility guide](../guides/compatibility.md)
 and [support and limitations](../guides/status.md).
@@ -29,13 +29,10 @@ pixi run mojo --version
 pixi run mojo run -I src docs/examples/pipeline_quickstart.mojo
 ```
 
-The default `main` checkout reports `Mojo 1.2.0 (2016d0cd)`; an existing
-`mojo_13` checkout reports `Mojo 1.3.0.dev2026120405 (06742f62)`. The program
-prints `42` on either branch. Use
+On `main`, the compiler reports `Mojo 1.2.0 (2016d0cd)` and the program prints `42`. Use
 the project environment even if another Mojo is installed on your system.
 Pixi downloads Mojo from `conda.modular.com`. The optional `device` environment
-uses MAX 26.7.0 on `main` and MAX 26.8.0.dev2026120405 on `mojo_13`, matching
-each branch's compiler pin.
+uses MAX 26.7.0 on `main` and MAX 26.8.0 on `nightly`.
 
 ## Import from source
 

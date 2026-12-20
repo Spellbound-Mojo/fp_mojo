@@ -34,8 +34,8 @@ struct Keep[o: ImmOrigin](MutableBinary):
         self.calls += 1
         return value
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    var body = Keep[origin_of(owner)](0)
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    var body = Keep[type_of(Span(owner)).origin](0)
     return fori_loop_mut(0, 3, body, Span(owner))
 
 def main() raises:

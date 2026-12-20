@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.data import Capture, Result
 
 def fail[V: Movable & Deinitable](var value: V) raises V -> Int:

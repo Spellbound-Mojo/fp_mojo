@@ -28,9 +28,10 @@ struct Repeat[o: ImmOrigin](MutableUnary):
 
 
 def exercise[o: ImmOrigin, p: ImmOrigin](ref[o] owner: List[Int], ref[p] other: List[Int]):
-    var sequenced = run(bind(Borrowed(Span(owner), 0, False), Identity[origin_of(owner)]()))
+    comptime View = type_of(Span(owner))
+    var sequenced = run(bind(Borrowed(Span(owner), 0, False), Identity[View.origin]()))
     check(sequenced.take()._take_ok()[1] == 17, "bind retains external origin")
-    var repeated = run(loop(Span(owner), Repeat[origin_of(owner)](0)))
+    var repeated = run(loop(Span(owner), Repeat[View.origin](0)))
     check(repeated.take()._take_ok()[0] == 13, "loop retains borrowed state and result")
     var failed = run(both(Borrowed(Span(owner), 0, False), Borrowed(Span(owner), 0, True)))
     var error = failed.take()._take_err()

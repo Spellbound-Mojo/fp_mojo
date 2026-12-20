@@ -68,13 +68,13 @@ def errors() raises:
 
 
 def origins(values:List[Int],anchor:List[Int]) raises:
-    def view(var index:Int,var value:Int) {anchor} ->Span[Int,origin_of(anchor)]:
+    def view(var index:Int,var value:Int) {anchor} ->type_of(Span(anchor)):
         return Span(anchor)
     var result=indexed(view,iter(values))
     var first=next(result)
     assert_equal(first[0],10)
     _=result^
-    def both(var left:Int,var right:Int) {anchor} ->Span[Int,origin_of(anchor)]:
+    def both(var left:Int,var right:Int) {anchor} ->type_of(Span(anchor)):
         return Span(anchor)
     var pairs=paired(both,iter(values),iter(values))
     var second=next(pairs)

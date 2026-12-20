@@ -62,9 +62,9 @@ struct TXGRaiseView[o: ImmOrigin](BorrowCallable):
 
 
 def txg_origins(left: List[Int], right: List[Int]) raises:
-    comptime Left = Span[Int, origin_of(left)]
-    comptime Right = Span[Int, origin_of(right)]
-    comptime Packet = TXGPacket[origin_of(left), origin_of(right)]
+    comptime Left = type_of(Span(left))
+    comptime Right = type_of(Span(right))
+    comptime Packet = TXGPacket[Left.origin, Right.origin]
     def groups(var value: Packet) -> Optional[List[Right]]:
         var output = List[Right]()
         output.append(value.second)

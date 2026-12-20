@@ -1,8 +1,8 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.iteration import iterated
 from fp.data import Result, Err
-def wrong(owner: List[Int], other: List[Int]) -> Result[List[Int], Span[Int, origin_of(other)]]:
+def wrong(owner: List[Int], other: List[Int]) -> Result[List[Int], type_of(Span(other))]:
     comptime Failure = type_of(Span(owner))
     def fail(var value: Int) {owner} -> Result[Int, Failure]: return Err(Span(owner))
     return iterated(range(2)).traverse(fail)

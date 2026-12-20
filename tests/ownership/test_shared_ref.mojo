@@ -89,7 +89,7 @@ struct External[o: ImmOrigin](Thunk):
         return self.values
 
 
-def external(owner: List[Int], fail: Bool) -> Result[Span[Int, origin_of(owner)], Span[Int, origin_of(owner)]]:
+def external(owner: List[Int], fail: Bool) -> Result[type_of(Span(owner)), type_of(Span(owner))]:
     var callback = External(Span(owner), fail)
     return Capture().run(shared_ref(callback))
 

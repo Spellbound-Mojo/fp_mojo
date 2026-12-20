@@ -1,9 +1,9 @@
 # error: cannot implicitly convert
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.functions import pipeline, kleisli
 from fp.algebra import OptionalFamily
 
-def wrong(owner: List[Int], other: List[Int]) -> Optional[Optional[Span[Int, origin_of(other)]]]:
+def wrong(owner: List[Int], other: List[Int]) -> Optional[Optional[type_of(Span(other))]]:
     comptime View = type_of(Span(owner))
     def wrap(value: View) -> Optional[Optional[View]]: return Optional(Optional(value))
     var chain = kleisli[OptionalFamily](wrap)

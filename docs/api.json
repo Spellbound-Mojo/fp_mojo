@@ -75134,7 +75134,7 @@
     }
    ],
    "provider": "functions/composition",
-   "signature": "struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](CallContract, Movable, Copyable where Fs.map[_Cell]().all_conforms_to[Copyable](), ThunkContract where arity == 0, UnaryContract where arity == 1, BinaryContract where arity == 2, Thunk where arity == 0 and _AllShared[Fs], MutableThunk where arity == 0 and _AllMutable[Fs], OnceThunk where arity == 0 and _AllOnce[Fs], Unary where arity == 1 and _AllShared[Fs], _UnaryViewable where arity == 1 and _AllShared[Fs], MutableUnary where arity == 1 and _AllMutable[Fs], OnceUnary where arity == 1 and _AllOnce[Fs], Binary where arity == 2 and _AllShared[Fs], _BinaryViewable where arity == 2 and _AllShared[Fs], MutableBinary where arity == 2 and _AllMutable[Fs], OnceBinary where arity == 2 and _AllOnce[Fs],)",
+   "signature": "struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](CallContract, Movable, Copyable where Fs.Map[_Cell]().all_conforms_to[Copyable](), ThunkContract where arity == 0, UnaryContract where arity == 1, BinaryContract where arity == 2, Thunk where arity == 0 and _AllShared[Fs], MutableThunk where arity == 0 and _AllMutable[Fs], OnceThunk where arity == 0 and _AllOnce[Fs], Unary where arity == 1 and _AllShared[Fs], _UnaryViewable where arity == 1 and _AllShared[Fs], MutableUnary where arity == 1 and _AllMutable[Fs], OnceUnary where arity == 1 and _AllOnce[Fs], Binary where arity == 2 and _AllShared[Fs], _BinaryViewable where arity == 2 and _AllShared[Fs], MutableBinary where arity == 2 and _AllMutable[Fs], OnceBinary where arity == 2 and _AllOnce[Fs],)",
    "summary": "A stored chain of stages, returned by `flow` and `compose`.",
    "traits": [
     "Binary",
@@ -204821,9 +204821,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]"
      },
-     "signature": "def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(*args: *Rs) raises E thin -> R) -> Partial[R, E, TypeList.of[Trait=_Bound](), Rs]",
+     "signature": "def partial[R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(*args: *Rs) raises E thin -> R) -> Partial[R, E, TypeList.Of[Trait=_Bound](), Rs]",
      "summary": "Store a native function without binding arguments."
     },
     {
@@ -204879,9 +204879,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A `Partial` that calls `function(a0, rest...)`.",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, *args: *Rs) raises E thin -> R, a0: A0) -> Partial[R, E, TypeList.of[Trait=_Bound, A0](), Rs]",
+     "signature": "def partial[A0: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, *args: *Rs) raises E thin -> R, a0: A0) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0](), Rs]",
      "summary": "Bind a plain function's first argument; call the result with the rest."
     },
     {
@@ -204951,9 +204951,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, *args: *Rs) raises E thin -> R, a0: A0, a1: A1) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, *args: *Rs) raises E thin -> R, a0: A0, a1: A1) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1](), Rs]",
      "summary": "Bind the first two arguments."
     },
     {
@@ -205037,9 +205037,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2](), Rs]",
      "summary": "Bind the first three arguments."
     },
     {
@@ -205137,9 +205137,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3](), Rs]",
      "summary": "Bind the first four arguments."
     },
     {
@@ -205251,9 +205251,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4](), Rs]",
      "summary": "Bind the first five arguments."
     },
     {
@@ -205379,9 +205379,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5](), Rs]",
      "summary": "Bind the first six arguments."
     },
     {
@@ -205521,9 +205521,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6](), Rs]",
      "summary": "Bind the first seven arguments."
     },
     {
@@ -205677,9 +205677,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "",
-      "type": "Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]"
+      "type": "Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]"
      },
-     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, A7: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, var a7: A7, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7) -> Partial[R, E, TypeList.of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]",
+     "signature": "def partial[A0: _Bound, A1: _Bound, A2: _Bound, A3: _Bound, A4: _Bound, A5: _Bound, A6: _Bound, A7: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: TypeList[Trait=_Rest, ...], //](function: def(var a0: A0, var a1: A1, var a2: A2, var a3: A3, var a4: A4, var a5: A5, var a6: A6, var a7: A7, *args: *Rs) raises E thin -> R, a0: A0, a1: A1, a2: A2, a3: A3, a4: A4, a5: A5, a6: A6, a7: A7) -> Partial[R, E, TypeList.Of[Trait=_Bound, A0, A1, A2, A3, A4, A5, A6, A7](), Rs]",
      "summary": "Bind the first eight arguments."
     }
    ],

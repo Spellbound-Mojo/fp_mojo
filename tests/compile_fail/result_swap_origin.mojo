@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.data import Result, Err
 from fp.functions import pipeline
 def check(anchor: List[Int], local: List[Int]):

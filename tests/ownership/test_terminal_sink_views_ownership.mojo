@@ -158,7 +158,7 @@ def errors() raises:
     assert_equal(ledger[].drops[4], 1)
 
 
-def outside(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def outside(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def select(size: Int, value: View) -> Optional[List[View]]:

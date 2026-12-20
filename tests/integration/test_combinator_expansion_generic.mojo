@@ -45,10 +45,10 @@ def expansion_generic_key(x: Int) raises ExpansionGenericFailure -> Int:
     return x
 
 def expansion_generic_origins(anchor: List[Int]) raises:
-    def expansion_generic_view(x: Int) {anchor} -> Span[Int, origin_of(anchor)]: return Span(anchor)
+    def expansion_generic_view(x: Int) {anchor} -> type_of(Span(anchor)): return Span(anchor)
     var pairs = expansion_forward_pair(expansion_generic_view, List[Int]([1, 2]))
     assert_equal(pairs[0][1][0], 11)
-    def expansion_generic_optional(x: Int) {anchor} -> Optional[Span[Int, origin_of(anchor)]]:
+    def expansion_generic_optional(x: Int) {anchor} -> Optional[type_of(Span(anchor))]:
         return Optional(Span(anchor))
     var views = expansion_forward_select(expansion_generic_optional, List[Int]([1, 2]))
     assert_equal(views[1][1], 12)

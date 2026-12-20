@@ -72,8 +72,8 @@ def retained() raises:
     assert_equal(state[].drops[7],1)
 
 
-def external(owner: List[Int]) -> Span[Int,origin_of(owner)]:
-    return pipeline[List[Int]]([1]).fold_left(Tail[origin_of(owner)](),Span(owner)).get()
+def external(owner: List[Int]) -> type_of(Span(owner)):
+    return pipeline[List[Int]]([1]).fold_left(Tail[type_of(Span(owner)).origin](),Span(owner)).get()
 
 
 def main() raises:

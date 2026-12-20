@@ -32,11 +32,11 @@ struct Project[v: ImmOrigin, e: ImmOrigin](ScopedIO):
 
 
 def borrowed(values: List[Int], errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime E = Span[Int,origin_of(errors)]
+    comptime V = type_of(Span(values))
+    comptime E = type_of(Span(errors))
     for fail in range(2):
         var acquire = pure[IO[E]](7)
-        var pending = used(acquire^,Release[origin_of(errors)](),Project(Span(values),Span(errors),Bool(fail)))
+        var pending = used(acquire^,Release[E.origin](),Project(Span(values),Span(errors),Bool(fail)))
         var outcome = pipeline(pending^).run_io()
         comptime assert type_of(outcome) == Outcome[V,E]
         var result = outcome.take()

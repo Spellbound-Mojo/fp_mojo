@@ -13,5 +13,5 @@ struct Keep[o: Origin](MutableBinary):
 def main():
     var local: List[Int] = [1]
     var view = Span(local)
-    var output = iterated(range(2)).scan_left(Keep[origin_of(local)](0), view).collect_list()
+    var output = iterated(range(2)).scan_left(Keep[type_of(view).origin](0), view).collect_list()
     _ = output^

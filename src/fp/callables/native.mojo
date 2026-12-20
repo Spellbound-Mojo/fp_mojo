@@ -2026,9 +2026,9 @@ struct _ThinFunction[R: Movable & Deinitable, E: Movable & Deinitable,
         return rebind[_Thin2[Self.R, Self.E, Self.Args]](self.function)(first^, second^)
 
 
-comptime _Thin0F[R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.of[Trait=Movable & Deinitable]()]
-comptime _Thin1F[A: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.of[Trait=Movable & Deinitable, A]()]
-comptime _Thin2F[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.of[Trait=Movable & Deinitable, A, B]()]
+comptime _Thin0F[R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.Of[Trait=Movable & Deinitable]()]
+comptime _Thin1F[A: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.Of[Trait=Movable & Deinitable, A]()]
+comptime _Thin2F[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable] = _ThinFunction[R, E, TypeList.Of[Trait=Movable & Deinitable, A, B]()]
 
 
 def _call_native_keywords[K: Movable & Deinitable, R: Movable & Deinitable,

@@ -370,14 +370,14 @@ def expansion_errors() raises:
 
 
 def expansion_origins(anchor: List[Int]) raises:
-    def expansion_view(x: Int) {anchor} -> Span[Int, origin_of(anchor)]:
+    def expansion_view(x: Int) {anchor} -> type_of(Span(anchor)):
         return Span(anchor)
     var pairs = pipeline(List[Int]([1, 2])).pair_with(expansion_view).get()
     assert_equal(pairs[0][1][1], 12)
     var lazy = iterated(range(2)).pair_with(expansion_view)
     assert_equal(next(lazy)[1][0], 11)
-    var spans: List[Span[Int, origin_of(anchor)]] = [Span(anchor)]
-    def expansion_view_key(x: Span[Int, origin_of(anchor)]) {anchor} -> Int: return len(x)
+    var spans: List[type_of(Span(anchor))] = [Span(anchor)]
+    def expansion_view_key(x: type_of(Span(anchor))) {anchor} -> Int: return len(x)
     assert_equal(pipeline(spans^).min_by(expansion_view_key).get().value()[1], 12)
 
 

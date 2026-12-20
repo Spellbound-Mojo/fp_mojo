@@ -20,7 +20,7 @@ def acquired() -> Int: return 7
 
 
 def borrowed(owner: List[Int]) raises:
-    comptime E = Span[Int,origin_of(owner)]
+    comptime E = type_of(Span(owner))
     var native = resource[E](acquired,Release(Span(owner))).use_void()
     comptime assert type_of(native) == Result[NoneType,EffectFailure[E]]
     var failure = native^._take_err()

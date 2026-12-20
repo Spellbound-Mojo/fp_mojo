@@ -36,8 +36,7 @@ def span[T: Copyable & Deinitable](mut state: T, var fail: Bool) raises T -> T:
         raise state.copy()
     return state.copy()
 
-def origins(owner: List[Int]) raises:
-    var view = Span(owner)
+def origins[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     var pointer: def(mut View, var Bool) raises View thin -> View = span[View]
     var adapter = Capture[View]().stateful(pointer, view)
@@ -91,4 +90,4 @@ def main() raises:
     _ = abandoned^
     assert_equal(drops[], 12)
     var owner: List[Int] = [3, 7]
-    origins(owner)
+    origins(owner, Span(owner))

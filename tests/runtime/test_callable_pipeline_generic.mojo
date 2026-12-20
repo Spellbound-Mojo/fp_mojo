@@ -50,7 +50,7 @@ def exercise(mode: Int, input_value: Int, fail_at: Int) -> Tuple[Int, Int, Int]:
         if mode == 0: value = last(second(first(input_value)))
         elif mode == 1: value = enclosing[Int, ForwardFailure](input_value, a, b, c)
         else:
-            comptime Path = TypeList.of[Trait=Movable & Deinitable, String, Int, Int]()
+            comptime Path = TypeList.Of[Trait=Movable & Deinitable, String, Int, Int]()
             value = pipe[Path, ForwardFailure](input_value, a, b, c)
     except error: code = error.code
     return (value, code, first_calls * 100 + second_calls * 10 + last_calls)

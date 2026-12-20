@@ -11,7 +11,7 @@ struct Log[o: ImmOrigin](Monoid):
         if right: return right^
         return left^
 def bad(left: List[Int], right: List[Int]):
-    comptime W = Writer[Log[origin_of(left)]]
+    comptime W = Writer[Log[type_of(Span(left)).origin]]
     comptime C = LiftCensor[ReaderT[W, Int], W]
     _ = tell[C](Optional(Span(right)))
 def main(): bad([1], [2])

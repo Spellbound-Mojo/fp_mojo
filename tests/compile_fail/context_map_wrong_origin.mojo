@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.functions import pipeline as piped
 from fp.data import Capture
 from fp.data import Result

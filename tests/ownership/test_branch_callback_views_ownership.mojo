@@ -141,7 +141,7 @@ def overflow() raises:
     assert_equal(ledger[].drops[0], 1)
 
 
-def outside(owner: List[Int]) raises -> Span[Int, origin_of(owner)]:
+def outside(owner: List[Int]) raises -> type_of(Span(owner)):
     var view = Span(owner)
     comptime View = type_of(view)
     def classify(size: Int, value: View) -> Result[View, Int]:

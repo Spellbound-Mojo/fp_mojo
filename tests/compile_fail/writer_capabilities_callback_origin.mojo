@@ -16,7 +16,7 @@ struct Same[o: ImmOrigin](OnceUnary, Defaultable):
     comptime Out = Self.Arg
     def call_once(deinit self, var log: Self.Arg) -> Self.Out: return log^
 def bad(left: List[Int], right: List[Int]):
-    comptime W = Writer[Log[origin_of(left)]]
+    comptime W = Writer[Log[type_of(Span(left)).origin]]
     comptime C = LiftCensor[StateT[W, Int], W]
-    _ = censor[C](tell[C](Optional(Span(left))), Same[origin_of(right)]())
+    _ = censor[C](tell[C](Optional(Span(left))), Same[type_of(Span(right)).origin]())
 def main(): bad([1], [2])

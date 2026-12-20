@@ -86,9 +86,7 @@ def no_value() raises:
     _ = result
     for id in range(1, 3): assert_equal(payloads[].drops[id], 1)
 
-def external(left: List[Int], right: List[Int]) -> Tuple[Span[Int, origin_of(left)], Span[Int, origin_of(right)]]:
-    var a = Span(left)
-    var b = Span(right)
+def external[x: ImmOrigin, y: ImmOrigin](a: Span[Int, x], b: Span[Int, y]) -> Tuple[Span[Int, x], Span[Int, y]]:
     comptime A = type_of(a)
     comptime B = type_of(b)
     var f: def(var A) thin -> A = identity[A]
@@ -101,6 +99,6 @@ def main() raises:
     no_value()
     var left: List[Int] = [7, 11]
     var right: List[Int] = [13, 17]
-    var result = external(left, right)
+    var result = external(Span(left), Span(right))
     assert_true(Pointer(to=result[0][1]) == Pointer(to=left[1]))
     assert_true(Pointer(to=result[1][1]) == Pointer(to=right[1]))

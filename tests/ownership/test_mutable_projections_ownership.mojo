@@ -87,7 +87,7 @@ struct View[o:ImmOrigin](BorrowMutableCallable):
     def invoke_mut(mut self,ref value:Int)->Self.Result:
         self.calls+=1
         return self.view[value:]
-def external(owner:List[Int])->List[Tuple[Int,Span[Int,origin_of(owner)]]]:
+def external(owner:List[Int])->List[Tuple[Int,type_of(Span(owner))]]:
     return iterated(range(2)).pair_with(View(Span(owner),0)).to_list()
 def main() raises:
     for fail in range(2):

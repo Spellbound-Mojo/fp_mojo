@@ -7,5 +7,5 @@ def main():
         calls += 1
         return value + calls
     var a = as_unary(count)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Int, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Int, Int]()
     _ = pipe[Path](1, a, a)

@@ -139,7 +139,7 @@ def combinator_ownership() raises:
 def combinator_origins_and_position(values: List[Int]) raises:
     var mapped = iterated(iter(values)).map(combinator_square)
     assert_equal(collect_list(mapped^), [9, 16])
-    def combinator_view(var value: Int) {values} -> Span[Int, origin_of(values)]:
+    def combinator_view(var value: Int) {values} -> type_of(Span(values)):
         return Span(values)
     var views = iterated(range(2)).map(combinator_view)
     var first = next(views)

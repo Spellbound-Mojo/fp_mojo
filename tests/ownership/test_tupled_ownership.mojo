@@ -88,8 +88,7 @@ def prefix_copies() raises:
     _ = prefix^
     assert_equal(ledger[].drops[0], 3)
 
-def external(owner: List[Int]) -> Span[Int, origin_of(owner)]:
-    var view = Span(owner)
+def external[o: ImmOrigin](view: Span[Int, o]) -> Span[Int, o]:
     comptime View = type_of(view)
     var pointer: def(var View, var View) thin -> View = keep[View]
     return tupled(pointer)((view, view))
@@ -100,5 +99,5 @@ def main() raises:
     native_errors()
     prefix_copies()
     var owner: List[Int] = [7, 11]
-    var result = external(owner)
+    var result = external(Span(owner))
     assert_true(Pointer(to=result[1]) == Pointer(to=owner[1]))

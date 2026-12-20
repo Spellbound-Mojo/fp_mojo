@@ -42,7 +42,7 @@ def untupled[A: Movable & Deinitable, B: Movable & Deinitable, F: UnaryContract 
         A binary composition preserving the callback's result and error types.
     """
     # Expose the existing planner's capability proof for this generic stage list.
-    comptime assert _AllOnce[TypeList.of[Trait=Movable & Deinitable, _Pair[A, B], F]()]
+    comptime assert _AllOnce[TypeList.Of[Trait=Movable & Deinitable, _Pair[A, B], F]()]
     return flow(_Pair[A, B](), function^)
 
 

@@ -21,9 +21,9 @@ def pipeline(value: Int) raises:
     var length = as_unary(size)
     var add_show = as_unary(next_text)
     var show_length = as_unary(text_size)
-    comptime Full = TypeList.of[Trait=Movable & Deinitable, Int, String, Int]()
-    comptime Left = TypeList.of[Trait=Movable & Deinitable, String, Int]()
-    comptime Right = TypeList.of[Trait=Movable & Deinitable, Int, Int]()
+    comptime Full = TypeList.Of[Trait=Movable & Deinitable, Int, String, Int]()
+    comptime Left = TypeList.Of[Trait=Movable & Deinitable, String, Int]()
+    comptime Right = TypeList.Of[Trait=Movable & Deinitable, Int, Int]()
     assert_equal(pipe(value, id), value)
     assert_equal(pipe[Right](value, id, add), pipe(value, add))
     assert_equal(pipe[Right](value, add, id), pipe(value, add))
@@ -80,7 +80,7 @@ def effects() raises:
         return value * 3
     var a = as_unary(first^)
     var b = as_unary(second^)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Int, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Int, Int]()
     assert_equal(pipe[Path](4, a, b), 15)
     assert_equal(trace[], "ab")
     trace[] = ""

@@ -1,6 +1,6 @@
 from fp.algebra import flat_map, ResultFamily
 # error: error: cannot implicitly convert
-# error: value to 'Result[Span[Int, origin_of(second)], Int]'
+# error: value to 'Result[Span[Int, origin_of(second["element"])], Int]'
 from fp.data import Result, Ok, Err
 from std.builtin.rebind import rebind_var
 from std.os import abort

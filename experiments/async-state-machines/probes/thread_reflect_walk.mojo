@@ -5,7 +5,7 @@ and the base names of every `Pointer` met by a recursive walk of its field tree.
 `UnsafePointer`, `OpaquePointer`, and `Pointer` are one struct in Mojo 1.2.
 """
 from std.atomic import Atomic
-from std.memory import ArcPointer, OwnedPointer
+from std.memory import MutOpaquePointer, ArcPointer, OwnedPointer
 from std.collections import Dict
 
 

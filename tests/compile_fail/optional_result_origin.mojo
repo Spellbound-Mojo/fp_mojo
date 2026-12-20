@@ -1,4 +1,4 @@
-# error: origin_of(other)
+# error: origin_of(other["element"])
 from fp.functions import pipeline
 from fp.data import Result
 

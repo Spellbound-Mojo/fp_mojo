@@ -95,7 +95,7 @@ def pipeline(fail: Int, ledger: ArcPointer[Ledger]):
         return value.value
     var a = as_unary(first)
     var b = as_unary(last)
-    comptime Steps = TypeList.of[Trait=Movable & Deinitable, CorrectnessInstancesResource, Int]()
+    comptime Steps = TypeList.Of[Trait=Movable & Deinitable, CorrectnessInstancesResource, Int]()
     try: _ = pipe[Steps, Int](CorrectnessInstancesResource(7, ledger), a, b)
     except error: debug_assert[assert_mode="safe"](error == fail, "wrong error identity")
 

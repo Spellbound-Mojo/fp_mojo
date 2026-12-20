@@ -145,7 +145,7 @@ def errors() raises:
     for i in range(1, 4): assert_equal(payloads[].drops[i], 1)
 
 
-def outside(owner: List[Int]) -> Optional[Span[Int, origin_of(owner)]]:
+def outside(owner: List[Int]) -> Optional[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def keep(size: Int, value: View) -> Optional[View]:

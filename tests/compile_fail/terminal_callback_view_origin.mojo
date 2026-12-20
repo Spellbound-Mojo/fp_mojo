@@ -1,11 +1,11 @@
 # error: cannot implicitly convert
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.functions import partial
 from fp.iteration import find_map
 
 def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> Optional[Span[Int, o]]:
     var local: List[Int] = [1]
-    comptime View = Span[Int, ImmOrigin(origin_of(local))]
+    comptime View = type_of(Span(local).as_imm())
     var view: View = Span(local)
     def keep(size: Int, value: View) -> Optional[View]:
         if len(value) >= size: return Optional(value)

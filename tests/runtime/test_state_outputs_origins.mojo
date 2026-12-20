@@ -5,9 +5,9 @@ from std.testing import assert_equal
 
 
 def check(values: List[Int],states: List[Int],errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime S = Span[Int,origin_of(states)]
-    comptime E = Span[Int,origin_of(errors)]
+    comptime V = type_of(Span(values))
+    comptime S = type_of(Span(states))
+    comptime E = type_of(Span(errors))
     comptime I = State[S]
     var selected = run_value[I](I.pure(Span(values)),Span(states))
     comptime assert type_of(selected) == V

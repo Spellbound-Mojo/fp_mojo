@@ -67,8 +67,8 @@ def exercise[mode:Int](scenario:Int) raises:
         assert_equal(value.value,4)
     assert_equal(payloads[].drops[1],1)
 
-def external(owner:List[Int]) -> Span[Int,origin_of(owner)]:
-    return while_loop(ViewPredicate[origin_of(owner)](0),Tail[origin_of(owner)](0),Span(owner))
+def external(owner:List[Int]) -> type_of(Span(owner)):
+    return while_loop(ViewPredicate[type_of(Span(owner)).origin](0),Tail[type_of(Span(owner)).origin](0),Span(owner))
 
 def native_predicate(value:Carry)->Bool: return value.value<4
 

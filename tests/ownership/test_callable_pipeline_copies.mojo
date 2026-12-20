@@ -26,7 +26,7 @@ def exercise(library: Bool, copies: ArcPointer[Int], drops: ArcPointer[Int]) -> 
         return value^
     var add = as_unary(increment^)
     var finish = as_unary(number)
-    comptime Path = TypeList.of[Trait=Movable & Deinitable, Counted, Int]()
+    comptime Path = TypeList.Of[Trait=Movable & Deinitable, Counted, Int]()
     if library: return pipe[Path](Counted(7, copies, drops), add, finish)
     return finish(add(Counted(7, copies, drops)))
 

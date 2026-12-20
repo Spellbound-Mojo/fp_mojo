@@ -36,14 +36,15 @@ struct Handler[o: ImmOrigin](OnceUnary):
 
 
 def exercise[o: ImmOrigin](ref[o] values: List[Int]):
+    comptime element = type_of(Span(values)).origin
     var drops = ArcPointer(0)
-    var recovered = run(IO[Owned[o], Owned[o]].lift(Source(Optional(Owned(Span(values), drops.copy())), False)).handle_error_with(Handler[o]()))
+    var recovered = run(IO[Owned[element], Owned[element]].lift(Source(Optional(Owned(Span(values), drops.copy())), False)).handle_error_with(Handler[element]()))
     check(drops[] == 0, "recovery must not copy or prematurely destroy an error")
     var value = recovered.take()._take_ok()
     check(value.values[0] == 37, "recovery preserves the external payload origin")
     _ = value^
     check(drops[] == 1, "transferred payload is destroyed once")
-    var canceled = run(IO[Owned[o], Owned[o]].lift(Source(Optional(Owned(Span(values), drops.copy())), True)).handle_error_with(Handler[o]()))
+    var canceled = run(IO[Owned[element], Owned[element]].lift(Source(Optional(Owned(Span(values), drops.copy())), True)).handle_error_with(Handler[element]()))
     check(drops[] == 1, "canceled error stays owned by the terminal outcome")
     _ = canceled^
     check(drops[] == 2, "canceled error is destroyed once")

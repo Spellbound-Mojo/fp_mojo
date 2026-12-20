@@ -114,7 +114,7 @@ def partial_copies() raises:
     for i in range(1,5): assert_equal(payloads[].drops[i], 1)
 
 
-def external_output(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def project(var value: Int) {view} -> View:
@@ -123,7 +123,7 @@ def external_output(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
     var callback = flow(partial(add, 0), as_unary(project))
     return iterated(range(2)).map_with_index(callback).collect_list()
 
-def external_input(owner: List[Int]) -> List[Span[Int, origin_of(owner)]]:
+def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
     comptime View = type_of(view)
     def project(offset: Int, first: View, second: View) -> View:

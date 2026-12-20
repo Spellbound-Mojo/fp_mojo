@@ -6,9 +6,9 @@ from std.testing import assert_equal
 
 
 def check(values: List[Int],logs: List[Int],errors: List[Int]) raises:
-    comptime V = Span[Int,origin_of(values)]
-    comptime L = Span[Int,origin_of(logs)]
-    comptime E = Span[Int,origin_of(errors)]
+    comptime V = type_of(Span(values))
+    comptime L = type_of(Span(logs))
+    comptime E = type_of(Span(errors))
     comptime W = Writer[ListMonoid[L]]
     var selected = run_value[W](writer[W,V]((List[L]([Span(logs)]),Span(values))))
     comptime assert type_of(selected) == V

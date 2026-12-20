@@ -4,8 +4,7 @@ from fp.data import Result, Ok, Err
 from fp.algebra import ResultFamily, ValidationFamily, ListMonoid
 from std.testing import assert_equal
 
-def check(owner: List[Int]) raises:
-    var view = Span(owner)
+def check[o: ImmOrigin](owner: List[Int], view: Span[Int, o]) raises:
     comptime View = type_of(view)
     def project(value: Int) {view} -> View: return view
     def inspect(value: View) -> Int: return value[0]
@@ -36,5 +35,5 @@ def check(owner: List[Int]) raises:
 
 def main() raises:
     var owner = List[Int]([7, 11])
-    check(owner)
+    check(owner, Span(owner))
 

@@ -1,4 +1,4 @@
-# error: origin_of(local)
+# error: origin_of(local["element"])
 from fp.data import Capture, Result
 
 def callback[V: Copyable & Deinitable](var first: V, var second: V, var third: V) raises V -> V:
