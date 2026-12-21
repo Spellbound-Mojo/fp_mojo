@@ -853,8 +853,8 @@ def _map_accumulate[V: Movable & Deinitable, F: UnaryContract & Movable & Deinit
     preserves runtime container settings without a second traversal mechanism.
     """
     comptime assert _Item[V] == F.Arg, "traverse: callback argument must be the source element"
-    return _consume[K, F.Arg, _Iterator[V], E, Pointer[F, origin_of(f)],
-        _accumulate_step[F, K, E, origin_of(f)]](Pointer(to=f), acc^, _iterator(source^))
+    return _consume[K, F.Arg, V, E, Pointer[F, origin_of(f)],
+        _accumulate_step[F, K, E, origin_of(f)]](Pointer(to=f), acc^, source^)
 
 
 

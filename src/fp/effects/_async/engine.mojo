@@ -558,6 +558,17 @@ def _loop_at[E: Movable & Deinitable](loop: MutOpaquePointer[_]) -> ref[loop.ori
     return loop.unsafe_bitcast[_RunLoop[E]]()[]
 
 
+def _take_as[From: Movable & Deinitable, To: Movable & Deinitable](var value: _Erased) -> To:
+    """Unbox an erased value and rebind it to the callback's identical argument type.
+
+    Keeping the O0 rebind in its own callee frame lets x86-64 restore %rbp before
+    the caller invokes the continuation or allocates; LLVM inlines this at O3
+    (modular/modular#7526).
+    """
+    comptime assert From == To
+    return rebind_var[To](value^.take[From]())
+
+
 def _box_step[V: Movable & Deinitable, E: Movable & Deinitable](var step: Step[V, E]) -> Step[_Erased, E]:
     """Box a step's success value; the caller's type fixes V for unboxing."""
     if not step._completed:
@@ -1041,9 +1052,16 @@ struct _Boxed[P: Machine, E: Movable & Deinitable](Machine):
     def __init__(out self, var program: Self.P):
         self.program = program^
 
-    def poll(mut self, context: IOContext[Self.E]) -> Step[_Erased, Self.E]:
+    def _poll_typed(mut self, context: IOContext[Self.E]) -> Step[Self.P.Value, Self.E]:
         comptime assert Self.P.Error == Self.E
-        return _box_step(rebind_var[Step[Self.P.Value, Self.E]](self.program.poll(rebind[IOContext[Self.P.Error]](context))))
+        return rebind_var[Step[Self.P.Value, Self.E]](self.program.poll(rebind[IOContext[Self.P.Error]](context)))
+
+    def poll(mut self, context: IOContext[Self.E]) -> Step[_Erased, Self.E]:
+        # Isolate the O0 typed rebind in its own callee frame so x86-64 restores
+        # %rbp before _box_step allocates; LLVM inlines _poll_typed at O3
+        # (modular/modular#7526).
+        var step = self._poll_typed(context)
+        return _box_step(step^)
 
 
 struct _Unbox[V: Movable & Deinitable](OnceUnary, Defaultable):
@@ -1284,13 +1302,13 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
         def invoke(var callable: _Erased, loop: MutOpaquePointer[_]):
             comptime assert F.Arg == Self.T and _Binds[Self.E, F]
             ref run = _loop_at[Self.E](loop)
-            var argument = run.take_value().take[Self.T]()
+            var argument = _take_as[Self.T, F.Arg](run.take_value())
             comptime if F.Error == Never:
-                var next = _unary_once_as[Never](callable^.take[F](), rebind_var[F.Arg](argument^))
+                var next = _unary_once_as[Never](callable^.take[F](), argument^)
                 rebind_var[IO[U, Self.E]](next^)._into_program().install_into(run)
             else:
                 try:
-                    var next = _unary_once_as[Self.E](callable^.take[F](), rebind_var[F.Arg](argument^))
+                    var next = _unary_once_as[Self.E](callable^.take[F](), argument^)
                     rebind_var[IO[U, Self.E]](next^)._into_program().install_into(run)
                 except error:
                     run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
@@ -1334,12 +1352,24 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
         def invoke(var callable: _Erased, loop: MutOpaquePointer[_]):
             comptime assert F.Arg == Self.T and _Maps[Self.E, F]
             ref run = _loop_at[Self.E](loop)
-            var argument = run.take_value().take[Self.T]()
+            # Isolate the O0 callback evaluation in its own callee frame so x86-64
+            # restores %rbp before _Erased allocates; LLVM inlines this at O3
+            # (modular/modular#7526).
             comptime if F.Error == Never:
-                run.set_value(_Erased(_unary_once_as[Never](callable^.take[F](), rebind_var[F.Arg](argument^))))
+                def apply_value(var callable: _Erased, var value: _Erased) -> F.Out:
+                    comptime assert F.Arg == Self.T and _Maps[Self.E, F] and F.Error == Never
+                    return _unary_once_as[Never](callable^.take[F](), _take_as[Self.T, F.Arg](value^))
+
+                var result = apply_value(callable^, run.take_value())
+                run.set_value(_Erased(result^))
             else:
+                def apply_value_raising(var callable: _Erased, var value: _Erased) raises Self.E -> F.Out:
+                    comptime assert F.Arg == Self.T and _Maps[Self.E, F] and F.Error != Never
+                    return _unary_once_as[Self.E](callable^.take[F](), _take_as[Self.T, F.Arg](value^))
+
                 try:
-                    run.set_value(_Erased(_unary_once_as[Self.E](callable^.take[F](), rebind_var[F.Arg](argument^))))
+                    var result = apply_value_raising(callable^, run.take_value())
+                    run.set_value(_Erased(result^))
                 except error:
                     run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
 

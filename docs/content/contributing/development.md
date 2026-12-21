@@ -87,12 +87,99 @@ suites and the 386-case origin run passed their independent audits. The
 async checks include the four queue rejections that failed on the development
 compiler. The generated API reference and strict documentation checks passed.
 
-### Remaining work
+### Stable Mojo 1.3 checkpoint on Linux x86-64
 
-Repeat the [verification gates](#verification-gates) with fresh source and
-package builds at O0 and O3. The focused checks leave the full host, native
-admission, documentation example and async matrices outstanding. macOS, GPU
-execution and sustained load require separate evidence.
+On December 20, 2026, High RAM Colab CPU hosts ran the
+[verification gates](#verification-gates) on `nightly` commit `9d948fa`
+with Mojo 1.3.0 (`421b1046`). The source and precompiled package builds
+and their smoke clients passed. The following matrices used source and
+freshly precompiled package imports at O0 and O3 with warnings as errors.
+
+| Check | Coverage per configuration | Passed |
+|---|---|---:|
+| Host programs | 980 tests, 141 examples and 4 diagnostic benchmarks | 4,500/4,500 |
+| Compile rejections | 2,893 fixtures with declared diagnostics | 11,572/11,572 |
+| Native admission | 456 positive and 1,057 negative cases | 6,052/6,052 |
+| [Examples on the default pool](../architecture/evidence/mojo13-stable-9d948fa-docs-work-stealing-linux.json) | 141 standalone programs | 564/564 |
+| [Examples on the current thread](../architecture/evidence/mojo13-stable-9d948fa-docs-current-thread-linux.json) | 141 standalone programs | 564/564 |
+
+Each host configuration used 159 disjoint filters. The combined inventory
+matched the complete program list exactly once per configuration. All 76
+tooling tests, the API inventory and the strict site checks passed.
+
+**Async qualification remains open.** The initial matrix passed 1,191
+of 1,192 checks across 251 clients. The runner used one worker for the
+[three timing clients](../architecture/evidence/mojo13-stable-9d948fa-async-timing-linux.json)
+on an idle host and six workers for each of two separate groups.
+The [first group](../architecture/evidence/mojo13-stable-9d948fa-async-1-linux.json)
+passed all 572 checks. The second passed 595 of 596. Rebuilding its
+[other 125 clients](../architecture/evidence/mojo13-stable-9d948fa-async-rest-linux.json)
+gave 588 passes. These three successful bundles cover 250 distinct
+clients and 1,184 checks.
+
+`fiber_churn` crashed with `SIGSEGV` in the source O0 work-stealing
+configuration. The identical executable then completed six consecutive
+runs of one million start/join cycles with the expected output. Two
+fresh, serial builds on separate hosts also crashed at O0, this time
+during the 1 MiB stack check on the current-thread profile. The first
+used a precompiled package and the second imported source. Each serial
+run passed seven of eight checks. All O3 routes passed on every run.
+
+The traces reached `GetStackTrace` during allocation of an erased
+outcome. Smaller O0 probes each passed 80 runs, half with the 1 MiB
+stack limit. They exercised a native `OwnedPointer`, a pointer created
+ten calls deep and an erased `Outcome[Int, Int]` outside the async driver.
+Live GDB isolation subsequently established the root cause as a native
+[Mojo 1.3 Linux x86-64 O0 frame-pointer unwinding](../architecture/native-boundaries.md#mojo-13-linux-x86-64-o0-frame-pointer-unwinding)
+defect (upstream
+[modular/modular#7526](https://github.com/modular/modular/issues/7526)): Mojo
+`-O0` omits frame pointers, scalarizes composite
+`Variant`/`Optional` moves using a 16-bit `%bp` write that preserves
+`__libc_start_main`'s upper 48 stack-address bits, and `libAsyncRTRuntimeGlobals.so`'s
+Abseil `GetStackTrace` unwinder dereferences the resulting hybrid pointer above
+`[stack]` without checking stack VMA bounds. Two pure standard-library Mojo
+reproducers without `fp_mojo` imports reproduce the identical fault at `-O0`
+and pass at `-O3`. To mitigate the affected internal paths with zero `-O3`
+overhead while waiting on `#7526`, `src/fp/effects/_async/engine.mojo` isolates
+its erased/typed rebinds and `IO._mapped` callback evaluation in plain private
+helpers (`_take_as`, `apply_value`/`apply_value_raising`, and
+`_Boxed._poll_typed`); on the `9d948fa` baseline this passed canonical
+`--client fiber_churn --jobs 1` (8/8, `--audit` clean, 0 `%bp` writes in
+`engine::invoke`/`_Boxed::poll` at `-O0`, exact `121,499`-byte `.text` and 0
+out-of-line helpers at `-O3`) and 32/32 focused async regression checks. Keep
+the original checks and limits when reproducing `fiber_churn` with
+`--client fiber_churn --jobs 1`.
+
+<details markdown="1">
+<summary>Report digests and crash evidence</summary>
+
+The producing checkout retains the reports, logs and three failing
+executables under `.cache/mojo13-9d948fa/`, and the live GDB captures,
+pure-stdlib reproducers, Option A benchmark patches and verification bundles
+under `.cache/fiber-churn-9d948fa/`. The coverage index binds
+651 reports, including all 636 host groups and the three failed bundles.
+
+| File | SHA-256 |
+|---|---|
+| `coverage.json` | `7ce1029ccf864737a6483c4ab0d3ba28363c37ead6244f1f4627b883430a276b` |
+| `async-2/report.json` | `aef0db3e0e6cfa97195a8096b5a0e9f734065e220a10d461710bebc7ff1f1285` |
+| `async-serial/report.json` | `a7bdece0164bf3b4c49b2598a323ff07662de6532f646254f31130726c0513e6` |
+| `async-fresh/report.json` | `7c6db4d86e5f06494cb2e1ba7b9d9bde89cc10184b985b9f2101102e1dcb6fa5` |
+| `isolation-evidence.tgz` | `26d9908a45531aa37a0f4b56cfef72374c9f840ead291eef03efea00c359b9d9` |
+| `optionA-evidence.tgz` | `5021862b1bd4c7f0cd0d2703ad976ec218de6aa25cd5f1888614158d807d8c9c` |
+| `w5-qualification-evidence.tgz` | `4c16866aadc8f4ee9c588a952bfeefcc7bcf2b05cb21eaac7063201e0cec5532` |
+| `churn-isolation-w5/report.json` | `b93b2a5e8037e745ec47b2e4fc271513bf3a94b8f99c095cb80ef1b7788817e0` |
+| `async-focus-w5/report.json` | `f758f198bef7508d58ad058fcff386640a932871b6396e1228a37c517b42979e` |
+
+</details>
+
+This checkpoint predates the
+[consumer-driven iteration changes](../architecture/performance.md#consumer-driven-iteration-on-december-20-2026).
+Those changes passed 142 focused programs and 161 rejection fixtures in
+each of the four configurations, plus the package smoke client, API
+inventory and tooling tests. They need a separate full run before
+extending the checkpoint. macOS, GPU execution and sustained load also
+require separate evidence. The release qualification remains on Mojo 1.2.
 
 ### Changes integrated from `mojo_13`
 

@@ -35,6 +35,11 @@ succeeds does not terminate.
   state, bound-argument copies in `partial`, snapshot copies in `scan_left`,
   `collect_list`, `collect_results`, `fp.control.scan` outputs, `Node` values
   (one allocation each) and the matching loop's frames and slots.
+- For one-to-one output, `_output_list` reserves known input lengths from
+  native Lists, Arrays and recognized cursors. A lazy map forwards the
+  remaining count. A filter, a potentially failing projection or an unknown
+  source starts with an empty List. The helper never calls an external
+  iterator's `bounds` method.
 - A match keeps its frames and pending results in standard `List` storage
   instead of the native stack. That is the price of its depth guarantee; the
   [matching contract](matching.md#execution) gives the measured cost.
@@ -93,20 +98,23 @@ First check which costs survive specialization in this library.
 
 ### Decisions
 
-The [shared terminal loop](iteration.md#terminal-driver) checks whether the
-accumulator needs another item before each pull. Calling the iterator
-directly avoids an outer Optional per element. The numeric sum wrappers,
-mapping and filtering adapters, and their advancement helpers inline into
-that loop. Borrowed callback steps keep one call boundary around the loop
-to preserve writes to captured state.
+The [shared terminal loop](iteration.md#terminal-driver) reads native
+elements directly. A consuming terminal can pass its step through a chain
+of filtering and mapping adapters. A rejected input then continues the
+same source loop, with no inner search for the next accepted item. For
+nested iteration the consumer also drives the current inner source to
+exhaustion or early exit. Plain mapping keeps the simpler native pull path.
+Borrowed callback steps keep one call boundary around the loop to preserve
+writes to captured state.
 
 Eager mapping and filtering keep their stage order. Interleaving two stages
 can change captured state, the first error and the order of destruction.
 For Array mapping, the native constructor owns destination initialization
 and partial cleanup. The owning source cursor stays in place. Moving it in
 a separate three-element probe destroyed each element twice on Mojo 1.3.0
-at both O0 and O3. Array sources that need a movable cursor still buffer
-their elements in a List.
+at both O0 and O3. Folds, predicate searches and linear accumulation
+can borrow the cursor in place when given a raw Array. Array sources that
+need a movable cursor still buffer their elements in a List.
 
 An experimental producer used an absent Optional for `Skip`, a present value
 for `Yield` and native exhaustion for `Done`. The additional state survived
@@ -158,6 +166,70 @@ symbol string table grew. One cold client build per configuration took
 7.49 s before and 7.31 s after from source, and 6.46 s before and 6.11 s
 after against a precompiled package. Each build used a fresh
 `MODULAR_CACHE_DIR`. These single observations exclude package creation.
+
+### Consumer-driven iteration on December 20, 2026
+
+This second comparison uses `9d948fa` as its baseline. Both libraries ran
+the expanded 14-case [fusion benchmark](../contributing/benchmarks.md#runtime-benchmarks)
+on the same High RAM Colab CPU host (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`). The four binaries ran on
+one pinned CPU in shuffled order for nine rounds with no concurrent
+builds. Each case warmed up once and checked the checksums for nine
+alternating pairs of native and library runs. Each time below is the
+median of nine run medians in milliseconds. Speedup is the baseline
+time divided by the revised time for that import mode.
+
+Each case starts with 1,048,576 inputs, except the two List cases
+(262,144). Array cases use 8,192 batches of 128. Searches can stop
+early. `list_map` includes construction of the input List. Both List
+cases include a final pass over the output.
+
+| Benchmark | Source before | Source after | Speedup | Package before | Package after | Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| `map_sum` | 0.657 | 0.656 | 1.00× | 0.657 | 0.667 | 0.98× |
+| `sum_by` | 0.654 | 0.655 | 1.00× | 0.655 | 0.654 | 1.00× |
+| `dense_filter_map_sum` | 2.125 | 0.720 | 2.95× | 2.125 | 0.723 | 2.94× |
+| `sparse_filter_map_sum` | 1.698 | 0.489 | 3.47× | 1.698 | 0.490 | 3.47× |
+| `two_filters_map_sum` | 2.033 | 0.852 | 2.39× | 2.036 | 0.853 | 2.39× |
+| `filter_map_sum` | 2.006 | 0.983 | 2.04× | 2.010 | 0.982 | 2.05× |
+| `flat_map_sum` | 3.264 | 1.572 | 2.08× | 3.268 | 1.606 | 2.04× |
+| `filtered_zip_sum` | 1.809 | 2.090 | 0.87× | 1.815 | 2.086 | 0.87× |
+| `map_find` | 0.619 | 0.619 | 1.00× | 0.619 | 0.619 | 1.00× |
+| `map_collect` | 0.588 | 0.340 | 1.73× | 0.586 | 0.356 | 1.64× |
+| `array_map` | 1.358 | 1.357 | 1.00× | 1.347 | 1.330 | 1.01× |
+| `array_sum_by` | 3.531 | 0.786 | 4.49× | 3.489 | 0.786 | 4.44× |
+| `array_find` | 3.113 | 0.325 | 9.58× | 3.076 | 0.324 | 9.49× |
+| `list_map` | 0.436 | 0.450 | 0.97× | 0.428 | 0.449 | 0.95× |
+
+The nested range function went from two call sites to none in both
+import modes. The projected and mapped sums still matched the direct
+loop instruction for instruction after normalizing local labels. The
+Array search and projection benchmarks pass an owned Array directly
+to the terminal, avoiding a temporary List. These results do not apply
+to an Array wrapped in a lazy iterator first.
+
+The full benchmark showed two slowdowns in both import modes. Filtered
+zip took about 15% longer and eager List mapping took 3–5% longer. The
+zip loop still had the same instructions and three call sites, with
+differences confined to assertion diagnostics. Forcing more inlining
+did not reliably improve zip.
+
+Two controls tested how the source-import results depended on the
+surrounding program. Each used nine more rounds on the same idle host.
+
+| Cases in the executable | Filtered zip before → after (ms) | List map before → after (ms) |
+|---|---:|---:|
+| All 14, original order, repeated | 1.808 → 2.077 | 0.431 → 0.451 |
+| All 14, reverse order | 2.079 → 2.085 | 0.444 → 0.455 |
+| Only filtered zip and List map | 1.822 → 1.820 | 0.437 → 0.345 |
+
+The zip slowdown disappeared in both controls. An experimental List
+`fill_with` path took 0.353 ms in the repeated full benchmark and
+0.431 ms in the two-case benchmark. It still emitted a capacity check
+and a growth call site. With the relative timings sensitive to the
+executable, eager List mapping keeps the shared collection path. These
+measurements establish the cost for these binaries on this host. They
+do not isolate the cause of the variation.
 
 ## Compile-time cost
 

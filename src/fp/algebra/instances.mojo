@@ -10,11 +10,11 @@ from fp.callables.protocols import BorrowCallContract, UnaryContract, BinaryCont
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
 from fp.data._result import Result, Ok, Err, _ResultType, _transform_result_owned
-from fp.iteration._advance import _next_optional
-from fp.iteration._terminal import _append
+from fp.iteration._advance import _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._receiver import _unary_repeated_as
 from ._branches import _OptionalGuard, _ResultGuard, _TraverseBranch
+from ._accumulation import _OptionalAcc
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
 from ._selection import _Select, _Keep
 from .protocols import _FamilyCallable
@@ -198,7 +198,12 @@ struct IdentityFamily(Monad, Traversable):
         """One native loop: pull, call, combine while the accumulator is live."""
         comptime E = Self._LoopError[V, F, K]
         comptime assert _ErrorCompatible[E, K.Error]
-        return _map_accumulate[V, F, K](f^, source^, _start_as[E, K]())
+        var initial: K.Acc
+        comptime if K == _Append[K.Item]:
+            initial = rebind_var[K.Acc](_output_list[F.Arg, K.Item, E](source))
+        else:
+            initial = _start_as[E, K]()
+        return _map_accumulate[V, F, K](f^, source^, initial^)
 
 
 struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
@@ -409,17 +414,11 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
         comptime assert _Item[V] == F.Arg, "traverse: callback argument must be the source element"
         comptime assert F.Out == Optional[K.Item], "traverse: callback must return an Optional of the accumulated payload"
         comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, K.Error]
+        # As before, open the source before starting the underlying accumulator.
+        # The same policy handles absence for OptionalT and native Optional.
         var iterator = _iterator(source^)
-        var acc = _start_as[E, K]()
-        while K.live(acc):
-            var item = _next_item[V](iterator)
-            if not item:
-                break
-            var produced = rebind_var[Optional[K.Item]](_unary_repeated_as[E](f, rebind_var[F.Arg](item.unsafe_take())))
-            if not produced:
-                return Optional[K.Acc]()
-            acc = _combine_as[E, K](acc^, produced.unsafe_take())
-        return Optional(acc^)
+        comptime A = _OptionalAcc[K]
+        return _map_accumulate[type_of(iterator), F, A, E](f^, iterator^, _start_as[E, A]())
 
     @staticmethod
     def lift[V: Movable & Deinitable](var value: V) -> Self.Lifted[V]:
@@ -812,8 +811,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         """
         comptime assert RepeatableUnary[F], "List callbacks must be repeatable"
         comptime assert Self.MapCompatible[V, F], "algebra: List carrier required"
-        return _map_accumulate[List[F.Arg], F, _Append[F.Out], F.Error](
-            f^, rebind_var[List[F.Arg]](value^), List[F.Out]())
+        return IdentityFamily.collect(f^, rebind_var[List[F.Arg]](value^))
 
     @staticmethod
     def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:

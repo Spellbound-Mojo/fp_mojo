@@ -7,7 +7,7 @@ from fp.callables._scan import _Carry, _ScanOutputs
 from fp.callables.native import NativeBinary, _NativeOwnedArg
 from std.builtin.rebind import rebind_var, downcast
 from fp.callables.invoke import RepeatableBinary
-from ._advance import _Source, _source
+from ._advance import _Source, _source, _output_list
 from .adapters import _ScanDriver
 from ._callbacks import _LazyScanStep, _apply_lazy_scan
 from ._terminal import _fold_left
@@ -32,9 +32,10 @@ def _map_accumulate_owned[A: Movable & Deinitable, T: Movable & Deinitable,
 ) raises F.Error -> Tuple[A, List[Y]] where _Source[V].Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]:
     # The fold driver alone owns advancement and distinguishes callback errors
     # from source exhaustion; the scan owner alone moves the carry/output pair.
-    var result = _fold_left[_ScanOutputs[A, Y], T, _Source[V], F.Error,
+    var outputs = _output_list[T, Y, F.Error](source)
+    var result = _fold_left[_ScanOutputs[A, Y], T, V, F.Error,
         Pointer[F, origin_of(function)], _accumulate_step[A, T, Y, F, origin_of(function)]](
-        Pointer(to=function), _ScanOutputs(_Carry(initial^), List[Y]()), _source(source^))
+        Pointer(to=function), _ScanOutputs(_Carry(initial^), outputs^), source^)
     return result^.into_result()
 
 

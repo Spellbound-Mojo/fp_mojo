@@ -8,7 +8,6 @@ from fp.callables.native import NativeUnary, NativeBinary, _Unary, _RaisingUnary
 from fp.callables._identity import Identity
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from ._terminal import _reduce_optional
-from ._advance import _Source, _source
 from ._callbacks import _binary_repeated
 from .reductions import _extremum
 
@@ -37,8 +36,8 @@ def reduce_non_empty[T: Movable & Deinitable, F: BinaryContract & Movable & Dein
         The callback's exact error, including StopIteration as a callback failure.
     """
     comptime C = Pointer[F, origin_of(step)]
-    var reduced = _reduce_optional[T, _Source[NonEmptyList[T]], F.Error, C,
-        _binary_repeated[T, T, F, origin_of(step)]](Pointer(to=step), _source(source^))
+    var reduced = _reduce_optional[T, NonEmptyList[T], F.Error, C,
+        _binary_repeated[T, T, F, origin_of(step)]](Pointer(to=step), source^)
     return reduced.unsafe_take()
 
 

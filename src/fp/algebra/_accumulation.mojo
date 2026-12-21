@@ -5,6 +5,8 @@ from fp.callables.protocols import UnaryContract, MutableBinary, Binary, BorrowC
 from fp.callables.invoke import RepeatableUnary, invoke_borrowed
 from std.builtin.rebind import downcast
 from fp.callables._receiver import _unary_repeated_as
+from fp.iteration._callbacks import _binary_fixed
+from fp.iteration._terminal import _seed_or_combine
 from fp._internal.errors import _CommonError, _ErrorCompatible
 
 
@@ -21,6 +23,26 @@ struct _Combine[M: Monoid](_Accumulate):
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
         return _SemigroupBinary[Self.M]().call(acc^, item^)
+
+
+struct _OptionalAcc[K: _Accumulate](_Accumulate):
+    """Accumulate inside Optional: the first absent payload ends accumulation."""
+    comptime Acc = Optional[Self.K.Acc]
+    comptime Item = Optional[Self.K.Item]
+    comptime Error = Self.K.Error
+    @staticmethod
+    def start() raises Self.Error -> Self.Acc:
+        return Optional(Self.K.start())
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return Bool(acc) and Self.K.live(acc.value())
+    @staticmethod
+    def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
+        if not Self.live(acc):
+            return acc^
+        if not item:
+            return Optional[Self.K.Acc]()
+        return Optional(Self.K.combine(acc.unsafe_take(), item.unsafe_take()))
 
 
 struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
@@ -47,8 +69,9 @@ struct _OptionalCombine[S: Semigroup](_Accumulate):
     def live(ref acc: Self.Acc) -> Bool: return True
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
-        if not acc: return Optional(item^)
-        return Optional(_SemigroupBinary[Self.S]().call(acc.unsafe_take(), item^))
+        comptime Step = _SemigroupBinary[Self.S]
+        return _seed_or_combine[Self.Item, Self.Error, Step, _binary_fixed[Self.Item, Self.Item, Step]](
+            acc^, item^, Step())
 
 
 @fieldwise_init

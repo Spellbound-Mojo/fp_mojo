@@ -1,5 +1,5 @@
 """Captured filtering matches direct loops at every output prefix, including tail rejection."""
-from fp.iteration import filter, filter_map
+from fp.iteration import filter, filter_map, iterated
 from std.iter import Iterator, next
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -10,6 +10,10 @@ struct Source(Iterator):
     var index: Int
     var length: Int
     var trace: ArcPointer[List[Int]]
+    def bounds(self) -> Tuple[Int, Optional[Int]]:
+        self.trace[].append(900)
+        return (0, Optional(self.length - self.index))
+
     def __next__(mut self) raises StopIteration -> Int:
         self.trace[].append(100 + self.index)
         if self.index == self.length: raise StopIteration()
@@ -64,7 +68,29 @@ def exercise(library: Bool, optional: Bool, length: Int, bias: Int, count: Int,
             elif predicate(value): output.append(String(value))
     return output^
 
+def consume_after_pull() raises:
+    var trace = ArcPointer(List[Int]())
+    def positive(value: Int) -> Bool:
+        return value > 0
+    def twice(var value: Int) -> Int:
+        return value * 2
+    var mapped = iterated(Source(0, 3, trace)).map(twice)
+    assert_equal(next(mapped), 2)
+    assert_equal(mapped^.collect_list(), List[Int]([4, 6]))
+    # A size hint must not invoke a user-defined bounds method.
+    assert_equal(trace[], List[Int]([100, 101, 102, 103]))
+    trace[].clear()
+    var exhausted = iterated(Source(0, 1, trace)).filter(positive)
+    assert_equal(next(exhausted), 1)
+    try:
+        _ = next(exhausted)
+    except:
+        pass
+    assert_equal(exhausted^.map(twice).sum(), 0)
+    assert_equal(trace[], List[Int]([100, 101]))
+
 def main() raises:
+    consume_after_pull()
     for length in range(7):
         for bias in range(3):
             var matches = List[Int]()

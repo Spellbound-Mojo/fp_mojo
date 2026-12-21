@@ -1,5 +1,5 @@
 """Captured predicates borrow move-only values; selection, absence and abandonment clean up once."""
-from fp.iteration import filter, filter_map
+from fp.iteration import filter, filter_map, iterated
 from std.iter import Iterator, next
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -86,7 +86,50 @@ def exercise_filter_map(library: Bool, length: Int, count: Int, copies: ArcPoint
                 output.append(value.value)
     return output^
 
+def consume_tail(fail: Bool) raises:
+    var copies = ArcPointer(0)
+    var state_drops = ArcPointer(0)
+    var drops = ArcPointer(0)
+    var pulls = ArcPointer(0)
+    var values = List[IterationFilteringCapturedToken]()
+    for i in range(8):
+        values.append(IterationFilteringCapturedToken(8 - i, drops))
+    var state = Capture(0, copies, state_drops)
+    def odd(value: IterationFilteringCapturedToken) {var state^} -> Bool:
+        state.offset += 1
+        return state.offset % 2 == 1
+    def select(var value: IterationFilteringCapturedToken) -> Optional[IterationFilteringCapturedToken]:
+        if value.value == 4:
+            return None
+        return Optional(value^)
+    def project(var value: IterationFilteringCapturedToken) -> Int:
+        return value.value
+    def is_six(value: Int) -> Bool:
+        return value == 6
+    def stop(var acc: IterationFilteringCapturedToken, var item: Int) raises StopIteration -> IterationFilteringCapturedToken:
+        raise StopIteration()
+
+    var chain = iterated(Source(values^, pulls)).filter_not(odd^).filter_map(select).map(project)
+    assert_equal(next(chain), 2)
+    if fail:
+        var failed = False
+        try:
+            _ = chain^.fold_left(stop, IterationFilteringCapturedToken(0, drops))
+        except error:
+            comptime assert type_of(error) == StopIteration
+            failed = True
+        assert_equal(failed, True)
+    else:
+        var found = chain^.find(is_six)
+        assert_equal(found.take(), 6)
+    assert_equal(pulls[], 6)
+    assert_equal(drops[], 9 if fail else 8)
+    assert_equal(state_drops[], 1)
+    assert_equal(copies[], 0)
+
 def main() raises:
+    consume_tail(False)
+    consume_tail(True)
     for length in range(7):
         for count in range(length // 2 + 1):
             for mode in range(2):

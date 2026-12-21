@@ -9,21 +9,53 @@ comptime _OwnedElement[S: Movable & Deinitable] = downcast[_OwnedIterator[S].Ele
 
 
 def _array_source[S: Movable & Deinitable]() -> Bool:
-    # Array does not expose its length through IterableOwned. Nominal reflection
-    # only selects buffering; element types still come from the native protocol.
-    return reflect[S].name().startswith("std.collections.array.Array[")
+    comptime if conforms_to(S, Iterator):
+        return False
+    else:
+        # Array omits its length from IterableOwned. Nominal reflection only
+        # selects the storage path. The protocol still supplies the element.
+        return reflect[S].name().startswith("std.collections.array.Array[")
+
+
+trait _CollectionSize:
+    """A private allocation hint for one-to-one stages. Zero also means unknown."""
+    def _collection_size(self) -> Int:
+        ...
+
+
+@inline(.always)
+def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S) -> Int:
+    # Consult only native sources with known counts and our own adapters.
+    # User-defined bounds may be estimates or have observable side effects.
+    comptime if conforms_to(S, _CollectionSize):
+        return rebind[downcast[S, _CollectionSize]](source)._collection_size()
+    elif S == List[T] or _array_source[S]():
+        return len(rebind[downcast[S, Sized]](source))
+    elif (S == type_of(iter(range(0)))) | (S == _OwnedIterator[List[T]]):
+        return rebind[downcast[S, Iterator]](source).bounds()[0]
+    else:
+        return 0
+
+
+def _output_list[T: Movable & Deinitable, U: Movable & Deinitable, E: AnyType,
+                 S: Movable & Deinitable](source: S) -> List[U]:
+    # A failing projection may stop at the first element of a large range.
+    comptime if E == Never:
+        return List[U](capacity=_collection_size[T](source))
+    else:
+        return List[U]()
 
 
 def _buffer_owned[S: Movable & Deinitable](var source: S) -> List[_OwnedElement[S]]:
-    # Keep the native iterator in this frame: Mojo 1.2's Array owning iterator
+    # Keep the native iterator in this frame: Mojo 1.3's Array owning iterator
     # destroys transferred slots when moved. Draining it in place is safe.
-    var result = List[_OwnedElement[S]]()
+    var result = _output_list[_OwnedElement[S], _OwnedElement[S], Never](source)
     for var item in rebind_var[downcast[S, IterableOwned]](source^):
         result.append(rebind_var[_OwnedElement[S]](item^))
     return result^
 
 
-struct _CollectionSource[S: Movable & Deinitable](Iterator):
+struct _CollectionSource[S: Movable & Deinitable](Iterator, _CollectionSize):
     comptime Element = _OwnedElement[Self.S]
     comptime Cursor: Iterator = (
         List[Self.Element].IteratorOwnedType if _array_source[Self.S]() else _OwnedIterator[Self.S]
@@ -38,6 +70,9 @@ struct _CollectionSource[S: Movable & Deinitable](Iterator):
 
     def __next__(mut self) raises StopIteration -> Self.Element:
         return rebind_var[Self.Element](self.cursor.__next__())
+
+    def _collection_size(self) -> Int:
+        return _collection_size[Self.Element](self.cursor)
 
 
 # A source is a native iterator, used as it is, or an owned collection

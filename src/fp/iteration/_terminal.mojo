@@ -6,10 +6,10 @@ changing that bridge to ref corrupts some captured-callable arguments at O0.
 Existing state/error/origin clients cover both boundaries.
 """
 
-from std.iter import Iterator
-from std.builtin.rebind import rebind_var
+from std.iter import IterableOwned, Iterator, iter
+from std.builtin.rebind import downcast, rebind_var
 from fp.data.control import Break, Continue, ControlFlow
-from fp.iteration._advance import _next_optional
+from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional
 
 
 trait _LiveAccumulator:
@@ -33,14 +33,88 @@ struct _Continuing[A: Movable & Deinitable, B: Movable & Deinitable](_LiveAccumu
         return acc.isa[Continue[Self.A]]()
 
 
+trait _Push:
+    """Forward items until exhausted (True) or the consumer stops (False).
+
+    This is a consuming operation. A stopped inner traversal must stop its
+    outer source before the next pull, even when more inner sources remain.
+    """
+    comptime _Output: Movable & Deinitable
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        ...
+
+
+struct _Running(_LiveAccumulator):
+    comptime Acc = Bool
+    @staticmethod
+    def live(ref acc: Bool) -> Bool: return acc
+
+
 @inline(.always)
-def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
+def _emit[T: Movable & Deinitable, E: AnyType, Emit: def(var T) raises E -> Bool, o: MutOrigin](
+    var running: Bool, var value: T, context: Pointer[Emit, o]
+) raises E -> Bool:
+    return context[](value^)
+
+
+@inline(.always)
+def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
+           Emit: def(var T) raises E -> Bool](
+    mut iterator: I, mut emit: Emit
+) raises E -> Bool:
+    comptime assert I.Element == T
+    # A rejected candidate returns True without reaching the terminal. Only
+    # the terminal may stop the source, and only after an accepted item.
+    comptime if conforms_to(I, _Push):
+        comptime P = downcast[I, _Push]
+        comptime assert P._Output == T
+        # The iterator and the emitter name the same element through different
+        # associated types. Recover its native callable witness after equality.
+        comptime Fn = downcast[Emit, def(var P._Output) raises E -> Bool]
+        return rebind[P](iterator)._drive[E, Fn](rebind[Fn](emit))
+    else:
+        return _pull[_Running, T, I, E, Pointer[Emit, origin_of(emit)],
+                     _emit[T, E, Emit, origin_of(emit)]](Pointer(to=emit), True, iterator)
+
+
+@inline(.always)
+def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitable,
              E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc](
-    context: C, var acc: K.Acc, var iterator: I
+    context: C, var acc: K.Acc, var source: I
 ) raises E -> K.Acc:
     """Check liveness before each pull, including the first. Only the source
     can signal exhaustion. A callback raising StopIteration is still a failure.
     """
+    comptime assert _Source[I].Element == T
+    comptime if _array_source[I]():
+        # Keep the owning Array cursor in this frame. Moving it can destroy
+        # transferred slots on Mojo 1.3. Lazy adapters still need _source.
+        var cursor = iter(rebind_var[downcast[I, IterableOwned]](source^))
+        return _pull[K, T, type_of(cursor), E, C, apply](context, acc^, cursor)
+    elif conforms_to(_Source[I], _Push):
+        var iterator = _source(source^)
+        if not K.live(acc):
+            return acc^
+        # A captured reference cannot be consumed directly. Empty the cell
+        # only across the user step, so an error leaves no stale owner.
+        var state = Optional(acc^)
+        def accept(var value: T) raises E {ref state, ref context} -> Bool:
+            state = Optional(apply(state.unsafe_take(), value^, context))
+            return K.live(state.value())
+        _ = _drive[T, _Source[I], E, type_of(accept)](iterator, accept)
+        return state.unsafe_take()
+    else:
+        var iterator = _source(source^)
+        return _pull[K, T, _Source[I], E, C, apply](context, acc^, iterator)
+
+
+@inline(.always)
+def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
+          E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc](
+    context: C, var acc: K.Acc, mut iterator: I
+) raises E -> K.Acc:
     comptime assert I.Element == T
     while K.live(acc):
         # Pull directly into the native payload. Wrapping each pull in an
@@ -58,7 +132,7 @@ def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
 # Inlining through its construction loses owned capture writes between
 # successive find/any/all calls on Mojo 1.3 at O3 (test_terminal_repeated_state).
 @inline(.never)
-def _consume_borrowed[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
+def _consume_borrowed[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitable,
                       E: AnyType, F: AnyType, o: ImmOrigin,
                       apply: def(var K.Acc, var T, Pointer[F, origin=o]) raises E thin -> K.Acc](
     context: Pointer[F, origin=o], var acc: K.Acc, var iterator: I
@@ -75,7 +149,7 @@ def _control_step[A: Movable & Deinitable, B: Movable & Deinitable,
 
 
 def _fold_until[A: Movable & Deinitable, B: Movable & Deinitable,
-                T: Movable & Deinitable, I: Iterator, E: AnyType, F: AnyType,
+                T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType, F: AnyType,
                 apply: def(var A, var T, F) raises E thin -> ControlFlow[B, A]](
     step: F, var initial: A, var iterator: I
 ) raises E -> ControlFlow[B, A]:
@@ -93,7 +167,7 @@ def _fold_step[A: Movable & Deinitable, T: Movable & Deinitable,
 
 
 def _fold_left[A: Movable & Deinitable, T: Movable & Deinitable,
-               I: Iterator, E: AnyType, F: AnyType,
+               I: Movable & Deinitable, E: AnyType, F: AnyType,
                apply: def(var A, var T, F) raises E thin -> A](
     step: F, var initial: A, var iterator: I
 ) raises E -> A:
@@ -102,16 +176,31 @@ def _fold_left[A: Movable & Deinitable, T: Movable & Deinitable,
         Pointer(to=step), initial^, iterator^)
 
 
-def _reduce_optional[T: Movable & Deinitable, I: Iterator, E: AnyType,
+def _seed_or_combine[T: Movable & Deinitable, E: AnyType, F: AnyType,
+                     apply: def(var T, var T, F) raises E thin -> T](
+    var acc: Optional[T], var value: T, step: F
+) raises E -> Optional[T]:
+    if not acc:
+        return Optional(value^)
+    return Optional(apply(acc.unsafe_take(), value^, step))
+
+
+def _reduce_optional[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
                      F: AnyType,
                      apply: def(var T, var T, F) raises E thin -> T](
-    step: F, var iterator: I
+    step: F, var source: I
 ) raises E -> Optional[T]:
-    var first = _next_optional[T, I](iterator)
-    if not first:
-        return None
-    var initial = first.take()
-    return Optional(_fold_left[T, T, I, E, F, apply](step, initial^, iterator^))
+    comptime if _array_source[I]():
+        # Pull the seed inside the loop so the owning cursor stays in place.
+        return _fold_left[Optional[T], T, I, E, F, _seed_or_combine[T, E, F, apply]](
+            step, Optional[T](), source^)
+    else:
+        # A movable cursor can seed once and avoid a tag test on every item.
+        var iterator = _source(source^)
+        var first = _next_optional[T](iterator)
+        if not first:
+            return None
+        return Optional(_fold_left[T, T, _Source[I], E, F, apply](step, first.unsafe_take(), iterator^))
 
 
 def _find_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
@@ -123,7 +212,7 @@ def _find_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigi
     return state^
 
 
-def _find[T: Movable & Deinitable, I: Iterator, E: AnyType,
+def _find[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
           F: AnyType, apply: def(T, F) raises E thin -> Bool](
     predicate: F, var source: I
 ) raises E -> Optional[T]:
@@ -145,7 +234,7 @@ def _quantify_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmO
     return ControlFlow[Bool, Bool](Continue(stop_value))
 
 
-def _quantify[T: Movable & Deinitable, I: Iterator, E: AnyType,
+def _quantify[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
               F: AnyType, apply: def(T, F) raises E thin -> Bool](
     predicate: F, var source: I, stop_value: Bool
 ) raises E -> Bool:
@@ -164,6 +253,7 @@ def _append[T: Movable & Deinitable](
     return values^
 
 
-def _collect_list[T: Movable & Deinitable, I: Iterator](var source: I) -> List[T]:
-    return _fold_left[List[T], T, I, Never, Tuple[], _append[T]](
-        Tuple(), List[T](), source^)
+def _collect_list[T: Movable & Deinitable, I: Movable & Deinitable](var source: I) -> List[T]:
+    var values = _output_list[T, T, Never](source)
+    return _consume[_AllLive[List[T]], T, I, Never, Tuple[], _append[T]](
+        Tuple(), values^, source^)

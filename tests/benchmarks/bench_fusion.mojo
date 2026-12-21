@@ -1,7 +1,7 @@
 """Paired native and lazy pipelines with the same inputs and work per element."""
 from std.collections import Array
-from fp.algebra import map, ArrayFamily
-from fp.iteration import iterated
+from fp.algebra import map, ArrayFamily, ListFamily
+from fp.iteration import find, iterated, sum_by
 from bench_algebra import mix, Mix, paired
 
 
@@ -131,7 +131,7 @@ def collect[library: Bool](n: Int, seed: Int) -> Int:
     comptime if library:
         items = iterated(range(seed, seed + n)).map(mix).collect_list()
     else:
-        items = List[Int]()
+        items = List[Int](capacity=n)
         for i in range(seed, seed + n):
             items.append(mix(i))
     var total = 0
@@ -156,6 +156,50 @@ def arrays[library: Bool](n: Int, seed: Int) -> Int:
     return total
 
 
+def divisible(value: Int) -> Bool:
+    return (value & 63) == 0
+
+
+@no_inline
+def array_terminal[library: Bool, search_first: Bool](n: Int, seed: Int) -> Int:
+    comptime Width = 128
+    var total = 0
+    for batch in range(seed, seed + n):
+        var source = Array[Int, Width](fill_with=lambda (i: Int) {batch} -> Int: i + batch)
+        comptime if library:
+            comptime if search_first:
+                total += find(source^, divisible).or_else(-1)
+            else:
+                total += sum_by(source^, mix)
+        else:
+            for var item in source^:
+                comptime if search_first:
+                    if divisible(item):
+                        total += item
+                        break
+                else:
+                    total += mix(item)
+    return total
+
+
+@no_inline
+def list_map[library: Bool](n: Int, seed: Int) -> Int:
+    var source = List[Int](capacity=n)
+    for i in range(seed, seed + n):
+        source.append(i)
+    var result: List[Int]
+    comptime if library:
+        result = map[ListFamily](source^, Mix())
+    else:
+        result = List[Int](capacity=n)
+        for var item in source^:
+            result.append(mix(item))
+    var total = 0
+    for value in result:
+        total += value
+    return total
+
+
 def main() raises:
     comptime N = 1 << 20
     paired[direct_sum, mapped_sum]("map_sum", N)
@@ -169,3 +213,6 @@ def main() raises:
     paired[search[False], search[True]]("map_find", N)
     paired[collect[False], collect[True]]("map_collect", N // 4)
     paired[arrays[False], arrays[True]]("array_map", N // 128)
+    paired[array_terminal[False, False], array_terminal[True, False]]("array_sum_by", N // 128)
+    paired[array_terminal[False, True], array_terminal[True, True]]("array_find", N // 128)
+    paired[list_map[False], list_map[True]]("list_map", N // 4)

@@ -179,8 +179,11 @@ append policy. `K: _Accumulate` supplies `Acc`, `Item`, `start`, `live` and
 - The default `_loop` uses only `pure`, `map` and `map2_lazy`: the lazy right
   operand pulls each item and is skipped once the accumulator has failed. It
   serves any Applicative whose accumulator keeps one type.
-- Identity, Optional, Result and List each implement `_loop` as one native loop
-  with early exit; List carries inactive branches unchanged.
+- Identity, Optional and Result use `_map_accumulate`. Native Optional and
+  OptionalT share `_OptionalAcc`, which stops when an item is absent or the
+  inner accumulator has finished. List mapping delegates to Identity
+  collection. Cartesian List traversal has a separate loop that carries
+  inactive branches unchanged.
 - Reader delegates to its base's `_loop`, with a continuation that runs each
   produced computation on the borrowed environment.
 - State delegates to the dependent fold driver: probe the base carrier for a

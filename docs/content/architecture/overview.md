@@ -104,7 +104,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Clause sets, admission and the loop that matches a `Node` | `matching._engine` | `match` on a `Node`, with or without a context, and `rewrite`; the matcher for other subjects reuses its clause sets and calls |
 | Subjects that are not recursive `Node`s: unified `SumView` projection, `Optional`, values and tuples | `matching._inline` | `match` on a `Choice`, `Result`, `ControlFlow`, `Ior`, raw `Node`, user `SumView`, `Optional` or other value, and on several values |
 | Fixed-arity callback invocation mode | `Unary`/`Binary`/`Thunk` with `call_once` and `call_repeated`; error-adapting helpers in `callables._receiver` | Algebra instances, deferred effects, traversal, iteration and control callbacks, Result transformations, compositions |
-| Sequential consuming terminal loop | `iteration._terminal._consume` and `_LiveAccumulator` | Folds, reductions, `collect_list`, `find`, `any`, `all`, algebra's `_map_accumulate` |
+| Sequential consuming terminal loop | `iteration._terminal._consume`, `_pull` and `_LiveAccumulator` | Folds, reductions, `collect_list`, `find`, `any`, `all`, algebra's `_map_accumulate` |
 | Iteration sources (an iterator as it is, or a consumed owned collection) | `iteration._advance` (`_Source`, `_source`) | Every public iteration entry point, and `flatten` for inner values |
 | Shared pipeline execution | `functions._pipeline` (`_PipelineRunner`, `_pipe_at`) | Composition and immediate pipelines; composition never imports pipeline integration |
 | Borrowing and retaining an owned payload | `callables._retention._Retain` with a finishing callback | Result adapters and `algebra._sequencing._EffectRetain` |
@@ -112,7 +112,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Non-empty shape | `data.non_empty_list` over native List storage | `algebra.non_empty` mapping, traversal, filtering and concatenation |
 | Native functions as library values | `callables.native` (`NativeUnary` through `as_unary`, `_NativeUnaryRef`, `_ThinFunction`, `_NativeBorrow`, one native call in `_call_native`) | Pipelines and compositions, algebra and effect callbacks, Result methods |
 | First-present and monoid accumulation policies | `algebra._accumulation` (`_FirstPresent`, `_Combine`) | Pure reductions, effectful searches and `fold_map_effect` |
-| Eager payload traversal and accumulation | `algebra.protocols._map_accumulate` and `_Accumulate` | Identity traversal, List mapping, native collection adapters |
+| Eager payload traversal and accumulation | `algebra.protocols._map_accumulate` and `_Accumulate` | Identity, Optional and Result traversal, List mapping, native collection adapters |
 | Native container mapping | Existing algebra instances and `algebra.collections` | `Pipeline.map`; explicit families retain their own semantics |
 | Result transformations | `data._result` (`_transform_result_owned` and the four methods) | `ResultFamily.map` and `flat_map`, generic Result code |
 | Algebra operations and their result types | `algebra.protocols` (static methods and associated aliases) | Native and third-party instances, transformers |

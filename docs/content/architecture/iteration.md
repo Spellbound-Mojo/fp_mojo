@@ -21,11 +21,12 @@ ownership forms that are missing from the standard library.
 | `fold_left`, `reduce`, `reduce_optional`, `fold_until` | `fp.iteration` | No standard fold |
 | `collect_results` | `fp.data` | The library `Result` has no standard aggregation |
 
-A source is a native iterator or an owned collection. `_advance._Source[S]` and
-`_source(s)` are the single rule: an iterator is used as it is, and only a value
-that is not an iterator is consumed through its `IterableOwned` iterator, so a
-value that is both is never restarted. `flatten` applies the same rule to inner
-values. Every public entry point takes its source through them.
+A source is a native iterator or an owned collection. `_advance._Source[S]`
+selects the iterator at its current position, even for a value that also
+implements `IterableOwned`. Other collections supply their owning iterator.
+`flatten` applies the same rule to inner values. Lazy adapters use `_source`
+to store a movable cursor. A terminal can also use an owning Array cursor
+in place for the duration of a call.
 
 ## Method chains
 
@@ -235,12 +236,12 @@ does not expose through a precompiled package.
 
 ## Terminal driver
 
-The consuming loop in `iteration._terminal._consume` checks the accumulator
-before every pull, including the first. The accumulator determines when
-the loop stops.
+The terminal driver in `iteration._terminal._consume` checks whether the
+accumulator needs input before the first pull and after each accepted item.
+`_pull` owns the loop that advances a native iterator.
 
-- `fold_left`, `reduce`, `reduce_optional` and `collect_list` carry the native
-  accumulator directly and stay live until exhaustion or failure.
+- `fold_left`, `reduce`, `reduce_optional` and `collect_list` stay live until
+  exhaustion or failure.
 - `fold_until`, `find`, `any` and `all` use `ControlFlow`. A `Break` keeps the
   result and prevents the next pull.
 - Algebra's `_map_accumulate` supplies its own liveness test and a single
@@ -252,6 +253,35 @@ driver reads a native element directly, so an absent Optional is an ordinary
 payload. A callback runs outside the exhaustion handler and propagates its
 exact error, including `StopIteration`. Native ownership cleans up the
 unconsumed tail, the current accumulator and the pulled value on every exit.
+
+For example, in `iterated(xs).filter(p).map(f).sum()`, the sum supplies a
+consumer to the map, which passes a consumer to the filter. Each input reaches
+`p` once. Rejection advances the source again. Acceptance calls `f` and
+forwards the result to the sum. A consumer that returns false stops the
+whole chain immediately. The private `_Push` protocol also handles
+`filter_not` and `filter_map`. It preserves an adapter's current position,
+including exhaustion recorded by an earlier `next`.
+
+The terminal keeps its accumulator in one Optional while a chain forwards
+items. This lets the captured consumer transfer ownership into a raising
+step. If the step fails, the slot is already empty. Plain maps over native
+sources keep the direct pull loop. Zip retains its left-to-right pull
+order, and external iterators need only implement the native protocol.
+
+For `flatten` and `flat_map`, exhaustion of an inner source allows the
+outer traversal to continue. A consumer that stops while processing an
+inner item also stops the outer traversal. A partially consumed adapter
+finishes its current inner source first. Subsequent inner sources can
+feed the same consumer directly, without storing each new cursor in the
+adapter between calls.
+
+For a raw Array, `_consume` opens the owning iterator and lends it to
+`_pull`. This avoids the temporary List for folds, `first`, predicate
+searches, collection and linear accumulation. A reduction without an
+initial value takes its seed inside that loop. A movable cursor can take
+its seed before the loop, saving a presence check per item. Array sources
+that need a movable cursor still use a buffer on Mojo 1.3.0, including
+Arrays wrapped in `iterated` before the terminal is selected.
 
 The driver reaches the callback through a typed `Pointer` that carries the
 owner's origin. For borrowed steps, `_consume_borrowed` keeps a single

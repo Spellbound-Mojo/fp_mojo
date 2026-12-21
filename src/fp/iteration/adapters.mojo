@@ -15,13 +15,27 @@ from ._callbacks import _snapshot_step
 from fp.callables._predicates import _filter_decision
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
-from fp.iteration._advance import _next_fused, _Source, _source
-from fp.iteration._terminal import _find, _quantify, _collect_list
+from fp.iteration._advance import _next_fused, _Source, _source, _CollectionSize, _collection_size
+from fp.iteration._terminal import _drive as _drive_source, _Push, _find, _quantify, _collect_list
 from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _LazyOptional, _apply_lazy_predicate, _apply_lazy_optional
 from fp.callables.protocols import UnaryContract, BinaryContract
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, RepeatableBorrow
 from fp.callables.protocols import BorrowCallable, BorrowCallContract
 from fp.iteration._callbacks import _predicate_callable, _predicate_repeated
+
+
+@inline(.always)
+def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
+                 E: AnyType, Forward: def(mut F, var T) raises E -> Bool](
+    mut function: _OptionalCell[F], mut source: I, done: Bool, mut forward: Forward
+) raises E -> Bool:
+    if done:
+        return True
+    # Borrow the disjoint fields separately. Capturing the whole adapter
+    # would alias the mutable borrow used to advance its source.
+    def step(var value: T) raises E {ref function, ref forward} -> Bool:
+        return forward(function.value(), value^)
+    return _drive_source[T, I, E, type_of(step)](source, step)
 
 
 # Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
@@ -30,7 +44,9 @@ from fp.iteration._callbacks import _predicate_callable, _predicate_repeated
 @fieldwise_init
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
-            apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](Iterator, IterableOwned):
+            apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
+    Iterator, IterableOwned, _CollectionSize, _Push where conforms_to(I, _Push)
+):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -44,6 +60,20 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
 
     def __iter__(var self) -> Self:
         return self^
+
+    def _collection_size(self) -> Int:
+        return 0 if self.done else _collection_size[Self.T](self.source)
+
+    comptime _Output = Self.Element
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
+            return emit(Self.apply(function, value^))
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+            self._function, self.source, self.done, forward)
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
@@ -85,7 +115,7 @@ def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitabl
 
 @fieldwise_init
 struct _Filter[T: Movable & Deinitable, I: Iterator,
-               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](Iterator, IterableOwned):
+               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Push, Iterator, IterableOwned):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -100,6 +130,24 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     def __iter__(var self) -> Self:
         return self^
 
+    @staticmethod
+    @inline(.always)
+    def _accepts(mut function: Self.F, value: Self.T) -> Bool:
+        return _filter_decision[Self.inverted](_apply_lazy_predicate[Self.T, Self.F](function, value))
+
+    comptime _Output = Self.Element
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
+            if Self._accepts(function, value):
+                return emit(value^)
+            return True
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+            self._function, self.source, self.done, forward)
+
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter: source element type must match T"
@@ -109,7 +157,7 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
             # Share the decision with eager filtering without wrapping an owned
             # native callback in a read-only BorrowCallable. Lazy invocation must
             # retain mutable access to captures (including at O3 on Mojo 1.1).
-            if _filter_decision[Self.inverted](_apply_lazy_predicate[Self.T, Self.F](self._function.value(), value)):
+            if Self._accepts(self._function.value(), value):
                 return value^
 
 def filter[T: Movable & Deinitable, I: Movable & Deinitable, //](
@@ -189,7 +237,7 @@ def filter_not[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinit
 
 @fieldwise_init
 struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
-                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](Iterator, IterableOwned):
+                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Push, Iterator, IterableOwned):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -203,6 +251,20 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
 
     def __iter__(var self) -> Self:
         return self^
+
+    comptime _Output = Self.Element
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
+            var result = _apply_lazy_optional[Self.T, Self.U, Self.F](function, value^)
+            if result:
+                return emit(result.unsafe_take())
+            return True
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+            self._function, self.source, self.done, forward)
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
@@ -248,7 +310,9 @@ def filter_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & De
 # origin. An owned inner collection is consumed into its own native iterator.
 # Never construct a self-borrow between two fields of a movable flatten adapter.
 @fieldwise_init
-struct _Flatten[I: Iterator, S: Movable & Deinitable](Iterator, IterableOwned):
+struct _Flatten[I: Iterator, S: Movable & Deinitable](
+    Iterator, IterableOwned, _Push where conforms_to(_Source[S].Element, Movable & Deinitable)
+):
     comptime Inner = _Source[Self.S]
     comptime Element = Self.Inner.Element
     comptime IteratorOwnedType = Self
@@ -258,6 +322,25 @@ struct _Flatten[I: Iterator, S: Movable & Deinitable](Iterator, IterableOwned):
 
     def __iter__(var self) -> Self:
         return self^
+
+    comptime _Output = downcast[Self.Element, Movable & Deinitable]
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        if self.done:
+            return True
+        # A caller may already have taken a prefix by hand. Complete that
+        # inner iterator before asking the outer source for another.
+        if self.current:
+            if not _drive_source[Self._Output, Self.Inner, E, Emit](self.current.value(), emit):
+                return False
+            self.current = None
+        def drain(var value: Self.S) raises E {ref emit} -> Bool:
+            var inner = _source(value^)
+            return _drive_source[Self._Output, Self.Inner, E, Emit](inner, emit)
+        return _drive_source[Self.S, Self.I, E, type_of(drain)](self.source, drain)
 
     def __next__(mut self) raises StopIteration -> Self.Element:
         if self.done: raise StopIteration()
@@ -421,7 +504,7 @@ def collect_list[T: Movable & Deinitable, I: Movable & Deinitable](
     Returns:
         A `List` of the elements, moved in; empty for an empty source.
     """
-    return _collect_list[T, _Source[I]](_source(source^))
+    return _collect_list[T, I](source^)
 
 
 def find[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool, T: Movable & Deinitable = P](
@@ -446,7 +529,7 @@ def find[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool
     Returns:
         The first accepted element, or `None` when there is none.
     """
-    return rebind_var[Optional[T]](_find[P, _Source[I], Never, F, _predicate_plain[P, Bool, F]](predicate, _source(source^)))
+    return rebind_var[Optional[T]](_find[P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^))
 
 def any[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool, T: Movable & Deinitable = P](
     var source: I, predicate: F
@@ -467,7 +550,7 @@ def any[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool,
     Returns:
         `True` at the first accepted element; `False` for an empty source.
     """
-    return _quantify[P, _Source[I], Never, F, _predicate_plain[P, Bool, F]](predicate, _source(source^), True)
+    return _quantify[P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^, True)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool, T: Movable & Deinitable = P](
@@ -489,7 +572,7 @@ def all[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool,
     Returns:
         `False` at the first rejected element; `True` for an empty source.
     """
-    return _quantify[P, _Source[I], Never, F, _predicate_plain[P, Bool, F]](predicate, _source(source^), False)
+    return _quantify[P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^, False)
 
 
 def find[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
@@ -497,14 +580,14 @@ def find[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitab
     var source: I, predicate: F
 ) raises E -> Optional[T] where _Source[I].Element == T and P == T:
     """Return the first accepted element with a raising predicate; its error stops the search."""
-    return rebind_var[Optional[T]](_find[P, _Source[I], E, F, _predicate_raising[P, E, Bool, F]](predicate, _source(source^)))
+    return rebind_var[Optional[T]](_find[P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^))
 
 def any[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
          F: def(P) raises E -> Bool, T: Movable & Deinitable = P](
     var source: I, predicate: F
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Whether a raising predicate accepts some element; its error stops the search."""
-    return _quantify[P, _Source[I], E, F, _predicate_raising[P, E, Bool, F]](predicate, _source(source^), True)
+    return _quantify[P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^, True)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
@@ -512,28 +595,28 @@ def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitabl
     var source: I, predicate: F
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Whether a raising predicate accepts every element; its error stops the search."""
-    return _quantify[P, _Source[I], E, F, _predicate_raising[P, E, Bool, F]](predicate, _source(source^), False)
+    return _quantify[P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^, False)
 
 
 def find[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, T: Movable & Deinitable = P](
     var source: I, predicate: def(P) raises E thin -> Bool
 ) raises E -> Optional[T] where _Source[I].Element == T and P == T:
     """Preserve a plain raising predicate's thin representation, including Never."""
-    return rebind_var[Optional[T]](_find[P, _Source[I], E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, _source(source^)))
+    return rebind_var[Optional[T]](_find[P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^))
 
 
 def any[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, T: Movable & Deinitable = P](
     var source: I, predicate: def(P) raises E thin -> Bool
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Preserve a plain raising predicate's thin representation, including Never."""
-    return _quantify[P, _Source[I], E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, _source(source^), True)
+    return _quantify[P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^, True)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, T: Movable & Deinitable = P](
     var source: I, predicate: def(P) raises E thin -> Bool
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Preserve a plain raising predicate's thin representation, including Never."""
-    return _quantify[P, _Source[I], E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, _source(source^), False)
+    return _quantify[P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^, False)
 
 
 # Stable return-annotation names for values constructed by the lazy factories.
@@ -672,19 +755,19 @@ def filter[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable
 def find[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 ) raises C.Failure -> Optional[_Source[I].Element] where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool:
     """Return the first element a `BorrowCallable` predicate accepts."""
-    return _find[_Source[I].Element, _Source[I], C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, _source(source^))
+    return _find[_Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^)
 
 
 def any[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 ) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool:
     """Whether a `BorrowCallable` predicate accepts some element."""
-    return _quantify[_Source[I].Element, _Source[I], C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, _source(source^), True)
+    return _quantify[_Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^, True)
 
 
 def all[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 ) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool:
     """Whether a `BorrowCallable` predicate accepts every element."""
-    return _quantify[_Source[I].Element, _Source[I], C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, _source(source^), False)
+    return _quantify[_Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^, False)
 
 
 # --- iterator expansion syntax (generated) ---
@@ -693,15 +776,15 @@ def all[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 def find[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Optional[_Source[I].Element] where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _find[_Source[I].Element, _Source[I], C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), _source(source^))
+    return _find[_Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^)
 
 def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[_Source[I].Element, _Source[I], C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), _source(source^), True)
+    return _quantify[_Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^, True)
 
 def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[_Source[I].Element, _Source[I], C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), _source(source^), False)
+    return _quantify[_Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^, False)
 # --- end iterator expansion syntax ---

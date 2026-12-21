@@ -27,6 +27,11 @@ def exercise(destroyed: ArcPointer[Int]) raises:
     assert_equal(destroyed[], 0)
     # A direct native call observes updates made by every preceding terminal.
     assert_true(next_number(6))
+    def at_least_seven(value: Int) -> Bool:
+        return value >= 7
+    var seventh = iterated(range(4, 10)).filter(at_least_seven).find(next_number)
+    assert_equal(seventh.take(), 7)
+    assert_true(next_number(8))
 
 
 def folds(destroyed: ArcPointer[Int]) raises:

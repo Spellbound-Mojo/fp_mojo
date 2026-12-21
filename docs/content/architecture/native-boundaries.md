@@ -91,6 +91,154 @@ cannot repair the demonstrated caller conversion. Restricting queues to values
 without external origins would change their supported API. The migration
 keeps the origin-bearing payload contract.
 
+## Mojo 1.3 Linux x86-64 O0 frame-pointer unwinding
+
+Stable Mojo 1.3.0 (`421b1046`) on Linux x86-64 can crash with `SIGSEGV` at
+`libAsyncRTRuntimeGlobals.so+0xcd163` (`mov 0x8(%r13), %rsi`) inside
+`absl::lts_20250814::GetStackTrace` during ordinary heap allocation at `-O0`
+(tracked upstream in
+[modular/modular#7526](https://github.com/modular/modular/issues/7526)).
+The fault reproduces in 100%-safe pure standard-library Mojo programs with no
+`fp_mojo` imports and passes at `-O3`.
+
+### Mechanism
+
+Four behaviors combine to produce the fault:
+
+1. **No frame pointers in generated x86-64 code.** Mojo 1.3.0 emits Linux
+   x86-64 code without frame pointers at both `-O0` and `-O3` (including under
+   `--debug-level=full`, and `mojo build --help-hidden` exposes no flag to
+   enable frame pointers). Across Mojo frames from `main` through
+   `std::memory::alloc::_alloc_bytes`, `%rbp` remains `__libc_start_main`'s
+   saved stack frame pointer unless LLVM uses `%rbp` as a callee-saved
+   general-purpose register.
+2. **16-bit partial-register write (`mov mem, %bp`) at `-O0`.** When moving a
+   composite `Variant` or nested `Optional` value whose linearized layout has
+   at least 11 scalar pieces (for example, nested `Variant`/`Optional` 7-byte
+   alignment padding split into `1+1+2+4` chunks), LLVM `-O0` loads all pieces
+   into registers before storing them back. The 11th load spills into `%bp`
+   (the low 16 bits of `%rbp`). On x86-64, writing `%bp` preserves the upper
+   48 bits of `%rbp` (`libc_rbp_hi48`), synthesizing a hybrid address
+   `(libc_rbp_hi48 | loaded_u16)` within 64 KiB of the process stack.
+3. **Sampled allocation while `%rbp` holds the hybrid pointer.** If a heap
+   allocation occurs in that frame (or any callee before `pop %rbp`), TCMalloc
+   inside `libAsyncRTRuntimeGlobals.so` pushes the corrupted `%rbp` in its own
+   prologue (`libAsyncRTRuntimeGlobals.so+0x11c899`) and calls
+   `absl::lts_20250814::GetStackTrace` (`+0xcce25`) → `UnwindImpl` (`+0xcd100`)
+   when the allocation is sampled.
+4. **Unchecked frame-pointer bounds in `UnwindImpl`.** Disassembly of
+   `libAsyncRTRuntimeGlobals.so+0xcd163..+0xcd1ba` shows that `UnwindImpl`
+   validates each `next_fp = *(r13)` only by checking `0 < next_fp - r13 <= 100000`
+   (`0x186a0`), `next_fp > getpagesize()`, `next_fp < -8`, and
+   `(next_fp & 7) == 0`, without verifying `[stack]` VMA bounds. Whenever the
+   16-bit value written to `%bp` is 8-byte aligned and produces an address at or
+   above the high end of `[stack]` (in the unmapped gap below `[vvar]`),
+   `UnwindImpl` loads it into `%r13` and faults on `mov 0x8(%r13), %rsi`.
+
+At `-O3`, LLVM avoids partial-register `mov mem, %bp` writes (using
+zero-extending `movzbl`/`movzwl` to `%ebp` or vectorized/inlined moves), so
+`UnwindImpl` rejects any non-stack `%rbp` immediately.
+
+### Live GDB evidence
+
+All probes and captures ran on a High RAM Linux x86-64 host (`Mojo 1.3.0
+(421b1046)`, `GNU gdb 15.1`) against the archived `9d948fa` executables and
+fresh builds.
+
+| Capture | Mapped `[stack]` | Saved caller `%rbp` at `lib+0x11c899` | `%r13` / fault address | Result |
+|---|---|---|---|---|
+| `fiber_churn-package-O0` (attempt 13) | `0x7ffddf973000..0x7ffddf994000` | `0x7ffddf99df98` (`delta=+77384`, aligned) | `0x7ffddf99df98` / `0x7ffddf99dfa0` | `SIGSEGV` at `lib+0xcd163` |
+| `fiber_churn-package-O0` (attempt 22) | `0x7fff862f1000..0x7fff86312000` | `0x7fff86318630` (`delta=+59840`, aligned) | `0x7fff86318630` / `0x7fff86318638` | `SIGSEGV` at `lib+0xcd163` |
+| `fiber_churn-source-O0` (passing run, same allocation) | `0x7ffc2e49d000..0x7ffc2e4be000` | `0x7ffc2e4b2e4b` (`delta=-13557`, unaligned) | Rejected by `UnwindImpl` | Completed safely |
+| `stdlib_explicit_O0` (pure stdlib) | `0x7ffd8d200000..0x7ffd8d221000` | `0x7ffd8d22fff8` (`delta=+68248`, aligned) | `0x7ffd8d22fff8` / `0x7ffd8d230000` | `SIGSEGV` at `lib+0xcd163` |
+
+In all three archived `fiber_churn` `-O0` binaries (`source-O0`, `package-O0`,
+`source-pool-O0`), `fp::effects::_async::engine::invoke` for
+`_Unwrap` / `_Delivery[Int]` executes `mov 0x82(%rsp), %bp` while moving the
+57-byte `_Delivery[Int]` (which holds triple-nested
+`Optional[Outcome[_Erased, Int]]`), immediately before calling
+`_Erased::__init__[Outcome[Int, Int]]` → `OwnedPointer::__init__` → `alloc` →
+`_alloc_bytes` in the same frame. Byte offset `0x82(%rsp)` lies inside
+uninitialized `Optional` padding that holds bytes `[2..3]` of a stale stack
+address (for example, `0xdf98`, `0x8630`, `0x9105`, `0x2e4b`), explaining why
+roughly 1 in 25–30 fresh ASLR processes faults within `< 1 s` while safe ASLR
+layouts complete all 1,000,000 cycles repeatedly. Stack usage is ~30 KiB, so
+normal (8 MiB) and bounded (1 MiB) stacks fail identically.
+
+Scanning all functions in `fiber_churn-source-O0` found 28 functions writing
+`%rbp`/`%ebp`/`%bp`/`%bpl` before a call and 6 writing 16-bit `%bp` before a
+call (`Optional::unsafe_take`, `OwnedPointer::into_inner`, `_Join::poll`,
+`call_once[_Unwrap]`, `invoke[Next, Outcome[Int, Int]]`, and
+`invoke[_Unwrap, _Delivery[Int]]`). Only `invoke[_Unwrap, _Delivery[Int]]`
+reaches a heap allocation in `fiber_churn`; `invoke[Next, Outcome[Int, Int]]`
+is a latent sibling site if a `flat_map` callback receiving `Outcome[T, E]`
+allocates. The earlier `erased.mojo` control passed 80/80 runs because no frame
+on its allocation path wrote `%bp` before `alloc`.
+
+In 60-trial 3-second ASLR batches on the archived `-O0` binaries, all three
+reproduced `SIGSEGV` at `libAsyncRTRuntimeGlobals.so+0xcd163`: `source-O0`
+(1/60), `package-O0` (3/60), and `source-pool-O0` (2/60) — 6/180 (3.3%)
+combined.
+
+### Pure standard-library reproducers
+
+Two standalone Mojo programs with zero `fp_mojo` imports (retained in
+`.cache/fiber-churn-9d948fa/isolation-evidence.tgz` under `repro/`) reproduce
+the identical `libAsyncRTRuntimeGlobals.so+0xcd163` crash at `-O0` and pass at
+`-O3`:
+
+- **Deterministic explicit-field reproducer (`repro/stdlib_explicit.mojo`)**:
+  100% initialized; defines a 13-field `Movable` struct `Explicit13` (`4 x UInt64`,
+  `UInt8`, `UInt8`, `UInt16`, `UInt32`, `UInt8`, `UInt8`, `UInt16(0xFFF8)`,
+  `UInt32`, `UInt8`) wrapped in `Variant[Explicit13, UInt8]`. A `@no_inline`
+  `trigger` moves the `Variant` by value (emitting `mov 0x2a(%rax), %bp` for
+  the 11th field `0xFFF8`), passes it to a `@no_inline` `sink`, and allocates
+  `OwnedPointer(v)` in a 500,000-iteration loop. Crashed **33/40 runs (~83%)**
+  at `-O0` (`17/20` initial + `16/20` control) and **0/20** at `-O3`.
+- **Unseeded triple-`Optional` reproducer (`repro/stdlib_triple_opt.mojo`)**:
+  25 lines mirroring `_Delivery`'s nested `Optional` padding using
+  `Optional[Optional[Optional[Array[UInt64, 4]]]]` moved by value in a
+  `@no_inline` `trigger` before `OwnedPointer(v)` over 500,000 iterations, with
+  no crafted payload bytes. Crashed **2/30 runs** at `-O0` and **0/10** at
+  `-O3`.
+
+### Library mitigation and scope
+
+Because the defect lies in Mojo 1.3.0's Linux x86-64 `-O0` codegen and
+`libAsyncRTRuntimeGlobals.so`'s frame-pointer unwinder, no library change can
+prevent arbitrary user callbacks from triggering it at `-O0` if user code moves
+a $\ge 11$-piece `Variant` or nested `Optional` before allocating.
+
+To close the affected internal async-engine paths with zero `-O3` performance
+cost and zero public API change, `src/fp/effects/_async/engine.mojo` isolates
+its typed `rebind_var` and callback-evaluation steps in plain (non-`@no_inline`)
+private helpers:
+
+- `_take_as` unboxes and rebinds the erased argument in its own callee frame for
+  both `IO._bind` and `IO._mapped`.
+- `IO._mapped` evaluates `apply_value` / `apply_value_raising` in its own callee
+  frame before `_Erased(result^)` allocates.
+- `_Boxed._poll_typed` isolates the typed `Step` rebind before `_box_step`
+  allocates.
+
+At `-O0`, Mojo keeps ordinary helpers out-of-line so x86-64 `pop %rbp; ret`
+restores `__libc_start_main`'s `%rbp` before any subsequent heap allocation or
+continuation call. At `-O3`, LLVM inlines all three helpers completely: all four
+qualified `-O3` `fiber_churn` binaries retained the exact baseline `.text` size
+(`121,499` bytes, 0 out-of-line helper symbols) and showed `+0.0%` overhead on
+interleaved `-O3` `IO.map` microbenchmarks (compared with `+5.0%` inline /
+`+11.8%` boxed when `@no_inline` was used).
+
+On Linux x86-64 with Mojo `1.3.0 (421b1046)`, the mitigation passed canonical
+`qualify.py --client fiber_churn --jobs 1` (**8/8**, normal and 1 MiB stack,
+`--audit` passed), focused async regression qualification across `io_engine`,
+`io_operations`, `fiber_basics`, `fiber_reporting`, `async_recovery`, and
+`race_record` (**32/32**, `--audit` passed), disassembly verification across all
+four `-O0` `fiber_churn` routes (`0` `%bp` writes in `engine::invoke` or
+`_Boxed::poll`), and `0/120` crashes across 60-trial 3-second ASLR batches on
+`fiber_churn-source-O0` and `fiber_churn-package-O0`. All existing assertions,
+public types, and qualification limits remain unchanged.
+
 ## Mojo 1.2 compatibility
 
 - A struct that stores a function type whose result contains that struct

@@ -4,14 +4,13 @@ A source is a native iterator or an owned collection (`IterableOwned`), which is
 consumed. Use `std.iter.iter` to iterate a collection by reference.
 """
 
-from std.iter import Iterator
 from std.builtin.rebind import rebind_var
 from fp._internal.errors import _propagate_error
 from std.utils import Variant
 from fp.data.control import ControlFlow
 from fp.iteration._callbacks import _binary_plain, _binary_raising, _control_plain, _control_raising
 from fp.iteration._terminal import _fold_left, _fold_until, _reduce_optional
-from fp.iteration._advance import _Source, _source
+from fp.iteration._advance import _Source
 from fp.callables.protocols import Binary, BinaryContract
 from fp.callables.invoke import RepeatableBinary
 from fp.iteration._callbacks import _binary_fixed, _control_fixed, _binary_repeated
@@ -46,8 +45,8 @@ def fold_left[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Dei
     Returns:
         The final accumulator.
     """
-    return _fold_left[A, T, _Source[I], Never, F, _binary_plain[P, Q, R, F, A, T, A]](
-        step, initial^, _source(iterator^)
+    return _fold_left[A, T, I, Never, F, _binary_plain[P, Q, R, F, A, T, A]](
+        step, initial^, iterator^
     )
 
 def reduce_optional[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //,
@@ -75,8 +74,8 @@ def reduce_optional[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable
     Returns:
         The final accumulator, or `None` for an empty source.
     """
-    return _reduce_optional[T, _Source[I], Never, F, _binary_plain[P, Q, R, F, T, T, T]](
-        step, _source(iterator^)
+    return _reduce_optional[T, I, Never, F, _binary_plain[P, Q, R, F, T, T, T]](
+        step, iterator^
     )
 
 
@@ -85,8 +84,8 @@ def fold_left[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Dei
     var iterator: I, var initial: A, step: F
 ) raises E -> A where _Source[I].Element == T and P == A and Q == T and R == A:
     """Fold with a raising step; its error stops the fold with its own type."""
-    return _fold_left[A, T, _Source[I], E, F, _binary_raising[P, Q, R, E, F, A, T, A]](
-        step, initial^, _source(iterator^)
+    return _fold_left[A, T, I, E, F, _binary_raising[P, Q, R, E, F, A, T, A]](
+        step, initial^, iterator^
     )
 
 def reduce_optional[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, E: AnyType, //,
@@ -94,8 +93,8 @@ def reduce_optional[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable
     var iterator: I, step: F
 ) raises E -> Optional[T] where _Source[I].Element == T and P == T and Q == T and R == T:
     """Reduce with a raising step; empty input gives `None`, and the step's error is kept."""
-    return _reduce_optional[T, _Source[I], E, F, _binary_raising[P, Q, R, E, F, T, T, T]](
-        step, _source(iterator^)
+    return _reduce_optional[T, I, E, F, _binary_raising[P, Q, R, E, F, T, T, T]](
+        step, iterator^
     )
 
 def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
@@ -131,8 +130,8 @@ def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
     """
     # Infer the native inputs and outputs independently before checking exact
     # carry, element and break types. The shared bridge adapts only equal types.
-    return rebind_var[ControlFlow[B, A]](_fold_until[A, Q, T, _Source[I], Never, F,
-        _control_plain[P, Q, S, R, F, A, T, A, Q]](step, initial^, _source(iterator^)))
+    return rebind_var[ControlFlow[B, A]](_fold_until[A, Q, T, I, Never, F,
+        _control_plain[P, Q, S, R, F, A, T, A, Q]](step, initial^, iterator^))
 
 def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
                P: Movable & Deinitable, R: Movable & Deinitable, S: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
@@ -140,8 +139,8 @@ def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
     var iterator: I, var initial: A, step: F
 ) raises E -> ControlFlow[B, A] where _Source[I].Element == T and Q == B and P == A and R == A and S == T:
     """Fold until `Break` with a raising step; its error is a separate outcome from `Break`."""
-    return rebind_var[ControlFlow[B, A]](_fold_until[A, Q, T, _Source[I], E, F,
-        _control_raising[P, Q, S, E, R, F, A, T, A, Q]](step, initial^, _source(iterator^)))
+    return rebind_var[ControlFlow[B, A]](_fold_until[A, Q, T, I, E, F,
+        _control_raising[P, Q, S, E, R, F, A, T, A, Q]](step, initial^, iterator^))
 
 
 @fieldwise_init
@@ -198,7 +197,7 @@ def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinit
     Raises:
         `EmptyReductionError` when the source is empty.
     """
-    return _reduce_value[T, _Source[I], Never, F, _binary_plain[P, Q, R, F, T, T, T]](step, _source(iterator^))
+    return _reduce_value[T, I, Never, F, _binary_plain[P, Q, R, F, T, T, T]](step, iterator^)
 
 
 @fieldwise_init
@@ -276,7 +275,7 @@ def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinit
         `ReductionError[E]`: `EmptyReductionError` for an empty source, or
         `ReductionStepError[E]` holding the step's error.
     """
-    return _reduce_value[T, _Source[I], E, F, _binary_raising[P, Q, R, E, F, T, T, T], True](step, _source(iterator^))
+    return _reduce_value[T, I, E, F, _binary_raising[P, Q, R, E, F, T, T, T], True](step, iterator^)
 
 
 # Fixed-arity library steps with a shared receiver, such as partials, through
@@ -285,14 +284,14 @@ def fold_left[A: Movable & Deinitable, I: Movable & Deinitable, F: Binary](
     var iterator: I, var initial: A, step: F
 ) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A:
     """Fold with a library `Binary` step, such as a partial with two remaining arguments."""
-    return _fold_left[A, F.Second, _Source[I], F.Error, F, _binary_fixed[A, F.Second, F]](step, initial^, _source(iterator^))
+    return _fold_left[A, F.Second, I, F.Error, F, _binary_fixed[A, F.Second, F]](step, initial^, iterator^)
 
 
 def reduce_optional[I: Movable & Deinitable, F: Binary](
     var iterator: I, step: F
 ) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out:
     """Reduce with a library `Binary` step; empty input gives `None`."""
-    return _reduce_optional[F.Out, _Source[I], F.Error, F, _binary_fixed[F.Out, F.Out, F]](step, _source(iterator^))
+    return _reduce_optional[F.Out, I, F.Error, F, _binary_fixed[F.Out, F.Out, F]](step, iterator^)
 
 
 def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: Binary](
@@ -306,14 +305,14 @@ def reduce[I: Movable & Deinitable, F: Binary](
     var iterator: I, step: F
 ) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out:
     """Reduce with a library `Binary` step and no initial value."""
-    return _reduce_value[F.Out, _Source[I], F.Error, F, _binary_fixed[F.Out, F.Out, F]](step, _source(iterator^))
+    return _reduce_value[F.Out, I, F.Error, F, _binary_fixed[F.Out, F.Out, F]](step, iterator^)
 
 
 def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, I: Movable & Deinitable, F: Binary](
     var iterator: I, var initial: A, step: F
 ) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == _Source[I].Element and F.Out == ControlFlow[B, A]:
     """Fold until `Break` with a library `Binary` step."""
-    return _fold_until[A, B, F.Second, _Source[I], F.Error, F, _control_fixed[A, B, F.Second, F]](step, initial^, _source(iterator^))
+    return _fold_until[A, B, F.Second, I, F.Error, F, _control_fixed[A, B, F.Second, F]](step, initial^, iterator^)
 
 
 # The public native overload distinguishes an explicitly raising callback from a
@@ -322,10 +321,10 @@ def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, I: Movable & De
 comptime _ReductionFailure[E: Movable & Deinitable, raising: Bool = E != Never] = ReductionError[E] if raising else EmptyReductionError
 
 
-def _reduce_value[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable,
+def _reduce_value[T: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable,
                   F: AnyType, apply: def(var T, var T, F) raises E thin -> T,
                   raising: Bool = E != Never](step: F, var iterator: I
-) raises _ReductionFailure[E, raising] -> T where I.Element == T:
+) raises _ReductionFailure[E, raising] -> T where _Source[I].Element == T:
     var result: Optional[T]
     try:
         result = _reduce_optional[T, I, E, F, apply](step, iterator^)
@@ -352,7 +351,7 @@ def _reduce_value[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable,
 def fold_left[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var initial: A, var step: F) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
     """
-    return _fold_left[A, F.Second, _Source[I], F.Error, Pointer[F, origin_of(step)], _binary_repeated[A, F.Second, F, origin_of(step), A]](Pointer(to=step), initial^, _source(iterator^))
+    return _fold_left[A, F.Second, I, F.Error, Pointer[F, origin_of(step)], _binary_repeated[A, F.Second, F, origin_of(step), A]](Pointer(to=step), initial^, iterator^)
 
 def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
@@ -362,15 +361,15 @@ def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract &
 def reduce_optional[I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
     """
-    return _reduce_optional[F.Out, _Source[I], F.Error, Pointer[F, origin_of(step)], _binary_repeated[F.Out, F.Out, F, origin_of(step), F.Out]](Pointer(to=step), _source(iterator^))
+    return _reduce_optional[F.Out, I, F.Error, Pointer[F, origin_of(step)], _binary_repeated[F.Out, F.Out, F, origin_of(step), F.Out]](Pointer(to=step), iterator^)
 
 def reduce[I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
     """
-    return _reduce_value[F.Out, _Source[I], F.Error, Pointer[F, origin_of(step)], _binary_repeated[F.Out, F.Out, F, origin_of(step), F.Out]](Pointer(to=step), _source(iterator^))
+    return _reduce_value[F.Out, I, F.Error, Pointer[F, origin_of(step)], _binary_repeated[F.Out, F.Out, F, origin_of(step), F.Out]](Pointer(to=step), iterator^)
 
 def fold_until[B: Movable & Deinitable, A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var initial: A, var step: F) raises F.Error -> ControlFlow[B, A] where F.First == A and F.Second == _Source[I].Element and F.Out == ControlFlow[B, A] and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
     """
-    return _fold_until[A, B, F.Second, _Source[I], F.Error, Pointer[F, origin_of(step)], _binary_repeated[A, F.Second, F, origin_of(step), ControlFlow[B, A]]](Pointer(to=step), initial^, _source(iterator^))
+    return _fold_until[A, B, F.Second, I, F.Error, Pointer[F, origin_of(step)], _binary_repeated[A, F.Second, F, origin_of(step), ControlFlow[B, A]]](Pointer(to=step), initial^, iterator^)
 # --- end iterator expansion syntax ---

@@ -74,8 +74,10 @@ the suite.
 | `flat_map_sum` | Sum tiny inner ranges, half empty | Nested loops |
 | `filtered_zip_sum` | Zip a dense left side with a sparse right side | Hold the accepted left item until the right advances |
 | `map_find` | Find the first matching projected value | Return immediately on a hit |
-| `map_collect` | Build and checksum a List | Append projections and checksum the List |
+| `map_collect` | Collect a projected range and checksum the List | Reserve the known length, append projections and checksum the List |
 | `array_map` | Map and checksum batches of 128 integers | Fill a fixed-length Array by index and checksum it |
+| `array_sum_by`, `array_find` | Sum projections or find the first multiple of 64 in each Array | Consume the same Arrays, breaking at the first hit for search |
+| `list_map` | Map a List of integers and checksum the result | Reserve the input length and append each projection |
 | `match_balanced` | `fp.match` evaluating a 9,556-value expression tree | A recursive function |
 | `match_chain` | `fp.match` evaluating a 10,000-deep left chain | A recursive function |
 | `rewrite_balanced` | `fp.rewrite` negating every number of the same tree | A recursive function that rebuilds it |

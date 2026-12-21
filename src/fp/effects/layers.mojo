@@ -8,6 +8,7 @@ produced at most once. Over IdentityFamily the aliases are the native Optional
 and Result families.
 """
 
+from fp.algebra._accumulation import _OptionalAcc
 from fp.algebra._branches import _OptionalGuard, _ResultGuard
 from fp.algebra._result_accumulation import _ResultAccumulator, _FirstError
 from fp.algebra._admission import _CarrierBind, _CarrierCombine
@@ -116,26 +117,6 @@ struct _LayerRight[M: Monad, N: Applicative, F: BinaryContract & Movable & Deini
 
 comptime _OptionalCombine[M: Monad, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = _OptionalGuard[M, _LayerRight[M, OptionalFamily, F, G]]
 comptime _ResultCombine[M: Monad, E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, G: ThunkContract & Movable & Deinitable] = _ResultGuard[M, E, _LayerRight[M, ResultFamily[E], F, G]]
-
-
-struct _OptionalAcc[K: _Accumulate](_Accumulate):
-    """Accumulate inside Optional: the first absent payload ends accumulation."""
-    comptime Acc = Optional[Self.K.Acc]
-    comptime Item = Optional[Self.K.Item]
-    comptime Error = Self.K.Error
-    @staticmethod
-    def start() raises Self.Error -> Self.Acc:
-        return Optional(Self.K.start())
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return Bool(acc) and Self.K.live(acc.value())
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
-        if not Self.live(acc):
-            return acc^
-        if not item:
-            return Optional[Self.K.Acc]()
-        return Optional(Self.K.combine(acc.unsafe_take(), item.unsafe_take()))
 
 
 # Layers and native Result loops share the same first-error accumulation owner.

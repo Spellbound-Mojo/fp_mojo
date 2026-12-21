@@ -1,5 +1,5 @@
 """Captured flat mapping retains current inner owners and releases abandoned state once."""
-from fp.iteration import flat_map
+from fp.iteration import flat_map, find
 from std.iter import Iterator, IterableOwned, iter, next
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -63,7 +63,7 @@ struct Outer(Iterator):
         if not self.values: raise StopIteration()
         return self.values.pop()
 
-def exercise(library: Bool, length: Int, count: Int, counts: Counts) raises -> List[Int]:
+def exercise(prefix: Int, length: Int, count: Int, counts: Counts) raises -> List[Int]:
     var state = Capture(1000, counts.copies, counts.captures)
     def expand(var parent: IterationFlatMapCapturedToken) {var state^, counts} -> OwnedInner:
         counts.calls[] += 1
@@ -76,15 +76,21 @@ def exercise(library: Bool, length: Int, count: Int, counts: Counts) raises -> L
     for i in range(length): parents.append(IterationFlatMapCapturedToken(length - i - 1, counts.parents))
     var source = Outer(parents^, counts.pulls)
     var output = List[Int]()
-    if library:
+    if prefix >= 0:
         var flattened = flat_map(source^, expand^)
         assert_equal(counts.calls[], 0)
         assert_equal(counts.acquired[], 0)
         assert_equal(counts.pulls[], 0)
         assert_equal(counts.copies[], 0)
-        for _ in range(count):
+        for _ in range(prefix):
             var value = next(flattened)
             output.append(value.value)
+        if prefix < count:
+            def reached(value: IterationFlatMapCapturedToken) {mut output, count} -> Bool:
+                output.append(value.value)
+                return len(output) == count
+            var hit = find(flattened^, reached)
+            assert_equal(Bool(hit), True)
     else:
         while len(output) < count:
             var inner = iter(expand(next(source)))
@@ -109,11 +115,13 @@ def main() raises:
                 allocated += i % 3
                 for j in range(i % 3):
                     if len(expected) < count: expected.append(1000 + i * 10 + j)
-            for library in range(2):
+            # Compare native iteration with every split between individual
+            # pulls and a terminal, including a split inside an inner owner.
+            for prefix in range(-1, count + 1):
                 var counts = Counts(ArcPointer(0), ArcPointer(0), ArcPointer(0),
                                     ArcPointer(0), ArcPointer(0), ArcPointer(0),
                                     ArcPointer(0), ArcPointer(0), ArcPointer(0))
-                assert_equal(exercise(Bool(library), length, count, counts), expected)
+                assert_equal(exercise(prefix, length, count, counts), expected)
                 assert_equal(counts.parents[], length)
                 assert_equal(counts.children[], allocated)
                 assert_equal(counts.created[], allocated)

@@ -1,9 +1,9 @@
 """Iteration over owned collections without iter(): consumed once, lazily."""
 from fp.iteration import (map, filter, filter_map, flat_map, flatten, scan_left, collect_list, find, any, all,
-    fold_left, fold_until, reduce, reduce_optional)
+    first, fold_left, fold_until, reduce, reduce_optional)
 from fp.data import ControlFlow, Break, Continue
 from fp.functions import partial
-from std.collections import Set, Dict
+from std.collections import Array, Set, Dict
 from std.memory import ArcPointer
 from std.iter import iter
 from std.testing import assert_equal, assert_true, assert_false
@@ -88,6 +88,53 @@ def other_sources() raises:
     assert_equal(len(kept), 2)
 
 
+def arrays() raises:
+    var drops = ArcPointer(0)
+    def tokens() {drops} -> Array[Token, 4]:
+        return [Token(1, drops), Token(2, drops), Token(3, drops), Token(4, drops)]
+    def add_token(var total: Int, var token: Token) -> Int:
+        return total + token.value
+    assert_equal(fold_left(tokens(), 0, add_token), 10)
+    assert_equal(drops[], 4)
+    var calls = ArcPointer(0)
+    def second(token: Token) {calls} -> Bool:
+        calls[] += 1
+        return token.value == 2
+    var found = find(tokens(), second)
+    assert_equal(calls[], 2)
+    assert_equal(found.value().value, 2)
+    assert_equal(drops[], 7)
+    _ = found^
+    assert_equal(drops[], 8)
+    def fail(var total: Int, var token: Token) raises StopIteration -> Int:
+        if token.value == 2:
+            raise StopIteration()
+        return total + token.value
+    var failed = False
+    try:
+        _ = fold_left(tokens(), 0, fail)
+    except error:
+        comptime assert type_of(error) == StopIteration
+        failed = True
+    assert_true(failed)
+    assert_equal(drops[], 12)
+    assert_equal(fold_left(Array[Int, 0](), 4, add), 4)
+    var head = first(tokens())
+    assert_equal(head.value().value, 1)
+    assert_equal(drops[], 15)
+    _ = head^
+    assert_equal(drops[], 16)
+    def combine(var left: Token, var right: Token) -> Token:
+        left.value += right.value
+        return left^
+    var reduced = reduce(tokens(), combine)
+    assert_equal(reduced.value, 10)
+    assert_equal(drops[], 19)
+    _ = reduced^
+    assert_equal(drops[], 20)
+    assert_false(Bool(reduce_optional(Array[Int, 0](), add)))
+
+
 def laziness_and_ownership() raises:
     var calls = 0
     def counted(value: Int) {mut calls} -> Int:
@@ -110,5 +157,6 @@ def laziness_and_ownership() raises:
 def main() raises:
     lists()
     other_sources()
+    arrays()
     laziness_and_ownership()
     print("collection sources: lists, sets, dicts and ranges without iter()")
