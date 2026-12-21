@@ -16,6 +16,7 @@ from fp.callables.products import _take_pair
 from fp._internal.errors import _CommonError, _ErrorCompatible
 
 
+@inline(.always)
 def _fold_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, M: Monoid,
               E: Movable & Deinitable = _CommonError[F.Error, M.Error]](
     var function: F, var source: V
@@ -239,6 +240,7 @@ def max_by[C: _BorrowViewable, o: ImmOrigin, V: Movable & Deinitable, //](var so
     """Return the element with the largest key; empty input is absent and ties keep the first."""
     return _extremum[T=downcast[C._BorrowView[o].Payload, Movable & Deinitable], C=C._BorrowView[o], smallest=False](function._borrow_view(), source^)
 
+@inline(.always)
 def sum[V: Movable & Deinitable, //](var source: V) raises Never -> Int where _Source[V].Element == Int:
     """Add in order from zero, preserving the numeric type and SIMD lanes.
 
@@ -256,6 +258,7 @@ def sum[V: Movable & Deinitable, //](var source: V) raises Never -> Int where _S
     """
     return _fold_map[M=_IntSum, E=Never](_Same[Int](), source^)
 
+@inline(.always)
 def sum[dtype: DType, size: SIMDLength, V: Movable & Deinitable, //](var source: V) raises Never -> SIMD[dtype, size] where _Source[V].Element == SIMD[dtype, size]:
     """Add in order from zero, preserving the numeric type and SIMD lanes."""
     return _fold_map[M=_SIMDSum[dtype, size], E=Never](_Same[SIMD[dtype, size]](), source^)

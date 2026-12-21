@@ -96,6 +96,23 @@ def traces() raises:
     assert_equal(iterated(I12TraceSource(0,3,1,trace)).zip(I12TraceSource(0,1,2,trace)).to_list(), [(0,0)])
     assert_equal(trace[], [100,200,101,201])
     trace[].clear()
+    # While the right side skips, retain the pending left element. A short
+    # right side still consumes exactly one unmatched left element.
+    def odd(value: Int) -> Bool:
+        return value % 2 != 0
+    var left = iterated(I12TraceSource(0, 6, 1, trace)).filter(odd)
+    var right = iterated(I12TraceSource(0, 3, 2, trace)).filter(odd)
+    assert_equal(left^.zip_with(right^, pair).sum(), 2)
+    assert_equal(trace[], [100, 101, 200, 201, 102, 103, 202, 203])
+    trace[].clear()
+    # The first inner source is empty. Stop at the first accepted value
+    # without pulling a third outer element.
+    def expand(var value: Int) -> type_of(range(0)):
+        return range(value * 3)
+    var nested = iterated(I12TraceSource(0, 5, 1, trace)).flat_map(expand)
+    assert_equal(nested^.filter(odd).find(less), Optional(1))
+    assert_equal(trace[], [100, 101])
+    trace[].clear()
     var c = I12TraceSource(1,3,1,trace)
     var d = I12TraceSource(1,3,2,trace)
     assert_equal(iterated(c^).chain(d^).to_list(), [1,2,1,2])

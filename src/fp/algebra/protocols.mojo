@@ -18,7 +18,7 @@ from fp.callables.protocols import (BorrowCallContract, _ErrorProbe, UnaryContra
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _binary_repeated_as, _unary_repeated_as, _thunk_once_as, _unary_once_as
 from fp.iteration._advance import _next_optional, _Source, _source
-from fp.iteration._terminal import _append
+from fp.iteration._terminal import _append, _LiveAccumulator, _AllLive, _consume
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._identity import Identity
 from fp.data._result import _ResultType
@@ -684,14 +684,6 @@ struct _Present[B: Movable & Deinitable](Unary, Copyable, Defaultable):
         return Optional(arg^)
 
 
-trait _LiveAccumulator:
-    """The payload of a loop and whether a branch needs another input."""
-    comptime Acc: Movable & Deinitable
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        ...
-
-
 trait _Accumulate(_LiveAccumulator):
     """How a traversal loop folds produced payloads into its accumulator.
 
@@ -839,6 +831,18 @@ comptime _LinearLoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movab
 )
 
 
+def _accumulate_step[F: UnaryContract & Movable & Deinitable, K: _Accumulate,
+                     E: Movable & Deinitable, o: MutOrigin](
+    var acc: K.Acc, var value: F.Arg, function: Pointer[F, o]
+) raises E -> K.Acc:
+    comptime assert RepeatableUnary[F], "traverse: the callback must be repeatable"
+    comptime assert F.Out == K.Item, "traverse: the accumulator must receive the callback's payload"
+    comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, K.Error]
+    var produced = _unary_repeated_as[E](function[], value^)
+    return _combine_as[E, K](acc^, rebind_var[K.Item](produced^))
+
+
+@inline(.always)
 def _map_accumulate[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate,
                     E: Movable & Deinitable = _CommonError[F.Error, K.Error]](
     var f: F, var source: V, var acc: K.Acc
@@ -848,18 +852,10 @@ def _map_accumulate[V: Movable & Deinitable, F: UnaryContract & Movable & Deinit
     Collection mapping also uses this loop: supplying the initial accumulator
     preserves runtime container settings without a second traversal mechanism.
     """
-    comptime assert RepeatableUnary[F], "traverse: the callback must be repeatable"
     comptime assert _Item[V] == F.Arg, "traverse: callback argument must be the source element"
-    comptime assert F.Out == K.Item, "traverse: the accumulator must receive the callback's payload"
-    comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, K.Error]
-    var iterator = _iterator(source^)
-    while K.live(acc):
-        var item = _next_item[V](iterator)
-        if not item:
-            break
-        var produced = _unary_repeated_as[E](f, rebind_var[F.Arg](item.unsafe_take()))
-        acc = _combine_as[E, K](acc^, rebind_var[K.Item](produced^))
-    return acc^
+    return _consume[K, F.Arg, _Iterator[V], E, Pointer[F, origin_of(f)],
+        _accumulate_step[F, K, E, origin_of(f)]](Pointer(to=f), acc^, _iterator(source^))
+
 
 
 @fieldwise_init
@@ -1006,13 +1002,6 @@ comptime _NativeFoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movab
     (F.Out == Carrier) & _CommonErrorCompatible[P.Error, F.Error] &
     (not branching or conforms_to(F.Second, Copyable))
 ) if conforms_to(V, Iterator) or conforms_to(V, IterableOwned) else False
-
-
-struct _AllLive[A: Movable & Deinitable](_LiveAccumulator):
-    comptime Acc = Self.A
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool: return True
-
 
 
 struct _BindLoop[M: Monad, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator]:

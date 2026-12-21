@@ -1,0 +1,171 @@
+"""Paired native and lazy pipelines with the same inputs and work per element."""
+from std.collections import Array
+from fp.algebra import map, ArrayFamily
+from fp.iteration import iterated
+from bench_algebra import mix, Mix, paired
+
+
+def dense(value: Int) -> Bool:
+    return mix(value) >> 26 != 0
+
+
+def sparse(value: Int) -> Bool:
+    return mix(value) >> 22 == 0
+
+
+def selected(var value: Int) -> Optional[Int]:
+    return Optional(mix(value)) if dense(value) else None
+
+
+@no_inline
+def mapped_sum(n: Int, seed: Int) -> Int:
+    return iterated(range(seed, seed + n)).map(mix).sum()
+
+
+@no_inline
+def projected_sum(n: Int, seed: Int) -> Int:
+    return iterated(range(seed, seed + n)).sum_by(mix)
+
+
+@no_inline
+def direct_sum(n: Int, seed: Int) -> Int:
+    var total = 0
+    for i in range(seed, seed + n):
+        total += mix(i)
+    return total
+
+
+@no_inline
+def filtered_sum[keep: def(Int) thin -> Bool](n: Int, seed: Int) -> Int:
+    return iterated(range(seed, seed + n)).filter(keep).map(mix).sum()
+
+
+@no_inline
+def direct_filter[keep: def(Int) thin -> Bool](n: Int, seed: Int) -> Int:
+    var total = 0
+    for i in range(seed, seed + n):
+        if keep(i):
+            total += mix(i)
+    return total
+
+
+def even(value: Int) -> Bool:
+    return (value & 1) == 0
+
+
+@no_inline
+def two_filters(n: Int, seed: Int) -> Int:
+    return iterated(range(seed, seed + n)).filter(dense).filter(even).map(mix).sum()
+
+
+def both(value: Int) -> Bool:
+    return dense(value) and even(value)
+
+
+@no_inline
+def selected_sum(n: Int, seed: Int) -> Int:
+    return iterated(range(seed, seed + n)).filter_map(selected).sum()
+
+
+def expand(var value: Int) -> type_of(range(0, 0)):
+    # Half the inner ranges are empty. The others have one or two values.
+    return range(value, value + ((value & 1) * (1 + ((value >> 1) & 1))))
+
+
+@no_inline
+def nested[library: Bool](n: Int, seed: Int) -> Int:
+    comptime if library:
+        return iterated(range(seed, seed + n)).flat_map(expand).sum()
+    else:
+        var total = 0
+        for i in range(seed, seed + n):
+            for j in expand(i):
+                total += j
+        return total
+
+
+def combine(var left: Int, var right: Int) -> Int:
+    return left ^ right
+
+
+@no_inline
+def uneven_zip[library: Bool](n: Int, seed: Int) -> Int:
+    comptime if library:
+        var left = iterated(range(seed, seed + n)).filter(dense)
+        var right = iterated(range(0, n)).filter(sparse)
+        return left^.zip_with(right^, combine).sum()
+    else:
+        var total = 0
+        var right = 0
+        for left in range(seed, seed + n):
+            if not dense(left):
+                continue
+            while right < n and not sparse(right):
+                right += 1
+            if right == n:
+                break
+            total += combine(left, right)
+            right += 1
+        return total
+
+
+def hit(value: Int) -> Bool:
+    return (value & 524287) == 0
+
+
+@no_inline
+def search[library: Bool](n: Int, seed: Int) -> Int:
+    comptime if library:
+        return iterated(range(seed, seed + n)).map(mix).find(hit).or_else(-1)
+    else:
+        for i in range(seed, seed + n):
+            var value = mix(i)
+            if hit(value):
+                return value
+        return -1
+
+
+@no_inline
+def collect[library: Bool](n: Int, seed: Int) -> Int:
+    var items: List[Int]
+    comptime if library:
+        items = iterated(range(seed, seed + n)).map(mix).collect_list()
+    else:
+        items = List[Int]()
+        for i in range(seed, seed + n):
+            items.append(mix(i))
+    var total = 0
+    for item in items:
+        total += item
+    return total
+
+
+@no_inline
+def arrays[library: Bool](n: Int, seed: Int) -> Int:
+    comptime Width = 128
+    var total = 0
+    for batch in range(seed, seed + n):
+        var source = Array[Int, Width](fill_with=lambda (i: Int) {batch} -> Int: i + batch)
+        var result: Array[Int, Width]
+        comptime if library:
+            result = map[ArrayFamily[Width]](source^, Mix())
+        else:
+            result = Array[Int, Width](fill_with=lambda (i: Int) {source} -> Int: mix(source[i]))
+        for item in result:
+            total += item
+    return total
+
+
+def main() raises:
+    comptime N = 1 << 20
+    paired[direct_sum, mapped_sum]("map_sum", N)
+    paired[direct_sum, projected_sum]("sum_by", N)
+    paired[direct_filter[dense], filtered_sum[dense]]("dense_filter_map_sum", N)
+    paired[direct_filter[sparse], filtered_sum[sparse]]("sparse_filter_map_sum", N)
+    paired[direct_filter[both], two_filters]("two_filters_map_sum", N)
+    paired[direct_filter[dense], selected_sum]("filter_map_sum", N)
+    paired[nested[False], nested[True]]("flat_map_sum", N)
+    paired[uneven_zip[False], uneven_zip[True]]("filtered_zip_sum", N)
+    paired[search[False], search[True]]("map_find", N)
+    paired[collect[False], collect[True]]("map_collect", N // 4)
+    paired[arrays[False], arrays[True]]("array_map", N // 128)

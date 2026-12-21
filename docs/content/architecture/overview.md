@@ -104,7 +104,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Clause sets, admission and the loop that matches a `Node` | `matching._engine` | `match` on a `Node`, with or without a context, and `rewrite`; the matcher for other subjects reuses its clause sets and calls |
 | Subjects that are not recursive `Node`s: unified `SumView` projection, `Optional`, values and tuples | `matching._inline` | `match` on a `Choice`, `Result`, `ControlFlow`, `Ior`, raw `Node`, user `SumView`, `Optional` or other value, and on several values |
 | Fixed-arity callback invocation mode | `Unary`/`Binary`/`Thunk` with `call_once` and `call_repeated`; error-adapting helpers in `callables._receiver` | Algebra instances, deferred effects, traversal, iteration and control callbacks, Result transformations, compositions |
-| Sequential consuming terminal loop | `iteration._terminal` with `data.ControlFlow` and `iteration._advance` | Folds, reductions, `collect_list`, `find`, `any`, `all` |
+| Sequential consuming terminal loop | `iteration._terminal._consume` and `_LiveAccumulator` | Folds, reductions, `collect_list`, `find`, `any`, `all`, algebra's `_map_accumulate` |
 | Iteration sources (an iterator as it is, or a consumed owned collection) | `iteration._advance` (`_Source`, `_source`) | Every public iteration entry point, and `flatten` for inner values |
 | Shared pipeline execution | `functions._pipeline` (`_PipelineRunner`, `_pipe_at`) | Composition and immediate pipelines; composition never imports pipeline integration |
 | Borrowing and retaining an owned payload | `callables._retention._Retain` with a finishing callback | Result adapters and `algebra._sequencing._EffectRetain` |

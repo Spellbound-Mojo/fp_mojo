@@ -18,8 +18,8 @@ from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary, Mut
 from fp.callables.invoke import call_repeated, RepeatableUnary
 from .protocols import Monoid, Functor, RebindingFunctor, Filterable, FunctorFilter, _Accumulate, _map_accumulate, Monad, Traversable, Applicative
 from ._selection import _Select, _Keep
-from .instances import _ListElement, ListFamily, _NativeFamily, IdentityFamily
-from fp.iteration._advance import _next_optional, _buffer_owned
+from .instances import _ListElement, _NativeFamily, IdentityFamily
+from fp.iteration._advance import _next_optional
 from .monoids import _CanonicalMonoid
 from .non_empty import NonEmptyListFamily
 from fp.data.non_empty_list import NonEmptyList
@@ -32,7 +32,7 @@ Select with `pipeline(values^).elements()` or name `ArrayFamily[N]` explicitly.
 Mapping can change the element
 type and moves each element; it requires a repeatable callback. This family
 implements Functor only: fixed length does not support filtering or flat_map.
-The existing Array mapping boundary uses O(N) temporary storage on Mojo 1.2.
+The destination is filled in order without intermediate lists.
 
 Parameters:
     N: The Array's fixed length.
@@ -68,19 +68,16 @@ struct _ArrayFamily[N: Int](Functor):
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.Mapped[V, F]:
         comptime assert V == Array[F.Arg, Self.N], "map: Array carrier required"
+        comptime assert RepeatableUnary[F], "map: the callback must be repeatable"
         var source = rebind_var[Array[F.Arg, Self.N]](value^)
-        # Mojo 1.2's owning Array iterator destroys its source slots when it is
-        # moved (covered by drop-count tests). Drain the iterator in place.
-        # Buffer through ListFamily instead of copying values
-        # or reproducing its callback/error loop. Cost: O(N) temporary storage.
-        var items = _take_array(source^)
-        var mapped = ListFamily.map(f^, items^)
-        var iterator = iter(mapped^)
-        # Mapping kept the length, so every constructor call has an element.
-        def take_next(i: Int) {ref iterator} -> F.Out:
-            var next = _next_optional[F.Out](iterator)
-            return next.unsafe_take()
-        return Array[F.Out, Self.N](fill_with=take_next)
+        # Moving Mojo 1.3's owning Array iterator destroys its source slots.
+        # Borrow it in place. fill_with calls us once per slot in order and
+        # owns partial-result cleanup if the callback raises.
+        var iterator = iter(source^)
+        def produce(i: Int) raises F.Error {ref iterator, ref f} -> F.Out:
+            var item = _next_optional[F.Arg](iterator)
+            return call_repeated(f, item.unsafe_take())
+        return Array[F.Out, Self.N](fill_with=produce)
 
 
 
@@ -504,12 +501,3 @@ struct _FilterValues[K: KeyElement & Deinitable, U: Movable & Deinitable, H: Has
         if present:
             return Optional((key^, present.unsafe_take()))
         return None
-
-
-def _take_array[T: Movable & Deinitable, N: Int](var source: Array[T, N]) -> List[T]:
-    # One workaround for the pinned owning Array iterator, used by mapping. Elements are moved, including move-only values.
-    return _buffer_owned(source^)
-
-
-
-

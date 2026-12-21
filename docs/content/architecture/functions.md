@@ -523,13 +523,16 @@ private adapters specialize on the payload type inferred at that boundary.
 They are implementation dictionaries, not public element-fixed Functor families.
 No reflection into native storage layouts is used for type inference.
 
-Array mapping buffers through native lists. The Mojo 1.1 owning Array
-iterator destroys source elements when moved, so using it would violate
-ownership for non-trivial elements. Native `Array.deinit_with` safely transfers
-inputs to a list; ListFamily maps them; the native Array constructor consumes
-the results. This costs O(N) temporary heap storage in addition to the returned
-array. Drop-count tests cover success and partial failure. Deque's private
-settings and StringDict's native Dict field are isolated in
+Array mapping consumes the input with a local owning cursor. The
+[Mojo 1.3 Array constructor](https://github.com/modular/modular/blob/mojo/v1.3.0/Mojo/stdlib/std/collections/array.mojo#L544-L594)
+calls the producer in index order and destroys the initialized prefix on
+failure. Each call moves the next input into the same repeatable receiver.
+The cursor destroys any remaining inputs. Keeping the cursor in place
+avoids both intermediate lists and the premature destruction observed
+when moving the native owning Array iterator. Drop-count tests cover
+success and partial failure.
+
+Deque's private settings and StringDict's native Dict field are isolated in
 `fp._internal.native_collections`. Mojo 1.2 has no public settings getters or
 whole-storage StringDict conversion. See the versioned
 [native storage boundary](native-boundaries.md#private-standard-library-spellings)
@@ -684,8 +687,9 @@ Native dictionary terminals share one extraction boundary in
 method, letting that boundary call it while the dictionary's borrowed entry
 iterator is still alive. This preserves the view's native origin and consumes
 values without allocating a second collection. StringDict delegates through
-its Dict storage. Array terminals share the mapping workaround's `_take_array`
-helper and therefore buffer O(N) moved elements before the terminal runs.
+its Dict storage. Array terminals that transfer the cursor to another
+owner still use `iteration._advance._buffer_owned` and buffer O(N) moved
+elements before the terminal runs.
 
 Fluent `flat_map`, `flatten`, `traverse` and `sequence` delegate to the existing
 Monad and Traversable operations. Iter traversal is a terminal into the target

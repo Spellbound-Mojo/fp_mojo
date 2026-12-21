@@ -13,8 +13,8 @@ from fp.callables import Unary, UnaryContract, BinaryContract, ThunkContract
 from fp.data import Result, Ok, Err
 
 
-def mix(value:Int)->Int:
-    return (value*1664525+1013904223) & 268435455
+def mix(var value: Int) -> Int:
+    return (value * 1664525 + 1013904223) & 268435455
 
 
 @fieldwise_init
@@ -86,14 +86,13 @@ def collected[library:Bool](n:Int,seed:Int)->Int:
     return checksum
 
 
-def sample[kind:Int,library:Bool](count:Int,seed:Int)->Tuple[Int,Int]:
-    var start=perf_counter_ns()
-    var checksum:Int
-    comptime if kind==0:
-        checksum=mapped[library](count,seed)
-    else:
-        checksum=collected[library](count,seed)
-    return (Int(perf_counter_ns()-start),checksum)
+comptime Workload = def(Int, Int) thin -> Int
+
+
+def sample[run: Workload](count: Int, seed: Int) -> Tuple[Int, Int]:
+    var start = perf_counter_ns()
+    var checksum = run(count, seed)
+    return (Int(perf_counter_ns() - start), checksum)
 
 
 def median(var samples:List[Int])->Int:
@@ -105,27 +104,27 @@ def median(var samples:List[Int])->Int:
     return samples[len(samples)//2]
 
 
-def paired[kind:Int](name:String,count:Int) raises:
-    _ = sample[kind,False](count,17)
-    _ = sample[kind,True](count,17)
-    var native=List[Int]()
-    var library=List[Int]()
+def paired[reference: Workload, operation: Workload](name: String, count: Int) raises:
+    assert_equal(sample[reference](count, 17)[1], sample[operation](count, 17)[1])
+    var native = List[Int]()
+    var library = List[Int]()
     for index in range(9):
-        # Alternate order; each checksum makes the measured result observable.
-        var first:Tuple[Int,Int]
-        var second:Tuple[Int,Int]
-        if index%2:
-            second=sample[kind,True](count,17+index)
-            first=sample[kind,False](count,17+index)
+        # Alternate order. Each checksum makes the measured result observable.
+        var first: Tuple[Int, Int]
+        var second: Tuple[Int, Int]
+        if index % 2:
+            second = sample[operation](count, 17 + index)
+            first = sample[reference](count, 17 + index)
         else:
-            first=sample[kind,False](count,17+index)
-            second=sample[kind,True](count,17+index)
-        assert_equal(first[1],second[1])
+            first = sample[reference](count, 17 + index)
+            second = sample[operation](count, 17 + index)
+        assert_equal(first[1], second[1])
         native.append(first[0])
         library.append(second[0])
-    print("bench",name,"native_ns="+String(median(native^)),"library_ns="+String(median(library^)),"samples=9")
+    print("bench", name, "native_ns=" + String(median(native^)),
+          "library_ns=" + String(median(library^)), "samples=9")
 
 
 def main() raises:
-    paired[0]("result_map",5000000)
-    paired[1]("list_traverse",4096)
+    paired[mapped[False], mapped[True]]("result_map", 5000000)
+    paired[collected[False], collected[True]]("list_traverse", 4096)

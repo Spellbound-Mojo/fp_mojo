@@ -68,6 +68,14 @@ the suite.
 |---|---|---|
 | `result_map` | `map[ResultFamily[Int]]` over a `Result` that fails every 64th step | A `Variant` branch |
 | `list_traverse` | `traverse` of a 1024-element `List` into an Applicative-only Identity | A loop that appends |
+| `map_sum`, `sum_by` | Project and sum a range in two equivalent ways | Add each projection directly |
+| `dense_filter_map_sum`, `sparse_filter_map_sum` | Select about 3/4 or 1/64 of the input, map and sum | Test each item before adding its projection |
+| `two_filters_map_sum`, `filter_map_sum` | Two predicates or an Optional projection, followed by a sum | Test the same conditions before adding |
+| `flat_map_sum` | Sum tiny inner ranges, half empty | Nested loops |
+| `filtered_zip_sum` | Zip a dense left side with a sparse right side | Hold the accepted left item until the right advances |
+| `map_find` | Find the first matching projected value | Return immediately on a hit |
+| `map_collect` | Build and checksum a List | Append projections and checksum the List |
+| `array_map` | Map and checksum batches of 128 integers | Fill a fixed-length Array by index and checksum it |
 | `match_balanced` | `fp.match` evaluating a 9,556-value expression tree | A recursive function |
 | `match_chain` | `fp.match` evaluating a 10,000-deep left chain | A recursive function |
 | `rewrite_balanced` | `fp.rewrite` negating every number of the same tree | A recursive function that rebuilds it |
@@ -96,7 +104,24 @@ A benchmark program also runs alone:
 
 ```sh
 pixi run mojo run -I src -O3 tests/benchmarks/bench_algebra.mojo
+pixi run --locked mojo run -I src -O3 tests/benchmarks/bench_fusion.mojo
 ```
+
+For the [stream fusion measurements](../architecture/performance.md#stream-fusion-plan-for-mojo-13),
+build the same benchmark against both revisions. Supply each library's source
+directory or the directory containing its precompiled `fp.mojoc` as the only
+`-I` argument. To inspect a build, emit assembly separately.
+
+```sh
+pixi run --locked mojo build --Werror -O3 -j 2 -I src --emit asm \
+  tests/benchmarks/bench_fusion.mojo -o .cache/bench_fusion.s
+```
+
+Compare the loops in `mapped_sum`, `projected_sum` and `direct_sum` for
+indirect calls and branches. Inspect the Array case separately from List
+collection, which deliberately allocates. The program checks every pair's
+checksum before reporting its medians. Pull order and lifetime checks belong
+in the runtime and ownership tests.
 
 When reporting a benchmark, record the compiler build, optimization flags,
 operating system and architecture, data sizes, warm-up policy, repetitions and

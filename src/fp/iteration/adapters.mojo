@@ -45,6 +45,7 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
     def __iter__(var self) -> Self:
         return self^
 
+    @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "map: source element type must match T"
         var item = _next_fused(self.source, self.done)
@@ -99,6 +100,7 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     def __iter__(var self) -> Self:
         return self^
 
+    @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter: source element type must match T"
         while True:
@@ -202,6 +204,7 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
     def __iter__(var self) -> Self:
         return self^
 
+    @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter_map: source element type must match T"
         while True:

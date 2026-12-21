@@ -235,28 +235,33 @@ does not expose through a precompiled package.
 
 ## Terminal driver
 
-Every terminal operation (`fold_left`, `fold_until`, `reduce`,
-`reduce_optional`, `collect_list`, `find`, `any`, `all`) runs one consuming loop,
-`iteration._terminal`. Each operation adapts its step to `ControlFlow`:
+The consuming loop in `iteration._terminal._consume` checks the accumulator
+before every pull, including the first. The accumulator determines when
+the loop stops.
 
-- ordinary folds never break (their `Break` payload is uninhabited);
-- `find` breaks with the accepted original element;
-- `any` and `all` break with their deciding value.
+- `fold_left`, `reduce`, `reduce_optional` and `collect_list` carry the native
+  accumulator directly and stay live until exhaustion or failure.
+- `fold_until`, `find`, `any` and `all` use `ControlFlow`. A `Break` keeps the
+  result and prevents the next pull.
+- Algebra's `_map_accumulate` supplies its own liveness test and a single
+  mapping and combining step. For example, `find_map` stops at the first
+  present result.
 
-`iteration._advance._next_optional` separates source exhaustion from step
-failure. It returns an absent outer `Optional` only when the source raises
-`StopIteration`; a present element that is itself an empty `Optional` is still
-present. The callback runs outside that boundary, so a callback that raises
-`StopIteration` propagates as a callback failure instead of ending the loop.
-After initialization only the driver advances the source; `Break` or a failure
-returns before another pull. Native ownership cleans up the unconsumed tail, the
-current accumulator and the pulled value on every exit.
+Only the call to `__next__` can end the loop through `StopIteration`. The
+driver reads a native element directly, so an absent Optional is an ordinary
+payload. A callback runs outside the exhaustion handler and propagates its
+exact error, including `StopIteration`. Native ownership cleans up the
+unconsumed tail, the current accumulator and the pulled value on every exit.
 
 The driver reaches the callback through a typed `Pointer` that carries the
-owner's origin. This keeps the callback's address identity without changing its
-calling convention, which matters on Mojo 1.1: routing a callback through an
-implicit read intermediary loses owned-capture writes at O3, while passing it as
-a `ref` argument corrupts some captured layouts at O0.
+owner's origin. For borrowed steps, `_consume_borrowed` keeps a single
+non-inlined call around the entire loop. This boundary matters on Mojo
+1.3.0 at O3. Inlining through pointer construction lost writes to an owned
+capture when the same predicate passed from `find` to `any` and `all`.
+`tests/ownership/test_terminal_repeated_state.mojo` checks that the next
+call sees the updated state and that each capture is destroyed once.
+The final native bridge keeps the read convention because passing a `ref`
+instead corrupted some captured layouts at O0.
 
 On Mojo 1.2, native `fold_until` infers the callback's break payload as `Q`
 independently of the requested `B`, then requires `Q == B` in the public
@@ -771,8 +776,8 @@ after exhaustion, failure or final close, and no mutable access surviving a
 yield. Buffered move-only values must be destroyed exactly once on every path.
 
 Methods delegate to free factories or existing native implementations. New
-terminals use `_terminal` or algebra's existing accumulation drivers, without
-adding a loop per overload. Core adapters use leaf data modules, including
+terminals use the shared consuming loop directly or through the algebra
+accumulator. Core adapters use leaf data modules, including
 `data.ior`, rather than package imports that pull in algebra integration. Run
 the DAG and leaf-boundary checks alongside targeted tests, then update public
 inventory, API documentation and maintained examples for each implemented pass.

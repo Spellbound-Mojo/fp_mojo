@@ -3045,7 +3045,7 @@
   },
   "algebra.ArrayFamily": {
    "aliases": [],
-   "description": "Select with `pipeline(values^).elements()` or name `ArrayFamily[N]` explicitly.\nMapping can change the element\ntype and moves each element; it requires a repeatable callback. This family\nimplements Functor only: fixed length does not support filtering or flat_map.\nThe existing Array mapping boundary uses O(N) temporary storage on Mojo 1.2.",
+   "description": "Select with `pipeline(values^).elements()` or name `ArrayFamily[N]` explicitly.\nMapping can change the element\ntype and moves each element; it requires a repeatable callback. This family\nimplements Functor only: fixed length does not support filtering or flat_map.\nThe destination is filled in order without intermediate lists.",
    "fields": [],
    "kind": "alias",
    "methods": {},

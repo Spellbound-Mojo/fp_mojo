@@ -1,6 +1,8 @@
 """Monoid identity, combination and callback failures retain their exact types."""
 from fp.functions import pipeline
 from fp.algebra import Monoid
+from fp.algebra._accumulation import _FirstPresent
+from fp.algebra.protocols import _map_accumulate, _Present
 from std.testing import assert_equal
 from algebra_support.iterators import Counted
 
@@ -19,6 +21,13 @@ struct CheckedSum[fail_start: Bool](Monoid):
 def main() raises:
     var code=0
     var pulls=0
+    # Public find_map starts empty. Exercise the shared driver's other
+    # entry state explicitly so moving the live check after a pull fails.
+    var source = Counted(Pointer(to=pulls), 0, 4)
+    var found = _map_accumulate[type_of(source), _Present[Int], _FirstPresent[Int]](
+        _Present[Int](), source^, Optional(42))
+    assert_equal(found, Optional(42))
+    assert_equal(pulls, 0)
     try: _ = pipeline(Counted(Pointer(to=pulls),0,4)).combine_all[CheckedSum[True]]().get()
     except error: code=error
     assert_equal(code,99); assert_equal(pulls,0)

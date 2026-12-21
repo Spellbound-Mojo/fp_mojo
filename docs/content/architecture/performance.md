@@ -62,6 +62,103 @@ Benchmarks compare against straightforward native code with the same order,
 ownership, copying and error behavior. A parallel reduction is not a fair
 baseline for a sequential fold, nor a borrowing binder for a copying one.
 
+## Stream fusion plan for Mojo 1.3
+
+The target is a lazy pipeline whose optimized inner loop does the same work
+as a direct loop. [Stream Fusion](https://www.cs.tufts.edu/~nr/cs257/archive/duncan-coutts/stream-fusion.pdf)
+suggests separating progress without output from yielding and exhaustion.
+First check which costs survive specialization in this library.
+
+1. Extend the [paired benchmarks](../contributing/benchmarks.md#runtime-benchmarks)
+   with mapping, dense and sparse selection, nested sources, uneven zip,
+   early search, list construction and fixed-size Array mapping. Compare
+   checksums, O3 timings and emitted code from source and a precompiled
+   package. Track compilation cost and binary size alongside throughput.
+2. Test moving the owning Array cursor with counted, move-only elements.
+   Remove temporary lists where native construction preserves element order,
+   typed failure, origins and exactly-once cleanup, including empty input.
+3. Compare the algebra accumulator and terminal drivers. Share consumption
+   only if an initially finished accumulator performs zero pulls and a break
+   or callback error stops immediately. Keep callback errors outside the
+   source exhaustion handler.
+4. Where optimized code retains costly producer loops, try a private
+   single-step producer. A skipped input must neither terminate the source
+   nor invoke the consumer. Keep native iteration and terminal consumption
+   on one implementation of each transformation.
+5. Use tiny, frequently empty inner sources and uneven filtered zip to test
+   the result. Preserve left-to-right pulls and disposal of any pending
+   element. Keep a specialization only for a repeatable measured benefit.
+6. Record the evidence and remaining limits here. Check semantics at O0 and
+   O3 on High RAM Colab. Preserve the public API and all native signatures.
+
+### Decisions
+
+The [shared terminal loop](iteration.md#terminal-driver) checks whether the
+accumulator needs another item before each pull. Calling the iterator
+directly avoids an outer Optional per element. The numeric sum wrappers,
+mapping and filtering adapters, and their advancement helpers inline into
+that loop. Borrowed callback steps keep one call boundary around the loop
+to preserve writes to captured state.
+
+Eager mapping and filtering keep their stage order. Interleaving two stages
+can change captured state, the first error and the order of destruction.
+For Array mapping, the native constructor owns destination initialization
+and partial cleanup. The owning source cursor stays in place. Moving it in
+a separate three-element probe destroyed each element twice on Mojo 1.3.0
+at both O0 and O3. Array sources that need a movable cursor still buffer
+their elements in a List.
+
+An experimental producer used an absent Optional for `Skip`, a present value
+for `Yield` and native exhaustion for `Done`. The additional state survived
+optimization in several cases. Even with forced inlining it slowed down
+the nested range benchmark. The library keeps the native pull adapters
+and the existing left-to-right zip. No additional producer protocol is
+required of library users.
+
+### Measurements on December 20, 2026
+
+The same `tests/benchmarks/bench_fusion.mojo` ran against `523f3ae` and
+the revised library on a High RAM Colab CPU instance (AMD EPYC 7B12,
+Linux x86-64, Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`). Each run warmed
+up once and alternated nine paired samples, checking equal checksums.
+Five rounds ran the four binaries in shuffled order on one pinned CPU
+with no concurrent builds. Each input has 1,048,576 integers, except
+List collection (262,144). Array mapping uses 8,192 batches of 128.
+Search can exit early.
+
+Times are medians of the five run medians in milliseconds. Parentheses
+give the range across runs for the revised source build. Direct loops
+come from that same binary. Each speedup divides the old library time
+by the new one for the indicated import mode.
+
+| Benchmark | Direct | Old source | New source (range) | Source speedup | Package speedup |
+|---|---:|---:|---:|---:|---:|
+| `map_sum` | 0.663 | 2.344 | 0.666 (0.657–0.832) | 3.52× | 3.48× |
+| `sum_by` | 0.656 | 1.444 | 0.658 (0.654–0.718) | 2.19× | 2.18× |
+| `dense_filter_map_sum` | 0.501 | 3.734 | 2.153 (2.127–2.228) | 1.73× | 1.73× |
+| `sparse_filter_map_sum` | 0.674 | 1.807 | 1.719 (1.702–1.868) | 1.05× | 1.02× |
+| `two_filters_map_sum` | 0.755 | 4.387 | 2.048 (2.036–2.077) | 2.14× | 2.03× |
+| `filter_map_sum` | 0.494 | 2.649 | 2.061 (2.008–2.354) | 1.28× | 1.29× |
+| `flat_map_sum` | 1.488 | 3.864 | 3.673 (3.605–3.925) | 1.05× | 1.08× |
+| `filtered_zip_sum` | 0.438 | 2.143 | 1.820 (1.811–2.108) | 1.18× | 1.17× |
+| `map_find` | 0.132 | 0.988 | 0.621 (0.619–0.624) | 1.59× | 1.60× |
+| `map_collect` | 0.351 | 0.854 | 0.677 (0.666–0.722) | 1.26× | 1.26× |
+| `array_map` | 0.596 | 7.105 | 1.329 (1.305–1.561) | 5.34× | 5.67× |
+
+In both import modes, `map_sum` and `sum_by` emitted the same instructions
+as `direct_sum` after normalizing local assembly labels. The Array benchmark
+went from two List growth call sites and two frees to no calls. These
+observations apply to this integer workload. Nested iteration and filtered
+zip still contain indirect calls. The small changes for sparse selection
+and short inner ranges warrant retesting on other machines.
+
+The benchmark executable's `.text` section shrank from 54,581 to 51,525
+bytes. The unstripped file grew from 104,112 to 108,208 bytes as the
+symbol string table grew. One cold client build per configuration took
+7.49 s before and 7.31 s after from source, and 6.46 s before and 6.11 s
+after against a precompiled package. Each build used a fresh
+`MODULAR_CACHE_DIR`. These single observations exclude package creation.
+
 ## Compile-time cost
 
 Compile time is a cost users pay on every cold build, so it is measured like run

@@ -2219,6 +2219,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """Return the element with the largest key; empty input is absent and ties keep the first."""
         return _extremum[T=downcast[C._BorrowView[o].Payload, Movable & Deinitable], C=C._BorrowView[o], smallest=False](function._borrow_view(), self._iterator^)
 
+    @inline(.always)
     def sum(deinit self) raises Never -> Int where Self.I.Element == Int:
         """Add in order from zero, preserving the numeric type and SIMD lanes.
 
@@ -2230,6 +2231,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """
         return _fold_map[M=_IntSum, E=Never](_Same[Int](), self._iterator^)
 
+    @inline(.always)
     def sum[dtype: DType, size: SIMDLength, //](deinit self) raises Never -> SIMD[dtype, size] where Self.I.Element == SIMD[dtype, size]:
         """Add in order from zero, preserving the numeric type and SIMD lanes."""
         return _fold_map[M=_SIMDSum[dtype, size], E=Never](_Same[SIMD[dtype, size]](), self._iterator^)

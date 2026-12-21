@@ -553,8 +553,8 @@ pulls and callbacks until execution. Monoid identity creation happens before
 source binding even for a deferred target; combinations happen inside the effect.
 Native callback and monoid errors retain their exact types. Validation's
 Applicative-only policy is not a Monad target for these dependent operations.
-Arrays use O(N) temporary List storage to avoid moving Mojo 1.2's owning Array
-iterator; their elements still move once without copying. Other native iterators
+Effectful Array folds use O(N) temporary List storage to avoid moving the
+owning Array iterator on Mojo 1.3. Elements move without copying. Other native iterators
 continue from their current position.
 
 `traverse(transform)` and `sequence()` infer [recognized target families](#inference-for-effect-recipes) from the callback result or existing effect element. Use

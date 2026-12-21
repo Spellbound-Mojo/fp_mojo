@@ -139,6 +139,12 @@ def container_shapes() raises:
     comptime assert type_of(no_items) == Array[String, 0]
     assert_equal(len(no_items), 0)
     assert_equal(calls, 3)
+    # Exercise several constructor batches and the last partial batch with
+    # one mutable receiver. Its state must advance exactly once per slot.
+    var fixed = Array[Int, 67](fill_with=lambda (i: Int) -> Int: i)
+    var numbered = pipeline(fixed^).elements().map(ContainerMapCounter(0)).get()
+    for i in range(len(numbered)):
+        assert_equal(numbered[i], 2 * i + 1)
     var deque = Deque[Int](capacity=8, min_capacity=4, maxlen=3, shrink=False)
     deque.append(4)
     deque.append(1)
@@ -239,6 +245,14 @@ def container_cleanup() raises:
     caught = False
     try:
         _ = pipeline(Optional(1)).raising[StopIteration]().map(stop).get()
+    except error:
+        comptime assert type_of(error) == StopIteration
+        caught = True
+    assert_equal(caught, True)
+    caught = False
+    try:
+        var fixed: Array[Int, 2] = [1, 2]
+        _ = pipeline(fixed^).elements().raising[StopIteration]().map(stop).get()
     except error:
         comptime assert type_of(error) == StopIteration
         caught = True

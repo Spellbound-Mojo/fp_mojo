@@ -83,7 +83,10 @@ def terminal_methods(mode):
             indent = '' if mode == 'free' else '    '
             doc = operation.summary
             param_text = '['+', '.join(params)+']' if params else ''
-            out.append(f'\n{indent}def {name}{param_text}({", ".join(args)}) raises {raised} -> {result} where {condition}:\n')
+            # Keep the source and adapter callbacks visible through the
+            # numeric sum wrapper when the consuming loop is specialized.
+            inline = f'{indent}@inline(.always)\n' if name == 'sum' else ''
+            out.append(f'\n{inline}{indent}def {name}{param_text}({", ".join(args)}) raises {raised} -> {result} where {condition}:\n')
             out.append(f'{indent}    """{doc}"""\n')
             out.append(f'{indent}    return {call}\n')
     return document_first_methods(''.join(out) + '\n')

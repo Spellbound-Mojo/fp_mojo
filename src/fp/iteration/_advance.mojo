@@ -57,6 +57,7 @@ def _source[S: Movable & Deinitable](var source: S) -> _Source[S]:
         return rebind_var[_Source[S]](_CollectionSource[S](source^))
 
 
+@inline(.always)
 def _next_fused[I: Iterator](
     mut source: I, mut done: Bool
 ) raises StopIteration -> I.Element:

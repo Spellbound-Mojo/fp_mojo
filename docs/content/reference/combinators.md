@@ -488,9 +488,9 @@ aliases such as `Float64`. They preserve the numeric type, add sequentially
 from zero, and keep SIMD lanes separate. Custom numeric types can use
 `fold_map` or `combine_all` with a Monoid.
 
-Array mapping and terminals use a temporary List to preserve ownership with
-the Mojo 1.1 owning-iterator limitation. This costs O(N) temporary
-storage; Array searches buffer the input before searching. Other new
+Array mapping fills the destination directly. Array terminals that move the
+owning cursor still buffer the input in a temporary List to preserve ownership
+on Mojo 1.3. This costs O(N) temporary storage even for searches. Other new
 reductions do not construct an intermediate mapped container. See the
 [architecture chapter](../architecture/functions.md#derived-combinators) for
 the shared implementations and the

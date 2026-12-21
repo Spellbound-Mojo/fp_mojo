@@ -1,5 +1,5 @@
-"""Terminals borrow one move-only predicate and retain its state between calls."""
-from fp.iteration import find, any, all
+"""Terminals borrow move-only callbacks and retain their state between calls."""
+from fp.iteration import find, any, all, iterated
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
@@ -29,7 +29,33 @@ def exercise(destroyed: ArcPointer[Int]) raises:
     assert_true(next_number(6))
 
 
+def folds(destroyed: ArcPointer[Int]) raises:
+    var state = State(0, destroyed)
+    def advance(var acc: Int, var item: Int) {var state^} -> Int:
+        state.calls += 1
+        return acc + item * state.calls
+
+    assert_equal(iterated(range(1, 3)).fold_left(advance, 0), 5)
+    assert_equal(iterated(range(1, 3)).fold_left(advance, 0), 11)
+    assert_equal(advance(0, 1), 5)
+
+
+def projections(destroyed: ArcPointer[Int]) raises:
+    var state = State(0, destroyed)
+    def advance(var item: Int) {var state^} -> Int:
+        state.calls += 1
+        return item * state.calls
+
+    assert_equal(iterated(range(1, 3)).sum_by(advance), 5)
+    assert_equal(iterated(range(1, 3)).sum_by(advance), 11)
+    assert_equal(advance(1), 5)
+
+
 def main() raises:
     var destroyed = ArcPointer(0)
     exercise(destroyed)
     assert_equal(destroyed[], 1)
+    folds(destroyed)
+    assert_equal(destroyed[], 2)
+    projections(destroyed)
+    assert_equal(destroyed[], 3)
