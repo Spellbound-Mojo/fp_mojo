@@ -37,6 +37,21 @@ def exercise(drops: ArcPointer[Int]) raises:
     assert_equal(third[1], [13])
     assert_equal(calls, 3)
 
+def repeated(drops: ArcPointer[Int]) raises:
+    # Writes to a closure's owned capture must survive the end of each scan.
+    var state = ScanNeverToken(0, drops)
+    def weighted(var carry: Int, var item: Int) {var state^} -> Tuple[Int, Int]:
+        state.value += 1
+        return (carry + item * state.value, state.value)
+    var first = scan(weighted, 0, iter(range(1, 3)))
+    assert_equal(first[0], 5)
+    assert_equal(first[1], [1, 2])
+    var second = scan[unroll=2](weighted, 0, iter(range(1, 4)), reverse=True)
+    assert_equal(second[0], 22)
+    assert_equal(second[1], [5, 4, 3])
+    assert_equal(drops[], 0)
+    assert_equal(weighted(0, 1)[0], 6)
+
 def main() raises:
     var ordinary = scan(step, 0, range(3))
     assert_equal(ordinary[0], 3)
@@ -45,3 +60,6 @@ def main() raises:
     var drops = ArcPointer(0)
     exercise(drops)
     assert_equal(drops[], 4)
+    var captures = ArcPointer(0)
+    repeated(captures)
+    assert_equal(captures[], 1)

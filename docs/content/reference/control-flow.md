@@ -34,6 +34,12 @@ predicate too. A named shared predicate/body pair keeps its borrowed shared
 behavior. Each owned callback is destroyed on success or failure, including
 when the first predicate is false.
 
+When a raising native loop body updates a counter, borrow it with
+`{mut calls}`. On Mojo 1.3.0, an owned `Int` capture can
+[lose updates between calls](../architecture/native-boundaries.md#known-compiler-defects)
+even when invoked directly. A library `MutableUnary` body can also
+keep the counter in its receiver.
+
 Use `while_loop_mut(predicate, body, carry)` for a named unary body that needs
 exclusive access to its receiver. It accepts `MutableUnary` or `Unary` with
 `Carry -> Carry`, prefers mutable invocation when both are present, and keeps
@@ -70,6 +76,12 @@ runs before callbacks; a mismatch releases the owned step, carry and input.
 Callback failures stop immediately and preserve their exact type inside
 `ScanStepError`, including `StopIteration`. Reverse scans invoke the callback in
 reverse input order but return outputs in their original positions.
+
+On Mojo 1.3.0 at O3, a raising native step that moves noncopyable values
+can lose updates to its own mutable capture. Borrow the state with
+`{mut state}`, use a `MutableBinary` step, or mark the native closure
+`@always_inline` if it must own the state. See the
+[compiler limitation](../architecture/native-boundaries.md#known-compiler-defects).
 
 <!-- api: control -->
 

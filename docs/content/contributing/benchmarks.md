@@ -78,6 +78,9 @@ the suite.
 | `array_map` | Map and checksum batches of 128 integers | Fill a fixed-length Array by index and checksum it |
 | `array_sum_by`, `array_find` | Sum projections or find the first multiple of 64 in each Array | Consume the same Arrays, breaking at the first hit for search |
 | `list_map` | Map a List of integers and checksum the result | Reserve the input length and append each projection |
+| `while_*` | `while_loop` with a countdown and accumulator | Test the same predicate before each tuple update |
+| `fori_*` | Dynamic or static `fori_loop`, including explicit unrolling | Iterate over a range with the same bound and step |
+| `scan_*` | Eager `fp.control.scan` with no input, a List in either direction or a finite iterator | Thread the carry, append each result and checksum the ordered outputs |
 | `match_balanced` | `fp.match` evaluating a 9,556-value expression tree | A recursive function |
 | `match_chain` | `fp.match` evaluating a 10,000-deep left chain | A recursive function |
 | `rewrite_balanced` | `fp.rewrite` negating every number of the same tree | A recursive function that rebuilds it |
@@ -107,7 +110,16 @@ A benchmark program also runs alone:
 ```sh
 pixi run mojo run -I src -O3 tests/benchmarks/bench_algebra.mojo
 pixi run --locked mojo run -I src -O3 tests/benchmarks/bench_fusion.mojo
+pixi run --locked mojo run -I src -O3 tests/benchmarks/bench_control.mojo
 ```
+
+For the [control loop measurements](../architecture/performance.md#control-loop-timings),
+compare `*_tail` and `*_chunk4` at the same odd length, or `*_static_8`
+and `*_full_8` at eight steps. The native loop stays rolled in both pairs.
+The `scan_grow*` and `scan_pop*` controls change only the native loop's
+output reservation and input traversal. Keep the whole program when
+comparing revisions. Even the short native loops can change timing when
+the executable changes.
 
 For the [stream fusion measurements](../architecture/performance.md#stream-fusion-plan-for-mojo-13),
 build the same benchmark against both revisions. Supply each library's source

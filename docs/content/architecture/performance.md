@@ -37,9 +37,10 @@ succeeds does not terminate.
   (one allocation each) and the matching loop's frames and slots.
 - For one-to-one output, `_output_list` reserves known input lengths from
   native Lists, Arrays and recognized cursors. A lazy map forwards the
-  remaining count. A filter, a potentially failing projection or an unknown
-  source starts with an empty List. The helper never calls an external
-  iterator's `bounds` method.
+  remaining count. Eager `fp.control.scan` supplies its validated step
+  count, including when it has no input. A filter, a potentially failing
+  projection or scan step, or an unknown count starts with an empty List.
+  The helper never calls an external iterator's `bounds` method.
 - A match keeps its frames and pending results in standard `List` storage
   instead of the native stack. That is the price of its depth guarantee; the
   [matching contract](matching.md#execution) gives the measured cost.
@@ -230,6 +231,343 @@ and a growth call site. With the relative timings sensitive to the
 executable, eager List mapping keeps the shared collection path. These
 measurements establish the cost for these binaries on this host. They
 do not isolate the cause of the variation.
+
+## Control loop plan for Mojo 1.3
+
+The goal is to keep default loops rolled as bounds grow, while preserving
+explicit unrolling, native ownership, typed errors and callback order.
+
+| Phase | Question | Status |
+|---|---|---|
+| 1 | Does Mojo already generate a loop for `while_loop`, `fori_loop` and `scan`? | [Confirmed for the integer probes](#how-mojo-13-lowers-control-loops) |
+| 2 | Where does the library spend more time than handwritten loops? | [Measured 23 paired cases](#control-loop-timings) |
+| 3 | Can scans avoid repeated output growth and a call per element? | [Implemented and checked](#scan-output-allocation-and-inlining) |
+| 4 | Can forward scans consume inputs in order without reversing them first? | [Implemented with a cleanup guard](#forward-scan-inputs) |
+| 5 | Does a remaining cost justify inline MLIR? | [Retained native loops and simplified the while condition](#control-loop-decision) |
+
+Only consider an MLIR prototype if a repeatable cost comes from the loop
+itself and the native scheduler cannot remove it. Keep the
+[full verification gates](../contributing/development.md#verification-gates)
+for the release candidate separate from these focused measurements.
+
+## How Mojo 1.3 lowers control loops
+
+Keep the native schedulers in `fp.control._loops` for
+[functional control flow](../reference/control-flow.md). In the inspected
+builds, Mojo already generated structured loops with explicit loop-carried
+values. Writing inline MLIR just to keep the loop rolled would duplicate
+that work.
+
+On December 21, 2026, the probe used commit `77b4547`, Mojo 1.3.0
+(`421b1046`) and High RAM Colab CPUs on Linux x86-64. Each client had a
+non-inlined entry point and a runtime seed. The non-raising integer step
+computed `mix(carry ^ index)` using the arithmetic from
+`tests/benchmarks/bench_algebra.mojo`. This makes the next step depend on
+the previous result. The scan emitted each new carry as well.
+
+At O0 the specialized `_while` and rolled `_indexed` schedulers contain
+`hlcf.loop` in MLIR. At O3 the dynamic `fori_loop` client carries the index
+and accumulator through `hlcf.loop` and `hlcf.continue`. Its LLVM IR has two
+`phi` values and a single bounds comparison. The final assembly keeps both
+values in registers. The tuple carried by `while_loop` also fits entirely
+in registers in this example.
+
+| O3 client | Backward branches | Work in the loop body or fully expanded code |
+|---|---:|---|
+| `while_loop`, countdown and accumulator | 1 | One arithmetic step, no calls |
+| `fori_loop`, dynamic or static length 8 or 65,536 | 1 | One arithmetic step, no calls |
+| `fori_loop[unroll=4]`, dynamic | 1 | Four arithmetic steps with conditional moves for the tail |
+| `fori_loop`, static length 8, `unroll=0` | 0 | Eight arithmetic steps |
+| `scan`, no input, static length 8 or 65,536 | 1 | One call to `_scan_step` |
+| `scan`, no input, static length 8, `unroll=0` | 0 | Eight calls to `_scan_step` |
+
+For the default static counted loop, changing the bound from 8 to 65,536
+changed only the immediate operand of the comparison and local labels.
+The larger trip count did not generate more copies of the body.
+
+In this baseline the scan callback arithmetic inlined **inside** `_scan_step`.
+The scheduler still called that helper once per element and reloaded the
+returned carry and List state from the stack. The helper checked capacity
+and retained a conditional growth path. Forward List scans reversed the
+input before popping elements. Reverse scans reversed the output. The
+iterator case materialized the input before the first step, as required.
+These are candidates for measurement. Instruction counts alone do not
+establish the runtime cost.
+
+The Intel Xeon builds used source and precompiled package imports. Their
+O3 assembly files were byte-identical. The source build on AMD EPYC 7B12
+had the same loop and call counts. All six builds at O0 and O3 matched
+reference carries, output lengths and position-weighted checksums for
+dynamic lengths 0, 1, 3, 4, 5, 8, 17 and 257.
+
+The compiler's `--emit llvm` output precedes LLVM optimization. The
+assembly observations use `--emit asm`. To inspect MLIR, the debugger
+printed the modules at entry to the first and last MLIR pass managers
+in the Intel source builds. Both captures produced byte-identical LLVM
+IR to their respective ordinary builds. The observations apply to these
+integer clients. Raising steps, mutable captures and move-only carries
+need separate checks before changing the scan call boundary.
+
+### Control loop timings
+
+At 65,536 steps, `while_loop` and `fori_loop` took 0.98–1.01 times as
+long as their handwritten loops across both import modes. The largest
+opportunity was in `scan`. Even with the same input reversal, pops and
+output growth, a forward List scan took about 1.7 times as long as the
+handwritten loop.
+
+On December 21, 2026, the [control benchmark](../contributing/benchmarks.md#runtime-benchmarks)
+used the same library revision and compiler as the lowering probes
+(`77b4547`, Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`). The source and
+precompiled package builds had byte-identical `.text` sections. They ran
+alongside a third build using the suite driver, one executable at a time
+in shuffled order for 15 rounds on one pinned High RAM Colab CPU
+(AMD EPYC 7B12, Linux x86-64), with no concurrent builds. Each case
+warmed up once and checked nine alternating pairs with varying seeds.
+
+Each sample made 16,384 calls of length 8 or two calls of length 65,536.
+The `tail` and `chunk4` cases used two calls of length 65,535 so the last
+chunk had three steps. The native references kept the same runtime or
+static bounds and used ordinary loops throughout. Scans include input
+construction, output allocation, cleanup and a checksum of the final
+carry, length and position-weighted outputs. Both iterator cases collected
+the full range before the first step. No-input scans used a constant
+step argument of 1.
+
+Times are microseconds per **sample**, using the median of the 15 run
+medians. Parentheses give the range of the source library medians.
+Each ratio divides library time by native time in the same build.
+
+| Case | Native, source | Library, source (range) | Source ratio | Package ratio |
+|---|---:|---:|---:|---:|
+| `while_8` | 111.0 | 136.2 (132.1–210.2) | 1.23× | 1.23× |
+| `while_large` | 246.1 | 245.7 (242.0–252.0) | 1.00× | 0.98× |
+| `fori_8` | 134.9 | 110.0 (109.2–122.4) | 0.82× | 0.79× |
+| `fori_large` | 246.4 | 246.8 (242.0–251.5) | 1.00× | 1.01× |
+| `fori_tail` | 246.4 | 245.5 (242.0–251.5) | 1.00× | 1.00× |
+| `fori_chunk4` | 243.3 | 246.0 (242.0–255.8) | 1.01× | 1.00× |
+| `fori_static_8` | 111.7 | 111.2 (103.6–120.4) | 1.00× | 1.00× |
+| `fori_full_8` | 102.5 | 69.3 (69.3–75.4) | 0.68× | 0.70× |
+| `fori_static_large` | 245.4 | 242.8 (242.0–247.2) | 0.99× | 0.99× |
+| `scan_8` | 629.1 | 2,398.2 (2,374.4–2,475.7) | 3.81× | 3.80× |
+| `scan_large` | 323.6 | 527.9 (508.6–699.4) | 1.63× | 1.65× |
+| `scan_tail` | 323.8 | 534.1 (507.6–553.7) | 1.65× | 1.66× |
+| `scan_chunk4` | 323.4 | 542.7 (531.9–747.2) | 1.68× | 1.68× |
+| `scan_static_8` | 609.3 | 2,390.7 (2,370.3–2,494.8) | 3.92× | 3.92× |
+| `scan_full_8` | 610.8 | 2,697.1 (2,675.2–2,829.5) | 4.42× | 4.43× |
+| `scan_static_large` | 323.7 | 553.9 (535.8–593.6) | 1.71× | 1.68× |
+| `scan_list` | 378.6 | 779.0 (767.3–833.3) | 2.06× | 2.06× |
+| `scan_reverse` | 418.9 | 778.4 (766.6–799.1) | 1.86× | 1.87× |
+| `scan_iterator` | 380.3 | 783.4 (771.3–810.7) | 2.06× | 2.08× |
+| `scan_grow_8` | 2,146.5 | 2,400.0 (2,376.5–2,496.5) | 1.12× | 1.12× |
+| `scan_grow` | 359.6 | 531.1 (503.8–609.8) | 1.48× | 1.48× |
+| `scan_pop` | 422.7 | 777.4 (765.2–917.5) | 1.84× | 1.84× |
+| `scan_pop_grow` | 458.6 | 779.3 (762.0–851.4) | 1.70× | 1.69× |
+
+**Short loops depend on the executable.** The two dynamic `fori_8`
+functions had identical machine instructions. Their ratio went from
+0.82× to 1.03× in 15 runs of an executable containing just the four
+short `while` and `fori` cases. Full expansion of the static eight-step
+counted loop helped in both executables (0.68× and 0.66×). Fully
+expanding the eight-step scan took about 13% longer than the rolled
+static scan. Chunking by four gave no consistent improvement.
+
+**Output growth matters most for short scans.** By default the native
+loop reserves space for all outputs. Starting it with an empty List
+instead raised its time for eight steps from 629 to 2,147 µs per
+sample, closing most of the gap. At 65,536 steps it went from 324 to
+360 µs. The library still took 1.48× as long in that comparison.
+
+**Input reversal accounts for part of the List cost.** The forward
+native loop reads by index. Reversing the input and popping instead
+raised its time from 379 to 423 µs. Growing the output as well raised
+it to 459 µs. The same library client took about 779 µs in all three
+comparisons. The suite driver also measured a 1.69× ratio with both
+controls. Reverse scans on both sides pop the input and reverse the
+output.
+
+These controls vary only the handwritten loop. The next experiment
+changes the library itself.
+
+### Scan output allocation and inlining
+
+The eager scan now passes its validated length to `_output_list` and lets
+Mojo decide whether to inline `_scan_step`. The shared allocation policy
+reserves space for all outputs when the **step** has error type `Never`.
+The scan itself can still raise a length error before allocating outputs.
+Steps that can raise grow the List as outputs arrive. A first-step
+failure in a no-input scan of length 2³⁴ returned the expected typed
+error under a 16 GiB virtual memory limit. Reserving all the `Int`
+outputs would have required 128 GiB.
+
+The comparison used a fresh build of `77b4547` on the same host as the
+revised library (High RAM Colab CPU, Intel Xeon 2.20 GHz, Linux x86-64,
+December 21, 2026). Both rounds of experiments used Mojo 1.3.0
+`421b1046`, `-O3 -j 2 --Werror`, and the same benchmark, sample sizes,
+warm-up and checksum checks as the [baseline](#control-loop-timings).
+Each experiment ran its four binaries in shuffled order for 15 rounds,
+one at a time on a pinned CPU with no concurrent builds.
+
+The first experiment varied the two changes independently in source
+builds. Each cell is the median of 15 run medians in µs per sample.
+
+| Case | Baseline | Reserve only | Remove `@no_inline` only | Both |
+|---|---:|---:|---:|---:|
+| `scan_8` | 3,771.8 | 1,352.7 | 3,411.1 | 1,013.9 |
+| `scan_large` | 777.5 | 703.8 | 451.4 | 403.1 |
+| `scan_list` | 1,085.4 | 1,004.7 | 603.2 | 541.4 |
+
+Reservation accounted for most of the improvement on short scans.
+Inlining helped more on long scans. The integer benchmark went from
+16 static call sites for `_scan_step` to zero. Forcing that helper to
+inline produced byte-identical executables to ordinary inlining with
+either allocation policy. Only the separate `_scan_raising` invocation
+bridge needs forced inlining for
+[owned mutable captures](native-boundaries.md#known-compiler-defects).
+
+The second experiment compared the combined change with the baseline
+using both source and precompiled imports. Parentheses give the middle
+50% of the revised source times. Speedups divide baseline time by
+revised time in the same import mode. The last column divides revised
+library time by native time in the revised source binary.
+
+| Case | Before (µs) | After (µs) | Source speedup | Package speedup | After / native |
+|---|---:|---:|---:|---:|---:|
+| `scan_8` | 3,736.4 | 1,013.5 (1,006.9–1,015.0) | 3.69× | 3.69× | 1.00× |
+| `scan_large` | 765.8 | 400.2 (395.7–401.9) | 1.91× | 1.90× | 1.00× |
+| `scan_chunk4` | 766.8 | 391.9 (387.4–393.7) | 1.96× | 1.96× | 0.98× |
+| `scan_full_8` | 4,049.7 | 939.2 (935.4–950.7) | 4.31× | 4.29× | 0.98× |
+| `scan_list` | 1,092.5 | 542.5 (539.9–546.2) | 2.01× | 2.00× | 1.12× |
+| `scan_reverse` | 1,084.3 | 540.1 (537.6–543.2) | 2.01× | 2.00× | 1.00× |
+| `scan_iterator` | 1,108.0 | 567.5 (564.5–569.4) | 1.95× | 1.95× | 1.17× |
+| `scan_pop` | 1,090.0 | 538.0 (534.9–539.3) | 2.03× | 2.00× | 1.00× |
+
+Source and package imports produced identical machine code for each
+revision. The benchmark's `.text` section went from 72,873 to 72,777
+bytes. At this point forward List scans still reversed the input and
+popped each item.
+The native loop in `scan_list` reads by index. With matching reversal
+and pops in `scan_pop`, the two ran at the same speed. Iterator scans
+still finish all pulls before the first step. These timings cover
+non-raising integer callbacks on this CPU.
+
+### Forward scan inputs
+
+Removing the initial reversal brought forward integer List scans to the
+speed of the handwritten loop. The driver selects the input once. An
+owning List iterator moves each element in order, including move-only
+values. The validated length guarantees one item per scheduled step.
+Only the input pull uses `_next_optional`. An absent Optional payload is
+an ordinary element, and a callback that raises `StopIteration` still
+produces a step error.
+
+The choice depends on cleanup. If a forward scan fails on item 2 of 7,
+the original reversed List releases the remaining items in order
+7, 6, 5, 4, 3. The owning iterator releases them in order 3, 4, 5, 6, 7.
+For a step that can raise and an input type with a nontrivial destructor,
+the driver keeps the reversed List and pops from it. Otherwise the
+forward path uses the iterator. Reverse scans and scans without input
+keep their original traversal. The final implementation matched the
+baseline's callback and destruction traces in both directions on
+success and at each of the seven failure positions at O0 and O3.
+
+The baseline here includes [output reservation and step inlining](#scan-output-allocation-and-inlining).
+Both versions ran on the same High RAM Colab CPU (AMD EPYC 7B12,
+Linux x86-64, December 21, 2026) with Mojo 1.3.0 `421b1046`,
+`-O3 -j 2 --Werror`. The four source and package binaries ran in
+shuffled order for 15 rounds on one pinned CPU without concurrent
+builds. Each case checked one warm-up and nine alternating pairs.
+Each sample includes two scans of 65,536 integers, input construction
+where applicable, output checksums and cleanup.
+
+Times are medians of run medians in µs per sample. Parentheses show
+the middle 50% of revised source times. Speedup divides baseline time
+by revised time for each import mode. The last column compares the
+revised source client with its native reference.
+
+| Case | Source before | Source after | Source speedup | Package speedup | After / native |
+|---|---:|---:|---:|---:|---:|
+| `scan_list` | 434.1 | 383.6 (381.3–386.5) | 1.13× | 1.12× | 1.00× |
+| `scan_iterator` | 461.6 | 412.1 (408.0–418.7) | 1.12× | 1.11× | 1.06× |
+| `scan_reverse` | 448.6 | 428.8 (425.0–432.8) | 1.05× | 1.03× | 1.00× |
+| `scan_large` | 323.0 | 322.9 (319.8–323.8) | 1.00× | 0.99× | 1.00× |
+
+The source and package builds had identical `.text` sections for each
+version. The benchmark's machine code grew by 160 bytes. The revised
+integer scan has separate forward and reverse loops and no call to
+`_scan_step`. Both versions collect the finite iterator before stepping.
+The small difference for reverse scans cannot be attributed to removing
+a forward pass.
+
+### Control loop decision
+
+Keep the native schedulers. The default loops stay rolled, and the
+measured scan gains came from allocation, traversal and callback inlining.
+The remaining differences do not justify maintaining a second scheduler
+in inline MLIR.
+
+**Short countdowns.** The original `while_loop` computed one extra
+arithmetic result in the optimized integer probe and discarded it on
+exit. This was speculative arithmetic in a pure workload. The observable
+callback count was correct. Moving only the predicate into the loop
+condition or forcing the scheduler to inline left the machine code
+unchanged. With the predicate in the condition and body error handling
+in a local function, the countdown matched all 47 bytes of the direct
+loop through its return instruction. The eight-step sample fell from
+136.4 to 119.9 µs in the complete source benchmark and from 132.6 to
+110.9 µs in a separate executable containing six countdown and counted
+loop cases. Both comparisons used the preceding forward-scan revision
+as their baseline.
+
+**Iterator collection.** The optimized List and iterator cases call the
+same scan function after constructing the input. In a smaller executable,
+collecting the range with `collect_list` and checksumming it took 0.99×
+the time of the handwritten equivalent in both import modes. In that
+executable, before changing the countdown, scanning the iterator took
+1.01–1.02× the native time. In the full benchmark the ratio moved from
+1.06–1.08× to 0.92–0.93× when only the countdown implementation changed.
+There is no consistent iterator penalty to address by changing scan
+semantics. All pulls still finish before any step.
+
+**Combined results.** The comparison below starts at `77b4547` and
+includes the changes to `scan` and `while_loop`. These experiments
+ran on December 21, 2026 on a High RAM Colab CPU (AMD EPYC 7B12,
+Linux x86-64) with Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`.
+Each comparison used 15 shuffled rounds on one pinned CPU, one binary
+at a time, without concurrent compilation. The [original benchmark](#control-loop-timings)
+defines the sample sizes and checksum checks. Times are medians of run
+medians in µs per sample. Speedups divide the original time by the
+revised time. The final columns compare each revised client with its
+handwritten reference.
+
+| Case | Source before | Source after | Source speedup | Package speedup | Source / native | Package / native |
+|---|---:|---:|---:|---:|---:|---:|
+| `while_8` | 134.5 | 125.4 | 1.07× | 1.09× | 1.13× | 1.13× |
+| `while_large` | 245.4 | 242.0 | 1.01× | 1.00× | 1.00× | 1.02× |
+| `fori_8` | 110.0 | 134.8 | 0.82× | 0.80× | 1.23× | 1.26× |
+| `fori_large` | 242.5 | 242.6 | 1.00× | 0.99× | 1.00× | 1.01× |
+| `fori_static_8` | 111.2 | 136.0 | 0.82× | 0.68× | 1.16× | 1.28× |
+| `scan_8` | 2387.7 | 633.0 | 3.77× | 3.77× | 0.99× | 0.99× |
+| `scan_large` | 535.8 | 319.2 | 1.68× | 1.64× | 1.00× | 1.00× |
+| `scan_full_8` | 2684.6 | 577.7 | 4.65× | 4.66× | 0.95× | 0.95× |
+| `scan_list` | 772.8 | 424.3 | 1.82× | 1.81× | 1.00× | 1.00× |
+| `scan_reverse` | 772.5 | 487.6 | 1.58× | 1.57× | 1.03× | 1.04× |
+| `scan_iterator` | 771.5 | 393.1 | 1.96× | 1.99× | 0.92× | 0.93× |
+
+Both short rolled counted loops slowed down in the full executable.
+The instructions in every counted client through its return were
+byte-identical across all three revisions. In the six-case executable
+the dynamic eight-step library loop went the other way, from 151.7 to
+109.3 µs in the source build. Short-loop timings remain sensitive to
+the surrounding executable.
+
+The complete benchmark's `.text` grew from 72,629 to 72,677 bytes.
+Source and package imports produced identical code at each revision
+when compiled from the same client path. Four serial cold builds per
+configuration used a fresh `MODULAR_CACHE_DIR` each time and rotated the
+build order. Median client build time rose from 5.285 to 5.435 seconds
+from source and from 5.030 to 5.235 seconds against a precompiled
+package, excluding package creation.
 
 ## Compile-time cost
 

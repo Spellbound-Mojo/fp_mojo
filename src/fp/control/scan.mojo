@@ -1,5 +1,6 @@
 """Eager carry/output scans over native finite sequences."""
 from std.iter import Iterator
+from std.traits.deinitable import is_trivially_deinitable
 from std.utils import Variant
 from std.builtin.rebind import rebind_var
 from fp.callables._scan import _Carry, _ScanOutputs
@@ -7,6 +8,7 @@ from fp.callables.protocols import Binary, BinaryContract
 from fp.callables.invoke import RepeatableBinary
 from fp.iteration._callbacks import _binary_repeated
 from fp.callables.native import _call_native_binary
+from fp.iteration._advance import _next_optional, _output_list
 from fp.iteration._terminal import _collect_list
 from fp._internal.errors import _propagate_error
 from ._loops import _indexed
@@ -72,10 +74,21 @@ def _length[E: Movable & Deinitable, static_length: Int, no_input: Bool](
     return count
 
 
-def _scan_item[X: Movable & Deinitable, no_input: Bool](mut xs: List[X]) -> X:
+comptime _ScanInput[X: Movable & Deinitable, forward: Bool] = (
+    type_of(iter(List[X]())) if forward else List[X]
+)
+
+
+def _scan_item[X: Movable & Deinitable, no_input: Bool, forward: Bool](
+    mut xs: _ScanInput[X, forward]
+) -> X:
     comptime if no_input:
         comptime assert X == Tuple[]
         return rebind_var[X](Tuple())
+    elif forward:
+        # The validated List has exactly one item per scheduled step.
+        var item = _next_optional[X](xs)
+        return item.take()
     else:
         return xs.pop()
 
@@ -91,6 +104,10 @@ def _scan_plain[A: Movable & Deinitable, X: Movable & Deinitable,
     return rebind_var[Tuple[A, Y]](function(carry^, value^))
 
 
+# At O3 on Mojo 1.3 an out-of-line raising bridge can lose writes to an
+# @always_inline step's owned capture with move-only inputs and outputs.
+# Inline this native invocation only. The scheduler can still call _scan_step.
+@inline(.always)
 def _scan_raising[A: Movable & Deinitable, X: Movable & Deinitable,
                   Y: Movable & Deinitable, R: Movable & Deinitable,
                   E: Movable & Deinitable, F: def(var A, var X) raises E -> R](
@@ -105,21 +122,30 @@ def _scan_raising[A: Movable & Deinitable, X: Movable & Deinitable,
 comptime _ScanState[A: Movable & Deinitable, Y: Movable & Deinitable] = _ScanOutputs[A, Y]
 
 
-# Mojo 1.1 O3 crashes when an always-raising native step is inlined through
-# the carried tuple and its cleanup paths. Retain this native call boundary;
-# chunk/full scheduling still expands in _indexed and errors keep their type.
-@no_inline
 def _scan_step[A: Movable & Deinitable, X: Movable & Deinitable,
                Y: Movable & Deinitable, F: AnyType, E: Movable & Deinitable,
-               fo: ImmOrigin, xo: MutOrigin, no_input: Bool,
+               fo: ImmOrigin, xo: MutOrigin, no_input: Bool, forward: Bool,
                apply: def(var A, var X, F) raises E thin -> Tuple[A, Y]](
     var state: _ScanState[A, Y], index: Int,
-    context: Tuple[Pointer[F, fo], Pointer[List[X], xo]]
+    context: Tuple[Pointer[F, fo], Pointer[_ScanInput[X, forward], xo]]
 ) raises E -> _ScanState[A, Y]:
-    var value = _scan_item[X, no_input](context[1][])
+    var value = _scan_item[X, no_input, forward](context[1][])
     var pair = apply(state.carry.take(), value^, context[0][])
     state.append(pair^)
     return state^
+
+
+def _scan_inputs[A: Movable & Deinitable, X: Movable & Deinitable,
+                 Y: Movable & Deinitable, F: AnyType, E: Movable & Deinitable,
+                 apply: def(var A, var X, F) raises E thin -> Tuple[A, Y],
+                 unroll: Int, static_length: Int, no_input: Bool, forward: Bool](
+    function: F, var state: _ScanState[A, Y], var xs: _ScanInput[X, forward], count: Int
+) raises E -> _ScanState[A, Y]:
+    comptime C = Tuple[Pointer[F, origin_of(function)], Pointer[_ScanInput[X, forward], origin_of(xs)]]
+    return _indexed[_ScanState[A, Y], C, E,
+        _scan_step[A, X, Y, F, E, origin_of(function), origin_of(xs), no_input, forward, apply],
+        unroll, static_length >= 0, 0, static_length](
+        0, count, (Pointer(to=function), Pointer(to=xs)), state^)
 
 
 def _scan[A: Movable & Deinitable, X: Movable & Deinitable,
@@ -129,17 +155,21 @@ def _scan[A: Movable & Deinitable, X: Movable & Deinitable,
     function: F, var initial: A, var xs: List[X], length: Optional[Int], reverse: Bool
 ) raises ScanError[E] -> Tuple[A, List[Y]]:
     var count = _length[E, static_length, no_input](len(xs), length)
-    # Native List reversal and pop move elements, including noncopyable values.
-    # Pop gives forward input order after reversal, reverse order without it.
-    if not reverse:
-        xs.reverse()
-    comptime C = Tuple[Pointer[F, origin_of(function)], Pointer[List[X], origin_of(xs)]]
+    var outputs = _output_list[X, Y, E](xs, count=count)
+    var state = _ScanState[A, Y](_Carry(initial^), outputs^)
+    # On failure the owning iterator drops its unread suffix front to back.
+    # Preserve the reversed List's last-to-first cleanup when observable.
+    comptime preserve_drops = E != Never and not is_trivially_deinitable[X]
     var result: _ScanState[A, Y]
     try:
-        result = _indexed[_ScanState[A, Y], C, E,
-            _scan_step[A, X, Y, F, E, origin_of(function), origin_of(xs), no_input, apply],
-            unroll, static_length >= 0, 0, static_length](
-            0, count, (Pointer(to=function), Pointer(to=xs)), _ScanState[A, Y](_Carry(initial^), List[Y]()))
+        if no_input or reverse or preserve_drops:
+            if preserve_drops and not reverse:
+                xs.reverse()
+            result = _scan_inputs[A, X, Y, F, E, apply, unroll, static_length, no_input, False](
+                function, state^, xs^, count)
+        else:
+            result = _scan_inputs[A, X, Y, F, E, apply, unroll, static_length, False, True](
+                function, state^, iter(xs^), count)
     except error:
         comptime if E == Never:
             _propagate_error[ScanError[E]](error^)

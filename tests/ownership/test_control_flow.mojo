@@ -6,6 +6,7 @@ from std.builtin.rebind import rebind_var
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from test_attempt_once import Trace, Token
+from test_cq3_shared_callbacks import State as ScanItem
 
 
 def under(value: Token[1]) -> Bool:
@@ -39,6 +40,39 @@ def items(trace: ArcPointer[Trace]) -> List[Token[2]]:
     for index in range(1, 5):
         values.append(Token[2](index, trace))
     return values^
+
+
+def forward_inputs() raises:
+    var drops = ArcPointer(List[Int]())
+    def emit_id(var carry: Int, var item: Optional[ScanItem]) -> Tuple[Int, Int]:
+        var key = item.value().identity if item else 0
+        return (carry + key, key)
+    # An absent element is still a step, including in the last partial chunk.
+    var xs: List[Optional[ScanItem]] = [
+        Optional(ScanItem(1, 0, drops)), None, Optional(ScanItem(2, 0, drops)), None
+    ]
+    var result = scan[unroll=3](emit_id, 0, xs^)
+    assert_equal(result[0], 3)
+    assert_equal(result[1], [1, 0, 2, 0])
+    assert_equal(drops[], [1, 2])
+
+    drops[].clear()
+    def checked(var carry: Int, var item: ScanItem) raises Int -> Tuple[Int, Int]:
+        if item.identity == 2:
+            raise item.identity
+        return (carry + item.identity, item.identity)
+    var values = List[ScanItem]()
+    for i in range(1, 6):
+        values.append(ScanItem(i, 0, drops))
+    var caught = False
+    try:
+        _ = scan(checked, 0, values^)
+    except error:
+        caught = error.isa[ScanStepError[Int]]()
+        assert_equal(error[ScanStepError[Int]].error, 2)
+        # The unread suffix is released from the last input back to the first.
+        assert_equal(drops[], [1, 2, 5, 4, 3])
+    assert_true(caught)
 
 
 def successful(trace: ArcPointer[Trace]) raises:
@@ -79,6 +113,39 @@ def failing(trace: ArcPointer[Trace]) raises:
         assert_equal(error[ScanStepError[Token[2]]].error.value, 3)
     assert_true(caught)
     assert_equal(trace[].drops[2], 4)
+
+
+def resume_after_error(trace: ArcPointer[Trace]) raises:
+    var state = Token[0](0, trace)
+    @always_inline
+    def step(var carry: Token[1], var item: Token[2]) raises Token[2] {var state^} -> Tuple[Token[1], Token[3]]:
+        state.value += 1
+        if state.value == 2:
+            raise item^
+        item.value = state.value
+        return token_emit(carry^, item^)
+
+    var caught = False
+    try:
+        _ = scan[static_length=4, unroll=0](step, Token[1](0, trace), items(trace))
+    except error:
+        caught = error.isa[ScanStepError[Token[2]]]()
+        assert_equal(trace[].drops[1], 1)
+        assert_equal(trace[].drops[2], 3)
+        assert_equal(trace[].drops[3], 1)
+        assert_equal(error[ScanStepError[Token[2]]].error.value, 2)
+    assert_true(caught)
+    assert_equal(trace[].drops[2], 4)
+
+    # The same closure must resume at call 3, including after full unrolling.
+    var second: Tuple[Token[1], List[Token[3]]]
+    try:
+        second = scan[unroll=3](step, Token[1](10, trace), items(trace), reverse=True)
+    except:
+        raise Error("unexpected error on a second scan")
+    assert_equal(second[0].value, 28)
+    for i in range(4):
+        assert_equal(second[1][i].value, 6 - i)
 
 
 @fieldwise_init
@@ -156,6 +223,7 @@ def stateful() raises:
 
 
 def main() raises:
+    forward_inputs()
     var trace = ArcPointer(Trace(0, SIMD[DType.int64, 4](0)))
     successful(trace)
     assert_equal(trace[].drops[1], 1)
@@ -163,4 +231,10 @@ def main() raises:
     assert_equal(trace[].drops[3], 4)
     trace = ArcPointer(Trace(0, SIMD[DType.int64, 4](0)))
     failing(trace)
+    trace = ArcPointer(Trace(0, SIMD[DType.int64, 4](0)))
+    resume_after_error(trace)
+    assert_equal(trace[].drops[0], 1)
+    assert_equal(trace[].drops[1], 2)
+    assert_equal(trace[].drops[2], 8)
+    assert_equal(trace[].drops[3], 5)
     stateful()

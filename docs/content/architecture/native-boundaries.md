@@ -1630,8 +1630,34 @@ supported API.
   (`x^`) while a `Pointer` to it is live. Subject stability, and keeping a
   callback that a deferred computation borrows alive until it runs, are
   therefore documented caller preconditions, not checked guarantees.
-- **Always-raising scan callbacks** crash the compiler at O3 when the step is
-  inlined; `fp.control.scan` keeps its step behind a non-inlining boundary.
+- **Always-raising scan callbacks** crashed Mojo 1.1 at O3 when the step
+  was inlined. On Mojo 1.3.0, `fp.control.scan` leaves
+  [inlining to the compiler](performance.md#scan-output-allocation-and-inlining).
+  The always-raising `StopIteration` step in
+  `tests/ownership/test_control_flow.mojo` checks that the scan reports a
+  typed step error.
+- **Owned mutable state in a raising loop body.** On Mojo 1.3.0 a native
+  closure with an owned `Int` counter incremented it and raised on count 2.
+  Four direct calls on input 10 without any `fp` imports each returned 11
+  at O0 and O3. The expected second-call error never arrived. A
+  `while_loop` body showed the same behavior before and after changing
+  the scheduler. An owned List whose length served as the counter worked
+  at O0 but lost updates at O3. Borrowing the counter with `{mut calls}`
+  worked at both levels. The `while_callbacks` test in
+  `tests/runtime/test_control_flow.mojo` checks the borrowed form,
+  including reuse after a typed body error.
+- **Owned mutable state in a raising scan closure.** On Mojo 1.3.0 at O3,
+  an unannotated native closure moving its carry, item, output and error
+  lost writes to its own move-only counter. Each call saw 1, so an error
+  expected on call 2 never arrived. Two direct calls without importing
+  `fp` reproduced it. Both rolled and fully unrolled scans showed the
+  same failure on `77b4547`. Borrowing the counter with `{mut state}`
+  preserved the updates. For an owned capture, marking the callback
+  `@always_inline` fixed the direct calls. The scan also needs
+  `@inline(.always)` on its native `_scan_raising` bridge. Forcing just
+  `_scan_step` to inline did not suffice. The `resume_after_error` test
+  in `tests/ownership/test_control_flow.mojo` checks the annotated form,
+  including the next scan with the same closure and exact drop counts.
 - **Function types across modules.** Two modules of one program that spell the
   same function type are given one type, even when the names in it mean
   different declarations. Two modules that each define a `Token` and a closure

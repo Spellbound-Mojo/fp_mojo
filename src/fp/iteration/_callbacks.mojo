@@ -42,7 +42,7 @@ def _apply_lazy_unary[T: Movable & Deinitable, U: Movable & Deinitable,
                       F: Movable & Deinitable](mut function: F, var value: T) -> U:
     comptime if conforms_to(F, UnaryContract):
         comptime C = downcast[F, UnaryContract & Movable & Deinitable]
-        comptime assert RepeatableUnary[C] and C.Error == Never and C.Arg == T and C.Out == U, "map: exact non-raising unary callable required"
+        comptime assert RepeatableUnary[C] and C.Error == Never and C.Arg == T and C.Out == U, "map: exact non-raising unary callable required (callback must be repeatable)"
         return rebind_var[U](_unary_repeated_as[Never](rebind[C](function), rebind_var[C.Arg](value^)))
     elif F == def(var T) thin -> U:
         return rebind[def(var T) thin -> U](function)(value^)

@@ -699,6 +699,13 @@ to prove a nested projection of two callbacks' error types during overload
 selection. Error selection uses `_CommonError` and `_CommonErrorCompatible`;
 invocation retains the existing `_ErrorCompatible` proofs.
 
+The shared scheduler uses the borrowed `_forward` helper in the native
+`while` condition. The local `advance` function moves the carry into
+the body and propagates any error through `_propagate_error`. The separate
+body call preserves the consuming argument convention and lets the
+[optimized countdown](performance.md#control-loop-decision) test its
+bound before doing any arithmetic.
+
 The optional `E=` parameter defaults to the exact combined error. A generic
 wrapper may select that same type explicitly when Mojo 1.2 cannot normalize
 an associated error under its `where` constraints. The boundary asserts exact
@@ -723,10 +730,10 @@ casts. Owned admission is distinct and can share the ordinary operation name.
 
 Native callback bridges remain signature-specific: lazy scans own and mutably
 call their captures, while control scan borrows its native callback. Control
-scan keeps its existing length validation, reversal, unrolling, error wrapping
-and non-inlined step boundary. `scan_left` keeps exactly one copy per yielded
-snapshot. An eager iterator `map_accumulate` returning
-`(final_state, List[output])` remains a separate candidate.
+scan handles length validation, reversal, unrolling and error wrapping.
+`scan_left` keeps exactly one copy per yielded snapshot. The eager iterator
+terminal [`map_accumulate`](#collecting-a-stateful-map) returns
+`(final_state, List[output])`.
 
 Native scan admission on Mojo 1.2 infers the entire step result before checking
 `R == Tuple[A, Y]`. Eager native invocation preserves `R` until the checked
@@ -897,9 +904,26 @@ free operation with the callback type retained.
 iterator and no-input scans. The thin admissions delegate to `_scan_owned`,
 which retains the local owner through a native pointer and passes the existing
 `_binary_repeated` bridge to `_scan`. Receiver priority remains in the canonical
-callable dispatcher. The scan driver still owns length checks, input reversal,
+callable dispatcher. The scan driver still owns length checks, input order,
 indexed scheduling, error wrapping and the shared `_ScanOutputs` carry/output
 owner. No callback state is copied and no second traversal is introduced.
+
+After checking the length, `_scan` passes the exact step count to
+`_output_list`, including for scans without an input. The shared helper
+reserves that many outputs when the step's error type is `Never`. A
+potentially raising step starts with an empty List so an early failure
+can release just the prefix produced. Mojo 1.3 can
+[inline the step](performance.md#scan-output-allocation-and-inlining)
+without changing how the driver transfers the carry or handles failure.
+
+Forward scans consume the validated List through its owning iterator
+when the step cannot raise or the input type has a trivial destructor.
+For a raising step with nontrivial input destruction, the driver keeps
+reverse-then-pop to preserve the [cleanup order on failure](performance.md#forward-scan-inputs).
+Reverse scans pop from the original List and reverse the outputs.
+Both input paths use the same indexed scheduler and carry transitions.
+The owning iterator is internal. A caller's finite iterator still runs
+to exhaustion before length validation and the first step.
 
 Named shared callbacks keep their borrowed overloads. `mut_ref` retains an
 original mutable receiver after success or failure. The same exact pair

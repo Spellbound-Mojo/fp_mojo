@@ -1,5 +1,5 @@
 """Native loop scheduling, shared by the functional control-flow facades."""
-from fp._internal.errors import _ErrorCompatible, _propagate_error
+from fp._internal.errors import _ErrorCompatible, _forward, _propagate_error
 
 
 def _while[A: Movable & Deinitable, P: AnyType, F: AnyType,
@@ -12,18 +12,18 @@ def _while[A: Movable & Deinitable, P: AnyType, F: AnyType,
     # The last application boundary keeps its native read convention.
     var p = Pointer(to=predicate)
     var f = Pointer(to=body)
-    while True:
-        var again: Bool
+
+    # _forward borrows both arguments. The body must consume the carry
+    # and propagate its admitted error through the same loop error type.
+    def advance(receiver: F, var item: A) raises E -> A:
         try:
-            again = test(value, p[])
+            return step(receiver, item^)
         except error:
             _propagate_error[E](error^)
-        if not again:
-            return value^
-        try:
-            value = step(f[], value^)
-        except error:
-            _propagate_error[E](error^)
+
+    while _forward[E](test, value, p[]):
+        value = advance(f[], value^)
+    return value^
 
 
 def _indexed[A: Movable & Deinitable, C: AnyType, E: Movable & Deinitable,

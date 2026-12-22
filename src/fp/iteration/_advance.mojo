@@ -38,10 +38,11 @@ def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S
 
 
 def _output_list[T: Movable & Deinitable, U: Movable & Deinitable, E: AnyType,
-                 S: Movable & Deinitable](source: S) -> List[U]:
-    # A failing projection may stop at the first element of a large range.
+                 S: Movable & Deinitable](source: S, *, count: Optional[Int] = None) -> List[U]:
+    # An indexed scan knows its validated count even without an input.
+    # A raising step may stop at the first element of a large range.
     comptime if E == Never:
-        return List[U](capacity=_collection_size[T](source))
+        return List[U](capacity=count.value() if count else _collection_size[T](source))
     else:
         return List[U]()
 

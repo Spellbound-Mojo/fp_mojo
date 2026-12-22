@@ -143,16 +143,56 @@ def loops() raises:
     assert_equal(fori_loop(Int.max - 1, Int.max, add_index, 0), Int.max - 1)
 
 
+def while_callbacks() raises:
+    var tested = List[Int]()
+    def predicate(value: Int) {mut tested} -> Bool:
+        tested.append(value)
+        return below(value)
+
+    var calls = 0
+    def body(var value: Int) raises Int {mut calls} -> Int:
+        calls += 1
+        if calls == 2:
+            raise value
+        return value + calls
+
+    # The empty loop must not run the body. Resume at call 3 after failure.
+    var empty: Int
+    try:
+        empty = while_loop(predicate, body, 4)
+    except:
+        raise Error("unexpected error on an empty while_loop")
+    assert_equal(empty, 4)
+    var caught = False
+    try:
+        _ = while_loop(predicate, body, 0)
+    except error:
+        assert_equal(error, 1)
+        caught = True
+    assert_true(caught)
+    var resumed: Int
+    try:
+        resumed = while_loop(predicate, body, 0)
+    except:
+        raise Error("unexpected error after resuming while_loop")
+    assert_equal(resumed, 7)
+    assert_equal(calls, 4)
+    assert_equal(tested, [4, 0, 1, 0, 3, 7])
+
+
 def scans() raises:
     var xs: List[Int] = [1, 2, 3]
     var result = scan(emit, 0, xs^)
     assert_equal(result[0], 6)
     assert_equal(len(result[1]), 3)
+    var reserved = List[Int](capacity=3).capacity()
+    assert_equal(result[1].capacity(), reserved)
     assert_equal(result[1][0], 1)
     assert_equal(result[1][1], 3)
     assert_equal(result[1][2], 6)
     var reversed = scan[unroll=2](emit, 0, iter(range(1, 4)), reverse=True, length=3)
     assert_equal(reversed[0], 6)
+    assert_equal(reversed[1].capacity(), reserved)
     assert_equal(reversed[1][0], 6)
     assert_equal(reversed[1][1], 5)
     assert_equal(reversed[1][2], 3)
@@ -163,10 +203,23 @@ def scans() raises:
     assert_equal(full[1][2], 6)
     var absent = scan(no_input, 7, length=3, reverse=True)
     assert_equal(absent[0], 10)
+    assert_equal(absent[1].capacity(), reserved)
     assert_equal(absent[1][0], 9)
     assert_equal(absent[1][2], 7)
     var constant = scan[static_length=3, unroll=0](no_input, 7)
     assert_equal(constant[0], 10)
+    assert_equal(constant[1].capacity(), reserved)
+    # A potentially failing step grows the List on demand, even on success.
+    var growing = List[Int]()
+    for i in range(7, 10):
+        growing.append(i)
+    var checked: Tuple[Int, List[Int]]
+    try:
+        checked = scan(checked_no_input, 7, length=3)
+    except:
+        raise Error("unexpected failure in a valid scan")
+    assert_equal(checked[1], growing)
+    assert_equal(checked[1].capacity(), growing.capacity())
     var values: List[Int] = [1, 2, 3]
     var structured = scan[Int](Emit(), 0, values^)
     assert_equal(structured[0], 6)
@@ -232,4 +285,5 @@ def scans() raises:
 
 def main() raises:
     loops()
+    while_callbacks()
     scans()
