@@ -3,10 +3,8 @@
 Pipelines provide a fluent, type-safe interface for transforming values step by step.
 Start with `pipeline(value)`, chain arbitrary operations, and finish with `.get()`
 or a recovery terminal. Plain functions, capturing closures, and library callables
-compose naturally without manual adapters or stage limits. This tutorial uses
-FP Mojo 1.0.2 on Mojo 1.2.0; review [installation](../start/installation.md) and
-[ownership and errors](../start/ownership.md) for prerequisite toolchain setup and
-ownership rules.
+compose naturally without manual adapters or stage limits. This tutorial uses FP Mojo 1.0.3 on Mojo 1.3.0; see [Installation](../start/installation.md) and
+[Ownership and errors](../start/ownership.md) for setup and ownership basics.
 
 <a id="run-a-pipeline-over-a-list"></a>
 <a id="use-combinators-for-collection-stages"></a>
@@ -20,9 +18,9 @@ project and sum in one pass. The same operations have lazy counterparts on
 
 <!-- example: docs/examples/combinators.mojo -->
 
-The eager chain keeps `3`, `4` and `5`, computes their squared sum as `50`, and
-formats the result with `.then(report)`. Each eager stage completes before the
-next starts. The lazy chain retains an iterator until `.sum_by(square)` consumes
+The eager chain keeps `3`, `4`, and `5`, computes their squared sum as `50`, and
+formats the result with `.then(report)`. Each eager stage finishes before the
+next starts. The lazy chain keeps an iterator until `.sum_by(square)` consumes
 it. `filter_not(positive)` keeps the two negative values instead.
 
 The [API guide](../start/choosing-api.md) compares eager collection work, lazy
@@ -33,8 +31,9 @@ fit when a direct function call suits the surrounding algorithm.
 For a list literal, put its element type on the pipeline:
 `pipeline[List[Int]]([1, 2, 3]).map(square).get()`. Empty lists use the same form:
 `pipeline[List[Int]]([])`. A named List already carries its type, so
-`pipeline(values^)` needs no type arguments. Mojo 1.2 leaves a bare call such
-as `pipeline([1, 2])` ambiguous between List and the default Array literal.
+`pipeline(values^)` needs no type arguments. Without a type bracket, Mojo leaves
+a bare literal like `pipeline([1, 2])` ambiguous between a `List` and a literal
+sequence.
 
 For an Array, `.elements()` selects element mapping and preserves its fixed
 length. The Array of three integers becomes another Array of three integers.
@@ -82,19 +81,19 @@ Each stage's input and output types are inferred.
 Call `.raising[MyError]()` before native closures that can raise that type.
 A raising plain function selects its own error when none is selected yet, so
 `pipeline(text).then(parse_cents).then(closure)` needs no `.raising` when
-`parse_cents` is a plain function; later stages see that error and a different
-one is rejected. Closures cannot select it: inferring a closure's error crashes
-Mojo 1.2 on a wrong argument convention.
+`parse_cents` is a plain function; later stages inherit that error type, and a
+different one is rejected. Raising closures cannot infer their error type on
+their own, so call `.raising[MyError]()` once before the first raising closure.
 The example selects `PriceError` once and keeps it across all ten stages.
-Pure callbacks and callbacks declaring `raises Never` remain non-raising.
-If `parse_cents` raises, later stages do not run and the caller receives the
-same `PriceError`. Library callables retain their declared error types.
+Pure callbacks and callbacks declaring `raises Never` stay non-raising.
+If `parse_cents` raises, later stages don't run and you catch the exact
+`PriceError`. Library callables keep their own declared error types.
 
 A stored `Result.Err` is separate from a raised error. Result mapping and bind
 skip a stored failure; a whole-value `.then(...)` can inspect it. Finish a Result
 with `.value_or(on_err)` for error-dependent recovery, `.get_or(value)` for an
-available default, `.get_or_else(factory)` for a lazy default, or `.to_optional()` to retain only success. These return the
-plain value or Optional directly. To propagate a stored error as a native
+available default, `.get_or_else(factory)` for a lazy default, or `.to_optional()`
+to keep only success. These return the plain value or `Optional` directly. To propagate a stored error as a native
 exception, finish with `.raise_on_err()`; its raised type comes from the Result.
 See [Results and recovery](results.md).
 
@@ -124,7 +123,7 @@ The same target inference applies to the other Pipeline traversal methods:
 
 | Call | Result on success |
 |---|---|
-| `traverse_tap(effect)` | Run effects while retaining the original payloads |
+| `traverse_tap(effect)` | Run effects while keeping the original payloads |
 | `filter_effect(predicate)` | Keep payloads whose effect returns True |
 | `traverse_filter(transform)` | Transform into effectful Optionals, keeping present values |
 | `flat_traverse(transform)` | Transform into effectful collections and flatten the inner source shape |
@@ -153,7 +152,7 @@ Optional inside its effect; `.raise_on_err()` propagates a stored Result error
 and leaves that Optional answer intact.
 
 Explicit `[Target]` bindings select another Monad policy or an erased layer.
-Declared Reader, State, Writer and IO recipes supply their target family.
+Declared Reader, State, Writer, and IO recipes provide their target family automatically.
 Native callback errors still use the pipeline's selected error type.
 See [effectful queries and folds](../reference/functions.md#select-family-and-native-errors-before-callbacks)
 for source consumption, empty answers and the explicit fold interfaces.
@@ -241,8 +240,8 @@ For numeric payloads, `.sum_effect()` also selects the combining rule for you.
 Use `.get_or(value)` to finish an Optional or Result pipeline with an already
 available default: `.get_or(0)` needs no callback or type arguments. The payload
 type guides literal conversion, so a Float64 payload can also use `.get_or(0)`.
-Both the carrier and the supplied default are consumed, including destruction
-of an unused default. The returned payload retains its exact type and origins.
+Both the pipeline and the default value are consumed (an unused default is
+destroyed). The returned payload keeps its exact type and origins.
 
 <!-- example: docs/examples/value_defaults.mojo -->
 
@@ -264,7 +263,7 @@ This follows Cats Option's `getOrElse`, with Mojo's explicit zero-argument
 factory. The factory must return exactly the payload type, including origins.
 Nested Optionals stay nested in that payload: a present empty inner Optional
 skips the default. Select native errors with `.raising[MyError]()` as for other
-pipeline callbacks. Library factories retain their declared errors and are
+pipeline callbacks. Library factories keep their declared errors and are
 consumed, including cleanup when skipped; native captured factories are borrowed.
 
 ## Map sequence elements
@@ -322,8 +321,8 @@ pricing and formatting stages. Calling the resulting `combined(2, 3)` produces
 `"price=18!"`. The new first stage determines the entry arguments; the saved
 chain keeps its result type.
 
-Use `chain^` when transferring its stages to an operation. A deferred operation
-retains a borrowed chain until it runs or is discarded. Mutable and
+Use `chain^` to transfer its stages into an operation. A deferred operation
+keeps a borrowed chain alive until it runs or is discarded. Mutable and
 consuming-only chains still require ownership; they are not implicitly shared.
 
 Unary `partial` values support the same reuse: bind a prefix once, then pass the

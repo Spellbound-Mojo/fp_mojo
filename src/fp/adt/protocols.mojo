@@ -101,10 +101,10 @@ trait CaseList:
 
     @staticmethod
     def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:
-        """Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline.
+        """Borrow constructor `i` immutably from a struct `owner` that stores `Subject` inline.
 
         Parameters:
-            T: The owning struct type storing a `Self.Subject` field inline.
+            T: The owning struct type storing a `Subject` field inline.
             o: The immutable origin of the `owner` borrow.
             i: The constructor's position.
 
@@ -229,10 +229,10 @@ struct Cases[*Ts: Value](CaseList):
     @staticmethod
     @always_inline
     def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]:
-        """Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline.
+        """Borrow constructor `i` immutably from a struct `owner` that stores `Subject` inline.
 
         Parameters:
-            T: The owning struct type storing a `Self.Subject` field inline.
+            T: The owning struct type storing a `Subject` field inline.
             o: The immutable origin of the `owner` borrow.
             i: The constructor's position.
 
@@ -336,7 +336,7 @@ trait SumView:
         """Return the declaration-order index of the active constructor.
 
         Returns:
-            The zero-based index of the active constructor in `Self.Cases`.
+            The zero-based index of the active constructor in `Cases`.
         """
         ...
 
@@ -345,7 +345,7 @@ trait SumView:
 
         Parameters:
             o: The immutable origin of the borrow.
-            i: The constructor's declaration-order index in `Self.Cases`.
+            i: The constructor's declaration-order index in `Cases`.
 
         Returns:
             An immutable reference to the stored constructor.
@@ -380,9 +380,9 @@ trait InductiveUnion(SumView):
     `Copyable` nor `Data.Layer[R]`, so ordinary move-only recursive sums using
     `Indirect[Self]`, uniquely-owned `Box`-style handles, and `Node[F]` can all
     conform directly. Compile-time reflection discovers structural children in
-    fields of type `Self.Child`, `List[Self.Child]`, and `Optional[Self.Child]`,
+    fields of type `Child`, `List[Child]`, and `Optional[Child]`,
     and borrows each child via `ChildHandle.deref` (requiring
-    `Self.Child.Target == Self`).
+    `Child.Target == Self`).
     """
 
     comptime Child: ChildHandle

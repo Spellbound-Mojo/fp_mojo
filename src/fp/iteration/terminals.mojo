@@ -107,7 +107,7 @@ def first[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V
         source: The source, consumed at its current position.
 
     Returns:
-        Optional[downcast[_Source[V].Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.
+        An `Optional` element with the ownership, timing and empty-input behavior described above.
     """
     comptime if _array_source[V]():
         comptime T = downcast[_Source[V].Element, Movable & Deinitable]
@@ -130,7 +130,7 @@ def last[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V]
         source: The source, consumed at its current position.
 
     Returns:
-        Optional[downcast[_Source[V].Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.
+        An `Optional` element with the ownership, timing and empty-input behavior described above.
     """
     return _map_accumulate[V, Identity[downcast[_Source[V].Element, Movable & Deinitable]], _Last[downcast[_Source[V].Element, Movable & Deinitable]], Never](Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^, Optional[downcast[_Source[V].Element, Movable & Deinitable]]())
 
@@ -209,7 +209,7 @@ def to_non_empty_list[V: Movable & Deinitable](var source: V) -> Optional[NonEmp
         source: The source, consumed at its current position.
 
     Returns:
-        Optional[NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]]] with the ownership, timing and empty-input behavior described above.
+        An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.
     """
     return NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]].from_list(collect_list[T=downcast[_Source[V].Element, Movable & Deinitable]](source^))
 

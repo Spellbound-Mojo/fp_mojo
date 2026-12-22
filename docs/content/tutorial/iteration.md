@@ -57,13 +57,13 @@ them with `project^`. A present Result error is an ordinary output, not a
 failure of iteration.
 
 The method names and callback arguments match the free functions, with the
-source supplied by the receiver. For example, `stream^.fold_left(step, initial)`
+source coming from the receiver. For example, `stream^.fold_left(step, initial)`
 and `stream^.reduce(step, initial=initial)` preserve the existing fold contracts.
 `scan_left` still yields the initial snapshot before reading the source.
 The free functions remain available, and `to_list()` and `collect_list()` are
 the same consuming operation.
 
-Plain functions, closures and library callables retain their existing
+Plain functions, closures, and library callables keep their existing
 constraints. Move a closure with owned state into a lazy method with
 `callback^`. Generic raising terminal wrappers pass the error explicitly,
 as in `stream^.fold_left[E=E](step, initial^)`.
@@ -172,7 +172,7 @@ use.
 On the pinned compiler, keep the `T`/`U` and `A`/`T` callback parameter names
 and the minimal constraints shown here. Separate wrappers compose at a concrete
 call site, but a single generic factory that combines a map and a scan loses
-callback metadata on Mojo 1.1, so keep them in separate wrappers. See
+callback metadata in Mojo, so keep them in separate wrappers. See
 [native Mojo boundaries](../architecture/native-boundaries.md#generic-code).
 
 ## Return filtering adapters

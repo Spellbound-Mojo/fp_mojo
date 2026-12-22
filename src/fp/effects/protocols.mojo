@@ -909,7 +909,7 @@ trait Temporal(Concurrent, Timing):
         """Wait for a duration measured from when the program reaches it.
 
         Args:
-            duration: The duration.
+            duration: Non-negative time to wait before resuming.
 
         Returns:
             A unit carrier.

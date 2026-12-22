@@ -155,7 +155,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             n: The native take/drop count; non-positive counts retain standard behavior.
 
         Returns:
-            Iter[_TakeIterator[Self.I]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_std_take(_OwnedSource(self._iterator^), n))
 
@@ -169,7 +169,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             n: The native take/drop count; non-positive counts retain standard behavior.
 
         Returns:
-            Iter[_DropIterator[Self.I]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_std_drop(_OwnedSource(self._iterator^), n))
 
@@ -183,7 +183,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             start: The first native Int index; defaults to zero.
 
         Returns:
-            Iter[_Enumerate[Self.I]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_std_enumerate(_OwnedSource(self._iterator^), start=start))
 
@@ -202,7 +202,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             others: Additional sources, consumed without restarting iterators.
 
         Returns:
-            Iter[_ZipIterator[MutUntrackedOrigin, *_NativeTail[Self.I, *Ss]]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_native_zip(self._iterator^, *others^))
 
@@ -221,7 +221,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             others: Additional sources, consumed without restarting iterators.
 
         Returns:
-            Iter[_ChainedIterator[*_NativeTail[Self.I, *Ss]]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_native_chain(self._iterator^, *others^))
 
@@ -236,7 +236,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_take_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
@@ -251,7 +251,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_drop_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
@@ -273,7 +273,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_zip_with(self._iterator^, other^, function))
 
@@ -307,7 +307,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             start: The first native Int index; defaults to zero.
 
         Returns:
-            Iter[IndexedMapIterator[T, R, Self.I, def(var Int, var T) thin -> R]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_map_with_index(self._iterator^, function, start=start))
 
@@ -340,7 +340,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            Iter[TakeWhileIterator[T, Self.I, def(T) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_take_while(self._iterator^, predicate))
 
@@ -373,7 +373,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            Iter[DropWhileIterator[T, Self.I, def(T) thin -> Bool]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_drop_while(self._iterator^, predicate))
 
@@ -401,7 +401,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         input; count visits every element even when bounds give its length.
 
         Returns:
-            Optional[downcast[Self.I.Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.
+            An `Optional` element with the ownership, timing and empty-input behavior described above.
         """
         return _first(self._iterator^)
 
@@ -414,7 +414,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         input; count visits every element even when bounds give its length.
 
         Returns:
-            Optional[downcast[Self.I.Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.
+            An `Optional` element with the ownership, timing and empty-input behavior described above.
         """
         return _last(self._iterator^)
 
@@ -427,7 +427,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         input; count visits every element even when bounds give its length.
 
         Returns:
-            Bool with the ownership, timing and empty-input behavior described above.
+            `Bool` with the ownership, timing and empty-input behavior described above.
         """
         return _is_empty(self._iterator^)
 
@@ -440,7 +440,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         input; count visits every element even when bounds give its length.
 
         Returns:
-            Int with the ownership, timing and empty-input behavior described above.
+            `Int` with the ownership, timing and empty-input behavior described above.
         """
         comptime assert conforms_to(Self.I.Element, Deinitable)
         return _count(self^)
@@ -461,7 +461,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             value: The comparison value, borrowed for the duration of the terminal.
 
         Returns:
-            Bool with the ownership, timing and empty-input behavior described above.
+            `Bool` with the ownership, timing and empty-input behavior described above.
         """
         return _contains(self._iterator^, value)
 
@@ -474,7 +474,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         input; count visits every element even when bounds give its length.
 
         Returns:
-            Optional[NonEmptyList[downcast[Self.I.Element, Movable & Deinitable]]] with the ownership, timing and empty-input behavior described above.
+            An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.
         """
         return _to_non_empty_list(self._iterator^)
 
@@ -490,7 +490,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             S: The explicit Semigroup; no identity value is required.
 
         Returns:
-            Optional[S.Value] with the ownership, timing and empty-input behavior described above.
+            An `Optional` element with the ownership, timing and empty-input behavior described above.
 
         Raises:
             The exact admitted callback or combination error; Never when non-raising.
@@ -516,7 +516,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            Int with the ownership, timing and empty-input behavior described above.
+            `Int` with the ownership, timing and empty-input behavior described above.
 
         Raises:
             The exact admitted callback or combination error; Never when non-raising.
@@ -557,7 +557,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            NoneType with the ownership, timing and empty-input behavior described above.
+            `NoneType` with the ownership, timing and empty-input behavior described above.
 
         Raises:
             The exact admitted callback or combination error; Never when non-raising.
@@ -599,7 +599,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            M.Value with the ownership, timing and empty-input behavior described above.
+            `M.Value` with the ownership, timing and empty-input behavior described above.
 
         Raises:
             The exact admitted callback or combination error; Never when non-raising.
@@ -639,7 +639,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            PartitionBranches[T, Self.I, def(T) thin -> Bool, P] with the ownership, timing and empty-input behavior described above.
+            A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.
         """
         return _partition[T=T](self._iterator^, predicate, buffer=buffer^)
 
@@ -677,7 +677,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            PartitionMapBranches[T, U, Self.I, def(var T) thin -> U, P] with the ownership, timing and empty-input behavior described above.
+            A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.
         """
         return _partition_map[T=T, U=U](self._iterator^, function, buffer=buffer^)
 
@@ -714,7 +714,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            UnzipBranches[A, B, Self.I, P] with the ownership, timing and empty-input behavior described above.
+            An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.
         """
         return _unzip[A, B](self._iterator^, buffer=buffer^)
 
@@ -734,7 +734,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             other: The second source, consumed at its current position.
 
         Returns:
-            Iter[AlignIterator[A, B, Self.I, _Source[W]]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_align[A=A, B=B](self._iterator^, other^))
 
@@ -754,7 +754,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             other: The second source, consumed at its current position.
 
         Returns:
-            Iter[PadZipIterator[A, B, Self.I, _Source[W]]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_pad_zip[A=A, B=B](self._iterator^, other^))
 
@@ -777,7 +777,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            Iter[AlignWithIterator[A, B, U, Self.I, _Source[W], def(var T) thin -> U]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_align_with[A=A, B=B, T=T, U=U](self._iterator^, other^, function))
 
@@ -814,7 +814,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             initial: The initial carry, consumed.
 
         Returns:
-            Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, function))
 
@@ -855,7 +855,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
             initial: The initial carry, consumed.
 
         Returns:
-            Tuple[A, List[Y]] with the ownership, timing and empty-input behavior described above.
+            A lazy `Tuple` with the ownership, timing and empty-input behavior described above.
 
         Raises:
             The exact admitted callback or combination error; Never when non-raising.

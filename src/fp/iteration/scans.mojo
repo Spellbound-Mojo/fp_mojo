@@ -73,7 +73,7 @@ def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Dein
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R] with the ownership, timing and empty-input behavior described above.
+        A lazy `ScanMapIterator` with the ownership, timing and empty-input behavior described above.
     """
     return ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R](function, initial^, _source(source^), False, False)
 
@@ -116,7 +116,7 @@ def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        Tuple[A, List[Y]] with the ownership, timing and empty-input behavior described above.
+        A lazy `Tuple` with the ownership, timing and empty-input behavior described above.
 
     Raises:
         The exact admitted callback or combination error; Never when non-raising.

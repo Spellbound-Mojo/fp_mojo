@@ -6,11 +6,11 @@ and Tokio: suspended `IO` effects, `Resource` management, coordination primitive
 (`Ref`, `Deferred`, `Queue`, `Semaphore`), cancelable lightweight fibers, parallel
 combinators (`both`, `race`), and virtual timers.
 
-FP Mojo 1.0.2 is qualified with Mojo 1.2.0 across 64-bit Linux and macOS arm64.
-By default on 64-bit Linux, the runtime schedules fibers in parallel across a
-multi-threaded work-stealing pool with one worker thread per logical processor;
-on macOS, single-core environments, or for deterministic virtual-time testing,
-the current-thread executor processes fibers cooperatively without thread hopping
+FP Mojo 1.0.3 targets Mojo 1.3.0 (verified on 64-bit Linux; published FP Mojo 1.0.2 targets Mojo 1.2.0 across 64-bit Linux and macOS arm64).
+By default on multi-core hosts, the runtime schedules fibers in parallel across a
+work-stealing pool with one worker thread per logical processor;
+on single-core hosts, or for deterministic virtual-time testing,
+the current-thread executor runs fibers cooperatively without thread hopping
 (see [run programs on a runtime](#run-programs-on-a-runtime)).
 
 Async callbacks must yield promptly. Synchronous CPU computation can be embedded
@@ -25,7 +25,7 @@ Import application types from `fp.effects.async_runtime`, preferably as `ar`
 when the synchronous `fp.effects.IO` family is also in scope. Custom leaf and
 scoped-body contracts live in `fp.effects.async_runtime.protocols`. Canonical
 `Outcome`, `EffectFailure`, `ExitCase`, `CancellationToken`, and `Permit` stay
-in `fp.effects`; `pipeline` and `tail_rec_m` retain their existing import paths.
+in `fp.effects`; `pipeline` and `tail_rec_m` keep their existing import paths.
 See the [application reference](../reference/effects.async_runtime.md) and
 [extension reference](../reference/effects.async_runtime.protocols.md).
 
@@ -487,7 +487,7 @@ Code that keeps unsynchronized sharing can run on the current-thread profile,
 which runs every fiber of the root on one thread, one setting away from the
 work-stealing default: `config.profile = Profile.current_thread()`.
 
-**What the compiler checks.** Mojo 1.2 has no `Send` or `Sync`, so the library
+**What the compiler checks.** Mojo has no `Send` or `Sync` traits yet, so the library
 checks only what reflection can see. Every payload erased into an `IO`, a
 fiber or a coordination owner passes one check: it is rejected when its field
 tree reaches a raw or borrowed `Pointer` through a struct that does not

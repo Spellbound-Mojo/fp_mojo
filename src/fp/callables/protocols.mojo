@@ -46,7 +46,7 @@ trait Unary(UnaryContract, Movable, Deinitable):
             arg: The argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -65,7 +65,7 @@ trait MutableUnary(UnaryContract, Movable, Deinitable):
             arg: The argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -83,7 +83,7 @@ trait OnceUnary(UnaryContract, Movable, Deinitable):
             arg: The argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -114,7 +114,7 @@ trait Binary(BinaryContract, Movable, Deinitable):
             second: The second argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -134,7 +134,7 @@ trait MutableBinary(BinaryContract, Movable, Deinitable):
             second: The second argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -153,7 +153,7 @@ trait OnceBinary(BinaryContract, Movable, Deinitable):
             second: The second argument, consumed.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -176,7 +176,7 @@ trait Thunk(ThunkContract, Movable, Deinitable):
         The receiver is borrowed, so the value can be called again.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -192,7 +192,7 @@ trait MutableThunk(ThunkContract, Movable, Deinitable):
         and the value can be called again.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -207,7 +207,7 @@ trait OnceThunk(ThunkContract, Movable, Deinitable):
         The call consumes the receiver.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Error`, the callable's own error type; nothing when it is `Never`.
@@ -242,7 +242,7 @@ trait BorrowCallable(BorrowCallContract, Movable, Deinitable):
             payload: The argument, borrowed for the call.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Failure`, the callable's own error type; nothing when it is `Never`.
@@ -284,7 +284,7 @@ trait BorrowOnceCallable(BorrowCallContract, Movable, Deinitable):
             payload: The argument, borrowed for the call.
 
         Returns:
-            The result.
+            The value returned by the callable.
 
         Raises:
             `Failure`, the callable's own error type; nothing when it is `Never`.

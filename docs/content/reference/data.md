@@ -1,311 +1,148 @@
 # fp.data
 
-`fp.data` provides `NonEmptyList` and three sum types: `Result` for success or failure,
-`Ior` for values with optional diagnostics, and `ControlFlow` for continuing or stopping a fold. Use `Capture[E]` and `raise_on_err`
-to convert between native exceptions and stored failures. Bind operands with
-`args`, `borrow`, `mutable`, `take` and `kwargs` before `run(callback)`. The
-[results tutorial](../tutorial/results.md) introduces these operations with a
-complete program.
+`fp.data` gives you algebraic data containers for handling errors, warnings,
+early exits, and guaranteed non-empty lists without heap indirection:
+`Result[T, E]`, `Ior[E, A]`, `ControlFlow[B, C]`, and `NonEmptyList[T]`. It
+also provides `Capture[E]` and `raise_on_err` to bridge cleanly between Mojo's
+native `raises` exceptions and stored `Result` values.
 
-<!-- api: data -->
+```text
+from fp.data import (
+    Result, Ok, Err, ok, err, raise_on_err, collect_results,
+    Capture, NonEmptyList, Ior, Left, Right, Both, ControlFlow, Continue, Break,
+)
+```
 
-## Construct a Result
+For a step-by-step introduction, follow the
+[Results and recovery tutorial](../tutorial/results.md).
 
-`ok[E](value)` infers T and returns `Result[T, E]`; `err[T](error)` infers E
-and returns the same complete type. Both consume the payload without copying
-or raising it. The other side's type is explicit. See the
-[constructor example](../tutorial/results.md#construct-a-result-with-one-type-argument).
+## Quick lookup
 
-`Ok(value)` and `Err(error)` remain the case constructors for typed returns and
-pattern matching. Their existing implicit conversions are unchanged.
+| What you want to do | Use |
+|---|---|
+| Represent a success (`Ok`) or stored failure (`Err`) | [`Result`](#Result), [`Ok`](#Ok), [`Err`](#Err), [`ok`](#ok), [`err`](#err) |
+| Transform, chain, or recover a `Result` | [`Result.map`](#Result.map), [`Result.flat_map`](#Result.flat_map), [`Result.recover`](#Result.recover), [`Result.or_else`](#Result.or_else) |
+| Extract a `Result` value or raise its stored error | [`Result.get_or`](#Result.get_or), [`Result.get_or_else`](#Result.get_or_else), [`Result.value_or`](#Result.value_or), [`Result.fold`](#Result.fold), [`Result.raise_on_err`](#Result.raise_on_err) |
+| Catch a raising native function/closure into a `Result` | [`Capture`](#Capture) (`.args`, `.borrow`, `.mutable`, `.take`, `.kwargs`, `.run`, `.stateful`) |
+| Collect a sequence of `Result`s, stopping at the first `Err` | [`collect_results`](#collect_results) |
+| Guarantee at least one element in a list (great for error lists) | [`NonEmptyList`](#NonEmptyList) |
+| Carry a value alongside non-fatal warnings | [`Ior`](#Ior), [`Left`](#Left), [`Right`](#Right), [`Both`](#Both) |
+| Signal continue vs. early exit in folds and `tail_rec_m` | [`ControlFlow`](#ControlFlow), [`Continue`](#Continue), [`Break`](#Break) |
 
-## Extract a Result value
+## Working with Result
 
-`value_or(on_err)` consumes an error to compute a plain `T`.
-`get_or(default_value)` uses an already evaluated default, consuming it even on success.
-`get_or_else(make_default)` calls its zero-argument factory only on `Err`.
-`to_optional()` moves a success into native `Optional[T]`, discarding errors.
-These Cats-inspired operations are also terminal methods on `pipeline(result)`;
-they return the value directly. See [finishing with a value](../tutorial/results.md#finish-with-a-value)
-for lazy defaults, ownership and native error selection.
+- **Constructing:** Use `Ok(v)` / `Err(e)` whenever the target `Result[T, E]`
+  type is known (such as a function return). When only one side's type is known,
+  use `ok[E](value)` or `err[T](error)` to build the full `Result[T, E]` without
+  spelling both type arguments (see
+  [Construct a Result](../tutorial/results.md#construct-a-result-with-one-type-argument)).
+- **Transforming & sequencing:** `map`, `flat_map`, `flatten`, `fill`, `void`,
+  `tuple_left`, `tuple_right`, `flat_tap`, `flat_pair_with`, `before`, and
+  `followed_by` all consume the `Result` without copying payloads. On `Err`,
+  callbacks are skipped and the error passes through unchanged.
+- **Extracting values:**
+  - `get_or(default)` returns the success or an already-evaluated default (consuming the default even on `Ok`).
+  - `get_or_else(factory)` calls a zero-argument factory only on `Err`.
+  - `value_or(on_err)` computes a replacement `T` from the error.
+  - `to_optional()` moves `Ok` into `Optional[T]` and discards `Err`.
+  - `swap()` flips `Result[T, E]` to `Result[E, T]` (combine with `.to_optional()` to inspect only the error).
+  - `raise_on_err()` returns `T` or raises the exact stored `E` (see [Finish with a value](../tutorial/results.md#finish-with-a-value)).
+- **Stored errors stay separate from raised errors:** A native exception raised
+  inside a `Result` callback propagates immediately as a native error—it never
+  turns into `Err`.
 
-`get_or_else(factory)` borrows a named shared `Thunk`, so the same lazy
-factory can serve several Results or Optional pipelines. A moved or temporary
-factory is consumed, including disposal when skipped. Use `mut_ref(factory)`
-to retain mutable state; receiver selection stays explicit in the argument.
+### Reuse Result predicates and observers { #reuse-result-predicates-and-observers }
 
-`value_or(handler)`, `recover(handler)` and `or_else(handler)` also borrow
-reusable shared Kleisli handlers without copying their captures. They run only
-on `Err`; a successful value skips the handler. Passing `handler^` instead
-transfers ownership, including disposal when the handler is skipped.
-`recover_if(predicate, handler)` and `or_else_if(predicate, handler)` reuse
-these handlers for matching errors. Their predicate borrows the stored error,
-and a nonmatch retains it without calling the handler.
-
-`map_err`, `map_both`, `redeem` and `redeem_with` also borrow named shared
-chains. Two-handler methods accept any mix of chains and native functions.
-Exactly one handler runs for the original outcome; a returned failure or a
-native raise never invokes the other handler.
-
-`raise_on_err()` returns the success or raises the stored error with its exact
-type. This also finishes a Result pipeline directly; it consumes the carrier
-without copying its payload.
-
-`swap()` exchanges Ok and Err and returns `Result[E, T]`. It also chains on
-`pipeline(result^)`, retaining the native error setting. Combine it with
-`to_optional()` to keep only the error; see [working with the error as a value](../tutorial/results.md#work-with-the-error-as-a-value).
-
-## Replace or discard a success
-
-`result^.fill(value)` returns `Result[U, E]`, inferring U from the replacement.
-`result^.void()` returns `Result[NoneType, E]`. An Err passes through unchanged;
-neither method raises it. Both consume the Result without copying, and `fill`
-also consumes its eagerly evaluated replacement, destroying it on Err. The
-output preserves the exact value and error origins, including move-only state.
-
-These direct methods follow the same mapping path as Pipeline replacement and
-discarding. `fill` is the library's spelling of Cats `Functor.as`; `void` is
-replacement with None. See [replacing or discarding a successful value](../tutorial/results.md#replace-or-discard-a-successful-value)
-for the executable example and eager evaluation rules.
-
-## Attach a value to a success
-
-`result^.tuple_left(value)` returns `Result[Tuple[U, T], E]` and
-`result^.tuple_right(value)` returns `Result[Tuple[T, U], E]`. The attachment
-type is inferred. Both consume the source and attachment without copying;
-move-only payloads and attachments are supported. An Err stays stored and
-destroys the eagerly evaluated attachment. All three types retain their
-original origins.
-
-These methods follow Cats `Functor.tupleLeft` and `tupleRight`, delegating to
-the same mapping callback as Pipeline attachment. Use `product` to combine
-two carriers; tuple attachment adds an ordinary value to one carrier.
-
-## Flatten a nested Result
-
-`nested^.flatten()` removes one layer from `Result[Result[T, E], E]`, returning
-`Result[T, E]`. An outer error passes through; on outer success, the inner
-Result is returned as it is. The method consumes the nested value without
-copying payloads or raising stored errors. No callback or type annotation is
-needed at the call.
-
-This follows [Cats `FlatMap.flatten`](https://typelevel.org/cats/api/cats/FlatMap.html).
-Both layers must use the same complete error type, including origins; use
-`map_err` explicitly when they differ. Borrowed values and errors retain their
-original owners. `pipeline(nested^).flatten()` remains available for a fluent
-continuation. When applying a function that already returns a Result,
-`flat_map(function)` avoids constructing the extra layer in the first place.
-
-## Reuse Result predicates and observers
-
-Bind a native predicate or observer with `partial`, then pass it by name to
-several operations. Direct Result and Pipeline Result methods borrow that stored
-callback: `.ensure`, `.tap_err`, `.flat_tap_err`, `.attempt_tap`,
-`.recover_if` and `.or_else_if` use their existing branch and error rules.
-A predicate or observer borrows its payload; recovery still consumes the
-matching stored error. See [callback reuse](../start/ownership.md#reuse-callbacks-by-name)
-for explicit moves and deferred lifetimes.
+Bind a predicate or observer with `partial` (or a shared `Kleisli` / `Thunk`)
+and pass it by name to `.ensure`, `.tap_err`, `.flat_tap_err`, `.attempt_tap`,
+`.recover_if`, `.or_else_if`, `.map_err`, `.map_both`, `.redeem`, or
+`.redeem_with`. Named shared handlers are borrowed without copying captures;
+pass `handler^` to transfer ownership instead. See
+[Reuse callbacks by name](../start/ownership.md#reuse-callbacks-by-name).
 
 <!-- example: docs/examples/reusable_result_handlers.mojo -->
 
-Selected pipelines, such as `pipeline[Family](value^).tap_err(observer)`, also
-retain named partials through the selected family's execution. Skipped branches
-do not invoke the callback or copy its bound arguments.
+### Fold a Result and choose what to keep { #fold-a-result-and-choose-what-to-keep }
 
-## Reuse an error context
-
-Construct `var capture = Capture[E]()` once, then use `capture.run(callback)`,
-`capture.args(...)`, `capture.borrow(...)`, `capture.mutable(...)`,
-`capture.take(...)`, `capture.kwargs(...)` and `capture.stateful(step, state)`.
-The context stores no arguments or callback state. Reuse it after successes
-and failures; each argument bundle still runs once, while stateful owns its
-repeated-call state. Pure callbacks retain Never even when E is another type.
-Type-level factories such as `Capture[E].args(...)` remain available.
-Prefer those type-level forms when using only argument factories: Mojo treats
-these factories as static calls, so a saved context used only through them
-still triggers an unused-variable warning. `run` and `stateful` use the saved
-context as an actual receiver.
-`args` accepts up to eight owned positional arguments; an all-owned bundle
-can also append operands with `take`. Mixed conventions and keyword calls
-support up to three positional operands.
-
-The owner returned by `stateful` is also a mutable unary library callable.
-Pass `mut_ref(owner)` to retain its updated state, or `owner^` to transfer it
-to an operation. Each call consumes an input and returns `Result[R, E]`;
-native errors are captured, so the callable itself raises `Never`. Existing
-`run(value)`, `state()` and `into_state()` methods keep the same behavior.
-
-Use `.map(mut_ref(owner))` to keep an outcome for each input, or
-`.traverse(mut_ref(owner))` to stop on the first Err and collect successes.
-The Result target is inferred. A failed call retains mutations already made
-to the state. An empty source does not call the function. A lazy map calls it
-only when pulled, and an abandoned owner releases its state without invoking
-the function. Native origin tracking keeps borrowed owners alive; sequential
-updates through `owner.run(...)` before a lazy pull are visible to that pull.
-
-This is an immediate native-state adapter. For a deferred program that threads
-state through composed effects, use [State](effects.md#program-against-a-selected-state).
-
-<!-- example: docs/examples/capture_context.mojo -->
-
-## Select a native argument convention
-
-`Capture` fixes each argument's native convention before the callback is
-matched, so no convention selector, adapter or callback-type binding is
-needed. Bind shared access with `borrow`, exclusive access with `mutable`,
-ownership with `take`, and several owned operands at once with `args`; native
-keyword packs follow with `kwargs`. See the
-[ownership and error contract](../tutorial/results.md#bind-arguments-before-the-callback).
-
-| Callback positional arguments | Call |
-|---|---|
-| None | `Capture().run(f)` |
-| One read-only resource | `Capture.borrow(value).run(f)` |
-| One `var` argument | `Capture.take(value^).run(f)` or `Capture.args(value^).run(f)` |
-| One `mut` argument | `Capture.mutable(value).run(f)` |
-| Mixed conventions | Chain them in order, for example `Capture.mutable(first).take(second^).run(f)` |
-| Then `var **kwargs: K` | Append `.kwargs(key=value)` before `run` |
-
-<!-- example: docs/examples/attempt_selectors.mojo -->
-
-`Capture.take(text^).run(length)` consumes the text and returns
-`Result[Int, Never]` for the pure callback. `Capture.take(3).mutable(balance)`
-binds an owned amount and the mutable balance in the order `deposit` declares
-them. `Capture.mutable(balance).kwargs(payment=20, fee=1).run(debit)` captures
-`debit`'s `String` error while the balance keeps the charges already applied.
-The callback is borrowed and called once. Binding does not copy arguments or
-captures, erase result or error types, or change when mutation becomes visible.
-An incompatible callback is rejected with an ordinary diagnostic.
-
-## Fold a Result and choose what to keep
+Use `fold(on_ok, on_err)` to borrow the active payload (leaving the `Result`
+intact) or `fold_owned(on_ok, on_err)` to move the payload into the chosen
+handler. Both accept plain functions, thin pointers, and shared, mutable
+(`mut_ref(...)`), or consuming library handlers in any combination.
+`fold_once` and `fold_owned_once` remain available when you want explicit
+single-use consumption of both handlers:
 
 <!-- example: docs/examples/result_once.mojo -->
 
-`Format` is a `OnceUnary` that owns its prefix. `value^.map(formatter^)` moves
-it in and calls it once, turning `Ok(12)` into `Ok("value 12")`.
-`fold_owned` consumes both temporary `Show` handlers and calls only the one for the
-`Ok` branch, which prints `used once: value 12`.
+## Capturing native raised errors with Capture
 
-Use `fold` to borrow the Result payload or `fold_owned` to move it into the
-selected handler. Either method accepts shared, mutable or consuming library
-handlers. Named shared handlers stay borrowed; moved or temporary handlers are
-consumed, including the one for the inactive branch. A consuming receiver takes
-priority for an owned handler, followed by mutable and shared invocation.
+`Capture[E]` converts an immediate raising call into `Result[R, E]`. Bind each
+argument's exact Mojo convention **before** passing the callback to `.run(...)`,
+so Mojo never needs explicit callback-type bindings or adapter wrappers.
 
-Pass `mut_ref(on_ok)` and `mut_ref(on_err)` to retain mutable state. The example
-folds `Ok(12)` this way, then prints handler counts `1 0`: only the success
-handler ran. Its borrowing fold leaves the source Result available afterward.
-You can mix a named shared handler with a moved or retained mutable handler:
-`shared` remains reusable across the two mixed library calls, which produce `12` and
-`22`. Errors and outputs retain their exact types and origins.
+### Select a native argument convention { #select-a-native-argument-convention }
 
-A plain function or stored thin function pointer can occupy either position
-beside a library handler. `fold_owned(double, shared)` doubles an `Ok` payload;
-`fold(mut_ref(on_ok), double)` doubles an `Err` payload while keeping the
-mutable success handler available. No adapter or explicit type argument is
-needed for these calls. To mix a capturing native callback with a library
-handler, use `BorrowSignature[Payload, Output].capture(callback)` for `fold`
-or `as_unary(callback)` for `fold_owned`.
+| Callback signature | Call |
+|---|---|
+| No arguments | `Capture().run(f)` |
+| Read-only borrow (`x: A`) | `Capture.borrow(value).run(f)` |
+| Consumed (`var x: A`) | `Capture.take(value^).run(f)` or `Capture.args(a^, b^).run(f)` |
+| Exclusive mutable (`mut x: A`) | `Capture.mutable(value).run(f)` |
+| Mixed conventions (up to 3 positional) | Chain in order: `Capture.take(3).mutable(balance).run(deposit)` |
+| Homogeneous `var **kwargs: K` | Append `.kwargs(k1=v1, k2=v2)` before `.run(f)` |
 
-Existing `fold_once` and `fold_owned_once` calls remain supported as explicit
-forms that consume both handler arguments. Ordinary calls no longer need a
-different method name solely because a callback owns captures or mutable state.
+See [Bind arguments before the callback](../tutorial/results.md#bind-arguments-before-the-callback)
+for the full ownership walkthrough:
 
-## Sequence a reusable factory
+<!-- example: docs/examples/attempt_selectors.mojo -->
 
-`result^.before(factory)` runs an effect on success and keeps the original
-success value; `result^.followed_by(factory)` keeps the factory's Result.
-Both skip the factory on Err. A named shared `Thunk` stays borrowed and can be
-used again. Its Result must have the same stored error type, while a raised
-native error propagates separately. Move a factory with `factory^` to transfer
-its captures, or pass `mut_ref(factory)` to retain mutable state.
-These methods also work through selected pipelines and their family policies;
-see [sequencing effects](functions.md#select-family-and-native-errors-before-callbacks).
+### Reuse an error context & stateful native calls { #reuse-an-error-context }
 
-## Capture a thunk’s outcome
+Construct `var capture = Capture[E]()` once to reuse `.run(callback)` and
+`.stateful(step, state^)` across multiple calls (for static argument builders
+like `Capture[E].args(...)`, prefer the type-level form so Mojo doesn't warn on
+an unused local). `capture.stateful(step, state^)` returns a mutable unary
+callable that you can pass via `mut_ref(owner)` to `.map(...)` or `.traverse(...)`,
+preserving state updates even after a captured failure. For deferred effect
+state, use [`State`](effects.md#program-against-a-selected-state).
+
+<!-- example: docs/examples/capture_context.mojo -->
+
+### Capture a thunk's outcome { #capture-a-thunks-outcome }
+
+`Capture().run(...)` also accepts zero-argument library thunks (`OnceThunk`,
+`MutableThunk`, `Thunk`) and fully bound `partial(...)` calls directly, keeping
+the thunk's own exact error type (`Never` for pure thunks). Pass
+`mut_ref(counter)` to keep mutable state, or `shared_ref(sum)` to reuse a
+shared thunk:
 
 <!-- example: docs/examples/attempt_once.mojo -->
 
-`Capture().run(message^)` consumes `Message("used once")`, calls it once, and
-returns `Ok("used once")`, which prints `message: used once`. An empty message
-raises `7`, so `run` returns `Err(7)` with the thunk's declared `Int`
-error, and the program prints `error: 7`.
+## Non-empty collections and validation { #non-empty-collections-and-validation }
 
-Shared `Thunk` and mutable `MutableThunk` values work with the same method.
-When several modes are available, consuming wins, then mutable, then shared.
-A fully bound `partial(add, 2, 3)` is already a thunk and can be passed directly.
-The result and error types are inferred, including `Never` for pure thunks.
-A library thunk retains its own error type, while `E` in `Capture[E]()`
-selects only the errors of native callbacks. The example passes the fully
-bound `partial` directly to `Capture[Error]().run`.
+`NonEmptyList[T]` guarantees at least one element (`first()` borrows it in
+O(1), `into_list()` moves the buffer without copying). Build one with
+`NonEmptyList(first, rest)`, `NonEmptyList[T].from_list(values^)` (returns
+`Optional`), or `NonEmptyList[T](values=values^)` (raises `Error` if empty).
 
-Use `Capture().run(mut_ref(counter))` to retain a named thunk's state. The
-example captures the first counter call's error, then succeeds on the second
-call; `counter.calls` is 2 afterward. Each invocation consumes only the reference.
-A `shared_ref(sum)` reference lends a shared thunk, so the example runs it
-twice. Passing `counter^` instead transfers the original callback
-into the operation.
-
-## Non-empty collections and validation
-
-`NonEmptyList(first, rest)` consumes a guaranteed first element and an optional
-native List tail. `NonEmptyList[T].from_list(values^)` returns `Optional`: None
-for an empty List, otherwise a non-empty value sharing the moved List buffer.
-The checked constructor `NonEmptyList[T](values=values^)` instead raises
-`Error` on empty input. The keyword distinguishes checking a List from storing
-a List as the singleton payload. `first()`
-borrows the guaranteed first element; `len` is constant time. `into_list()` and
-consuming iteration transfer the existing buffer without copying elements.
-
-Choose `NonEmptyListFamily` explicitly for `map` and `traverse`, or for fluent
-methods on `pipeline[NonEmptyListFamily](values^)`. Mapping and every successful traversal retain the
-non-empty shape. `filter` and `filter_map` return ordinary Lists because all
-elements may be removed. Such pipeline chains
-continue in ListFamily after filtering or compaction. The target Applicative determines short-circuiting,
-accumulation, branching and deferred execution.
-
-`NonEmptyListSemigroup[E]` concatenates errors in order and admits move-only
-values. Supply it explicitly to `ValidationFamily` or `par_*`; default validation
-inference remains restricted to native List errors. There is no empty identity
-and no NonEmptyList Monoid.
+Pair it with `NonEmptyListSemigroup[E]` in `ValidationFamily` or `par_*` when
+you want non-empty error lists, and select `NonEmptyListFamily` when mapping or
+traversing should preserve non-emptiness (filtering returns an ordinary `List`):
 
 <!-- example: docs/examples/non_empty_validation.mojo -->
 
-Both failed operands contribute an error. Traversing the three positive inputs
-succeeds with a NonEmptyList whose first element is 2. Stored failures remain
-Result errors; any native raised error retains its original type.
+## Success with warnings (Ior) { #success-with-warnings }
 
-## Success with warnings
+`Ior[E, A]` holds `Left(E)` (diagnostics only), `Right(A)` (value only), or
+`Both(E, A)` (value plus non-fatal warnings). Inspect it with `isa`, `unwrap`,
+`into_payload()`, or exhaustive `fp.match`.
 
-`Ior[E, A]` holds `Left(E)`, `Right(A)` or `Both(E, A)`. Left has diagnostics
-without a value; Right has a value without diagnostics; Both keeps both. The
-constructors stay distinct even when E and A are the same type. Use `isa`,
-constructor indexing, consuming `unwrap` or exhaustive `fp.match`, just as for
-other Choice values. Each constructor also has consuming `into_payload`: Left
-and Right return their field; Both returns a native Tuple of diagnostics and
-value. These extractions move the fields and accept move-only values.
+Select a family explicitly for `fp.algebra` or `pipeline` operations:
 
-Select a family explicitly for algebra and `pipeline` operations:
-
-| Family | Left input | Both input | Collection behavior |
+| Family | On `Left` | On `Both` | Collection traversal |
 |---|---|---|---|
-| `IorFamily[S]` | Skips a dependent step or lazy right operand | Runs the next step and retains earlier diagnostics | Stops after the first Left |
-| `IorValidationFamily[S]` | Evaluates independent right operands | Retains a value only if every operand has one | Visits all inputs, accumulating diagnostics |
-
-`map` transforms only the value. `pure` creates Right. `flat_map` belongs to
-IorFamily and keeps diagnostics from successive steps in encounter order.
-Both families use S only when combining two present diagnostics; no empty
-identity is required. `NonEmptyListSemigroup` ensures that each diagnostic
-collection contains at least one entry.
+| `IorFamily[S]` | Stops dependent steps | Runs next step and appends diagnostics via `S` | Stops at the first `Left` |
+| `IorValidationFamily[S]` | Still evaluates independent operands | Keeps a value only if every operand has one | Visits all inputs, accumulating diagnostics |
 
 <!-- example: docs/examples/ior_validation.mojo -->
 
-The accepted zero retains its warning after mapping. Independent validation
-collects the warning and both errors. Sequential validation keeps the warning
-and the first error, then stops before checking -3. Native raised errors stop
-either policy immediately; they never become Left or Both.
-
-These families support collection traversal **into** Ior. They do not yet
-implement Ior as a Traversable source or the ApplicativeError recovery interface.
-Result-specific `par_*` inference remains unchanged; select IorValidationFamily
-explicitly through the generic algebra operations.
+<!-- api: data -->

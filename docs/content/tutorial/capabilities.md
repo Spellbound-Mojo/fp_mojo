@@ -9,7 +9,7 @@ layers requires updating every intermediate call site.
 Capabilities solve this by abstracting effect operations from the concrete stack layout,
 following the [Cats MTL](https://typelevel.org/cats-mtl/) pattern. Instead of specifying
 a concrete monad transformer, functions declare generic capability bounds (such as
-`C: Ask` or `C: Stateful`). Callers supply the capability dictionary corresponding to their
+`C: Ask` or `C: Stateful`). Callers pass the capability dictionary matching their
 chosen stack, enabling shared business logic to run across different transformer configurations
 without boilerplate.
 
@@ -49,7 +49,7 @@ selected environment can be copied, and requires that environment to be
 fixes the state it changes. `NextTicket` is a library `Unary` struct, so the
 result type can name the callback directly as `C.Modified[NextTicket]`.
 
-Neither helper mentions Reader or State. The caller supplies the selections:
+Neither helper mentions Reader or State. The caller passes the selections:
 
 | Stack | `take_ticket` selection | `read_pricing` selection | Runs |
 |---|---|---|---|

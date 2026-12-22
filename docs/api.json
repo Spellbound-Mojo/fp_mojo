@@ -34,7 +34,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "raises_doc": "`Error` on failure, stopping traversal immediately.",
       "returns": {
        "doc": "True to visit structural children, False to prune this subtree.",
        "type": "Bool"
@@ -66,7 +66,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "raises_doc": "`Error` on failure, stopping traversal immediately.",
       "returns": null,
       "signature": "def visit[C: Value](mut self, ref payload: C) raises Self.Error",
       "summary": "Inspect one active constructor by immutable borrow."
@@ -248,7 +248,7 @@
       "error": "",
       "parameters": [
        {
-        "description": "The owning struct type storing a `Self.Subject` field inline.",
+        "description": "The owning struct type storing a `Subject` field inline.",
         "inferred": true,
         "name": "T",
         "type": "AnyType",
@@ -276,7 +276,7 @@
        "type": "ref[o] Self.Case[i]"
       },
       "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]",
-      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline."
+      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Subject` inline."
      }
     ],
     "tag": [
@@ -511,7 +511,7 @@
       "error": "",
       "parameters": [
        {
-        "description": "The owning struct type storing a `Self.Subject` field inline.",
+        "description": "The owning struct type storing a `Subject` field inline.",
         "inferred": true,
         "name": "T",
         "type": "AnyType",
@@ -539,7 +539,7 @@
        "type": "ref[o] Self.Case[i]"
       },
       "signature": "def project[T: AnyType, o: ImmOrigin, //, i: Int](ref[o] owner: T) -> ref[o] Self.Case[i]",
-      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Self.Subject` inline."
+      "summary": "Borrow constructor `i` immutably from a struct `owner` that stores `Subject` inline."
      }
     ],
     "tag": [
@@ -819,7 +819,7 @@
      "name": "Error"
     }
    ],
-   "description": "Child results arrive in declaration-order traversal of `Self.Child`,\n`List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.\nPayloads are never copied, so move-only fields are supported. `fold` takes\n`mut self` so stateful algebras need no interior mutability, and `Error`\ndefaults to `Never` for non-raising folds. Override `enter` to prune or\nshort-circuit subtrees before descending into their children.",
+   "description": "Child results arrive in declaration-order traversal of `Child`,\n`List[Child]`, and `Optional[Child]` fields as a borrowed `Span`.\nPayloads are never copied, so move-only fields are supported. `fold` takes\n`mut self` so stateful algebras need no interior mutability, and `Error`\ndefaults to `Never` for non-raising folds. Override `enter` to prune or\nshort-circuit subtrees before descending into their children.",
    "fields": [],
    "kind": "trait",
    "methods": {
@@ -846,7 +846,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "raises_doc": "`Error` on failure, unwinding pending frames and partial results.",
       "returns": {
        "doc": "An immediate result to prune this subtree, or `None` to descend.",
        "type": "Optional[Self.Result]"
@@ -885,7 +885,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "raises_doc": "`Error` on failure, unwinding pending frames and partial results.",
       "returns": {
        "doc": "The folded result for this node.",
        "type": "Self.Result"
@@ -960,7 +960,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure.",
+      "raises_doc": "`Error` on failure.",
       "returns": {
        "doc": "The state for descending into `child`.",
        "type": "Self.State"
@@ -991,7 +991,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "raises_doc": "`Error` on failure, unwinding pending frames and partial results.",
       "returns": {
        "doc": "An immediate result to prune this subtree, or `None` to descend.",
        "type": "Optional[Self.Result]"
@@ -1029,7 +1029,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, unwinding pending frames and partial results.",
+      "raises_doc": "`Error` on failure, unwinding pending frames and partial results.",
       "returns": {
        "doc": "The folded result for `node`.",
        "type": "Self.Result"
@@ -1174,7 +1174,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` if reading the graph fails.",
+      "raises_doc": "`Error` if reading the graph fails.",
       "returns": {
        "doc": "The child node handle.",
        "type": "Self.Node"
@@ -1198,7 +1198,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` if reading the graph fails.",
+      "raises_doc": "`Error` if reading the graph fails.",
       "returns": {
        "doc": "The child count (>= 0).",
        "type": "Int"
@@ -1284,7 +1284,7 @@
       "error": "Self.Error",
       "parameters": [],
       "raises": true,
-      "raises_doc": "`Self.Error` on failure, stopping traversal immediately.",
+      "raises_doc": "`Error` on failure, stopping traversal immediately.",
       "returns": {
        "doc": "True to descend into `node`'s children (left to right), False to prune this subtree.",
        "type": "Bool"
@@ -1440,7 +1440,7 @@
      "name": "Child"
     }
    ],
-   "description": "This is the base (Tier 1) inductive protocol: it requires neither\n`Copyable` nor `Data.Layer[R]`, so ordinary move-only recursive sums using\n`Indirect[Self]`, uniquely-owned `Box`-style handles, and `Node[F]` can all\nconform directly. Compile-time reflection discovers structural children in\nfields of type `Self.Child`, `List[Self.Child]`, and `Optional[Self.Child]`,\nand borrows each child via `ChildHandle.deref` (requiring\n`Self.Child.Target == Self`).",
+   "description": "This is the base (Tier 1) inductive protocol: it requires neither\n`Copyable` nor `Data.Layer[R]`, so ordinary move-only recursive sums using\n`Indirect[Self]`, uniquely-owned `Box`-style handles, and `Node[F]` can all\nconform directly. Compile-time reflection discovers structural children in\nfields of type `Child`, `List[Child]`, and `Optional[Child]`,\nand borrows each child via `ChildHandle.deref` (requiring\n`Child.Target == Self`).",
    "fields": [],
    "kind": "trait",
    "methods": {},
@@ -1745,7 +1745,7 @@
         "variadic": false
        },
        {
-        "description": "The constructor's declaration-order index in `Self.Cases`.",
+        "description": "The constructor's declaration-order index in `Cases`.",
         "inferred": false,
         "name": "i",
         "type": "Int",
@@ -1771,7 +1771,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "The zero-based index of the active constructor in `Self.Cases`.",
+       "doc": "The zero-based index of the active constructor in `Cases`.",
        "type": "Int"
       },
       "signature": "def tag(self) -> Int",
@@ -2157,7 +2157,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "raises_doc": "The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.",
      "returns": {
       "doc": "The folded result for `root`.",
       "type": "H.Result"
@@ -2208,7 +2208,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "raises_doc": "The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.",
      "returns": {
       "doc": "The folded result for `root`.",
       "type": "H.Result"
@@ -2295,7 +2295,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "raises_doc": "The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.",
      "returns": {
       "doc": "The folded result for `root`.",
       "type": "H.Result"
@@ -2367,7 +2367,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.",
+     "raises_doc": "The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.",
      "returns": {
       "doc": "The folded result for `root`.",
       "type": "H.Result"
@@ -2426,7 +2426,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.",
+     "raises_doc": "The common error of `G.Error` and `V.Error` if `graph` or `visitor` raises.",
      "returns": null,
      "signature": "def dag_visit[G: GraphView, V: GraphVisitor](graph: G, root: G.Node, mut visitor: V) raises _CommonError[G.Error, V.Error]",
      "summary": "Visit nodes reachable from `root` in `graph` in left-to-right pre-order without memoization."
@@ -2496,7 +2496,7 @@
       }
      ],
      "raises": true,
-     "raises_doc": "`_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.",
+     "raises_doc": "The common error of `G.Error` and `V.Error` if `graph` or `visitor` raises.",
      "returns": null,
      "signature": "def dag_visit_memoized[G: GraphView, V: GraphVisitor](graph: G, root: G.Node, mut visitor: V, mut scratch: GraphScratch[UInt8], keep_memo: Bool = False,) raises _CommonError[G.Error, V.Error]",
      "summary": "Visit every distinct node reachable from `root` in a shared `GraphView` DAG in pre-order."
@@ -2834,7 +2834,7 @@
      "name": "CollectError"
     }
    ],
-   "description": "The private `_Joined[L, R]`, `_join_left` and `_join_right` represent either\nof two computations with the same payload. Eager families share one carrier\ntype; deferred families override the join to retain the selected computation.\nTransformers and conditional recovery share this boundary without needing bind.\n`_JoinCompatible[L, R]` describes construction admission for that choice;\ndeferred execution still validates its actual environment or state at run.\n\n`collect` gathers every payload a callback produces over a source into a\n`List`, and list traversal into this family uses it. It is the private\n`_loop` with an append rule: one pull loop whose accumulation rule decides\nhow payloads combine and when the accumulator stops being live. The default\n`_loop` runs over `pure`, `map` and `map2_lazy` and stops pulling once the\naccumulator has failed. It requires an accumulator type that stays the same\nacross steps; a family whose combination changes type overrides the private\n`_Looped`, `_LoopError` and `_loop` with its own single loop.",
+   "description": "Eager families share one carrier type across branches; deferred families keep\nthe selected computation until run time, where environment and state checks\nstill apply.\n\n`collect` gathers every payload a callback produces over a source into a\n`List`, and list traversal into this family delegates to it. The default\npull loop runs over `pure`, `map`, and `map2_lazy` and stops pulling once\nthe accumulator fails; families whose combination changes type provide a\nspecialized loop.",
    "fields": [],
    "kind": "trait",
    "methods": {
@@ -3994,7 +3994,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "The value.",
+       "doc": "The unwrapped payload value itself.",
        "type": "Self.Pure[A]"
       },
       "signature": "def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]",
@@ -5256,7 +5256,7 @@
      "name": "BindError"
     }
    ],
-   "description": "Effectful reductions inherit the private `_fold` driver over pure, map\nand bind. Deferred families override `_Folded`, `_FoldError` and `_fold`\nto retain the source, initial accumulator and callbacks until execution.",
+   "description": "Effectful reductions run over `pure`, `map`, and `flat_map` for eager\nfamilies, while deferred families keep the source, initial accumulator,\nand callbacks until execution.",
    "fields": [],
    "kind": "trait",
    "methods": {
@@ -17073,7 +17073,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call(self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out",
@@ -17419,7 +17419,7 @@
       "raises": true,
       "raises_doc": "`Failure`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Result"
       },
       "signature": "def invoke(self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
@@ -17497,7 +17497,7 @@
       "raises": true,
       "raises_doc": "`Failure`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Result"
       },
       "signature": "def invoke_once(deinit self, ref payload: Self.Payload) raises Self.Failure -> Self.Result",
@@ -18594,7 +18594,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_mut(mut self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out",
@@ -18884,7 +18884,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_mut(mut self) raises Self.Error -> Self.Out",
@@ -18924,7 +18924,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out",
@@ -19417,7 +19417,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_once(deinit self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out",
@@ -19449,7 +19449,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_once(deinit self) raises Self.Error -> Self.Out",
@@ -19489,7 +19489,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out",
@@ -19765,7 +19765,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call(self) raises Self.Error -> Self.Out",
@@ -19819,7 +19819,7 @@
       "raises": true,
       "raises_doc": "`Error`, the callable's own error type; nothing when it is `Never`.",
       "returns": {
-       "doc": "The result.",
+       "doc": "The value returned by the callable.",
        "type": "Self.Out"
       },
       "signature": "def call(self, var arg: Self.Arg) raises Self.Error -> Self.Out",
@@ -40026,7 +40026,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "The zero-based active constructor index in `Self.Cases`.",
+       "doc": "The zero-based active constructor index in `Cases`.",
        "type": "Int"
       },
       "signature": "def tag(self) -> Int",
@@ -48995,7 +48995,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The duration.",
+        "description": "Non-negative time to wait before resuming.",
         "name": "duration",
         "type": "Duration",
         "variadic": false
@@ -54077,7 +54077,7 @@
       "args": [
        {
         "convention": "",
-        "description": "The duration.",
+        "description": "Non-negative time to wait before resuming.",
         "name": "duration",
         "type": "Duration",
         "variadic": false
@@ -71803,7 +71803,7 @@
      "args": [
       {
        "convention": "",
-       "description": "The duration.",
+       "description": "Non-negative time to wait before resuming.",
        "name": "duration",
        "type": "Duration",
        "variadic": false
@@ -218804,7 +218804,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[AlignIterator[A, B, Self.I, _Source[W]]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[AlignIterator[A, B, Self.I, _Source[W]]]"
       },
       "signature": "def align[A: Movable & Deinitable, B: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W) -> Iter[AlignIterator[A, B, Self.I, _Source[W]]] where Self.I.Element == A and _Source[W].Element == B",
@@ -218871,7 +218871,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[AlignWithIterator[A, B, U, Self.I, _Source[W], def(var T) thin -> U]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[AlignWithIterator[A, B, U, Self.I, _Source[W], def(var T) thin -> U]]"
       },
       "signature": "def align_with[A: Movable & Deinitable, B: Movable & Deinitable, T: Movable & Deinitable, U: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W, var function: def(var T) thin -> U) -> Iter[AlignWithIterator[A, B, U, Self.I, _Source[W], def(var T) thin -> U]] where Self.I.Element == A and _Source[W].Element == B and T == Ior[A, B]",
@@ -219909,7 +219909,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_ChainedIterator[*_NativeTail[Self.I, *Ss]]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[_ChainedIterator[*_NativeTail[Self.I, *Ss]]]"
       },
       "signature": "def chain[*Ss: Movable & Deinitable](deinit self, var *others: *Ss) -> Iter[_ChainedIterator[*_NativeTail[Self.I, *Ss]]] where TypeList[Trait=Movable & Deinitable, Ss.values]().all[_SameSource[Self.I.Element, _]]()",
@@ -219969,7 +219969,7 @@
       "raises": true,
       "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
       "returns": {
-       "doc": "M.Value with the ownership, timing and empty-input behavior described above.",
+       "doc": "`M.Value` with the ownership, timing and empty-input behavior described above.",
        "type": "M.Value"
       },
       "signature": "def collect_fold[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, M: Monoid, F: def(var A) -> R](deinit self, ref[o] function: F) raises M.Error -> M.Value where Self.I.Element == A and R == Optional[M.Value]",
@@ -220179,7 +220179,7 @@
       "raises": true,
       "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
       "returns": {
-       "doc": "Optional[S.Value] with the ownership, timing and empty-input behavior described above.",
+       "doc": "An `Optional` element with the ownership, timing and empty-input behavior described above.",
        "type": "Optional[S.Value]"
       },
       "signature": "def combine_all_optional[S: Semigroup](deinit self) raises S.Error -> Optional[S.Value] where Self.I.Element == S.Value",
@@ -220242,7 +220242,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Bool with the ownership, timing and empty-input behavior described above.",
+       "doc": "`Bool` with the ownership, timing and empty-input behavior described above.",
        "type": "Bool"
       },
       "signature": "def contains[T: Equatable & Movable & Deinitable, o: ImmOrigin](deinit self, ref[o] value: T) -> Bool where Self.I.Element == T and conforms_to(Self.I.Element, Movable & Deinitable)",
@@ -220258,7 +220258,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Int with the ownership, timing and empty-input behavior described above.",
+       "doc": "`Int` with the ownership, timing and empty-input behavior described above.",
        "type": "Int"
       },
       "signature": "def count(var self) -> Int",
@@ -220311,7 +220311,7 @@
       "raises": true,
       "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
       "returns": {
-       "doc": "Int with the ownership, timing and empty-input behavior described above.",
+       "doc": "`Int` with the ownership, timing and empty-input behavior described above.",
        "type": "Int"
       },
       "signature": "def count_where[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, //, F: def(P) -> R](deinit self, ref[o] predicate: F) raises Never -> Int where Self.I.Element == downcast[P, Movable & Deinitable] and R == Bool",
@@ -220460,7 +220460,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_DropIterator[Self.I]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[_DropIterator[Self.I]]"
       },
       "signature": "def drop(deinit self, n: Int) -> Iter[_DropIterator[Self.I]] where conforms_to(Self.I.Element, Deinitable)",
@@ -220484,7 +220484,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]]"
       },
       "signature": "def drop_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[DropWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable)",
@@ -220514,7 +220514,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[DropWhileIterator[T, Self.I, def(T) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[DropWhileIterator[T, Self.I, def(T) thin -> Bool]]"
       },
       "signature": "def drop_while[T: Movable & Deinitable](deinit self, var predicate: def(T) thin -> Bool) -> Iter[DropWhileIterator[T, Self.I, def(T) thin -> Bool]] where Self.I.Element == T",
@@ -220642,7 +220642,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_Enumerate[Self.I]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[_Enumerate[Self.I]]"
       },
       "signature": "def enumerate(deinit self, *, start: Int = 0) -> Iter[_Enumerate[Self.I]]",
@@ -222070,7 +222070,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Optional[downcast[Self.I.Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "An `Optional` element with the ownership, timing and empty-input behavior described above.",
        "type": "Optional[downcast[Self.I.Element, Movable & Deinitable]]"
       },
       "signature": "def first(deinit self) -> Optional[downcast[Self.I.Element, Movable & Deinitable]] where conforms_to(Self.I.Element, Deinitable)",
@@ -223851,7 +223851,7 @@
       "raises": true,
       "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
       "returns": {
-       "doc": "NoneType with the ownership, timing and empty-input behavior described above.",
+       "doc": "`NoneType` with the ownership, timing and empty-input behavior described above.",
        "type": "NoneType"
       },
       "signature": "def for_each[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, //, F: def(var A) -> R](deinit self, ref[o] function: F) raises Never -> NoneType where Self.I.Element == A and R == NoneType",
@@ -223992,7 +223992,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Bool with the ownership, timing and empty-input behavior described above.",
+       "doc": "`Bool` with the ownership, timing and empty-input behavior described above.",
        "type": "Bool"
       },
       "signature": "def is_empty(deinit self) -> Bool where conforms_to(Self.I.Element, Deinitable)",
@@ -224008,7 +224008,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Optional[downcast[Self.I.Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "An `Optional` element with the ownership, timing and empty-input behavior described above.",
        "type": "Optional[downcast[Self.I.Element, Movable & Deinitable]]"
       },
       "signature": "def last(deinit self) -> Optional[downcast[Self.I.Element, Movable & Deinitable]] where conforms_to(Self.I.Element, Deinitable)",
@@ -224218,7 +224218,7 @@
       "raises": true,
       "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
       "returns": {
-       "doc": "Tuple[A, List[Y]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Tuple` with the ownership, timing and empty-input behavior described above.",
        "type": "Tuple[A, List[Y]]"
       },
       "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var function: F, var initial: A) raises F.Error -> Tuple[A, List[Y]] where Self.I.Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]",
@@ -225713,7 +225713,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[IndexedMapIterator[T, R, Self.I, def(var Int, var T) thin -> R]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[IndexedMapIterator[T, R, Self.I, def(var Int, var T) thin -> R]]"
       },
       "signature": "def map_with_index[T: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var Int, var T) thin -> R, *, start: Int = 0) -> Iter[IndexedMapIterator[T, R, Self.I, def(var Int, var T) thin -> R]] where Self.I.Element == T",
@@ -226247,7 +226247,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[PadZipIterator[A, B, Self.I, _Source[W]]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[PadZipIterator[A, B, Self.I, _Source[W]]]"
       },
       "signature": "def pad_zip[A: Movable & Deinitable, B: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W) -> Iter[PadZipIterator[A, B, Self.I, _Source[W]]] where Self.I.Element == A and _Source[W].Element == B",
@@ -226893,7 +226893,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "PartitionBranches[T, Self.I, def(T) thin -> Bool, P] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.",
        "type": "PartitionBranches[T, Self.I, def(T) thin -> Bool, P]"
       },
       "signature": "def partition[T: Movable & Deinitable, P: _BufferPolicy](deinit self, var predicate: def(T) thin -> Bool, *, var buffer: P) -> PartitionBranches[T, Self.I, def(T) thin -> Bool, P] where Self.I.Element == T",
@@ -227092,7 +227092,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "PartitionMapBranches[T, U, Self.I, def(var T) thin -> U, P] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.",
        "type": "PartitionMapBranches[T, U, Self.I, def(var T) thin -> U, P]"
       },
       "signature": "def partition_map[T: Movable & Deinitable, U: Movable & Deinitable, P: _BufferPolicy](deinit self, var function: def(var T) thin -> U, *, var buffer: P) -> PartitionMapBranches[T, U, Self.I, def(var T) thin -> U, P] where Self.I.Element == T and conforms_to(U, _ResultType)",
@@ -228019,7 +228019,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]]"
       },
       "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var A, var T) thin -> R, var initial: A) -> Iter[ScanMapIterator[A, T, Y, Self.I, def(var A, var T) thin -> R]] where Self.I.Element == T and R == Tuple[A, Y]",
@@ -228772,7 +228772,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_TakeIterator[Self.I]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[_TakeIterator[Self.I]]"
       },
       "signature": "def take(deinit self, n: Int) -> Iter[_TakeIterator[Self.I]]",
@@ -228796,7 +228796,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]]"
       },
       "signature": "def take_while[predicate: def(Self.I.Element) thin -> Bool](deinit self) -> Iter[TakeWhileIterator[downcast[Self.I.Element, Movable & Deinitable], Self.I, def(Self.I.Element) thin -> Bool]] where conforms_to(Self.I.Element, Deinitable)",
@@ -228826,7 +228826,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[TakeWhileIterator[T, Self.I, def(T) thin -> Bool]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[TakeWhileIterator[T, Self.I, def(T) thin -> Bool]]"
       },
       "signature": "def take_while[T: Movable & Deinitable](deinit self, var predicate: def(T) thin -> Bool) -> Iter[TakeWhileIterator[T, Self.I, def(T) thin -> Bool]] where Self.I.Element == T",
@@ -229045,7 +229045,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Optional[NonEmptyList[downcast[Self.I.Element, Movable & Deinitable]]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.",
        "type": "Optional[NonEmptyList[downcast[Self.I.Element, Movable & Deinitable]]]"
       },
       "signature": "def to_non_empty_list(deinit self) -> Optional[NonEmptyList[downcast[Self.I.Element, Movable & Deinitable]]] where conforms_to(Self.I.Element, Deinitable)",
@@ -230283,7 +230283,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "UnzipBranches[A, B, Self.I, P] with the ownership, timing and empty-input behavior described above.",
+       "doc": "An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.",
        "type": "UnzipBranches[A, B, Self.I, P]"
       },
       "signature": "def unzip[A: Movable & Deinitable, B: Movable & Deinitable, P: _BufferPolicy](deinit self, *, var buffer: P) -> UnzipBranches[A, B, Self.I, P] where Self.I.Element == Tuple[A, B]",
@@ -230339,7 +230339,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[_ZipIterator[MutUntrackedOrigin, *_NativeTail[Self.I, *Ss]]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[_ZipIterator[MutUntrackedOrigin, *_NativeTail[Self.I, *Ss]]]"
       },
       "signature": "def zip[*Ss: Movable & Deinitable](deinit self, var *others: *Ss) -> Iter[_ZipIterator[MutUntrackedOrigin, *_NativeTail[Self.I, *Ss]]]",
@@ -230399,7 +230399,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]] with the ownership, timing and empty-input behavior described above.",
+       "doc": "A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.",
        "type": "Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]]"
       },
       "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W, var function: def(var A, var B) thin -> R) -> Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]] where Self.I.Element == A and _Source[W].Element == B",
@@ -231114,7 +231114,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "AlignIterator[A, B, _Source[V], _Source[W]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `AlignIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "AlignIterator[A, B, _Source[V], _Source[W]]"
      },
      "signature": "def align[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W) -> AlignIterator[A, B, _Source[V], _Source[W]] where _Source[V].Element == A and _Source[W].Element == B",
@@ -231201,7 +231201,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "AlignWithIterator[A, B, U, _Source[V], _Source[W], def(var T) thin -> U] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `AlignWithIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "AlignWithIterator[A, B, U, _Source[V], _Source[W], def(var T) thin -> U]"
      },
      "signature": "def align_with[A: Movable & Deinitable, B: Movable & Deinitable, T: Movable & Deinitable, U: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W, var function: def(var T) thin -> U) -> AlignWithIterator[A, B, U, _Source[V], _Source[W], def(var T) thin -> U] where _Source[V].Element == A and _Source[W].Element == B and T == Ior[A, B]",
@@ -234095,7 +234095,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "DropWhileIterator[T, _Source[V], def(T) thin -> Bool] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `DropWhileIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "DropWhileIterator[T, _Source[V], def(T) thin -> Bool]"
      },
      "signature": "def drop_while[T: Movable & Deinitable, V: Movable & Deinitable](var source: V, var predicate: def(T) thin -> Bool) -> DropWhileIterator[T, _Source[V], def(T) thin -> Bool] where _Source[V].Element == T",
@@ -237175,7 +237175,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "Optional[downcast[_Source[V].Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "An `Optional` element with the ownership, timing and empty-input behavior described above.",
       "type": "Optional[downcast[_Source[V].Element, Movable & Deinitable]]"
      },
      "signature": "def first[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V].Element, Movable & Deinitable]] where conforms_to(_Source[V].Element, Deinitable)",
@@ -240130,7 +240130,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "Optional[downcast[_Source[V].Element, Movable & Deinitable]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "An `Optional` element with the ownership, timing and empty-input behavior described above.",
       "type": "Optional[downcast[_Source[V].Element, Movable & Deinitable]]"
      },
      "signature": "def last[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V].Element, Movable & Deinitable]] where conforms_to(_Source[V].Element, Deinitable)",
@@ -240422,7 +240422,7 @@
      "raises": true,
      "raises_doc": "The exact admitted callback or combination error; Never when non-raising.",
      "returns": {
-      "doc": "Tuple[A, List[Y]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `Tuple` with the ownership, timing and empty-input behavior described above.",
       "type": "Tuple[A, List[Y]]"
      },
      "signature": "def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var source: V, var initial: A, var function: F) raises F.Error -> Tuple[A, List[Y]] where _Source[V].Element == T and F.First == A and F.Second == T and F.Out == Tuple[A, Y] and RepeatableBinary[F]",
@@ -242231,7 +242231,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "IndexedMapIterator[T, R, _Source[V], def(var Int, var T) thin -> R] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `IndexedMapIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "IndexedMapIterator[T, R, _Source[V], def(var Int, var T) thin -> R]"
      },
      "signature": "def map_with_index[T: Movable & Deinitable, R: Movable & Deinitable, V: Movable & Deinitable](var source: V, var function: def(var Int, var T) thin -> R, *, start: Int = 0) -> IndexedMapIterator[T, R, _Source[V], def(var Int, var T) thin -> R] where _Source[V].Element == T",
@@ -243301,7 +243301,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "PadZipIterator[A, B, _Source[V], _Source[W]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `PadZipIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "PadZipIterator[A, B, _Source[V], _Source[W]]"
      },
      "signature": "def pad_zip[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W) -> PadZipIterator[A, B, _Source[V], _Source[W]] where _Source[V].Element == A and _Source[W].Element == B",
@@ -243584,7 +243584,7 @@
       "type": "_ParOf[I].Collected[V, F._View[o]]"
      },
      "signature": "def par_traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _ViewFamily[F, o]](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, F._View[o]] -> _ParOf[I].Collected[V, F._View[o]] where conforms_to(I, Parallel) and _Source[V].Element == F._View[o].Arg and _ParOf[I].CollectCompatible[V, F._View[o]]",
-     "summary": "Traverse with a view callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a view callback using the target family's collector."
     },
     {
      "args": [
@@ -243656,7 +243656,7 @@
       "type": "_ParOf[I].Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]]"
      },
      "signature": "def par_traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R], F: def(var A) -> R = def(var A) -> R](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, _ErrorProbe[A, R, Never]] -> _ParOf[I].Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]] where conforms_to(I, Parallel) and downcast[_Source[V].Element, Movable & Deinitable] == A and _ParOf[I].CollectCompatible[V, _NativeUnaryRef[A, R, Never, F, False, o]]",
-     "summary": "Traverse with a closure callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a closure callback using the target family's collector."
     },
     {
      "args": [
@@ -243735,7 +243735,7 @@
       "type": "_ParOf[I].Collected[V, _NativeUnaryRef[A, R, E, F, True, o]]"
      },
      "signature": "def par_traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R], E: Movable & Deinitable = Never, F: def(var A) raises E -> R = def(var A) raises E -> R](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, _ErrorProbe[A, R, E]] -> _ParOf[I].Collected[V, _NativeUnaryRef[A, R, E, F, True, o]] where conforms_to(I, Parallel) and downcast[_Source[V].Element, Movable & Deinitable] == A and _ParOf[I].CollectCompatible[V, _NativeUnaryRef[A, R, E, F, True, o]]",
-     "summary": "Traverse with a closure callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a closure callback using the target family's collector."
     },
     {
      "args": [
@@ -243786,7 +243786,7 @@
       "type": "_ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]"
      },
      "signature": "def par_traverse[R: Movable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where conforms_to(I, Parallel) and not conforms_to(R, RegisterPassable) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]",
-     "summary": "Traverse with a thin callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     },
     {
      "args": [
@@ -243837,7 +243837,7 @@
       "type": "_ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]"
      },
      "signature": "def par_traverse[R: RegisterPassable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where conforms_to(I, Parallel) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]",
-     "summary": "Traverse with a thin callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     },
     {
      "args": [
@@ -243895,7 +243895,7 @@
       "type": "_ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]"
      },
      "signature": "def par_traverse[R: Movable & Deinitable, E: Movable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) raises E thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, E]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] where conforms_to(I, Parallel) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]",
-     "summary": "Traverse with a thin callback; _ParOf[I].collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     }
    ],
    "provider": "iteration/derived",
@@ -244369,7 +244369,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "PartitionBranches[T, _Source[V], def(T) thin -> Bool, P] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.",
       "type": "PartitionBranches[T, _Source[V], def(T) thin -> Bool, P]"
      },
      "signature": "def partition[T: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy](var source: V, var predicate: def(T) thin -> Bool, *, var buffer: P) -> PartitionBranches[T, _Source[V], def(T) thin -> Bool, P] where _Source[V].Element == T",
@@ -244630,7 +244630,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "PartitionMapBranches[T, U, _Source[V], def(var T) thin -> U, P] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.",
       "type": "PartitionMapBranches[T, U, _Source[V], def(var T) thin -> U, P]"
      },
      "signature": "def partition_map[T: Movable & Deinitable, U: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy](var source: V, var function: def(var T) thin -> U, *, var buffer: P) -> PartitionMapBranches[T, U, _Source[V], def(var T) thin -> U, P] where _Source[V].Element == T and conforms_to(U, _ResultType)",
@@ -246413,7 +246413,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `ScanMapIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R]"
      },
      "signature": "def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable, V: Movable & Deinitable, R: Movable & Deinitable](var source: V, var initial: A, var function: def(var A, var T) thin -> R) -> ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R] where _Source[V].Element == T and R == Tuple[A, Y]",
@@ -247461,7 +247461,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "TakeWhileIterator[T, _Source[V], def(T) thin -> Bool] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `TakeWhileIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "TakeWhileIterator[T, _Source[V], def(T) thin -> Bool]"
      },
      "signature": "def take_while[T: Movable & Deinitable, V: Movable & Deinitable](var source: V, var predicate: def(T) thin -> Bool) -> TakeWhileIterator[T, _Source[V], def(T) thin -> Bool] where _Source[V].Element == T",
@@ -247762,7 +247762,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "Optional[NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]]] with the ownership, timing and empty-input behavior described above.",
+      "doc": "An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.",
       "type": "Optional[NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]]]"
      },
      "signature": "def to_non_empty_list[V: Movable & Deinitable](var source: V) -> Optional[NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]]] where conforms_to(_Source[V].Element, Deinitable)",
@@ -247883,7 +247883,7 @@
       "type": "G.Collected[V, F._View[o]]"
      },
      "signature": "def traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _ViewTarget[F, o]](var source: V, ref[o] function: F) raises G.CollectError[V, F._View[o]] -> G.Collected[V, F._View[o]] where _Source[V].Element == F._View[o].Arg and G.CollectCompatible[V, F._View[o]]",
-     "summary": "Traverse with a view callback; G.collect executes."
+     "summary": "Traverse with a view callback using the target family's collector."
     },
     {
      "args": [
@@ -247955,7 +247955,7 @@
       "type": "G.Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]]"
      },
      "signature": "def traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R], F: def(var A) -> R = def(var A) -> R](var source: V, ref[o] function: F) raises G.CollectError[V, _ErrorProbe[A, R, Never]] -> G.Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]] where downcast[_Source[V].Element, Movable & Deinitable] == A and G.CollectCompatible[V, _NativeUnaryRef[A, R, Never, F, False, o]]",
-     "summary": "Traverse with a closure callback; G.collect executes."
+     "summary": "Traverse with a closure callback using the target family's collector."
     },
     {
      "args": [
@@ -248034,7 +248034,7 @@
       "type": "G.Collected[V, _NativeUnaryRef[A, R, E, F, True, o]]"
      },
      "signature": "def traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R], E: Movable & Deinitable = Never, F: def(var A) raises E -> R = def(var A) raises E -> R](var source: V, ref[o] function: F) raises G.CollectError[V, _ErrorProbe[A, R, E]] -> G.Collected[V, _NativeUnaryRef[A, R, E, F, True, o]] where downcast[_Source[V].Element, Movable & Deinitable] == A and G.CollectCompatible[V, _NativeUnaryRef[A, R, E, F, True, o]]",
-     "summary": "Traverse with a closure callback; G.collect executes."
+     "summary": "Traverse with a closure callback using the target family's collector."
     },
     {
      "args": [
@@ -248085,7 +248085,7 @@
       "type": "G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]"
      },
      "signature": "def traverse[R: Movable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, Never]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where not conforms_to(R, RegisterPassable) and G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]",
-     "summary": "Traverse with a thin callback; G.collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     },
     {
      "args": [
@@ -248136,7 +248136,7 @@
       "type": "G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]"
      },
      "signature": "def traverse[R: RegisterPassable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, Never]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]",
-     "summary": "Traverse with a thin callback; G.collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     },
     {
      "args": [
@@ -248194,7 +248194,7 @@
       "type": "G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]"
      },
      "signature": "def traverse[R: Movable & Deinitable, E: Movable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) raises E thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, E]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] where G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]",
-     "summary": "Traverse with a thin callback; G.collect executes."
+     "summary": "Traverse with a thin callback using the target family's collector."
     }
    ],
    "provider": "iteration/derived",
@@ -249812,7 +249812,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "UnzipBranches[A, B, _Source[V], P] with the ownership, timing and empty-input behavior described above.",
+      "doc": "An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.",
       "type": "UnzipBranches[A, B, _Source[V], P]"
      },
      "signature": "def unzip[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy](var source: V, *, var buffer: P) -> UnzipBranches[A, B, _Source[V], P] where _Source[V].Element == Tuple[A, B]",
@@ -249937,7 +249937,7 @@
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R] with the ownership, timing and empty-input behavior described above.",
+      "doc": "A lazy `ZipWithIterator` with the ownership, timing and empty-input behavior described above.",
       "type": "ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R]"
      },
      "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W, var function: def(var A, var B) thin -> R) -> ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R] where _Source[V].Element == A and _Source[W].Element == B",
@@ -276313,8 +276313,8 @@
    "summary": "Algebraic data types declared from your own structs, and their values."
   },
   "algebra": {
-   "description": "| Interface | Primitive operations | Meaning |\n|---|---|---|\n| `Functor` | `map[I](value, f)` | Transform a payload without changing its context |\n| `Filterable` | `filter[I](value, predicate)` | Retain accepted payloads without changing their types |\n| `FunctorFilter` | `filter_map[I](value, transform)` | Transform payloads and retain present Optional results |\n| `Applicative` | `pure[I](value)`, `map2_lazy[I](left, right, f)` | Introduce a payload; combine independent computations |\n| `ErrorRecovery` | `I.or_else(handler, value)` | Recover the selected stored-error channel; terminal states may bypass it |\n| `ApplicativeError` | `fail[I, A](error)`, `I.or_else(handler, value)` | Construct or recover the selected stored-error layer |\n| `ErrorMapping` | `I.bimap[Target](on_ok, on_err, source)` | Transform success and one selected stored-error channel with an admitted destination policy |\n| `Monad` | `flat_map[I](value, f)` | Choose the next computation from the current payload |\n| `Traversable` | `traverse[S, G](source, f)` | Visit a source shape `S` in an applicative context `G` |\n| `Parallel` | `par_traverse[I](source, f)`, `par_traverse_n[I](limit, source, f)` | Traverse through the family's concurrent counterpart `I.Par` |\n| `Semigroup` | `combine[S](left, right)` | An associative, ordered combination |\n| `Monoid` | `empty[M]()`, `combine[M](left, right)` | An identity and an associative, ordered combination |\n\nAn instance is a compile-time dictionary named at each call: there are no\nruntime interface objects and no global registry. The native instances are\n`IdentityFamily` (the bare value), `OptionalFamily`, `ResultFamily[E]` and\n`ListFamily`; `ValidationFamily[S]` uses Result storage with accumulating errors, with `StringMonoid` and `ListMonoid[A]`. `IorFamily[S]` sequences values with\nwarnings; `IorValidationFamily[S]` accumulates independent diagnostics. `fp.effects` adds\nReader, State, Writer and transformers. Each operation is a static method of\nthe instance and the functions here forward to it; its result and error types\nare associated aliases of the instance, such as `I.Mapped[V, F]` and\n`I.MapError[V, F]`, so generic code states them directly. The derived\noperations `map2`, `ap`, `flatten` and `sequence` add no execution path.\n\nCallbacks are fixed-arity values in any receiver mode: a `Unary` for `map`,\n`flat_map` and `traverse`, a `Binary` combiner and a `Thunk` right operand for\n`map2_lazy`. `map`, `flat_map` and `traverse` also take native functions and\nclosures directly. Operations consume carriers and callbacks. A callback that\nruns repeatedly, as over a `List`, must have a shared or exclusive receiver; a\nconsuming-only callback is rejected when the program compiles. Native errors\npropagate with their exact types; stored `Result` errors remain data.\n\n`Filterable` is independent of Functor. ListFamily and OptionalFamily support\n`filter` and its derived `filter_not`, with a repeatable borrowing predicate (`BorrowCallable` or `BorrowMutableCallable`) returning Bool. Owned predicates prefer their mutable receiver. Native\npredicates are borrowed; owned library predicates are consumed. Selection runs\nimmediately and preserves the original payloads, origins and carrier type.\n\nFunctorFilter extends Functor with filter_map. It may change payload types and\ndiscard absent results; compact derives from it with identity. ListFamily and\nOptionalFamily implement this capability. Custom Filterable families remain\nindependent and need no new methods.\n\nA third-party instance implements the associated types and static methods of\nthe interfaces it claims, receives callbacks through their contracts and calls\nthem with `call_once` or `call_repeated` from `fp.callables`; it needs no\nprivate library code. An Applicative-only target receives list traversal\nthrough the default `collect`.\n\nThe functor, monad and monoid laws hold under pure, terminating callbacks and\nequivalent native ownership behavior; callbacks with effects have a specified\ncall order and count instead.",
-   "summary": "Functor, Filterable, FunctorFilter, Applicative, ApplicativeError, ErrorRecovery, ErrorMapping, Monad, Traversable, Parallel, Semigroup and Monoid over native values, with explicit instances."
+   "description": "Provides `Functor`, `Filterable`, `FunctorFilter`, `Applicative`,\n`ApplicativeError`, `ErrorRecovery`, `ErrorMapping`, `Monad`, `Traversable`,\n`Parallel`, `Semigroup`, and `Monoid` over native Mojo values with explicit\ncompile-time instances.\n\n| Interface | Primitive operations | Meaning |\n|---|---|---|\n| `Functor` | `map[I](value, f)` | Transform a payload without changing its context |\n| `Filterable` | `filter[I](value, predicate)` | Retain accepted payloads without changing their types |\n| `FunctorFilter` | `filter_map[I](value, transform)` | Transform payloads and retain present Optional results |\n| `Applicative` | `pure[I](value)`, `map2_lazy[I](left, right, f)` | Introduce a payload; combine independent computations |\n| `ErrorRecovery` | `I.or_else(handler, value)` | Recover the selected stored-error channel; terminal states may bypass it |\n| `ApplicativeError` | `fail[I, A](error)`, `I.or_else(handler, value)` | Construct or recover the selected stored-error layer |\n| `ErrorMapping` | `I.bimap[Target](on_ok, on_err, source)` | Transform success and one selected stored-error channel with an admitted destination policy |\n| `Monad` | `flat_map[I](value, f)` | Choose the next computation from the current payload |\n| `Traversable` | `traverse[S, G](source, f)` | Visit a source shape `S` in an applicative context `G` |\n| `Parallel` | `par_traverse[I](source, f)`, `par_traverse_n[I](limit, source, f)` | Traverse through the family's concurrent counterpart `I.Par` |\n| `Semigroup` | `combine[S](left, right)` | An associative, ordered combination |\n| `Monoid` | `empty[M]()`, `combine[M](left, right)` | An identity and an associative, ordered combination |\n\nAn instance is a compile-time dictionary named at each call: there are no\nruntime interface objects and no global registry. The native instances are\n`IdentityFamily` (the bare value), `OptionalFamily`, `ResultFamily[E]` and\n`ListFamily`; `ValidationFamily[S]` uses Result storage with accumulating errors, with `StringMonoid` and `ListMonoid[A]`. `IorFamily[S]` sequences values with\nwarnings; `IorValidationFamily[S]` accumulates independent diagnostics. `fp.effects` adds\nReader, State, Writer and transformers. Each operation is a static method of\nthe instance and the functions here forward to it; its result and error types\nare associated aliases of the instance, such as `I.Mapped[V, F]` and\n`I.MapError[V, F]`, so generic code states them directly. The derived\noperations `map2`, `ap`, `flatten` and `sequence` add no execution path.\n\nCallbacks are fixed-arity values in any receiver mode: a `Unary` for `map`,\n`flat_map` and `traverse`, a `Binary` combiner and a `Thunk` right operand for\n`map2_lazy`. `map`, `flat_map` and `traverse` also take native functions and\nclosures directly. Operations consume carriers and callbacks. A callback that\nruns repeatedly, as over a `List`, must have a shared or exclusive receiver; a\nconsuming-only callback is rejected when the program compiles. Native errors\npropagate with their exact types; stored `Result` errors remain data.\n\n`Filterable` is independent of Functor. ListFamily and OptionalFamily support\n`filter` and its derived `filter_not`, with a repeatable borrowing predicate (`BorrowCallable` or `BorrowMutableCallable`) returning Bool. Owned predicates prefer their mutable receiver. Native\npredicates are borrowed; owned library predicates are consumed. Selection runs\nimmediately and preserves the original payloads, origins and carrier type.\n\nFunctorFilter extends Functor with filter_map. It may change payload types and\ndiscard absent results; compact derives from it with identity. ListFamily and\nOptionalFamily implement this capability. Custom Filterable families remain\nindependent and need no new methods.\n\nA third-party instance implements the associated types and static methods of\nthe interfaces it claims, receives callbacks through their contracts and calls\nthem with `call_once` or `call_repeated` from `fp.callables`; it needs no\nprivate library code. An Applicative-only target receives list traversal\nthrough the default `collect`.\n\nThe functor, monad and monoid laws hold under pure, terminating callbacks and\nequivalent native ownership behavior; callbacks with effects have a specified\ncall order and count instead.",
+   "summary": "Functional typeclasses (Functor, Applicative, Monad, Traversable, Monoid) and native container instances."
   },
   "algebra.contracts": {
    "description": "Each contract groups one operation's admission (`Compatible`), result (`Out`)\nand error (`Error`) for a family, source and callback, so a generic wrapper can\nstate exactly what the operation it calls requires:\n`def wrapper[I: Functor, V: ..., F: ...](...) raises MapContract[I, V, F].Error\n-> MapContract[I, V, F].Out where MapContract[I, V, F].Compatible`.\nEveryday code calls the operations directly and never names a contract.",

@@ -66,9 +66,10 @@ Organize a page around what its reader needs:
 
 | Page | Shape |
 |---|---|
+| Quick reference | Compact "Task -> Call" tables covering everyday usage on one page. |
 | Tutorial chapter | Introduce the concept, show a maintained example, and explain its results. Link to the next chapter and put compiler implementation details in the architecture pages. |
-| Reference page | Help the reader choose an operation, then include the `api` directive and relevant examples. Keep the introduction distinct from the generated package docstring. |
-| Architecture chapter | The contract, then how the implementation meets it and why; limits and their sources |
+| Reference page | Open with a 2–4 sentence intro, copy-pasteable imports, a `## Quick lookup` table, essential rules, and verified examples—always **above** the `api` directive. |
+| Architecture chapter | The contract, then how the implementation meets it and why; limits and their sources. Placed below API reference in navigation. |
 | Guide | Explain a task or decision. Use a table when the reader needs to compare choices or look up a symptom. |
 
 Address the reader as "you", and avoid "we". Name headings after a task or a
@@ -112,10 +113,12 @@ Pages include generated material with HTML-comment directives:
 <!-- source: docs/examples/<file>.mojo -->
 ```
 
-- `api` with a package name renders the package's reference from its
-  docstrings, extracted into `docs/api.json` by `python scripts/api_docs.py`:
-  the package docstring, a summary table, then every public name with its
-  signature, description, limitations, parameters, arguments, result and error.
+- `api` with a package name renders the package's reference from `docs/api.json`
+  (extracted by `python scripts/api_docs.py`): Core types first (in curated
+  importance order with compact method tables and one optional collapsed overload
+  drawer), then Key (Tier 1) functions with clean conceptual signatures, then
+  task-grouped function tables (Tier 2/3), with private compiler plumbing,
+  `Self.` qualifiers, and ubiquitous Mojo bounds stripped automatically.
 - `example` renders a complete program as one frame: its file name and download
   link, the code, the run command and the expected output. The program must be
   listed in `docs/examples.json`. The output has no copy button: it is read, not
@@ -138,9 +141,14 @@ The build fails unless:
   sketches);
 - the `api` directives name every public package exactly once, so every public
   name is documented once;
-- `docs/api.json` covers exactly the reviewed public names, and every public
-  name has a summary, and its documented overloads describe every parameter,
-  argument, result and error;
+- `docs/api.json` covers exactly the reviewed public names, every public
+  name has a standalone summary without `Self.`, private identifiers, internal
+  jargon, or filler (`The result.`, `The value.`), and documented overloads
+  describe every parameter, argument, result, and error;
+- `mkdocs.yml` keeps `Architecture` and `Contributing` below `Tutorials` and
+  `API reference`, reference pages keep key information above the `api` directive,
+  rendered API pages leak zero private identifiers, and right-hand TOCs stay
+  within 45 items;
 - the set of `example` directives equals the set of programs in
   `docs/examples.json`, and each expected output ends with a newline;
 - every `source` directive names a `.mojo` file in `docs/examples/`.

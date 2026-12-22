@@ -316,7 +316,7 @@ def partition[T: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        PartitionBranches[T, _Source[V], def(T) thin -> Bool, P] with the ownership, timing and empty-input behavior described above.
+        A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.
     """
     return _branches[T, T](_source(source^), _Partition[T, def(T) thin -> Bool](predicate), buffer^)
 
@@ -356,7 +356,7 @@ def partition_map[T: Movable & Deinitable, U: Movable & Deinitable, V: Movable &
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        PartitionMapBranches[T, U, _Source[V], def(var T) thin -> U, P] with the ownership, timing and empty-input behavior described above.
+        A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.
     """
     return _branches[downcast[U, _ResultType].Value, downcast[U, _ResultType].Error](_source(source^), _Classify[T, U, def(var T) thin -> U](function), buffer^)
 
@@ -395,7 +395,7 @@ def unzip[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinita
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        UnzipBranches[A, B, _Source[V], P] with the ownership, timing and empty-input behavior described above.
+        An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.
     """
     return _branches[A, B](_source(source^), _Unzip[A, B](), buffer^)
 # --- end iterator expansion syntax ---

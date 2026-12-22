@@ -242,21 +242,15 @@ def _pure[I: Applicative, A: Movable & Deinitable](var value: A) -> I.Pure[A]:
 trait Applicative(Functor):
     """A `Functor` that can introduce a payload (`pure`) and combine independent computations (`map2_lazy`).
 
-    The private `_Joined[L, R]`, `_join_left` and `_join_right` represent either
-    of two computations with the same payload. Eager families share one carrier
-    type; deferred families override the join to retain the selected computation.
-    Transformers and conditional recovery share this boundary without needing bind.
-    `_JoinCompatible[L, R]` describes construction admission for that choice;
-    deferred execution still validates its actual environment or state at run.
+    Eager families share one carrier type across branches; deferred families keep
+    the selected computation until run time, where environment and state checks
+    still apply.
 
     `collect` gathers every payload a callback produces over a source into a
-    `List`, and list traversal into this family uses it. It is the private
-    `_loop` with an append rule: one pull loop whose accumulation rule decides
-    how payloads combine and when the accumulator stops being live. The default
-    `_loop` runs over `pure`, `map` and `map2_lazy` and stops pulling once the
-    accumulator has failed. It requires an accumulator type that stays the same
-    across steps; a family whose combination changes type overrides the private
-    `_Looped`, `_LoopError` and `_loop` with its own single loop.
+    `List`, and list traversal into this family delegates to it. The default
+    pull loop runs over `pure`, `map`, and `map2_lazy` and stops pulling once
+    the accumulator fails; families whose combination changes type provide a
+    specialized loop.
     """
     # Joining alternative carriers needs no bind. Conditional error recovery
     # uses it for ApplicativeError families such as Validation as well.
@@ -518,9 +512,9 @@ trait ApplicativeError(ErrorRecovery):
 trait Monad(Applicative):
     """An `Applicative` whose callback chooses the next computation from the current payload: `flat_map`.
 
-    Effectful reductions inherit the private `_fold` driver over pure, map
-    and bind. Deferred families override `_Folded`, `_FoldError` and `_fold`
-    to retain the source, initial accumulator and callbacks until execution.
+    Effectful reductions run over `pure`, `map`, and `flat_map` for eager
+    families, while deferred families keep the source, initial accumulator,
+    and callbacks until execution.
     """
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Bool = True
     """Additional admission for bind, including callback-result and native-error origins."""

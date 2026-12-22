@@ -56,7 +56,7 @@ def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Dein
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R] with the ownership, timing and empty-input behavior described above.
+        A lazy `ZipWithIterator` with the ownership, timing and empty-input behavior described above.
     """
     var source_iter = _native_zip(source^, other^)
     return ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R](function, source_iter^, False)
@@ -96,7 +96,7 @@ def map_with_index[T: Movable & Deinitable, R: Movable & Deinitable, V: Movable 
         start: The first native Int index; defaults to zero.
 
     Returns:
-        IndexedMapIterator[T, R, _Source[V], def(var Int, var T) thin -> R] with the ownership, timing and empty-input behavior described above.
+        A lazy `IndexedMapIterator` with the ownership, timing and empty-input behavior described above.
     """
     var source_iter = _enumerate(_OwnedSource(source^), start=start)
     return IndexedMapIterator[T, R, _Source[V], def(var Int, var T) thin -> R](function, source_iter^, False)

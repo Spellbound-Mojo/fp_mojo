@@ -115,7 +115,7 @@ struct IdentityFamily(Monad, Traversable):
             value: The payload, consumed.
 
         Returns:
-            The value.
+            The unwrapped payload value itself.
         """
         return value^
 

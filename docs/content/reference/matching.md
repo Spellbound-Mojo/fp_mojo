@@ -1,29 +1,61 @@
 # fp.matching
 
-`fp.matching` provides exhaustive pattern matching over algebraic data types,
-`Result`, `Optional` and tuples of subjects. It also supports structural
-recursion and bottom-up rewriting of inductive data types. Start with
-[algebraic data and pattern matching](../tutorial/matching.md), then continue
-with [inductive data types](../tutorial/recursion.md).
+`fp.matching` provides compile-time exhaustive pattern matching, guarded
+clauses, and bottom-up term rewriting over `Choice`, `Node`, `Result`,
+`Optional`, and tuples of up to three subjects. Missing constructor cases fail
+to compile rather than failing at runtime.
 
-<!-- api: matching -->
+```text
+import fp
+from fp.matching import Next, Guarded
+```
 
-## Evaluate, render and rewrite a recursive type
+Because the root package re-exports `match`, `rewrite`, and `when`, `import fp`
+is enough to write `fp.match(...)`, `fp.rewrite(...)`, and `fp.when[...]`.
+Start with [Algebraic data and pattern matching](../tutorial/matching.md) and
+[Inductive data types](../tutorial/recursion.md).
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| Exhaustively match 1 to 3 values (with optional `context=`) | [`match`](#match) |
+| Rewrite an inductive `Node[F]` bottom-up with guarded rules | [`rewrite`](#rewrite) |
+| Add a boolean guard predicate to a match or rewrite clause | [`when`](#when) |
+| Defer evaluation to a chosen child branch (short-circuiting) | [`Next`](#Next) |
+
+## Key rules
+
+- **Exhaustive at compile time:** Every constructor in the subject's `Cases`
+  must be covered by at least one unguarded clause. A guarded `fp.when[...]`
+  clause never counts toward exhaustiveness on its own.
+- **Clauses are plain functions or non-capturing lambdas:** Up to 16 clauses
+  per call. Pass external data via the `context=` keyword argument or as an
+  additional subject in a tuple match.
+- **Constant native stack:** Matching and rewriting a `Node[F]` runs on an
+  explicit evaluation stack, handling trees millions of levels deep safely and
+  memoizing shared subexpressions when folding into copyable results.
+- **Read-only borrow:** Clauses borrow the matched constructor and return a
+  value. To move payloads out of a `Result`, `Choice`, or `Optional`, use
+  `Result.fold_owned`, `Choice.unwrap`, or `Optional.take`.
+
+## Evaluate, render, and rewrite a recursive type { #evaluate-render-and-rewrite-a-recursive-type }
+
+`evaluate` asks for the children of `Add` and `Mul` already folded to `Int`,
+while its `If` clause returns `Next` with the chosen branch so the untaken
+branch is never evaluated. `simplify` applies bottom-up guarded rewrites with
+`fp.rewrite`, turning `(0 + 4)` into `4`. The final checks evaluate a shared
+DAG doubled 61 times and a chain a million levels deep without overflowing the
+stack:
 
 <!-- example: docs/examples/expression.mojo -->
 
-`evaluate` asks for the fields of `Add` and `Mul` evaluated and returns `10` for
-`Add(Mul(1, 6), Add(4, 0))`. Its `If` clause returns `Next` with the chosen
-branch, so `If(zero, big, 7)` returns `7` without evaluating `big`. `simplify`
-uses `fp.rewrite` with guarded clauses and returns `(6 + 4)`. The last two
-matches evaluate a value built from 61 doublings of one shared node, and a value
-a million levels deep.
+## Match several values at once { #match-several-values-at-once }
 
-## Match several values at once
+Match two or three values together by passing a tuple as the first argument.
+Here `step` covers every `(Light, Event)` pair exhaustively, and `report` adds
+an `Int` queue length with a `fp.when` guard:
 
 <!-- example: docs/examples/traffic_light.mojo -->
 
-`step` matches a light and an event together, so its clauses cover every pair
-of constructors; four ticks from red give green, amber, red and green.
-`report` adds a plain `Int` as a third value, and its guard `n > 3` selects
-`"red with a queue of 5"`.
+<!-- api: matching -->

@@ -235,7 +235,7 @@ the callbacks and values stored in an `IO`, fiber state between steps,
 outcomes waiting to be joined, and the values in a `Ref`, `Deferred` or `Queue`. Plain data
 such as `Int`, `String`, `List` and structs of these qualifies.
 
-Mojo 1.2 has no `Send` or `Sync` traits, so the library checks what
+Mojo has no `Send` or `Sync` traits yet, so the library checks what
 reflection can see. A payload is rejected at compile time when its fields
 reach a raw or borrowed `Pointer` through a struct that does not conform to
 `ThreadTransferable`, from `fp.effects`. Conforming to the trait is your
@@ -286,7 +286,7 @@ The example fixes `A = Async[Int]` and calls each capability through it.
 `start[A]` starts a child and `join[A, Int]` joins it, giving `joined: 7`.
 `timed[A](sleep[A](...))` measures a 5 ms sleep on the monotonic clock, and
 `real_time[A]()` reads the wall clock described in [chapter 12](io.md).
-Generic signatures state what they admit in `where` clauses through each
+Generic signatures state their constraints in `where` clauses through each
 provider's associated types; the
 [async runtime guide](../guides/async-runtime.md#write-programs-generic-over-the-family)
 gives the full contract, including `Defer`, `Raise`, `Cancel`, `Blocking` and

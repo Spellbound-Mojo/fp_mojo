@@ -49,7 +49,7 @@ anything it borrows. Transfer a callback with owned captures using `^`.
 Native closures passed to `.map`, `flat_map` and `traverse` over deferred
 Reader or State instances are borrowed until execution; plain functions are
 copied. Keep a closure alive and unmoved, or store it by value with `as_unary`; `as_unary(f^)` transfers
-owned captures. Captured references retain their origin restrictions in either
+owned captures. Captured references keep their origin restrictions in either
 case. These are caller obligations; the pinned compiler does not reject every
 invalid owner reassignment.
 
@@ -131,7 +131,7 @@ failure:
 <!-- example: docs/examples/state_result.mojo -->
 
 Both computations set the state to 15 and then fail with `Err("rejected")`.
-`product_r` sequences the two recipes and retains the failure's result. StateT
+`product_r` sequences the two recipes and keeps the failure's result. StateT
 recipes infer their family; `pipeline[Keep]` explicitly selects the erased
 ResultT layer before combining it with another computation of that layer.
 `ResultT[State[Int], String]` returns `(Err("rejected"), 15)`, so the caller can
@@ -150,7 +150,7 @@ still propagates as an exception with its original type. For Reader and State,
 that happens when `run` executes the callback, not when `map` or `flat_map`
 constructs the computation.
 
-On Mojo 1.1, catch a raising deferred computation inside `try`/`except`; a plain
+Catch a raising deferred computation inside `try`/`except`; a plain
 `raises` on the enclosing function cannot propagate its error alias. The
 [troubleshooting guide](../guides/troubleshooting.md#symptoms) describes the
 diagnostic. Reusing a computation also requires an explicit copy when its type

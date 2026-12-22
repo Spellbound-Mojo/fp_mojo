@@ -1,4 +1,9 @@
-"""Functor, Filterable, FunctorFilter, Applicative, ApplicativeError, ErrorRecovery, ErrorMapping, Monad, Traversable, Parallel, Semigroup and Monoid over native values, with explicit instances.
+"""Functional typeclasses (Functor, Applicative, Monad, Traversable, Monoid) and native container instances.
+
+Provides `Functor`, `Filterable`, `FunctorFilter`, `Applicative`,
+`ApplicativeError`, `ErrorRecovery`, `ErrorMapping`, `Monad`, `Traversable`,
+`Parallel`, `Semigroup`, and `Monoid` over native Mojo values with explicit
+compile-time instances.
 
 | Interface | Primitive operations | Meaning |
 |---|---|---|

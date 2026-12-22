@@ -13,8 +13,7 @@ Design properties:
   runs before reading children or descending into subtrees.
 - Composite 2-word `(state_key, node_key)` memoization supports context-dependent
   traversals such as binder-depth or environment-indexed walks.
-- Exact typed error propagation combining `GraphView.Error` and handler `Error`
-  through `_CommonError`.
+- Exact typed error propagation combining `GraphView.Error` and handler `Error`.
 """
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible, _propagate_error
@@ -58,7 +57,7 @@ trait GraphView:
             The child count (>= 0).
 
         Raises:
-            `Self.Error` if reading the graph fails.
+            `Error` if reading the graph fails.
         """
         ...
 
@@ -73,7 +72,7 @@ trait GraphView:
             The child node handle.
 
         Raises:
-            `Self.Error` if reading the graph fails.
+            `Error` if reading the graph fails.
         """
         ...
 
@@ -96,7 +95,7 @@ trait GraphVisitor:
             True to descend into `node`'s children (left to right), False to prune this subtree.
 
         Raises:
-            `Self.Error` on failure, stopping traversal immediately.
+            `Error` on failure, stopping traversal immediately.
         """
         ...
 
@@ -163,7 +162,7 @@ trait GraphFoldHandler:
             An immediate result to prune this subtree, or `None` to descend.
 
         Raises:
-            `Self.Error` on failure, unwinding pending frames and partial results.
+            `Error` on failure, unwinding pending frames and partial results.
         """
         return None
 
@@ -185,7 +184,7 @@ trait GraphFoldHandler:
             The state for descending into `child`.
 
         Raises:
-            `Self.Error` on failure.
+            `Error` on failure.
         """
         return state.copy()
 
@@ -203,7 +202,7 @@ trait GraphFoldHandler:
             The folded result for `node`.
 
         Raises:
-            `Self.Error` on failure, unwinding pending frames and partial results.
+            `Error` on failure, unwinding pending frames and partial results.
         """
         ...
 
@@ -396,7 +395,7 @@ def dag_visit[G: GraphView, V: GraphVisitor](
         visitor: The pre-order visitor, borrowed mutably.
 
     Raises:
-        `_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.
+        The common error of `G.Error` and `V.Error` if `graph` or `visitor` raises.
     """
     comptime node_ok = G.Node == V.Node
     comptime assert node_ok, "dag_visit: GraphVisitor.Node must equal GraphView.Node"
@@ -432,7 +431,7 @@ def dag_visit_memoized[G: GraphView, V: GraphVisitor](
         keep_memo: When True, retain entries already in `scratch` instead of clearing first.
 
     Raises:
-        `_CommonError[G.Error, V.Error]` if `graph` or `visitor` raises.
+        The common error of `G.Error` and `V.Error` if `graph` or `visitor` raises.
     """
     comptime node_ok = G.Node == V.Node
     comptime assert node_ok, "dag_visit_memoized: GraphVisitor.Node must equal GraphView.Node"
@@ -580,7 +579,7 @@ def dag_fold[G: GraphView, H: GraphFoldHandler](
         The folded result for `root`.
 
     Raises:
-        `_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.
+        The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.
     """
     comptime node_ok = G.Node == H.Node
     comptime assert node_ok, "dag_fold: GraphFoldHandler.Node must equal GraphView.Node"
@@ -614,7 +613,7 @@ def dag_fold[G: GraphView, H: GraphFoldHandler](
         The folded result for `root`.
 
     Raises:
-        `_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.
+        The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.
     """
     var none_state = NoneType()
     return dag_fold[G, H](graph, root, handler, rebind[H.State](none_state))
@@ -651,7 +650,7 @@ def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinit
         The folded result for `root`.
 
     Raises:
-        `_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.
+        The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.
     """
     comptime node_ok = G.Node == H.Node
     comptime assert node_ok, "dag_fold_memoized: GraphFoldHandler.Node must equal GraphView.Node"
@@ -693,7 +692,7 @@ def dag_fold_memoized[G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinit
         The folded result for `root`.
 
     Raises:
-        `_CommonError[G.Error, H.Error]` if `graph` or `handler` raises.
+        The common error of `G.Error` and `H.Error` if `graph` or `handler` raises.
     """
     var none_state = NoneType()
     return dag_fold_memoized[G, H, Memo](

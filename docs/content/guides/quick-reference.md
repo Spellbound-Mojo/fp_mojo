@@ -1,0 +1,114 @@
+# Quick reference
+
+Keep this page open for everyday FP Mojo patterns. For details on ownership,
+error contracts, and edge cases, follow the links to each package reference.
+
+## Common imports
+
+```text
+# Everyday prelude from root `fp`
+from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter, traverse
+
+# Exhaustive pattern matching
+import fp  # fp.match(...), fp.rewrite(...), fp.when[...]
+
+# Structured async concurrency
+from fp.effects.async_runtime import (
+    IO, Fiber, Resource, Supervisor, Runtime, IORuntimeConfig, Profile,
+    BlockingPool, Duration, TestControl, Ref, Deferred, Queue, Semaphore, run,
+)
+```
+
+## Pipelines & function composition (`fp.functions`)
+
+| Task | Call |
+|---|---|
+| Chain eager stages over a value or container | `pipeline(values^).filter(pred).map(fn).get()` |
+| Pipeline over a list literal | `pipeline[List[Int]]([1, 2, 3]).map(fn).get()` |
+| Map fixed-size `Array` elements | `pipeline(arr^).elements().map(fn).get()` |
+| Map `Dict` / `StringDict` values (keeping keys) | `pipeline_values(d^).map(fn).get()` |
+| Transform the whole container (not its elements) | `pipeline(xs^).then(summarize).get()` |
+| Use a raising native closure in a pipeline | `pipeline(x).raising[MyError]().then(closure).get()` |
+| Short 2–8 stage function chain in one call | `pipe(x, parse, twice, format)` |
+| Build a reusable function chain | `var f = flow(twice, label)` (or `compose(label, twice)`) |
+| Bind leading positional arguments | `var triple = partial(scale, 3)` |
+| Compose functions returning `Result` / `Optional` / `Reader` | `var chain = kleisli[ResultFamily[E]](parse).then(check)` |
+
+See [`fp.functions`](../reference/functions.md).
+
+## Lazy iteration & folds (`fp.iteration`)
+
+| Task | Call |
+|---|---|
+| Lazy filter + map + sum (zero intermediate lists) | `iterated(xs^).filter(pred).map(fn).sum()` |
+| Collect a lazy chain into a `List` | `iterated(xs^).map(fn).to_list()` |
+| Fold left with initial value | `iterated(xs^).fold_left(add, 0)` |
+| Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(step, init)` |
+| First match or first mapped `Optional` | `iterated(xs^).find(pred)` / `.find_map(parse)` |
+| Slice a prefix lazily | `iterated(xs^).drop_while(pred).take(5)` |
+| Split into two lazy branches with bounded buffer | `iterated(xs^).partition(pred, buffer=BoundedFail(64))` |
+| Keep carry and outputs separately | `iterated(xs^).map_accumulate(step, init)` |
+| Traverse a sequence into `Result` / `Optional` / `IO` | `iterated(xs^).traverse(check)` |
+
+See [`fp.iteration`](../reference/iteration.md).
+
+## Errors, validation & native capture (`fp.data`)
+
+| Task | Call |
+|---|---|
+| Build a `Result[T, E]` | `Ok(value)` / `Err(error)` (or `ok[E](v)` / `err[T](e)`) |
+| Chain dependent `Result` steps (fail-fast) | `res^.flat_map(validate).map(format)` |
+| Recover or provide a fallback | `res^.recover(on_err)` / `res^.or_else(fallback)` |
+| Extract value or raise stored error | `res^.get_or(0)` / `res^.get_or_else(make)` / `res^.raise_on_err()` |
+| Accumulate **all** independent validation errors | `pipeline(a).par_map_n((b, c), combine).get()` |
+| Accumulate errors across a list | `pipeline(xs^).par_traverse(validate).get()` |
+| Catch a raising function with owned args | `Capture[MyErr].args(x^, y^).run(fn)` |
+| Catch a raising function with mixed borrows | `Capture[MyErr].take(n).mutable(bal).run(deposit)` |
+| Keep mutable state across captured calls | `var owner = Capture[MyErr]().stateful(step, init^)` |
+| Carry a value alongside non-fatal warnings | `Ior[NonEmptyList[String], Int]` (`Left`, `Right`, `Both`) |
+
+See [`fp.data`](../reference/data.md).
+
+## Algebraic data types & pattern matching (`fp.adt`, `fp.matching`)
+
+| Task | Call |
+|---|---|
+| Declare a data type's constructors | `struct Expr(Data): comptime Layer[R: Value] = Cases[Num, Add[R]]` |
+| Stack-allocated non-recursive sum | `comptime Shape = Choice[ShapeData]` |
+| Shared heap-safe recursive tree / DAG | `comptime E = Node[Expr]` |
+| Exhaustive pattern match (1–3 subjects) | `fp.match(val, lambda (a: A) -> Int: ..., lambda (b: B) -> Int: ...)` |
+| Guarded clause | `fp.when[lambda (x: A) -> Bool: x.n > 0, lambda (x: A) -> Int: ...]` |
+| Short-circuit a recursive branch | Return `Next(chosen_child)` from a clause |
+| Bottom-up rewrite of a `Node[F]` | `fp.rewrite(tree, fp.when[guard, rule])` |
+
+See [`fp.adt`](../reference/adt.md) and [`fp.matching`](../reference/matching.md).
+
+## Pure effects & transformers (`fp.effects`)
+
+| Task | Call |
+|---|---|
+| Read or scope config without passing it everywhere | `ask[Reader[Cfg]]()`, `asks[Reader[Cfg]](proj)`, `.local(fn)` |
+| Thread state and extract `(val, state)` / val / state | `get[State[S]]()`, `modify[State[S]](fn)`, `.run(s)` / `.run_value(s)` / `.run_state(s)` |
+| Accumulate structured logs | `tell[Writer[ListMonoid[String]]](log)`, `.listen()`, `.censor(fn)`, `.run()` |
+| Keep updated state on failure | `ResultT[State[S], E]` (vs. `StateT[ResultFamily[E], S]` to drop state) |
+| Synchronous guaranteed resource cleanup | `resource[E](acquire, release).use(body)` |
+
+See [`fp.effects`](../reference/effects.md).
+
+## Async `IO`, fibers & virtual time (`fp.effects.async_runtime`)
+
+| Task | Call |
+|---|---|
+| Construct an async `IO[T, E]` | `IO[T, E].pure(v)`, `IO[T, E].delay(fn)`, `IO[T, E].defer(fn)` |
+| Sequence, recover, and finalize | `io^.flat_map(f).handle_error_with(h).guarantee(cleanup)` |
+| Run two `IO`s concurrently / race them | `a^.both(b^)` / `a^.race(b^)` / `a^.race_pair(b^)` |
+| Spawn a child fiber or supervised background task | `io^.start()`, `io^.background()`, `Supervisor[E].scoped(body)` |
+| Sleep or apply a timeout fallback | `IO[NoneType, E].sleep(Duration.seconds(5))`, `io^.timeout_to(dur, fallback)` |
+| Bounded concurrent collection traversal | `par_traverse_n(limit, items^, fn)` (from `fp.algebra`) |
+| Offload blocking syscalls / CPU work | `IO[T, E].blocking(fn)`, `io^.eval_on(blocking_pool)` |
+| Synchronize fibers cooperatively | `Ref[T]`, `Deferred[T]`, `Queue[T]`, `Semaphore` |
+| Run on the work-stealing pool or current thread | `run(program^)` or `Runtime(config).run(program^)` |
+| Test timed programs instantaneously (no real sleep) | `var tc = TestControl(program^); tc.tick_all(); var out = tc^.results()` |
+
+See [`fp.effects.async_runtime`](../reference/effects.async_runtime.md) and the
+[Async runtime guide](async-runtime.md).

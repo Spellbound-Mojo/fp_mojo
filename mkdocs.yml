@@ -1,5 +1,5 @@
 site_name: FP Mojo
-site_description: Functional programming for Mojo — tutorials, architecture, API reference and examples.
+site_description: Functional programming and structured async concurrency for Mojo — quick reference, tutorials, guides, and API reference.
 site_url: https://spellbound-mojo.github.io/fp_mojo/
 repo_url: https://github.com/Spellbound-Mojo/fp_mojo
 docs_dir: docs/content
@@ -47,9 +47,13 @@ nav:
   - Welcome: index.md
   - Get started:
       - Installation: start/installation.md
+      - Quick reference: guides/quick-reference.md
       - Choose an API: start/choosing-api.md
       - Ownership and errors: start/ownership.md
-  - Tutorial:
+      - Support and limitations: guides/status.md
+      - Troubleshooting: guides/troubleshooting.md
+  - Tutorials:
+      - Overview & learning paths: tutorial/index.md
       - 1. Eager pipelines: tutorial/pipelines.md
       - 2. Folds and lazy iteration: tutorial/iteration.md
       - 3. Results and recovery: tutorial/results.md
@@ -64,8 +68,28 @@ nav:
       - 12. Programs with IO: tutorial/io.md
       - 13. Concurrency with fibers: tutorial/fibers.md
       - 14. Running and testing async programs: tutorial/running.md
+  - Guides:
+      - Async runtime guide: guides/async-runtime.md
+      - Migrate to the advanced runtime: guides/async-migration.md
+      - Generic wrappers: guides/generic-wrappers.md
+      - Mojo compatibility: guides/compatibility.md
   - Examples:
       - Example gallery: examples/index.md
+  - API reference:
+      - How to read the reference: reference/index.md
+      - Combinators: reference/combinators.md
+      - fp.functions: reference/functions.md
+      - fp.iteration: reference/iteration.md
+      - fp.data: reference/data.md
+      - fp.control: reference/control-flow.md
+      - fp.adt: reference/adt.md
+      - fp.matching: reference/matching.md
+      - fp.effects.async_runtime: reference/effects.async_runtime.md
+      - fp.effects: reference/effects.md
+      - fp.effects.async_runtime.protocols: reference/effects.async_runtime.protocols.md
+      - fp.algebra: reference/algebra.md
+      - fp.callables: reference/callables.md
+      - fp.algebra.contracts: reference/algebra.contracts.md
   - Architecture:
       - Overview: architecture/overview.md
       - Design principles: architecture/principles.md
@@ -90,28 +114,6 @@ nav:
       - Async finalization and masking: architecture/async-finalization.md
       - Async payload thread safety: architecture/async-thread-safety.md
       - Verification: architecture/verification.md
-  - API reference:
-      - How to read the reference: reference/index.md
-      - Combinators: reference/combinators.md
-      - fp.callables: reference/callables.md
-      - fp.functions: reference/functions.md
-      - fp.iteration: reference/iteration.md
-      - fp.control: reference/control-flow.md
-      - fp.adt: reference/adt.md
-      - fp.data: reference/data.md
-      - fp.algebra: reference/algebra.md
-      - fp.algebra.contracts: reference/algebra.contracts.md
-      - fp.effects: reference/effects.md
-      - fp.effects.async_runtime: reference/effects.async_runtime.md
-      - fp.effects.async_runtime.protocols: reference/effects.async_runtime.protocols.md
-      - fp.matching: reference/matching.md
-  - Guides:
-      - Async runtime guide: guides/async-runtime.md
-      - Migrate to the advanced runtime: guides/async-migration.md
-      - Support and limitations: guides/status.md
-      - Mojo 1.2 compatibility: guides/compatibility.md
-      - Generic wrappers: guides/generic-wrappers.md
-      - Troubleshooting: guides/troubleshooting.md
   - Contributing:
       - Development: contributing/development.md
       - Benchmarks: contributing/benchmarks.md

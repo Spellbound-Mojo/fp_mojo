@@ -588,7 +588,7 @@ def sequence_filter[V: Movable & Deinitable, //, G: Applicative = _InferredAppli
     return _traverse_then[ListFamily, G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], G.MapError[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]]]]](_Same[downcast[_Source[V].Element, Movable & Deinitable]](), source^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]())
 
 def traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _ViewTarget[F, o]](var source: V, ref[o] function: F) raises G.CollectError[V, F._View[o]] -> G.Collected[V, F._View[o]] where _Source[V].Element == F._View[o].Arg and G.CollectCompatible[V, F._View[o]]:
-    """Traverse with a view callback; G.collect executes.
+    """Traverse with a view callback using the target family's collector.
 
     Parameters:
         F: The callback type, retaining its receiver, captures and error contract.
@@ -610,27 +610,27 @@ def traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, G: Ap
     return _traverse_as[ListFamily, G, V, F._View[o], G.CollectError[V, F._View[o]]](function._unary_view(), source^)
 
 def traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R], F: def(var A) -> R = def(var A) -> R](var source: V, ref[o] function: F) raises G.CollectError[V, _ErrorProbe[A, R, Never]] -> G.Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]] where downcast[_Source[V].Element, Movable & Deinitable] == A and G.CollectCompatible[V, _NativeUnaryRef[A, R, Never, F, False, o]]:
-    """Traverse with a closure callback; G.collect executes."""
+    """Traverse with a closure callback using the target family's collector."""
     comptime assert G.CollectError[V, _NativeUnaryRef[A, R, Never, F, False, o]] == G.CollectError[V, _ErrorProbe[A, R, Never]]
     return _traverse_as[ListFamily, G, V, _NativeUnaryRef[A, R, Never, F, False, o], G.CollectError[V, _ErrorProbe[A, R, Never]]](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
 def traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R], E: Movable & Deinitable = Never, F: def(var A) raises E -> R = def(var A) raises E -> R](var source: V, ref[o] function: F) raises G.CollectError[V, _ErrorProbe[A, R, E]] -> G.Collected[V, _NativeUnaryRef[A, R, E, F, True, o]] where downcast[_Source[V].Element, Movable & Deinitable] == A and G.CollectCompatible[V, _NativeUnaryRef[A, R, E, F, True, o]]:
-    """Traverse with a closure callback; G.collect executes."""
+    """Traverse with a closure callback using the target family's collector."""
     comptime assert G.CollectError[V, _NativeUnaryRef[A, R, E, F, True, o]] == G.CollectError[V, _ErrorProbe[A, R, E]]
     return _traverse_as[ListFamily, G, V, _NativeUnaryRef[A, R, E, F, True, o], G.CollectError[V, _ErrorProbe[A, R, E]]](_NativeUnaryRef[A, R, E, F, True, o](Pointer(to=function)), source^)
 
 def traverse[R: Movable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, Never]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where not conforms_to(R, RegisterPassable) and G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]:
-    """Traverse with a thin callback; G.collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert G.CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] == G.CollectError[V, _ErrorProbe[NoneType, R, Never]]
     return _traverse_as[ListFamily, G, V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False], G.CollectError[V, _ErrorProbe[NoneType, R, Never]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False](function), source^)
 
 def traverse[R: RegisterPassable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, Never]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]:
-    """Traverse with a thin callback; G.collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert G.CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] == G.CollectError[V, _ErrorProbe[NoneType, R, Never]]
     return _traverse_as[ListFamily, G, V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False], G.CollectError[V, _ErrorProbe[NoneType, R, Never]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False](function), source^)
 
 def traverse[R: Movable & Deinitable, E: Movable & Deinitable, V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) raises E thin -> R) raises G.CollectError[V, _ErrorProbe[NoneType, R, E]] -> G.Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] where G.CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]:
-    """Traverse with a thin callback; G.collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert G.CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] == G.CollectError[V, _ErrorProbe[NoneType, R, E]]
     return _traverse_as[ListFamily, G, V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True], G.CollectError[V, _ErrorProbe[NoneType, R, E]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True](function), source^)
 
@@ -678,7 +678,7 @@ def par_traverse_void[R: Movable & Deinitable, E: Movable & Deinitable, V: Movab
     return _traverse_void[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True], _ParOf[I], _EntryError[X, _ParOf[I]._LoopError[V, _ErrorProbe[NoneType, R, E], _Discard[_ParOf[I].Element[_ErrorProbe[NoneType, R, E].Out]]]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True](function), source^)
 
 def par_traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _ViewFamily[F, o]](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, F._View[o]] -> _ParOf[I].Collected[V, F._View[o]] where conforms_to(I, Parallel) and _Source[V].Element == F._View[o].Arg and _ParOf[I].CollectCompatible[V, F._View[o]]:
-    """Traverse with a view callback; _ParOf[I].collect executes.
+    """Traverse with a view callback using the target family's collector.
 
     Parameters:
         F: The callback type, retaining its receiver, captures and error contract.
@@ -700,27 +700,27 @@ def par_traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, I
     return _traverse_as[ListFamily, _ParOf[I], V, F._View[o], _ParOf[I].CollectError[V, F._View[o]]](function._unary_view(), source^)
 
 def par_traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R], F: def(var A) -> R = def(var A) -> R](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, _ErrorProbe[A, R, Never]] -> _ParOf[I].Collected[V, _NativeUnaryRef[A, R, Never, F, False, o]] where conforms_to(I, Parallel) and downcast[_Source[V].Element, Movable & Deinitable] == A and _ParOf[I].CollectCompatible[V, _NativeUnaryRef[A, R, Never, F, False, o]]:
-    """Traverse with a closure callback; _ParOf[I].collect executes."""
+    """Traverse with a closure callback using the target family's collector."""
     comptime assert _ParOf[I].CollectError[V, _NativeUnaryRef[A, R, Never, F, False, o]] == _ParOf[I].CollectError[V, _ErrorProbe[A, R, Never]]
     return _traverse_as[ListFamily, _ParOf[I], V, _NativeUnaryRef[A, R, Never, F, False, o], _ParOf[I].CollectError[V, _ErrorProbe[A, R, Never]]](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
 def par_traverse[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R], E: Movable & Deinitable = Never, F: def(var A) raises E -> R = def(var A) raises E -> R](var source: V, ref[o] function: F) raises _ParOf[I].CollectError[V, _ErrorProbe[A, R, E]] -> _ParOf[I].Collected[V, _NativeUnaryRef[A, R, E, F, True, o]] where conforms_to(I, Parallel) and downcast[_Source[V].Element, Movable & Deinitable] == A and _ParOf[I].CollectCompatible[V, _NativeUnaryRef[A, R, E, F, True, o]]:
-    """Traverse with a closure callback; _ParOf[I].collect executes."""
+    """Traverse with a closure callback using the target family's collector."""
     comptime assert _ParOf[I].CollectError[V, _NativeUnaryRef[A, R, E, F, True, o]] == _ParOf[I].CollectError[V, _ErrorProbe[A, R, E]]
     return _traverse_as[ListFamily, _ParOf[I], V, _NativeUnaryRef[A, R, E, F, True, o], _ParOf[I].CollectError[V, _ErrorProbe[A, R, E]]](_NativeUnaryRef[A, R, E, F, True, o](Pointer(to=function)), source^)
 
 def par_traverse[R: Movable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where conforms_to(I, Parallel) and not conforms_to(R, RegisterPassable) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]:
-    """Traverse with a thin callback; _ParOf[I].collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert _ParOf[I].CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] == _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]]
     return _traverse_as[ListFamily, _ParOf[I], V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False], _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False](function), source^)
 
 def par_traverse[R: RegisterPassable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] where conforms_to(I, Parallel) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]]:
-    """Traverse with a thin callback; _ParOf[I].collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert _ParOf[I].CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False]] == _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]]
     return _traverse_as[ListFamily, _ParOf[I], V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False], _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, Never]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, Never, type_of(function), False](function), source^)
 
 def par_traverse[R: Movable & Deinitable, E: Movable & Deinitable, V: Movable & Deinitable, //, I: Functor = _NativeFamily[R]](var source: V, function: def(var _NativeOwnedArg[downcast[_Source[V].Element, Movable & Deinitable]]) raises E thin -> R) raises _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, E]] -> _ParOf[I].Collected[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] where conforms_to(I, Parallel) and _ParOf[I].CollectCompatible[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]]:
-    """Traverse with a thin callback; _ParOf[I].collect executes."""
+    """Traverse with a thin callback using the target family's collector."""
     comptime assert _ParOf[I].CollectError[V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True]] == _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, E]]
     return _traverse_as[ListFamily, _ParOf[I], V, NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True], _ParOf[I].CollectError[V, _ErrorProbe[NoneType, R, E]]](NativeUnary[downcast[_Source[V].Element, Movable & Deinitable], R, E, type_of(function), True](function), source^)
 # --- end traversal conveniences ---

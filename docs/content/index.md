@@ -3,25 +3,19 @@
 <div class="hero" markdown="1">
 
 FP Mojo is a functional programming toolkit and structured asynchronous runtime
-for Mojo. It combines composable functional abstractions—fluent pipelines,
-zero-allocation lazy iterators, pure monadic effects, and compile-time exhaustive
-pattern matching—with a high-performance concurrency engine. Programs coordinate
-asynchronous I/O through lightweight cancelable fibers, cooperative work-stealing
-scheduling, and deterministic virtual-time testing, all while preserving Mojo's
-native argument conventions (`var`, `ref`, `mut`), explicit memory ownership,
-and exact compiler error types without runtime overhead.
+for Mojo. Write fluent pipelines, zero-allocation lazy iterators, typed error
+recovery, compile-time exhaustive pattern matching, pure effects, and cancelable
+async fibers—without giving up Mojo's native ownership (`var`, `ref`, `mut`) or
+exact compiler error types.
 
-For stable Mojo 1.3.0 on Linux x86-64, use the `nightly` checkout.
-The [Linux checkpoint](contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-covers both source and precompiled imports.
-Published FP Mojo 1.0.2 requires Mojo 1.2.0.
-[Install the package](start/installation.md#install-the-package), or follow the
-[checkout instructions](start/installation.md#work-from-a-checkout) to work from
-source.
+FP Mojo **1.0.3** targets **Mojo 1.3.0** (verified on Linux x86-64; published
+1.0.2 targets Mojo 1.2.0). [Install the package](start/installation.md#install-the-package)
+or [work from a source checkout](start/installation.md#work-from-a-checkout).
 
 <div class="hero-actions" markdown="1">
 [Get started](start/installation.md){ .button .primary }
-[Tutorial](tutorial/pipelines.md){ .button }
+[Quick reference](guides/quick-reference.md){ .button }
+[Tutorials](tutorial/index.md){ .button }
 [API reference](reference/index.md){ .button }
 </div>
 
@@ -29,61 +23,67 @@ source.
 
 <div class="cards" markdown="1">
 <div class="card" markdown="1">
-[Pipelines & composition](tutorial/pipelines.md)
+[Pipelines & lazy iteration](tutorial/pipelines.md)
 
-Build fluent data-transformation pipelines with `pipeline`, compose reusable stages
-with `flow`, and bind arguments with `partial`. Native functions, closures, and
-library callables interoperate seamlessly with exact error propagation.
+Transform collections and values fluently with `pipeline` and zero-allocation
+`iterated(...)` chains, composing plain functions, closures, and `partial`s.
+</div>
+<div class="card" markdown="1">
+[Typed errors & validation](tutorial/results.md)
+
+Handle failures as `Result[T, E]` values, catch native Mojo exceptions with
+`Capture`, or collect every independent error with `par_map_n`.
 </div>
 <div class="card" markdown="1">
 [Pattern matching & ADTs](tutorial/matching.md)
 
-Model domain structures with algebraic sum types (`Choice`) and recursive trees (`Node`).
-Inspect variants safely using compile-time exhaustive pattern matching and expressive guards.
+Model stack-allocated sums (`Choice`) and deep recursive trees (`Node`), with
+compile-time exhaustive `fp.match`, guards, and bottom-up `fp.rewrite`.
 </div>
 <div class="card" markdown="1">
 [Pure effects & transformers](tutorial/effects.md)
 
-Manage application dependencies, mutable state, and structured logs with `Reader`, `State`,
-and `Writer`. Stack independent effect layers predictably using composable monad transformers.
+Compose configuration (`Reader`), state (`State`), and logs (`Writer`), stack
+monad transformers predictably, or code against MTL capabilities.
 </div>
 <div class="card" markdown="1">
-[Structured concurrency](guides/async-runtime.md)
+[Structured async concurrency](guides/async-runtime.md)
 
-Coordinate asynchronous I/O and parallel workloads with `IO`. Spawn lightweight cancelable
-fibers, combine branches with `both` and `race`, safely offload blocking tasks, and
-verify timing deterministically with `TestControl`.
+Coordinate cancelable fibers, `both`/`race`/timeouts, `Supervisor`, `Resource`,
+and blocking offload—and test timers instantaneously with `TestControl`.
+</div>
+<div class="card" markdown="1">
+[Quick reference](guides/quick-reference.md)
+
+Need a fast reminder? Grab everyday imports, pipeline idioms, `Capture` calls,
+and async `IO` snippets from one scannable cheat sheet.
 </div>
 </div>
 
-## Run a first program
+## Your first program { #run-a-first-program }
 
-To verify your installation, follow the [checkout steps](start/installation.md#work-from-a-checkout)
-and execute this sample from the repository root:
+After following the [checkout steps](start/installation.md#work-from-a-checkout),
+run this program from the repository root:
 
 <!-- example: docs/examples/pipeline_quickstart.mojo -->
 
-The program executes and prints `42`. Calling `pipeline(21).then(twice).get()` evaluates
-`twice` once and extracts the computed integer. You can append additional `.then(...)`
-stages to transform values, or use `.map(...)` and `.filter(...)` over collections and
-optional payloads. When working with raising native closures, declare the error type
-explicitly via `.raising[MyError]()`; plain raising functions infer their error automatically.
-The [pipeline tutorial](tutorial/pipelines.md) explores multi-stage pipelines and
-fail-fast error handling in depth.
+`pipeline(21).then(twice).get()` runs `twice` once and returns `42`. Keep
+appending `.then(...)` for whole-value stages, or `.map(...)` and `.filter(...)`
+for elements inside a `List`, `Optional`, or `Result`. Plain raising functions
+infer their error type automatically; for raising closures, call
+`.raising[MyError]()` once before the first raising closure.
 
-## Choose where to start
+## I want to…
 
-| Your task | Start here |
+| Goal | Start here |
 |---|---|
-| Choose Result methods, pipelines, lazy iteration or native capture | [Choose an API](start/choosing-api.md) |
-| Learn through runnable programs | [Tutorial](tutorial/pipelines.md) |
-| Choose between mapping, combination and bind | [Functors, applicatives and monads](tutorial/algebra.md) |
-| Compose configuration, state and logging | [Reader, State and Writer](tutorial/effects.md) |
-| Collect every independent error | [Accumulating errors](tutorial/accumulation.md) |
-| Write async programs step by step | [Programs with IO](tutorial/io.md) |
-| Coordinate concurrent fibers, timers and async IO | [Structured async runtime](guides/async-runtime.md) |
-| Understand borrowing, movement, and failure | [Ownership and errors](start/ownership.md) |
-| Look up a function or type | [API reference](reference/index.md) |
-| Understand the implementation boundaries | [Architecture](architecture/overview.md) |
-| Browse every runnable example | [Examples](examples/index.md) |
-| Contribute | [Development](contributing/development.md) |
+| Look up everyday syntax on one page | [Quick reference](guides/quick-reference.md) |
+| Pick the right API for a task | [Choose an API](start/choosing-api.md) |
+| Learn step by step through 14 runnable lessons | [Tutorials](tutorial/index.md) |
+| Understand borrowing, moves, and error channels | [Ownership and errors](start/ownership.md) |
+| Write async fibers, resources, and `TestControl` tests | [Async runtime guide](guides/async-runtime.md) |
+| Look up a package, struct, or function | [API reference](reference/index.md) |
+| Browse all 141 verified example programs | [Example gallery](examples/index.md) |
+| Check supported platforms and compiler limits | [Support and limitations](guides/status.md) |
+| Read how FP Mojo works under the hood | [Architecture](architecture/overview.md) |
+| Build, test, or contribute | [Development](contributing/development.md) |

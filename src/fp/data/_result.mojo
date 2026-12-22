@@ -123,7 +123,7 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         """Return 0 when `Ok` and 1 when `Err`, implementing `SumView`.
 
         Returns:
-            The zero-based active constructor index in `Self.Cases`.
+            The zero-based active constructor index in `Cases`.
         """
         return Self.Cases.tag(self._value)
 

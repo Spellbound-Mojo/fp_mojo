@@ -183,7 +183,7 @@ def free_traverse(parallel=False):
             raised = f'{G}.CollectError[V, _ErrorProbe[{probe_input}, {form.result}, {form.error}]]'
         out.append(f'''
 def {name}[{', '.join(params)}](var source: V, {form.argument}) raises {raised} -> {G}.Collected[V, {D}] where {' and '.join(guards)}:
-    """Traverse with a {form.kind} callback; {G}.collect executes."""
+    """Traverse with a {form.kind} callback using the target family's collector."""
     comptime assert {G}.CollectError[V, {D}] == {raised}
     return _traverse_as[ListFamily, {G}, V, {D}, {raised}]({form.build}, source^)
 ''')

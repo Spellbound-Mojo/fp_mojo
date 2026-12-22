@@ -1,64 +1,70 @@
 # API reference
 
-This reference covers FP Mojo's public API on Mojo 1.2.0. Each package page
-describes its operations, signatures, ownership rules and errors, with
-declarations generated from the source docstrings. Shared contracts explain
-evaluation order, laziness, costs, and behavior for empty input or uncovered
-cases. Most pages also include runnable examples.
+This reference covers FP Mojo 1.0.3's public API for Mojo 1.3.0. Every package
+page opens with a quick-lookup table, core usage rules, and runnable examples,
+followed by its types and functions grouped by task.
 
-For a guided introduction, follow the [tutorial](../tutorial/pipelines.md).
-The [combinators guide](combinators.md) describes the named collection and
-effect operations shared by `Pipeline`, `Iter` and the free functions in
-`fp.iteration`.
-For the recommended entry point for a task, see [Choose an API](../start/choosing-api.md).
-For reusable generic operations, see [generic wrappers](../guides/generic-wrappers.md):
-public contracts name admission, output families and exact native errors.
+New to FP Mojo? Start with the [Quick reference](../guides/quick-reference.md)
+for everyday patterns, [Choose an API](../start/choosing-api.md) to pick the
+right entry point, or the [Tutorials](../tutorial/index.md) for a hands-on
+walkthrough.
 
 ## Packages
 
-The root package `fp` re-exports the everyday names listed in
-[Import from source](../start/installation.md#import-from-source); each is the
-same declaration as in the package below.
+Import each symbol from the package that owns it, or import everyday names
+directly from the root `fp` prelude (see
+[Import from source](../start/installation.md#import-from-source)).
 
-| Package | Contents |
+### Everyday core
+
+| Package | What it gives you |
 |---|---|
-| [`fp.callables`](callables.md) | Callable protocols, receiver modes and `as_unary` |
-| [`fp.functions`](functions.md) | Pipelines, composition, `flip` and partial application |
-| [`fp.iteration`](iteration.md) | Lazy adapters, folds, reductions and searches |
-| [`fp.control`](control-flow.md) | `while_loop`, `fori_loop` and carry/output `scan` |
-| [`fp.adt`](adt.md) | Algebraic and inductive data types: `Data`, `Cases`, `Node`, `Choice` |
-| [`fp.data`](data.md) | `Result`, `ControlFlow` and the bridges between raised and stored errors |
-| [`fp.algebra`](algebra.md) | Functor, Filterable, Applicative, Monad, Traversable and Monoid, with native instances |
-| [`fp.algebra.contracts`](algebra.contracts.md) | Operation contracts that generic wrappers forward: `MapContract`, `TraverseContract` and others |
-| [`fp.effects.async_runtime`](effects.async_runtime.md) | Async `IO`, resources, coordination and structured host execution |
-| [`fp.effects.async_runtime.protocols`](effects.async_runtime.protocols.md) | Cooperative machines lifted into `IO`, and scoped borrowing contracts |
-| [`fp.effects`](effects.md) | Reader, State and Writer, and monad transformers |
-| [`fp.matching`](matching.md) | `match`, `rewrite`, `when` guards and `Next` |
+| [`fp.functions`](functions.md) | Fluent `pipeline`, eager `pipe`, `flow`, `compose`, `partial`, and `kleisli` |
+| [`fp.iteration`](iteration.md) | Zero-allocation lazy `iterated(...)` chains, folds, reductions, scans, and searches |
+| [`fp.data`](data.md) | `Result`, `Ior`, `NonEmptyList`, `ControlFlow`, and `Capture` for catching raised errors |
+| [`fp.control`](control-flow.md) | Functional loops (`while_loop`, `fori_loop`) and carry/output `scan` |
+| [`fp.adt`](adt.md) | Stack-allocated sum types (`Choice`), shared recursive trees (`Node`), and DAG traversals |
+| [`fp.matching`](matching.md) | Exhaustive pattern matching (`fp.match`), guards (`fp.when`), and bottom-up `fp.rewrite` |
 
-Import each name from its package, for example `from fp.iteration import
-fold_left`. The package root `fp` re-exports `match`, `rewrite` and `when`, so
-that `import fp` is enough to write `fp.match(...)`.
+### Effects & structured async concurrency
 
-## Read a declaration
+| Package | What it gives you |
+|---|---|
+| [`fp.effects.async_runtime`](effects.async_runtime.md) | Async `IO`, cancelable `Fiber`s, `Supervisor`, `Resource`, `Ref`/`Deferred`/`Queue`/`Semaphore`, `Runtime`, and virtual-time `TestControl` |
+| [`fp.effects`](effects.md) | `Reader`, `State`, `Writer`, monad transformers (`ResultT`, `OptionalT`, `ReaderT`, `StateT`, `WriterT`), capability dictionaries (MTL), and sync `IO` |
+| [`fp.effects.async_runtime.protocols`](effects.async_runtime.protocols.md) | Cooperative `Machine`, `ScopedMachine`, and `CleanupMachine` traits for custom async leaves |
 
-- Square brackets hold compile-time parameters. `//` separates parameters that
-  are inferred from those you supply explicitly.
-- `Self.X` names a type's associated alias. `where` clauses are part of the
-  signature: a call that does not satisfy them does not compile.
-- `var`, `ref`, `mut`, `deinit` and `raises E` have their Mojo meanings,
-  summarized in [ownership and errors](../start/ownership.md).
-- Some factories return private descriptor types. Build those values with the
-  public factory; never construct a private descriptor directly.
-- Each declaration links to the exact source file it comes from, including all
-  overloads.
+### Generic programming & callables
 
-## Common preconditions
+| Package | What it gives you |
+|---|---|
+| [`fp.algebra`](algebra.md) | `Functor`, `Applicative`, `Monad`, `Traversable`, `ApplicativeError`, `Semigroup`, `Monoid`, and native container families |
+| [`fp.callables`](callables.md) | Callable traits (`Unary`, `Binary`, `Thunk`, `BorrowCallable`), `as_unary`, `as_binary`, `shared_ref`, and `mut_ref` |
+| [`fp.algebra.contracts`](algebra.contracts.md) | Compile-time operation contracts (`MapContract`, `TraverseContract`, etc.) for writing [generic wrappers](../guides/generic-wrappers.md) |
+| [Combinators reference](combinators.md) | Side-by-side guide to named collection and effect combinators shared by `Pipeline`, `Iter`, and `fp.iteration` |
 
-- Owners must outlive every reference derived from them.
-- `Node` values are finite and acyclic by construction, and `Choice` values
-  hold no children; no precondition applies.
-- Algebraic laws assume pure, terminating callbacks; the library does not
-  enforce purity.
+## Reading signatures
 
-Known compiler limitations that affect particular callback forms are listed in
-[support and limitations](../guides/status.md).
+Rendered signatures hide internal compiler plumbing so you can focus on how to
+call each symbol:
+
+| Shorthand | What it means |
+|---|---|
+| `[Family]` / `[Target = auto]` | Compile-time type parameter. `= auto` means Mojo infers the family or monoid automatically from your arguments unless you pass one explicitly. |
+| `Fn`, `UnaryFn`, `BinaryFn`, `BorrowFn`, `ThunkFn` | Any matching plain function, closure, stored thin function pointer, or library callable. |
+| `Iterable` | An existing native iterator (resumed from its current position) or an owned collection (`values^`). |
+| `CaptureArgs` | The intermediate argument bundle returned by `Capture.args`, `.borrow`, `.mutable`, `.take`, and `.kwargs` before `.run(callback)`. |
+| `var` / `mut` / `ref` | Native Mojo argument conventions: `var` consumes ownership (`x^`), `mut` borrows exclusively, and plain/borrowed parameters read without copying. See [Ownership and errors](../start/ownership.md). |
+| `raises` / `raises E` | The call propagates exact typed errors from your callback or operation (`Never` means it cannot raise). |
+
+## Shared rules
+
+- **Lifetimes:** Owners must outlive every borrowed reference derived from them.
+- **Stored errors vs. raised errors:** A `Result.Err` is ordinary data and never
+  becomes a raised exception unless you call `raise_on_err()`. Conversely, a
+  raised native error never turns into `Result.Err` unless you catch it with
+  `Capture`.
+- **Algebraic laws:** Typeclass laws assume pure, terminating callbacks; the
+  library does not restrict side effects at compile time.
+- **Compiler boundaries:** See [Support and limitations](../guides/status.md)
+  for callback forms and arity limits.

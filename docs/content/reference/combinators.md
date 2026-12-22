@@ -18,11 +18,11 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.tuple_left(value)` | Attach value on the left; move it once or copy for repeated mappings |
 | `.tuple_right(value)` | Attach value on the right; move it once or copy for repeated mappings |
 | `.pair_with(project)` | Produce `(element, project(element))` |
-| `.tap_each(inspect)` | Inspect each element and retain it unchanged |
+| `.tap_each(inspect)` | Inspect each element and keep it unchanged |
 | `.tap(inspect)` | Inspect the whole `Pipeline` value, including ordinary structs |
-| `.filter(predicate)` | Retain accepted payloads |
-| `.filter_not(predicate)` | Retain rejected payloads |
-| `.filter_map(transform)` | Transform to `Optional` and retain present results |
+| `.filter(predicate)` | Keep accepted elements |
+| `.filter_not(predicate)` | Keep rejected elements |
+| `.filter_map(transform)` | Transform to `Optional` and keep present results |
 | `.compact()` | Unwrap present `Optional` payloads and discard absent ones |
 | `.find_map(transform)` | Return the first present transformed result |
 | `.fold_left(step, initial)` | Fold in source order from an initial value |
@@ -34,10 +34,10 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.max_by(project)` | Return the element with the largest key |
 | `.flat_map(transform)` | Transform and flatten according to the container's semantics |
 | `.flatten()` | Remove one nesting level |
-| `.flat_tap(inspect)` | Sequence an effect on a borrowed payload; retain the original per successful branch |
+| `.flat_tap(inspect)` | Sequence an effect on a borrowed payload and keep the original per successful branch |
 | `.flat_pair_with(project)` | Sequence an effect on a borrowed payload; emit `(original, projected)` per successful branch |
 | `.followed_by(make_next)` | Sequence a zero-argument factory and keep its produced values |
-| `.before(make_next)` | Sequence a zero-argument factory; retain the original per successful branch |
+| `.before(make_next)` | Sequence a zero-argument factory and keep the original per successful branch |
 | `.map2(other, combine)` | Combine two already constructed operands in their Applicative family |
 | `.product(other)` | Combine them into tuples |
 | `.product_r(other)` | Sequence both already constructed effects and keep the right payload |
@@ -45,13 +45,13 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.ap(values)` | Apply callbacks stored in this carrier to another carrier's values |
 | `.traverse(transform)` | Collect effectful results inside the target effect |
 | `.traverse_void(transform)` | Run effects and discard successful payloads without collecting them |
-| `.traverse_tap(inspect)` | Run effects on borrowed payloads and retain the original values on success |
+| `.traverse_tap(inspect)` | Run effects on borrowed payloads and keep the original values on success |
 | `.sequence()` | Turn a container of effects into an effect of a container |
 | `.sequence_void()` | Sequence existing effects and discard successful payloads |
 | `.flat_traverse(transform)` | Traverse effects and flatten one source-container level inside the effect |
 | `.flat_sequence()` | Sequence existing effects and flatten one source-container level |
-| `.traverse_filter(transform)` | Traverse effects containing Optional payloads and retain present results |
-| `.filter_effect(predicate)` | Retain originals accepted by a borrowing, effectful Bool predicate |
+| `.traverse_filter(transform)` | Traverse effects containing `Optional` payloads and keep present results |
+| `.filter_effect(predicate)` | Keep originals accepted by a borrowing, effectful `Bool` predicate |
 | `.fold_effect(initial).run(step)` | Pass the accumulator and next element to an effectful step |
 | `.any_effect(predicate)` | Test until an effectful predicate succeeds with `True` |
 | `.all_effect(predicate)` | Test until an effectful predicate succeeds with `False` |
@@ -612,18 +612,18 @@ They retain the target's accumulator carrier and one element at a time;
 branching targets may allocate and grow their outputs. Pipeline Array sources
 first move into O(N) temporary List storage, including when a predicate stops
 early. Custom eager Monad families with a stable carrier inherit the shared
-driver; deferred families supply the fold hooks described in the
+driver; deferred families provide the fold hooks described in the
 [architecture](../architecture/algebra.md#dependent-folds-and-conditions).
 
-For generic native forwarding, retain the signature's parameter names and
-provide the payload equality as evidence. A binary fold uses `A`, `B`, `R`
+For generic native forwarding, keep the signature's parameter names and
+provide the payload equality as evidence. A binary fold uses `A`, `B`, `R`,
 and native error `X`, with `Z=X` for its construction error. Predicates use
-`P`, `R`, native error `E` and `X=E`. Conditional factories use `U`/`Y` on
+`P`, `R`, native error `E`, and `X=E`. Conditional factories use `U`/`Y` on
 the true branch and `W`/`D` on the false branch, with `X` for the common
-construction error. For example, a generic Optional fold needs both
-`R == Optional[A]` and `OptionalFamily.Element[R] == A`; Mojo 1.1 does not
-derive the second equality from the first. These error parameters supply
-exact type evidence and cannot convert errors or relabel their origins.
+construction error. For example, a generic `Optional` fold needs both
+`R == Optional[A]` and `OptionalFamily.Element[R] == A` (Mojo does not derive
+the second equality from the first). These error parameters pass exact type
+evidence and never convert errors or relabel their origins.
 
 
 ## Accumulate independent validation errors

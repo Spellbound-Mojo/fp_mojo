@@ -93,5 +93,22 @@ class DocumentationContractTests(unittest.TestCase):
             audit_compatibility(catalog, exports)
 
 
+    def test_signature_cleaner_hides_private_plumbing(self):
+        import api_reference
+        raw = 'def map[C: _UnaryViewable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises MapContract[J, Self.V, C].Error -> Pipeline[Self.I, MapContract[J, Self.V, C].Out, Self.E] where _CarrierCompatible[J, C.Result]'
+        cleaned = api_reference.display_signature(raw, compact=True, drop_self=True)
+        self.assertNotIn('Self.', cleaned)
+        self.assertNotIn('_UnaryViewable', cleaned)
+        self.assertNotIn('_Binding', cleaned)
+        self.assertNotIn('_InferredApplicative', cleaned)
+        self.assertNotIn('_CarrierCompatible', cleaned)
+        self.assertNotIn('self', cleaned)
+
+    def test_policy_checks_pass_on_repo(self):
+        import check_docs
+        result = check_docs.audit_policy(site=None)
+        self.assertTrue(result['policy_passed'])
+
+
 if __name__ == '__main__':
     unittest.main()

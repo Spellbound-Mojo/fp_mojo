@@ -38,7 +38,7 @@ trait BorrowVisitor:
             payload: An immutable reference to the active constructor.
 
         Raises:
-            `Self.Error` on failure, stopping traversal immediately.
+            `Error` on failure, stopping traversal immediately.
         """
         ...
 
@@ -60,7 +60,7 @@ trait BorrowVisitor:
             True to visit structural children, False to prune this subtree.
 
         Raises:
-            `Self.Error` on failure, stopping traversal immediately.
+            `Error` on failure, stopping traversal immediately.
         """
         return True
 
@@ -68,8 +68,8 @@ trait BorrowVisitor:
 trait FoldHandler:
     """Combines a borrowed constructor payload with its already-folded child results.
 
-    Child results arrive in declaration-order traversal of `Self.Child`,
-    `List[Self.Child]`, and `Optional[Self.Child]` fields as a borrowed `Span`.
+    Child results arrive in declaration-order traversal of `Child`,
+    `List[Child]`, and `Optional[Child]` fields as a borrowed `Span`.
     Payloads are never copied, so move-only fields are supported. `fold` takes
     `mut self` so stateful algebras need no interior mutability, and `Error`
     defaults to `Never` for non-raising folds. Override `enter` to prune or
@@ -100,7 +100,7 @@ trait FoldHandler:
             An immediate result to prune this subtree, or `None` to descend.
 
         Raises:
-            `Self.Error` on failure, unwinding pending frames and partial results.
+            `Error` on failure, unwinding pending frames and partial results.
         """
         return None
 
@@ -118,7 +118,7 @@ trait FoldHandler:
             The folded result for this node.
 
         Raises:
-            `Self.Error` on failure, unwinding pending frames and partial results.
+            `Error` on failure, unwinding pending frames and partial results.
         """
         ...
 

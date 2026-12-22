@@ -1,99 +1,20 @@
 # Installation and first run
 
-FP Mojo can be installed as a [precompiled package](#install-the-package) in an
-existing Pixi project, or used directly from a [source checkout](#work-from-a-checkout).
-FP Mojo 1.0.2 is qualified for Mojo 1.2.0. The `main` branch pins that compiler
-and Python 3.14 through [Pixi](https://pixi.sh). For Mojo 1.3.0, use the
-[`nightly` checkout on Linux x86-64](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
-For platform qualification,
-release history, and compiler boundaries, see the [compatibility guide](../guides/compatibility.md)
-and [support and limitations](../guides/status.md).
+Install FP Mojo as a [precompiled Pixi package](#install-the-package) or run
+directly from a [source checkout](#work-from-a-checkout).
 
-## Work from a checkout
+- **FP Mojo 1.0.3** targets **Mojo 1.3.0** (`nightly` branch; Linux x86-64
+  qualified in the [Mojo 1.3 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)).
+- **FP Mojo 1.0.2** targets **Mojo 1.2.0** (`main` branch; qualified on Linux
+  x86-64 and macOS arm64).
 
-Install Pixi if it is missing and put it on your `PATH`:
-
-```sh
-curl -fsSL https://pixi.sh/install.sh | sh
-export PATH="$HOME/.pixi/bin:$PATH"
-```
-
-Then clone the repository, install the locked environment and run the
-quickstart:
-
-```sh
-git clone https://github.com/Spellbound-Mojo/fp_mojo.git
-cd fp_mojo
-pixi install --locked
-pixi run mojo --version
-pixi run mojo run -I src docs/examples/pipeline_quickstart.mojo
-```
-
-For Mojo 1.3, run `git switch nightly` after `cd fp_mojo` and before
-`pixi install --locked`. To reproduce the exact Linux checkpoint in a
-checkout that contains it, use `git switch --detach cb2a175` at that step.
-
-The quickstart prints `42`. Check for `Mojo 1.2.0 (2016d0cd)` on `main`
-or `Mojo 1.3.0 (421b1046)` on `nightly`. Use the project environment even
-if another Mojo is installed on your system.
-Pixi downloads Mojo from `conda.modular.com`. The optional `device` environment
-uses MAX 26.7.0 on `main` and MAX 26.8.0 on `nightly`.
-
-## Import from source
-
-The library sources reside in `src/fp`. Supply `-I src` when invoking the compiler
-so module paths resolve cleanly. The root `fp` package re-exports the primary
-prelude, enabling most programs to start with a concise import:
-`from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter`.
-
-The top-level prelude also exposes `pipeline_values`, `flow`, `partial`, `flat_map`,
-`traverse`, `sequence`, `fold_map`, `combine_all`, `sum_by`, `find_map`, canonical
-monoids (`StringMonoid`, `ListMonoid`, `IntSumMonoid`, `IntProductMonoid`),
-`Accumulate`, `ValidationFamily`, `match`, `when`, and `rewrite`.
-
-The operations `map` and `filter` at the root represent eager transformations
-(`fp.algebra`); for lazy zero-allocation pipelines, use `iterated(source).map(...)`
-or `fp.iteration`. Pure and asynchronous effects are organized under `fp.effects`
-and `fp.effects.async_runtime`. To inspect algebraic data types, `import fp` suffices
-to invoke `fp.match(...)`.
-
-```sh
-pixi run mojo run -I src docs/examples/callable_pipeline.mojo
-```
-
-To build an executable, choose the optimization level explicitly:
-
-```sh
-mkdir -p .cache/local
-pixi run mojo build -I src -O3 --Werror docs/examples/quickstart.mojo -o .cache/local/quickstart
-.cache/local/quickstart
-```
-
-`--Werror` turns warnings into errors. Programs written for a different Mojo
-version may not compile on the pinned one.
-
-## Import a precompiled package
-
-A precompiled package gives you the same API without compiling the sources on
-every run:
-
-```sh
-mkdir -p .cache/local/package
-pixi run mojo precompile -I src --Werror src/fp -o .cache/local/package/fp.mojoc
-pixi run mojo run -I .cache/local/package docs/examples/quickstart.mojo
-```
-
-Rebuild the package after changing the library sources. `pixi run build` does the
-same into a fresh directory and also runs an example against the result (see
-[development](../contributing/development.md)).
+See [Support and limitations](../guides/status.md) and
+[Mojo compatibility](../guides/compatibility.md) for platform details.
 
 ## Install the package
 
-FP Mojo 1.0.2, the release for Mojo 1.2, is published as `fp_mojo` in the
-Modular community channel.
-
-Install [Pixi](https://pixi.sh) if it is not already on your `PATH`. Then create
-a project with the Mojo and
+Install [Pixi](https://pixi.sh) if it is not on your `PATH`, then create a
+project with the Modular and
 [Modular community](https://github.com/modular/modular-community) channels:
 
 ```sh
@@ -102,71 +23,112 @@ pixi init fp-start \
   --channel https://repo.prefix.dev/modular-community \
   --channel conda-forge
 cd fp-start
-pixi add fp_mojo "mojo==1.2.0"
+pixi add fp_mojo "mojo==1.3.0"
 ```
 
-Run the remaining commands from `fp-start`, the directory containing the new
-`pixi.toml`. Pixi installs the precompiled `fp` package where Mojo can find it,
-so no source checkout or `-I` flag is needed.
+*(If you are pinning Mojo 1.2.0 with FP Mojo 1.0.2, use `pixi add fp_mojo "mojo==1.2.0"`.)*
 
-Save the following program as `quickstart.mojo` beside `pixi.toml`, or use its
-Download link and place the downloaded file there:
-
-<!-- source: docs/examples/quickstart.mojo -->
-
-Run it with:
-
-```sh
-pixi run mojo run quickstart.mojo
-```
-
-The program prints `42`. `pipe(21, twice)` passes 21 to `twice`, and the
-assertion checks the result before printing it.
-
-For an existing Pixi project, keep its current settings and add any missing
-channels to its `[workspace]` section:
+For an existing Pixi project, add any missing channels under `[workspace]` in
+`pixi.toml` and run the same `pixi add` command:
 
 ```toml
 [workspace]
 channels = ["https://conda.modular.com/max", "https://repo.prefix.dev/modular-community", "conda-forge"]
 ```
 
-Then run `pixi add fp_mojo "mojo==1.2.0"` in that project and save the same
-program beside its `pixi.toml`.
+Pixi installs the precompiled `fp` package where Mojo finds it automatically—no
+`-I` flag needed. Save this smoke test as `quickstart.mojo` beside `pixi.toml`:
+
+<!-- source: docs/examples/quickstart.mojo -->
+
+Run it:
+
+```sh
+pixi run mojo run quickstart.mojo
+```
+
+It prints `42`.
+
+## Work from a checkout
+
+Clone the repository, switch to `nightly` for FP Mojo 1.0.3 / Mojo 1.3.0 (or
+stay on `main` for FP Mojo 1.0.2 / Mojo 1.2.0), install the locked environment,
+and run the quickstart:
+
+```sh
+git clone https://github.com/Spellbound-Mojo/fp_mojo.git
+cd fp_mojo
+git switch nightly
+pixi install --locked
+pixi run mojo --version
+pixi run mojo run -I src docs/examples/pipeline_quickstart.mojo
+```
+
+Check that `mojo --version` prints `Mojo 1.3.0 (421b1046)` on `nightly` (or
+`Mojo 1.2.0 (2016d0cd)` on `main`). The optional `device` environment pairs Mojo
+1.3.0 with MAX 26.8.0 (or MAX 26.7.0 on `main`).
+
+## Import from source { #import-from-source }
+
+Pass `-I src` when running against a checkout. The root `fp` package re-exports
+the everyday prelude so most files start with one short import:
+
+```text
+from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter
+```
+
+The root prelude also re-exports `pipeline_values`, `flow`, `partial`,
+`flat_map`, `traverse`, `sequence`, `fold_map`, `combine_all`, `sum_by`,
+`find_map`, canonical monoids (`StringMonoid`, `ListMonoid`, `IntSumMonoid`,
+`IntProductMonoid`), `Accumulate`, `ValidationFamily`, `match`, `when`, and
+`rewrite`.
+
+- Root `map` and `filter` are eager (`fp.algebra`); for lazy zero-allocation
+  streaming, use `iterated(source).map(...)` or `fp.iteration`.
+- Pure effects live in `fp.effects`; structured async concurrency lives in
+  `fp.effects.async_runtime`.
+- For pattern matching, `import fp` lets you write `fp.match(...)`,
+  `fp.rewrite(...)`, and `fp.when[...]`.
+
+To build a release executable with warnings as errors:
+
+```sh
+mkdir -p .cache/local
+pixi run mojo build -I src -O3 --Werror docs/examples/quickstart.mojo -o .cache/local/quickstart
+.cache/local/quickstart
+```
+
+### Precompile locally for faster rebuilds
+
+```sh
+mkdir -p .cache/local/package
+pixi run mojo precompile -I src --Werror src/fp -o .cache/local/package/fp.mojoc
+pixi run mojo run -I .cache/local/package docs/examples/quickstart.mojo
+```
+
+Rebuild `fp.mojoc` whenever you edit `src/fp`. You can also run `pixi run build`
+(see [Development](../contributing/development.md)).
 
 ### Run the tutorial examples
 
-The tutorials' maintained example files live in the repository. Follow the
-[checkout route](#work-from-a-checkout) and run them from the repository root:
+Every tutorial and reference example lives in `docs/examples/` and runs directly
+from the repository root:
 
 ```sh
 pixi run mojo run -I src docs/examples/combinators.mojo
+pixi run mojo run -I src docs/examples/async_sequencing.mojo
 ```
 
-Each example's frame includes the corresponding command and a Download link.
-
-## Build this documentation site
-
-MkDocs lives in a separate locked `docs` environment:
+## Build this documentation site locally
 
 ```sh
 pixi install --locked -e docs
-pixi run docs-serve
+pixi run -e docs docs-serve
 ```
 
-Open the address MkDocs prints. `pixi run docs-build` writes the static site to
-`.cache/docs-site`, and `pixi run docs-check` also audits its links, anchors and
-search index.
+Use `pixi run -e docs docs-build` to build into `.cache/docs-site` and
+`pixi run -e docs docs-check` to run strict link, anchor, and policy checks.
 
-Next, read [ownership and errors](ownership.md) or start the
-[pipeline tutorial](../tutorial/pipelines.md).
-
-## Structured async runtime
-
-FP Mojo 1.0.2 includes a pure-Mojo structured asynchronous runtime supporting
-Linux x86-64 and macOS arm64. Import `fp.effects.async_runtime` (or `fp.effects`)
-for `IO`, lightweight cancelable fibers, and host runners. The multi-threaded
-work-stealing pool targets 64-bit Linux, while single-threaded execution and
-deterministic virtual-time testing via `TestControl` run on both macOS and Linux.
-Follow the [async runtime guide](../guides/async-runtime.md) for architectural
-guidance, concurrency primitives, and runnable examples.
+Next: skim the [Quick reference](../guides/quick-reference.md), read
+[Ownership and errors](ownership.md), or start
+[1. Eager pipelines](../tutorial/pipelines.md).

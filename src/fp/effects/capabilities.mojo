@@ -2188,7 +2188,7 @@ struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable):
         """Lift the base's sleep.
 
         Args:
-            duration: The duration.
+            duration: Non-negative time to wait before resuming.
 
         Returns:
             The destination family's unit carrier.
@@ -2718,7 +2718,7 @@ def sleep[I: Temporal](duration: Duration) -> I.Slept:
         I: The capability dictionary, such as Async[E].
 
     Args:
-        duration: The duration.
+        duration: Non-negative time to wait before resuming.
 
     Returns:
         The family's unit carrier.

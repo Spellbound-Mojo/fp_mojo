@@ -20,9 +20,9 @@ you only name the side that has no value to infer from.
 <!-- example: docs/examples/result_constructors.mojo -->
 
 Both factories infer `Result[Int, String]` in the example, and those values
-enter `pipeline` directly. Literals, move-only values and borrowed origins
-retain their native types. Supply the missing side's type explicitly; the
-factories do not choose an arbitrary default.
+enter `pipeline` directly. Literals, move-only values, and borrowed origins
+keep their native types. Name the missing side's type explicitly—the factories
+never pick an arbitrary default.
 
 When a function already declares `-> Result[T, E]`, returning `Ok(value)` or
 `Err(error)` remains the concise form. Those uppercase constructors describe
@@ -44,7 +44,7 @@ stored error; `.swap()` can exchange the cases afterward.
 
 Both the source and a library factory are consumed, including cleanup of a
 skipped factory. Native captured factories are borrowed and remain reusable.
-Move-only payloads, error values and borrowed origins are retained. A factory's
+Move-only payloads, error values, and borrowed origins are preserved. A factory's
 raised native error propagates unchanged; it does not become an `Err`. Select
 native callback errors with `.raising[MyError]()` before conversion, as with
 other pipeline operations. The selected native error remains available for
@@ -77,7 +77,7 @@ you want to keep the original Result.
 
 These operations follow [Cats Either's `valueOr`, `getOrElse` and `toOption`](https://github.com/typelevel/cats/blob/main/core/src/main/scala/cats/syntax/either.scala).
 Mojo uses snake_case and an explicit zero-argument factory for a lazy default.
-For constants, `get_or(0)` avoids a factory. It consumes the supplied default
+For constants, `get_or(0)` avoids a factory. It consumes the default value
 even on success; an unused default is destroyed. See the
 [eager and lazy default example](pipelines.md#choose-a-constant-or-lazy-default).
 The callback must return exactly `T`, including its origins; the library does
@@ -94,8 +94,8 @@ directly. For a closure with a custom error, select it before the callback:
 `pipeline(result^).raising[MyError]().get_or_else(factory)`, or the corresponding
 `value_or(handler)`. This is the existing pipeline error context, independent
 of the stored `E`. Library callables keep their declared error automatically.
-Selecting a closure's error first also lets incompatible callbacks receive
-normal diagnostics on Mojo 1.2.
+Selecting a closure's error first also ensures incompatible callbacks get clear
+compiler diagnostics.
 
 ## Replace or discard a successful value
 
@@ -112,7 +112,7 @@ consume the original Result without raising a stored error.
 
 The replacement is evaluated before `fill`, including on Err. It moves into
 Ok without copying, or is destroyed on Err. Move-only replacements work;
-borrowed replacements and stored errors retain their original owners. Use
+borrowed replacements and stored errors keep their original owners. Use
 `map` when computing the replacement should happen only on success. For a
 selected chain, `pipeline(result^).fill(value)` and `.void()` remain available.
 
@@ -127,7 +127,7 @@ Use `.swap().to_optional()` to extract only the error, as the example above
 does, or `.swap().map(transform).swap()` to work through the success API on
 the error side. For a simple error transformation, `map_err` remains shorter.
 Swapping twice restores the original case and type. Payloads move without
-copies, including move-only errors and values that retain borrowed origins.
+copies, including move-only errors and values with borrowed origins.
 
 `pipeline(result^).swap()` selects the exchanged Result family, so subsequent
 `map` and `flat_map` operate on the former error channel. Its native error
@@ -162,14 +162,14 @@ Code that is generic over algebra instances reaches the same methods through
 ## Compose validation and recovery
 
 Use `ensure` to validate a successful value, `flat_tap` to sequence a Result
-computation while retaining that value, and `tap_err` to inspect a failure.
+computation while keeping that value, and `tap_err` to inspect a failure.
 `recover` turns a stored error into a success without an extra callback that
 wraps `Ok`:
 
 <!-- example: docs/examples/result_combinators.mojo -->
 
 For `4`, the predicate succeeds and `double` produces `8`. `record` prints the
-value and returns `Ok(9)`; `flat_tap` retains `8`. For `-2`, `invalid` constructs
+value and returns `Ok(9)`; `flat_tap` keeps `8`. For `-2`, `invalid` constructs
 the error, both success callbacks are skipped, and `log_error` prints the error
 before `fallback` recovers it as `0`.
 
@@ -177,7 +177,7 @@ All these methods consume the Result and execute immediately. The borrowing
 callbacks in `ensure`, `flat_tap`, `flat_pair_with` and `tap_err` leave the
 payload available for the operation to move; move-only payloads work without
 copies. `recover` passes ownership of the error to its callback and returns
-`Result[T, E]`, retaining both declared types. Native callback errors propagate
+`Result[T, E]`, keeping both declared types. Native callback errors propagate
 unchanged instead of being recovered as stored errors.
 
 When the next step needs no input, use `followed_by(make_next)` to keep its
@@ -212,7 +212,7 @@ remains an error. Each observer runs before its predicate. After recovery
 succeeds, subsequent error callbacks are skipped.
 
 `flat_tap_err` sequences an observer returning `Result[U, E]`. An observer's
-`Ok` discards `U` and retains the original error; an observer's `Err` replaces
+`Ok` discards `U` and keeps the original error; an observer's `Err` replaces
 the original error. This lets recording failures participate in the chain.
 All three methods preserve the success and stored error types. In particular,
 `or_else_if` cannot change `E`, because an unmatched error still needs that type.
@@ -235,9 +235,9 @@ error second.
 Native handlers are borrowed, and named shared Kleisli chains remain reusable.
 Other library handlers are consumed, including cleanup of the skipped handler;
 each uses its declared shared, mutable or consuming receiver mode. Returned
-values and raised errors retain their exact types and origins. Select a custom
+values and raised errors keep their exact types and origins. Select a custom
 native closure error with `.raising[E]()` before folding, as with other
-callbacks. A library handler retains its own declared error.
+callbacks. A library handler keeps its own declared error.
 
 ## Compose either outcome
 
@@ -261,7 +261,7 @@ three final messages successful Results. Use `fold_owned` when the next step
 needs the unwrapped value instead.
 
 `attempt_tap(audit)` borrows the whole Result once, regardless of its branch.
-An observer's `Ok` discards the observer's payload and retains the original
+An observer's `Ok` discards the observer's payload and keeps the original
 outcome; an observer's `Err` replaces it. The observer must keep the stored
 error type, including its origins, because an original error may survive.
 Move-only payloads and consuming library observers need no copies.
@@ -314,7 +314,7 @@ visible even when the callback raises.
 
 <!-- example: docs/examples/capture_native.mojo -->
 
-A pending bundle owns consumed arguments and keyword values and retains the
+A pending bundle owns consumed arguments and keyword values and keeps the
 origins of borrowed arguments. Moving it transfers that responsibility; an
 unused bundle destroys its owned values without calling anything. A bundle
 runs once. Conflicting borrows and use after consumption are compile errors.
@@ -345,13 +345,13 @@ not flatten stored errors.
 `Capture().stateful(step, state^)` owns explicit state for repeated calls through
 a plain `def(mut State, var Input)` function. `run(value^)` captures each call;
 `state()` borrows the state and `into_state()` consumes the owner. Pure and
-explicitly `raises Never` steps retain `Never`, including when the context
+explicitly `raises Never` steps keep `Never`, even when the context
 selects another error type.
 This representation preserves mutable owned state without requiring a user
 callable struct or mutation through a native closure's owned captures.
 
 Stored native function pointers work with the same argument bundles and
-stateful owners. Register and memory argument/result types retain their native
+stateful owners. Register and memory argument/result types keep their native
 calling conventions; callers need no callback-type bindings. A stateful owner
 stores its pointer by value, so reassigning the original pointer does not change
 the saved operation. Generic wrappers with symbolic native signatures remain
@@ -359,9 +359,9 @@ supported.
 
 For a stored pointer with a homogeneous keyword pack, name that pack `kwargs`
 in its explicit type, for example `def(var **kwargs: Int) thin -> Int`.
-The callback declaration itself may use another name. Mojo 1.2 includes the pack
-name in a stored pointer's type and cannot convert between names, even without
-this library. Direct function declarations and captured callbacks retain their
+The callback declaration itself may use another name. Mojo includes the pack
+name in a stored pointer's type and cannot convert between names, even outside
+this library. Direct function declarations and captured callbacks keep their
 existing keyword spelling.
 
 `Capture` replaces the former `attempt` functions, convention selectors and
