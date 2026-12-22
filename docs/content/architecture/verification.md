@@ -19,8 +19,9 @@ satisfy the same laws.
 | Benchmarks | `tests/benchmarks/` | Library code against hand-written loops on identical inputs, reported as diagnostics | A performance guarantee |
 | Tooling | `tests/tooling/` | The runners' audit rules | — |
 
-The [compatibility checkpoint](../guides/compatibility.md#qualification-checkpoint)
-records the current counts and the scope of each completed run.
+See the [Mojo 1.3 Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+for `nightly` and the [Mojo 1.2 qualification](../guides/compatibility.md#qualification-checkpoint)
+for the published release.
 
 Each runtime, ownership, law and integration program has a `main` that asserts
 its results with `std.testing`. `pixi run suite` builds these programs, the

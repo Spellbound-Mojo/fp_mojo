@@ -7,7 +7,7 @@ iterator APIs remain available under their documented contracts. The former
 [Pipeline migration coverage](#pipeline-migration-coverage).
 FP Mojo 1.0.2 targets Mojo 1.2; FP Mojo 1.0.0 and 1.0.1 target Mojo 1.1.
 
-For `nightly`, see the [Mojo 1.3 migration](../contributing/development.md#mojo-13-migration).
+For `nightly`, see the [Mojo 1.3 Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
 The qualification records on this page describe Mojo 1.2.
 
 ## Qualification checkpoint

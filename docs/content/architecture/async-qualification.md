@@ -10,9 +10,11 @@ cases and both serial O3 performance runs passed on commit `b753ce9`. An
 independent replay of the retained evidence audit also passed. These results
 qualify the tested runtime on Linux x86-64; macOS arm64 is covered by the
 focused source/package suites and a one-hour soak. This evidence does not
-qualify the Mojo 1.3 migration. On `nightly`, deterministic async qualification
-uses `experiments/async-state-machines/qualify.py` across source/package and
-O0/O3, including both supported profiles for the declared pool clients.
+qualify the Mojo 1.3 migration. On `nightly`, the
+[Mojo 1.3 Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+passed all 1,192 checks in `experiments/async-state-machines/qualify.py`
+across source and package imports at O0 and O3, including both supported
+profiles for the declared pool clients.
 Overnight qualification on the new compiler remains a separate gate.
 The [queue origin checks](native-boundaries.md#mojo-13-list-element-origins)
 passed on stable Mojo 1.3.0 for source and package clients at O0 and O3.

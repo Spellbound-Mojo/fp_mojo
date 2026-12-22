@@ -1,0 +1,193 @@
+{
+  "format_version": 1,
+  "label": "mojo13-stable-cb2a175-async-timing-linux",
+  "kind": "qualification",
+  "source_commit": "cb2a1757f035c2e719d9af841a1be2d904dc43b3",
+  "report_sha256": "7eda91e29c98af8894b4c7b497c215296167def8882cc0cfdce2171c6eaa7074",
+  "inputs_sha256": "5fbd6a5f4a4753da79b694f2c713f3179dc4bde784ba17d0da475892ea8ff383",
+  "input_files": 4439,
+  "experiment_inputs_sha256": "a719a7bab56cc5f0067975e8293454895016cae15192cc6ec8d8492eaee0fb59",
+  "host": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7B12"
+  },
+  "host_load": "High-RAM Colab CPU, 8 vCPUs, 51 GiB RAM. One qualification worker on an idle host.",
+  "defines": [
+    "FP_ASYNC_PROFILE=current_thread",
+    "FP_ASYNC_PROFILE=work_stealing"
+  ],
+  "checks": 28,
+  "passed": 28,
+  "records": [
+    {
+      "name": "os_layer-source-O0",
+      "passed": true,
+      "executable_sha256": "7b9781f6b54455b84e3b1d6e2bc3a43adb18a9ac267966e92bed7eafb8b177f1",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-source-O3",
+      "passed": true,
+      "executable_sha256": "3eab935d0a283ea6d05bd1ff4437e52c90a39110e8a0996c65bb0219c6f5ce70",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-package-O0",
+      "passed": true,
+      "executable_sha256": "2c4614228d1ccce2e6928ab1a4918cebf1530f33043ee6da0cbe0ab36159c7ce",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-package-O3",
+      "passed": true,
+      "executable_sha256": "3eab935d0a283ea6d05bd1ff4437e52c90a39110e8a0996c65bb0219c6f5ce70",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "run_parks-source-O0",
+      "passed": true,
+      "executable_sha256": "85933f3e52614e295043f201d5bd994a9754acb246399f86b70c217baa1bcb94",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-O3",
+      "passed": true,
+      "executable_sha256": "d5eb21207a754a78a2207c182db2da46bbd9aeb0db61f31acd9c58dc9108fb1e",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-O0",
+      "passed": true,
+      "executable_sha256": "e9af1c0181e00f1a11d4b352af8583851ddf4dbfe3f360f07904d3ae67ec22e4",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-O3",
+      "passed": true,
+      "executable_sha256": "4cc0dad600148873016e3f342bb3cb7dc842748d250f73c5aa3a98ca30e50adc",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "9f3773d31787db6a7ca44640cf1a14b866d30a64ee6f016fc8a4e3388907937f",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "41672031becf9cf1e2144f1d6486e1a056b2983a033bb3c526e9b7ab3be85cc2",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "a3fc1e2dab5b0387f5216db6b8c671cb7eeda9610525f07013b3a1e999a75862",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "8a5bc56a3fc42bffff02c174d5e5e5ae2453b7e1b24289e48e14d9188248b251",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "wstp_parallel-source-O0",
+      "passed": true,
+      "executable_sha256": "908cf0c7758030885d5d019c20993e521fbdbbcd192bf7e1e05f1bac658fca67",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-O3",
+      "passed": true,
+      "executable_sha256": "06f6a3bc6bdf6212c00527317b8bbe2d3a961a4a4b3bafbf0c9fc4f835968e41",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-O0",
+      "passed": true,
+      "executable_sha256": "773b30f733128197a4b8139a96fde39824ee6fac1c290106987f8e6ebb623161",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-O3",
+      "passed": true,
+      "executable_sha256": "de5681a49b8d3db84f899985a267da2280fecb87ad668200968c66a7fa2dcdf9",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "d2e48b31493a5061971178532a28964dcb1260ff1c62e1e53d489903a71cc367",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "06f6a3bc6bdf6212c00527317b8bbe2d3a961a4a4b3bafbf0c9fc4f835968e41",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "922368e944ec6180c8952765397207df245a18b15d3ffb2d9eeba8fa91b8afc6",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "de5681a49b8d3db84f899985a267da2280fecb87ad668200968c66a7fa2dcdf9",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_worker_timers-source-O0",
+      "passed": true,
+      "executable_sha256": "9c2f6775753beaa269141dcd879fada18829da34f86dd8ef0d7bbcfd050b2f4c",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-O3",
+      "passed": true,
+      "executable_sha256": "d8615908c21f416812ae3c32aaa03967e220faf06966c99bd0353331191fb242",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-O0",
+      "passed": true,
+      "executable_sha256": "8b048c31bd3229ef1d8999670641efe8e9d5a15895704f547fd9c4d690ebba84",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-O3",
+      "passed": true,
+      "executable_sha256": "6b4eef22310592a3d247ba6f3b73627024e5b9fd466660d21d5f57e7585483d8",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "633e2e25474ca1f083ca866ddbd087858114f5317420cef86702824c9e0d0400",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "3312ee7849bb492db5c5ff7145c60286f2bfd9112dd7f58d789818f36dfc8dab",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "adedfc9bbb37b00c36b22323c84e1f1418b633627589b8f8fc74fe3d56733a4c",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "1e4792eaea9cc750c7a0b6a8ee5c21f4b1c32c1dda69274083d915866bba6e91",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    }
+  ]
+}

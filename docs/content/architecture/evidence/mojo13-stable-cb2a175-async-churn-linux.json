@@ -1,0 +1,73 @@
+{
+  "format_version": 1,
+  "label": "mojo13-stable-cb2a175-async-churn-linux",
+  "kind": "qualification",
+  "source_commit": "cb2a1757f035c2e719d9af841a1be2d904dc43b3",
+  "report_sha256": "f837ec1adabc2a024ef9a785a8fcbcb4aa390b608c36557c1c11d5307d440615",
+  "inputs_sha256": "5fbd6a5f4a4753da79b694f2c713f3179dc4bde784ba17d0da475892ea8ff383",
+  "input_files": 4439,
+  "experiment_inputs_sha256": "a719a7bab56cc5f0067975e8293454895016cae15192cc6ec8d8492eaee0fb59",
+  "host": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7B12"
+  },
+  "host_load": "High-RAM Colab CPU, 8 vCPUs, 51 GiB RAM. One qualification worker on an idle host.",
+  "defines": [
+    "FP_ASYNC_PROFILE=current_thread",
+    "FP_ASYNC_PROFILE=work_stealing"
+  ],
+  "checks": 8,
+  "passed": 8,
+  "records": [
+    {
+      "name": "fiber_churn-source-O0",
+      "passed": true,
+      "executable_sha256": "cf47bf3a1c332ccc1a9c1964086350d6b4b1e586465aa303924f7781b0f6d1af",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-source-O3",
+      "passed": true,
+      "executable_sha256": "4878ffbc169571ffcfeb1f42fc9a6c810e3b7dd16b503f5f50e43bb3c695b42a",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-package-O0",
+      "passed": true,
+      "executable_sha256": "7a0b2a784daefc965bf10b569ca9c2614ecade979d04343d736f23a2a082eed7",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-package-O3",
+      "passed": true,
+      "executable_sha256": "8c042c29dc7e138100948faa2be30abe41c19dfb62b8a8704f508bba27f0c4fb",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "03eab871391ad4f8ac75da7391859c5c05740333d6cb10d42cdeecbe649b8aab",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "4878ffbc169571ffcfeb1f42fc9a6c810e3b7dd16b503f5f50e43bb3c695b42a",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "857c72d3f13ad8004b2a48c37c025bc2cc79ac023065cf3233890055b48d7668",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    },
+    {
+      "name": "fiber_churn-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "8c042c29dc7e138100948faa2be30abe41c19dfb62b8a8704f508bba27f0c4fb",
+      "stdout_sha256": "b1faa74248403fc23b8412dc23415d2eced6c73cfdff828fd1c498ab9f3a66eb"
+    }
+  ]
+}

@@ -11,9 +11,9 @@ scheduling, and deterministic virtual-time testing, all while preserving Mojo's
 native argument conventions (`var`, `ref`, `mut`), explicit memory ownership,
 and exact compiler error types without runtime overhead.
 
-The `nightly` branch is migrating to stable Mojo 1.3.0. The
-[migration guide](contributing/development.md#mojo-13-migration) records
-which source and package checks pass and which verification gates remain.
+For stable Mojo 1.3.0 on Linux x86-64, use the `nightly` checkout.
+The [Linux checkpoint](contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+covers both source and precompiled imports.
 Published FP Mojo 1.0.2 requires Mojo 1.2.0.
 [Install the package](start/installation.md#install-the-package), or follow the
 [checkout instructions](start/installation.md#work-from-a-checkout) to work from

@@ -7,10 +7,12 @@ compiler constraints behind these choices.
 
 ## Platforms
 
-The platform qualifications below apply to released FP Mojo 1.0.2 on Mojo 1.2.0.
-On `nightly`, the [stable Mojo 1.3.0 checks](../contributing/development.md#stable-compiler-checks-on-linux-x86-64)
-cover package precompilation and selected Linux x86-64 clients.
-Mojo 1.3 macOS and GPU execution remain unqualified.
+On `nightly`, stable **Mojo 1.3.0** passed the
+[Linux x86-64 matrix](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+at `cb2a175`, including both async runtime profiles. macOS, GPU execution
+and sustained load remain unqualified on this compiler.
+
+The table below applies to published FP Mojo 1.0.2 on Mojo 1.2.0.
 
 | Item | Status |
 |---|---|

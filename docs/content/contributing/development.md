@@ -33,8 +33,67 @@ covers FP Mojo 1.0.2 on Mojo 1.2.0. The six commits from `mojo_13` through
 [development compiler results](#pinned-development-compiler-checkpoint)
 remain historical evidence.
 
+### Stable Mojo 1.3 checkpoint on Linux x86-64
+
+On December 22, 2026, the source tree committed as `cb2a175` on `nightly`
+passed **all 24,450 checks** on two High-RAM Colab CPU hosts with Mojo 1.3.0
+(`421b1046`). This includes the [iterator changes](../architecture/performance.md#consumer-driven-iteration-on-december-20-2026)
+and the [native control loops](../architecture/performance.md#control-loop-decision).
+The checkpoint covers Linux x86-64. macOS, GPU execution and
+[overnight load](../architecture/async-qualification.md) need separate runs.
+
+The four configurations combine source and precompiled imports with O0
+and O3. The totals count checks across overlapping suites. Each host
+configuration covered its full program inventory once across 159 filters.
+
+| Check | Coverage | Passed |
+|---|---|---:|
+| Package builds | Source and precompiled, each with a smoke client | 2 |
+| Host programs | 980 tests, 141 examples and 5 benchmarks in each configuration | 4,504 |
+| Compile rejections | 2,893 fixtures with their declared diagnostics | 11,572 |
+| Native boundaries | 456 positive and 1,057 negative cases per configuration | 6,052 |
+| Documentation examples | 141 programs in each configuration on the [work-stealing pool](../architecture/evidence/mojo13-stable-cb2a175-docs-work-stealing-linux.json) and [current thread](../architecture/evidence/mojo13-stable-cb2a175-docs-current-thread-linux.json) | 1,128 |
+| Async runtime | 251 clients across all declared routes | 1,192 |
+
+All 76 tooling tests, the API inventory and the strict documentation
+build also passed. The async total includes [8 `fiber_churn` checks](../architecture/evidence/mojo13-stable-cb2a175-async-churn-linux.json),
+[28 timing checks](../architecture/evidence/mojo13-stable-cb2a175-async-timing-linux.json)
+and 1,156 checks split across [group 1](../architecture/evidence/mojo13-stable-cb2a175-async-1-linux.json),
+[group 2](../architecture/evidence/mojo13-stable-cb2a175-async-2-linux.json),
+[group 3](../architecture/evidence/mojo13-stable-cb2a175-async-3-linux.json)
+and [group 4](../architecture/evidence/mojo13-stable-cb2a175-async-4-linux.json).
+All 44 additional runs with a 1 MiB stack passed, including all eight
+`fiber_churn` routes. The [upstream unwinding risk](../architecture/native-boundaries.md#mojo-13-linux-x86-64-o0-frame-pointer-unwinding)
+still applies to arbitrary callbacks.
+
+<details markdown="1">
+<summary>Reproduction notes and report digests</summary>
+
+The first snapshot rejected both move-only sequencing fixtures in all four
+configurations, but the `map` diagnostic omitted the repeatability requirement.
+Only that message changed before the full rerun. The first snapshot also
+failed the `os_layer` CPU-time check during parallel compilation. All four
+routes passed on each snapshot with an idle host. Both package builds on
+the final snapshot timed out under concurrent load and passed when run
+one at a time with the original 180-second limit.
+
+The producing checkout keeps the final bundles under
+`.cache/freeze-77b4547-r2/`. Its coverage index binds 651 reports.
+The eight linked summaries record the source commit, input digests and
+individual outcomes. The original failed run is separate.
+
+| File | SHA-256 |
+|---|---|
+| `inputs.sha` | `f5452e44b5cf611eb66147b3fc05ee1e1e9ae59751ebb6231d1757bb99d7950c` |
+| `coverage.json` | `95a65de1e24f3257358e7ae704a008c6f268763491422d2fca46f7f8df41e9f4` |
+| `timed-out.tgz` | `3624622252b3748a97aea8821bb4491a126366a3ff335240740a04c3b0a7a842` |
+| `../freeze-77b4547/coverage.json` | `38013354847af0deecf52753bb6cc0f6f3593d6979574a4cebe319cdd1926ddd` |
+
+</details>
+
 ### Stable compiler checks on Linux x86-64
 
+The following results trace the earlier migration attempts.
 On December 20, 2026, two isolated source snapshots ran on High RAM Colab
 with the same release manifest, lockfile and compiler check. Both failed
 `pixi run --locked build --format precompiled --compile-timeout 180` during
@@ -87,7 +146,7 @@ suites and the 386-case origin run passed their independent audits. The
 async checks include the four queue rejections that failed on the development
 compiler. The generated API reference and strict documentation checks passed.
 
-### Stable Mojo 1.3 checkpoint on Linux x86-64
+### December 20 checkpoint before the async workaround
 
 On December 20, 2026, High RAM Colab CPU hosts ran the
 [verification gates](#verification-gates) on `nightly` commit `9d948fa`
@@ -107,7 +166,7 @@ Each host configuration used 159 disjoint filters. The combined inventory
 matched the complete program list exactly once per configuration. All 76
 tooling tests, the API inventory and the strict site checks passed.
 
-**Async qualification remains open.** The initial matrix passed 1,191
+**Async qualification was incomplete on `9d948fa`.** The initial matrix passed 1,191
 of 1,192 checks across 251 clients. The runner used one worker for the
 [three timing clients](../architecture/evidence/mojo13-stable-9d948fa-async-timing-linux.json)
 on an idle host and six workers for each of two separate groups.
@@ -177,9 +236,8 @@ This checkpoint predates the
 [consumer-driven iteration changes](../architecture/performance.md#consumer-driven-iteration-on-december-20-2026).
 Those changes passed 142 focused programs and 161 rejection fixtures in
 each of the four configurations, plus the package smoke client, API
-inventory and tooling tests. They need a separate full run before
-extending the checkpoint. macOS, GPU execution and sustained load also
-require separate evidence. The release qualification remains on Mojo 1.2.
+inventory and tooling tests. The [December 22 checkpoint](#stable-mojo-13-checkpoint-on-linux-x86-64)
+covers those changes in the full Linux matrix.
 
 ### Changes integrated from `mojo_13`
 
@@ -207,31 +265,21 @@ Start with a precompiled package build (which uses `--Werror`) and focused
 `suite --werror` runs for `test_callable`, `test_iteration`, `dict`,
 `test_container_map`, `test_result`, `test_control` and `test_native`. Check
 `compile-fail --werror --filter iteration_filtering` as well. Use a fresh output
-directory for each run, and exercise both source and package clients. These
-checks qualify the foundations only; the full example, async and sustained-load
-qualification gates remain separate work.
+directory for each run, and exercise both source and package clients.
 
-The second milestone migrates the host clients and rejection fixtures. Run the
-complete suite against source and a fresh precompiled package at both O0 and O3,
-with `--werror`, then the complete compile-failure inventory, standalone
-documentation examples, tooling tests and strict documentation checks. Async
-runtime qualification and sustained-load evidence remain separate gates; host
-results do not qualify GPU execution or another operating system.
+For the full [verification gates](#verification-gates), freeze the inputs
+before building either package. Run the host suite, rejection fixtures,
+native boundaries and documentation examples with warnings as errors in
+all four configurations. Check the examples on both runtime profiles.
 
-The third milestone qualifies the full maintained native-admission matrix and
-the async-runtime clients on the same pinned compiler. Use `boundaries-test`
-and `experiments/async-state-machines/qualify.py`, with source/package imports,
-O0/O3 and warnings treated as errors. The async runner selects the current-thread
-profile explicitly and additionally runs its declared pool clients on the
-work-stealing profile, retaining bounded-stack checks and exact output checks.
-Historical Mojo 1.2 overnight results do not qualify Mojo 1.3 sustained load.
-The `run_parks` and `wstp_worker_timers` clients assert timer precision;
-`wstp_parallel` asserts CPU speedup as well as actual overlap. Run their 24 routes
-separately with `--client run_parks --client wstp_worker_timers
---client wstp_parallel --jobs 1` while other qualification jobs are idle.
-Qualify the remaining clients with the runner's repeatable `--client` selection.
-Preserve the timing assertions and include both bundles when auditing the
-complete async inventory.
+If you split the async inventory, run `--client fiber_churn --jobs 1` on
+an idle host. Keep the host idle for a second run with
+`--client os_layer --client run_parks --client wstp_worker_timers --client wstp_parallel --jobs 1`.
+The clients check thread CPU time, timer precision and parallel speedup.
+Competing builds can prevent a thread from getting enough CPU time.
+Select the remaining clients with repeated `--client` options. Check that
+the combined reports cover each declared route exactly once, including the
+pool routes, and preserve the bounded-stack and exact output checks.
 
 ### Changes to test fixtures
 
@@ -340,7 +388,7 @@ and [isolated timing clients](../architecture/evidence/mojo13-dev2026120405-asyn
 The development compiler ran on a host with a four-core CPU quota and 32 GiB
 of memory. Functional checks shared the host. Timing-sensitive clients ran
 serially while other jobs were idle. See the
-[stable compiler checks](#stable-compiler-checks-on-linux-x86-64) for the
+[stable compiler checkpoint](#stable-mojo-13-checkpoint-on-linux-x86-64) for the
 results on the release toolchain.
 
 ## Repository layout

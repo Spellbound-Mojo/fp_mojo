@@ -12,9 +12,9 @@ and exact compiler error types without runtime overhead.
 FP Mojo 1.0.2 targets **Mojo 1.2.0**, qualified on **64-bit Linux** and **macOS arm64**.
 (FP Mojo 1.0.0 and 1.0.1 target Mojo 1.1.0; see [installation](docs/content/start/installation.md)).
 
-The `nightly` branch pins stable **Mojo 1.3.0** for the
-[migration](docs/content/contributing/development.md#mojo-13-migration).
-Use `main` for the qualified 1.0.2 release.
+For **Mojo 1.3.0** on Linux x86-64, use the `nightly` checkout.
+Commit `cb2a175` passed the [Linux qualification matrix](docs/content/contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
+Use `main` for the published 1.0.2 release on Mojo 1.2.0.
 
 ![Mojo 1.2.0](https://img.shields.io/badge/Mojo-1.2.0-orange)
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20x86--64%20%7C%20macOS%20arm64-blue)
