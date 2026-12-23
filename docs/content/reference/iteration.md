@@ -47,6 +47,17 @@ for borrowing vs. moving callbacks.
   or `BorrowMutableCallable` struct directly (`step^` to transfer ownership, or
   `mut_ref(step)` to keep and inspect its state afterward).
 
+## Lambdas in an iterator chain
+
+On Mojo 1.3, `iterated(xs^).filter(lambda x: x > 0)` infers the element
+type from `xs`. A mapper can change that type, so write its result, as in
+`.map(lambda (x) -> String: String(x))`. For a non-raising fold whose
+accumulator has the element type, `.fold_left(lambda a, b: a + b, 0)`
+works on integers and returns `0` for an empty iterator.
+
+See the [sum of squares example](../architecture/mojo-13.md#how-to-choose-the-annotations)
+for all three methods in one chain.
+
 ## Prefixes, indexed mapping, and consuming terminals { #prefixes-indexed-mapping-and-consuming-terminals }
 
 Use `take_while`, `drop_while`, `take`, `drop`, `enumerate`, `map_with_index`,

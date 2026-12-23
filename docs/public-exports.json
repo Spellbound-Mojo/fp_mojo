@@ -20919,6 +20919,14 @@
       "signature": "def filter[T: Movable & Deinitable, //, F: def(T) -> Bool]( deinit self, var predicate: F ) -> Iter[FilterIterator[T, Self.I, F]] where Self.I.Element == T:"
      },
      {
+      "sha256": "f05b424de9105b94cddf9dc54f4fafb5ad7f6ed05423eb91b8164da0dd340f14",
+      "signature": "def filter( deinit self, predicate: def(Self.Element) thin -> Bool ) -> Iter[FilterIterator[Self.Element, Self.I]] where conforms_to(Self.Element, Movable & Deinitable):"
+     },
+     {
+      "sha256": "5ddbe00618d7539d7a820679eadb6c64c24cba28a642e62eb7436be36ce54175",
+      "signature": "def filter[F: def(Self.Element) -> Bool]( deinit self, var predicate: F ) -> Iter[FilterIterator[Self.Element, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable):"
+     },
+     {
       "sha256": "51eb37c94695db2a39ebbf7e551191bba11ed0d05b0b78113cc1adb614d294f3",
       "signature": "def filter[C: _BorrowViewable, o: ImmOrigin](deinit self, ref[o] predicate: C ) -> Iter[FilterIterator[Self.I.Element, Self.I, C._BorrowView[o]]] where conforms_to(Self.I.Element, Movable & Deinitable) and C._BorrowView[o].Payload == Self.I.Element and C._BorrowView[o].Result == Bool and C._BorrowView[o].Failure == Never:"
      },
@@ -21151,6 +21159,10 @@
       "signature": "def fold_left[A: Movable & Deinitable, T: Movable & Deinitable, E: AnyType, //, F: def(var A, var T) raises E -> A]( deinit self, step: F, var initial: A ) raises E -> A where Self.I.Element == T:"
      },
      {
+      "sha256": "902cb261765ad5af6568d57c6b3886b0ddcca517f60ccb0a15cce166586c8a58",
+      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element]( deinit self, step: F, var initial: Self.Element ) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable):"
+     },
+     {
       "sha256": "0b28f2b02d3f7cb3732c4140fc92674fcd0f7b84583dee97207253dff924ecc2",
       "signature": "def fold_left[A: Movable & Deinitable, F: Binary]( deinit self, step: F, var initial: A ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:"
      }
@@ -21253,6 +21265,14 @@
      {
       "sha256": "56c8962c3f183a900b59bc3a8cc00400c51ce2b2e5569092562596b74c04fcc3",
       "signature": "def map[T: Movable & Deinitable, U: Movable & Deinitable, //, F: def(var T) -> U]( deinit self, var function: F ) -> Iter[MapIterator[T, U, Self.I, F]] where Self.I.Element == T:"
+     },
+     {
+      "sha256": "4cbd7e01cf8f6f30af5aa62dbf1877025d00040d421602a3fca51567279d0884",
+      "signature": "def map[U: Movable & Deinitable, //]( deinit self, function: def(var Self.Element) thin -> U ) -> Iter[MapIterator[Self.Element, U, Self.I]] where conforms_to(Self.Element, Movable & Deinitable):"
+     },
+     {
+      "sha256": "0f51bc61e1d1668ce8cd392e2ccd9ded999254860c5c6f92ef1790e5754de096",
+      "signature": "def map[U: Movable & Deinitable, //, F: def(var Self.Element) -> U]( deinit self, var function: F ) -> Iter[MapIterator[Self.Element, U, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable):"
      },
      {
       "sha256": "6a55793a21e4d0f5a49eb0c7d9e190ee54adf900bec67263fc7ecb9da6f27615",

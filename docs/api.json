@@ -220759,6 +220759,58 @@
      {
       "args": [
        {
+        "convention": "",
+        "description": "A non-raising function that borrows each candidate.",
+        "name": "predicate",
+        "type": "def(Self.Element) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator over the accepted elements.",
+       "type": "Iter[FilterIterator[Self.Element, Self.I]]"
+      },
+      "signature": "def filter(deinit self, predicate: def(Self.Element) thin -> Bool) -> Iter[FilterIterator[Self.Element, Self.I]] where conforms_to(Self.Element, Movable & Deinitable)",
+      "summary": "Infer the predicate's input from this iterator."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A non-raising closure that borrows each candidate.",
+        "name": "predicate",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The native closure type.",
+        "inferred": false,
+        "name": "F",
+        "type": "def(Self.Element) -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator that owns the predicate.",
+       "type": "Iter[FilterIterator[Self.Element, Self.I, F]]"
+      },
+      "signature": "def filter[F: def(Self.Element) -> Bool](deinit self, var predicate: F) -> Iter[FilterIterator[Self.Element, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable)",
+      "summary": "Infer a stored predicate's input while preserving its captures."
+     },
+     {
+      "args": [
+       {
         "convention": "ref[o]",
         "description": "",
         "name": "predicate",
@@ -223044,6 +223096,43 @@
       "args": [
        {
         "convention": "",
+        "description": "A non-raising step consuming the accumulator and the next element.",
+        "name": "step",
+        "type": "F",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The starting accumulator, returned unchanged for empty input.",
+        "name": "initial",
+        "type": "Self.Element",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The native step type.",
+        "inferred": false,
+        "name": "F",
+        "type": "def(var Self.Element, var Self.Element) -> Self.Element",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The final accumulator.",
+       "type": "Self.Element"
+      },
+      "signature": "def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element](deinit self, step: F, var initial: Self.Element) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable)",
+      "summary": "Infer both step inputs and the result from the element type."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
         "description": "",
         "name": "step",
         "type": "F",
@@ -224096,6 +224185,73 @@
       },
       "signature": "def map[T: Movable & Deinitable, U: Movable & Deinitable, //, F: def(var T) -> U](deinit self, var function: F) -> Iter[MapIterator[T, U, Self.I, F]] where Self.I.Element == T",
       "summary": "Lazily transform each element with a stored closure."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "A non-raising function consuming each element.",
+        "name": "function",
+        "type": "def(var Self.Element) thin -> U",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The result element type.",
+        "inferred": true,
+        "name": "U",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator over the transformed elements.",
+       "type": "Iter[MapIterator[Self.Element, U, Self.I]]"
+      },
+      "signature": "def map[U: Movable & Deinitable, //](deinit self, function: def(var Self.Element) thin -> U) -> Iter[MapIterator[Self.Element, U, Self.I]] where conforms_to(Self.Element, Movable & Deinitable)",
+      "summary": "Infer the mapper's input from this iterator."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A non-raising closure consuming each element.",
+        "name": "function",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The result element type.",
+        "inferred": true,
+        "name": "U",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The native closure type.",
+        "inferred": false,
+        "name": "F",
+        "type": "def(var Self.Element) -> U",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator that owns the closure.",
+       "type": "Iter[MapIterator[Self.Element, U, Self.I, F]]"
+      },
+      "signature": "def map[U: Movable & Deinitable, //, F: def(var Self.Element) -> U](deinit self, var function: F) -> Iter[MapIterator[Self.Element, U, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable)",
+      "summary": "Infer a stored closure's input while preserving its captures."
      },
      {
       "args": [

@@ -58,6 +58,37 @@ def codepoints_of(s: String) -> List[Codepoint]:
 
 
 def main() raises:
+    var xs: List[Int] = [3, -1, 4]
+    var squares = (
+        iterated(xs^)
+        .filter(lambda x: x > 0)
+        .map(lambda (x) -> Int: x * x)
+        .fold_left(lambda a, b: a + b, 0)
+    )
+    assert_equal(squares, 25)
+    assert_equal(iterated(range(0)).fold_left(lambda a, b: a + b, 7), 7)
+
+    var threshold = 1
+    var digits = (
+        iterated(range(4))
+        .filter(lambda (x) {imm threshold}: x > threshold)
+        .map(lambda (x) {imm threshold} -> String: String(x + threshold))
+        .fold_left(lambda a, b: a + b, String("start"))
+    )
+    assert_equal(digits, "start34")
+
+    # The generic path still accepts explicit type arguments and a different
+    # accumulator type from the iterator element.
+    var label = (
+        iterated(range(4))
+        .filter[Int](positive)
+        .map[Int, Int](twice)
+        .fold_left[A=String, T=Int](
+            lambda (s: String, x: Int) -> String: s + String(x), String("")
+        )
+    )
+    assert_equal(label, "246")
+
     var words: List[String] = ["hello", "world"]
     var chars = iterated(words^).flat_map(codepoints_of).to_list()
     assert_equal(chars, List("helloworld".codepoints()))

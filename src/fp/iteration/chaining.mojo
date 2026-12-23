@@ -1039,6 +1039,43 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """Lazily transform each element with a stored closure."""
         return Iter(_map(self._iterator^, function^))
 
+    # Mojo 1.3 types a lambda before it checks I.Element == T. Give map and
+    # filter the input directly, keeping the T forms for generic forwarding
+    # and explicit arguments. Both native signatures are needed here too:
+    # a closure-only overload ties with the generic thin one for named functions.
+    def map[U: Movable & Deinitable, //](
+        deinit self, function: def(var Self.Element) thin -> U
+    ) -> Iter[MapIterator[Self.Element, U, Self.I]] where conforms_to(Self.Element, Movable & Deinitable):
+        """Infer the mapper's input from this iterator.
+
+        Parameters:
+            U: The result element type.
+
+        Args:
+            function: A non-raising function consuming each element.
+
+        Returns:
+            A lazy iterator over the transformed elements.
+        """
+        return Iter(_map(self._iterator^, function))
+
+    def map[U: Movable & Deinitable, //, F: def(var Self.Element) -> U](
+        deinit self, var function: F
+    ) -> Iter[MapIterator[Self.Element, U, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable):
+        """Infer a stored closure's input while preserving its captures.
+
+        Parameters:
+            U: The result element type.
+            F: The native closure type.
+
+        Args:
+            function: A non-raising closure consuming each element.
+
+        Returns:
+            A lazy iterator that owns the closure.
+        """
+        return Iter(_map(self._iterator^, function^))
+
     def map[F: _UnaryViewable, o: ImmOrigin](deinit self, ref[o] function: F
     ) -> Iter[MapIterator[F._View[o].Arg, F._View[o].Out, Self.I, F._View[o]]] where Self.I.Element == F._View[o].Arg and F._View[o].Error == Never:
         """Retain a shared callable view in the lazy pipeline."""
@@ -1194,6 +1231,36 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         deinit self, var predicate: F
     ) -> Iter[FilterIterator[T, Self.I, F]] where Self.I.Element == T:
         """Lazily retain elements with a stored closure predicate."""
+        return Iter(_filter(self._iterator^, predicate^))
+
+    # As for map, supply the lambda's input at the native call boundary.
+    def filter(
+        deinit self, predicate: def(Self.Element) thin -> Bool
+    ) -> Iter[FilterIterator[Self.Element, Self.I]] where conforms_to(Self.Element, Movable & Deinitable):
+        """Infer the predicate's input from this iterator.
+
+        Args:
+            predicate: A non-raising function that borrows each candidate.
+
+        Returns:
+            A lazy iterator over the accepted elements.
+        """
+        return Iter(_filter(self._iterator^, predicate))
+
+    def filter[F: def(Self.Element) -> Bool](
+        deinit self, var predicate: F
+    ) -> Iter[FilterIterator[Self.Element, Self.I, F]] where conforms_to(Self.Element, Movable & Deinitable):
+        """Infer a stored predicate's input while preserving its captures.
+
+        Parameters:
+            F: The native closure type.
+
+        Args:
+            predicate: A non-raising closure that borrows each candidate.
+
+        Returns:
+            A lazy iterator that owns the predicate.
+        """
         return Iter(_filter(self._iterator^, predicate^))
 
     def filter[C: _BorrowViewable, o: ImmOrigin](deinit self, ref[o] predicate: C
@@ -2319,6 +2386,25 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
     ) raises E -> A where Self.I.Element == T:
         """Fold with a raising step, propagating its exact error type."""
         return _fold_left[E=E](self._iterator^, initial^, step)
+
+    # Mojo checks the step before seeing the seed. Only a same-type fold
+    # can supply all three types directly from the receiver.
+    def fold_left[F: def(var Self.Element, var Self.Element) -> Self.Element](
+        deinit self, step: F, var initial: Self.Element
+    ) -> Self.Element where conforms_to(Self.Element, Movable & Deinitable):
+        """Infer both step inputs and the result from the element type.
+
+        Parameters:
+            F: The native step type.
+
+        Args:
+            step: A non-raising step consuming the accumulator and the next element.
+            initial: The starting accumulator, returned unchanged for empty input.
+
+        Returns:
+            The final accumulator.
+        """
+        return _fold_left(self._iterator^, initial^, step)
 
     def fold_left[A: Movable & Deinitable, F: Binary](
         deinit self, step: F, var initial: A

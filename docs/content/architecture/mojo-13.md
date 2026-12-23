@@ -8,13 +8,13 @@ stable Mojo 1.3.0 (`421b1046`).
 |---|---|---|
 | Sum a nonempty list of integers | `iterated(xs^).reduce(lambda a, b: a + b)` | Both inputs and the result |
 | Double an integer | `pipeline(21).then(lambda (x) -> Int: x * 2).get()` | The input |
-| Keep positive integers | `iterated(xs^).filter(lambda (x: Int): x > 0).to_list()` | The predicate result |
-| Square each integer lazily | `iterated(xs^).map(lambda (x: Int) -> Int: x * x).to_list()` | Neither |
+| Keep positive integers | `iterated(xs^).filter(lambda x: x > 0).to_list()` | The input and predicate result |
+| Square each integer lazily | `iterated(xs^).map(lambda (x) -> Int: x * x).to_list()` | The input |
 
 Each row stands alone. Import `iterated` from `fp.iteration` and `pipeline`
 from `fp.functions`. The iterator calls consume `xs`, a `List[Int]`.
 When an empty input should give zero, use
-`iterated(xs^).fold_left(lambda (a: Int, b: Int): a + b, 0)`.
+`iterated(xs^).fold_left(lambda a, b: a + b, 0)`.
 Without a seed, `reduce` raises `EmptyReductionError` on empty input.
 
 ## How to choose the annotations
@@ -31,11 +31,16 @@ For a chain, choose annotations independently for each stage. With
 ```text
 (
     iterated(xs^)
-    .filter(lambda (x: Int): x > 0)
-    .map(lambda (x: Int) -> Int: x * x)
-    .fold_left(lambda (a: Int, b: Int): a + b, 0)
+    .filter(lambda x: x > 0)
+    .map(lambda (x) -> Int: x * x)
+    .fold_left(lambda a, b: a + b, 0)
 )
 ```
+
+Here `filter` expects a predicate returning `Bool`. The mapper can change
+the element type, so keep its result annotation. The fold can omit all
+types when the step is non-raising and the accumulator has the element
+type. For a different accumulator type, write the step's input types.
 
 The native controls explain part of the difference. A callback of type
 `def(Int) thin -> Int` accepted `lambda x: x * 2`. So did a generic
@@ -54,7 +59,7 @@ provides a baseline. Each new change needs its own evidence.
 | Phase | Work | Completion criterion |
 |---|---|---|
 | 1. [Measure inference](#phase-1-results) | Probe the existing public API with isolated client programs. Compare fully typed, partially typed and inferred lambdas. | A reproducible matrix distinguishes accepted calls, missing type information and unrelated errors across both imports and optimization levels. |
-| 2. Improve callback inference | Investigate signatures where the receiver or another argument already determines a callback input. Start with pipelines, lazy iteration and reductions. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
+| 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check eager pipelines separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
 | 3. Modernize examples | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
 | 4. Simplify implementations | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
 | 5. Compare native sums | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
@@ -62,6 +67,7 @@ provides a baseline. Each new change needs its own evidence.
 
 ## Phase 1 results
 
+This baseline predates the [lazy iterator changes](#phase-2-lazy-iterators).
 Of the 34 library examples that tried a lambda without type annotations,
 two worked in that form, **unseeded `reduce` and the `while_loop` body**.
 All 34 worked with fully typed lambdas.
@@ -73,8 +79,7 @@ precompiled imports at O0 and O3 agreed on every program. Of the
 with the expected output, 12 reported ambiguous overloads, 96 reported
 unsupported closure conversions and 364 produced other compile errors.
 All fully typed controls ran. There were no crashes, timeouts or incorrect
-outputs. The rejected forms describe the current compiler and signatures.
-They are useful candidates for improvement.
+outputs. The rejected forms describe the signatures at that commit.
 
 Each probe changes one callback in isolation, except for the chain tests.
 The `reduce` example is particularly sensitive to partial annotations.
@@ -125,7 +130,8 @@ compile errors.
 | `fp.when` predicate | Yes | No | No | Yes |
 | `fp.rewrite` replacement with a typed guard | No | Yes | No | Yes |
 
-The mixed chain at the top of the page and `sequence()` also ran.
+The chain with a typed predicate input, a fully typed mapper and typed
+step inputs also ran, as did `sequence()`.
 `sequence` takes a container of values. In the `ap` example the lambda
 goes to `as_unary` before the resulting callable goes into an `Optional`.
 
@@ -165,16 +171,55 @@ The [first program](../index.md#run-a-first-program) also printed `42` in
 all four configurations on both the work-stealing and current-thread
 runtimes. The mixed chain printed `25` in all four configurations.
 
-### Where to try improving inference
+## Phase 2. Lazy iterators { #phase-2-lazy-iterators }
 
-Start with lazy `filter`. The receiver determines the element type and the
-predicate returns `Bool`. Yet the compiler reports an unresolved `T` in
-`def(T) thin -> Bool`. Test whether the receiver can supply the parameter
-type directly. Try the same idea for lazy `map`, keeping the result free
-to change type. For `fold_left`, also check how the seed determines the
-accumulator type. Check the generated eager predicate overloads separately
-for ambiguity. Preserve explicit type arguments, borrowing, captures,
-move-only inputs and exact errors in each experiment.
+`Iter.filter` and `Iter.map` can supply the input from the iterator
+itself. `Iter.fold_left` can supply both inputs and the result for a
+non-raising fold over the same type. These signatures also work for
+captures. For example, `.filter(lambda (x) {imm threshold}: x > threshold)`
+borrows the threshold and tests each element when the iterator advances.
+
+Mojo checks a lambda before it uses the equality `I.Element == T`.
+Defaulting `T` alone left the callback unresolved. Replacing `T` everywhere
+broke generic callers that forward a function and an iterator under that
+equality. The original overloads remain available for those callers and
+for explicit type arguments.
+
+The new signatures name `Self.Element` directly. Both a thin function
+and a closure signature are needed for each lazy adapter. Adding only a
+closure signature made ordinary named functions ambiguous. Each overload
+delegates to the same free operation, so the iterator still stores the
+original callback and preserves its captures. The fold still borrows its
+step. The free functions, eager pipelines and raising overloads are unchanged.
+
+### What changed for callers
+
+On December 23, 2026, we repeated 31 of the [Phase 1 programs](#phase-1-results)
+on Mojo 1.3.0. The same 12 programs still ran and eight more produced
+their expected output. All four configurations agreed.
+
+| Iterator operation | Before | After | Newly accepted inline forms |
+|---|---:|---:|---|
+| `filter` | 2/5 | 4/5 | No types or just `-> Bool` |
+| `filter` with a captured threshold | 3/5 | 5/5 | No types or just `-> Bool`, keeping the capture list |
+| `map` | 1/5 | 2/5 | Result only |
+| `fold_left` with an integer seed and elements | 2/5 | 4/5 | No types or just the result |
+| Filter, map and fold with one annotation style | 1/5 | 2/5 | Result only at each stage |
+| Unseeded `reduce` | 2/5 | 2/5 | Unchanged |
+| Previously working chain with mixed annotations | 1/1 | 1/1 | Unchanged |
+
+The [shorter chain above](#how-to-choose-the-annotations) is a separate
+regression test in `tests/runtime/test_iterated.mojo`. It combines the
+shortest working form at each stage. The same test covers an empty source,
+captured values, a type-changing mapper and an explicitly typed fold with
+a different accumulator type.
+
+The focused Linux x86-64 run covered 15 test programs, 41 rejection
+fixtures, four documentation examples and the 31 probes above. Source
+and precompiled imports at O0 and O3 agreed on all 91 programs. All 240
+test, fixture and example checks passed. The 124 probe checks recorded
+80 successful executions and 44 compiler rejections. The probes measure
+which spellings work, so accepting a new spelling is a useful result.
 
 ## Design constraints for later phases
 

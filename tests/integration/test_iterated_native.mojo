@@ -1,5 +1,5 @@
 """Native adapters, generic returns and source positions through method chains."""
-from fp.iteration import Iter, MapIterator, FlatMapIterator, iterated, collect_list
+from fp.iteration import Iter, FilterIterator, MapIterator, FlatMapIterator, iterated, collect_list
 from std.iter import Iterator, IterableOwned, iter, next, enumerate, zip, chain, once
 from std.itertools import take
 from std.testing import assert_equal
@@ -36,6 +36,16 @@ def thin_mapped[T: Movable & Deinitable, U: Movable & Deinitable, I: Iterator](
 ) -> Iter[MapIterator[T, U, I]] where I.Element == T:
     return iterated(source^).map(function)
 
+def filtered[T: Movable & Deinitable, I: Iterator, //, F: def(T) -> Bool](
+    var predicate: F, var source: I
+) -> Iter[FilterIterator[T, I, F]] where I.Element == T:
+    return iterated(source^).filter(predicate^)
+
+def thin_filtered[T: Movable & Deinitable, I: Iterator](
+    predicate: def(T) thin -> Bool, var source: I
+) -> Iter[FilterIterator[T, I]] where I.Element == T:
+    return iterated(source^).filter(predicate)
+
 def twice(var value: Int) -> Int:
     return value * 2
 
@@ -43,6 +53,12 @@ def borrowed(values: List[Int]) -> Iter[List[Int].IteratorType[origin_of(values)
     return iterated(iter(values))
 
 def main() raises:
+    var cutoff = 1
+    var selected = filtered(lambda (x: Int) {imm cutoff} -> Bool: x > cutoff, iterated(range(4)))
+    assert_equal(selected^.to_list(), [2, 3])
+    var evens = thin_filtered(lambda (x: Int) -> Bool: x % 2 == 0, iterated(range(4)))
+    assert_equal(evens^.to_list(), [0, 2])
+
     var restarted = IteratedRestarting(0)
     assert_equal(next(restarted), 0)
     var wrapped = iterated(restarted^)

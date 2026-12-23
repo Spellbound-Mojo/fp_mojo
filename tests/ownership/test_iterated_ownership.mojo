@@ -35,6 +35,20 @@ def fail(var total: IteratedToken, var value: IteratedToken) raises IteratedOwne
     raise IteratedOwnedFailure(value.value)
 
 def main() raises:
+    var discarded = ArcPointer(0)
+    var items: List[IteratedToken] = [IteratedToken(1, discarded), IteratedToken(2, discarded)]
+    var pending = (
+        iterated(items^)
+        .filter(lambda x: x.value > 1)
+        .map(lambda (var x) -> IteratedToken: x^)
+    )
+    assert_equal(discarded[], 0)
+    var last = pending^.fold_left(lambda (var a, var b): b^, IteratedToken(0, discarded))
+    assert_equal(last.value, 2)
+    assert_equal(discarded[], 2)
+    _ = last^
+    assert_equal(discarded[], 3)
+
     for mode in range(2):
         var drops = ArcPointer(0)
         var tokens: List[IteratedToken] = [IteratedToken(1, drops), IteratedToken(2, drops), IteratedToken(3, drops)]
