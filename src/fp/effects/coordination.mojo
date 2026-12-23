@@ -1,6 +1,6 @@
 """Cancellation-aware shared state and coordination, derived from Ref."""
 from std.atomic import Atomic
-from std.memory import ArcPointer, MaybeUninit
+from std.memory import ArcPointer
 from std.time import sleep
 from std.collections import Deque
 from std.os import abort
@@ -17,7 +17,6 @@ from fp.callables._binding import _BorrowThunk, _BindFirst
 from fp.callables._transforms import _Pair
 from .capabilities import _Replace
 from fp.callables.invoke import _OnceUnaryAvailable
-from fp.callables.products import _take_pair
 from fp.callables.native import NativeUnary, _Unary, _NativeBorrow, _Borrowing, _RaisingBorrowing
 from fp._internal.errors import _ErrorCompatible
 from fp._internal.cells import _Cell, _Guard, _try_lock, _lock_until_canceled, _LockWaiter
@@ -80,11 +79,7 @@ struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable &
         comptime assert Self.F.Arg == Self.T and Self.F.Out == Tuple[Self.T, Self.A] and Self.F.Error == Never
         var old = `guard`.cell[].slot.take()
         var changed = _unary_once_as[Never](self.function^, rebind_var[Self.F.Arg](old^))
-        var state = MaybeUninit[Self.T]()
-        var output = MaybeUninit[Self.A]()
-        _take_pair(rebind_var[Tuple[Self.T, Self.A]](changed^), state, output)
-        var next = state^.unsafe_assume_init()
-        var value = output^.unsafe_assume_init()
+        var (next, value) = rebind_var[Tuple[Self.T, Self.A]](changed^)
         `guard`.cell[].slot = Optional(next^)
         # A canceled result's destructor may access this Ref (e.g. Permit).
         # Unlock before settling and possibly destroying that result.

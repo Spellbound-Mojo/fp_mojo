@@ -27,9 +27,7 @@ from fp.effects import Listen
 from fp.effects._transport import _ListenMapped
 from fp.algebra import IdentityFamily, StringMonoid
 from fp.callables import Unary
-from fp.callables.products import _take_pair
 from std.builtin.rebind import rebind_var
-from std.memory import MaybeUninit
 
 struct Hearing[failure: Bool](Listen):
     comptime Family = IdentityFamily
@@ -60,11 +58,9 @@ struct Mapping[failure: Bool](Unary, Defaultable):
     def call(self, var arg: Self.Arg) raises Int -> Owner:
         arg[0].trace[] += "m"
         comptime if Self.failure: raise 83
-        var owner = MaybeUninit[Owner]()
-        var log = MaybeUninit[String]()
-        _take_pair(arg^, owner, log)
-        _ = log^.unsafe_assume_init()
-        return owner^.unsafe_assume_init()
+        var (owner, log) = arg^
+        _ = log^
+        return owner^
 
 def listening[hear_failure: Bool, map_failure: Bool]() raises:
     var trace = ArcPointer(String())

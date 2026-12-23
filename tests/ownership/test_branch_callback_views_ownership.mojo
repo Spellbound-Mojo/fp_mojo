@@ -2,9 +2,8 @@
 from fp.functions import partial, as_unary
 from fp.iteration import iterated, partition, partition_map, Unbounded, BoundedFail
 from fp.data import Result, Ok, Err
-from fp.callables.products import _take_pair
 from algebra_support.result_ownership import Token, Trace, trace
-from std.memory import ArcPointer, MaybeUninit
+from std.memory import ArcPointer
 from std.iter import next
 from std.os import abort
 from std.testing import assert_equal, assert_true
@@ -83,11 +82,8 @@ def classifier_owners() raises:
     var values: List[Token] = [Token(1, payloads), Token(2, payloads), Token(3, payloads), Token(4, payloads)]
     var branches = partition_map(iterated(values^).map(pulled), classifier, buffer=Unbounded())
     assert_equal(ledger[].calls, 0)
-    var first = MaybeUninit[type_of(branches[0])]()
-    var second = MaybeUninit[type_of(branches[1])]()
-    _take_pair(branches^, first, second)
-    var accepted = first^.unsafe_assume_init()
-    _ = second^.unsafe_assume_init()
+    var (accepted, discarded) = branches^
+    _ = discarded^
     var kept = next(accepted)
     assert_equal(kept.id, 2)
     assert_equal(ledger[].calls, 2)

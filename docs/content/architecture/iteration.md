@@ -430,10 +430,10 @@ does not promise fused exhaustion that a standard adapter does not provide.
 `take(0)` must not pull. A failed `take_while` predicate consumes that candidate;
 `drop_while` yields the first rejected candidate and stops calling the predicate.
 `zip_with` derives from zip and map; `map_with_index` derives from enumerate and
-map with `(index, value)` argument order. `_Map` has one invocation policy
-parameter; the pair policy reuses `callables.products._take_pair` and the native
-or library receiver bridges. No additional mapping loop or callback wrapper
-is needed. The `ZipWithIterator` and `IndexedMapIterator` aliases retain the
+map with `(index, value)` argument order. The pair policy in `_Map` passes
+library callbacks to `callables.products._call_pair_as`. For native callbacks
+it destructures the pair and forwards both values to the native receiver.
+The `ZipWithIterator` and `IndexedMapIterator` aliases retain the
 concrete callback and iterator types, including origins.
 
 Native `take_while` and `drop_while` take a compile-time thin predicate. Keep
@@ -603,9 +603,10 @@ the source and callback are released on exhaustion, failure or the last close.
 `BoundedFail` rejects non-positive capacity with typed `BufferCapacityError`.
 
 Routing, queue admission, failure and close behavior have one implementation
-shared by partition, partition_map and unzip. Reuse `_source` and the existing
-advancement and callback bridges, Result's owned branch extraction, and
-`_take_pair`. Queue storage must move elements, provide amortized constant-time
+shared by partition, partition_map and unzip. They reuse `_source` and the
+existing advancement and callback bridges. Partition-map consumes the active
+Result branch. Unzip moves both elements out of the native tuple.
+Queue storage must move elements, provide amortized constant-time
 FIFO operations, and release consumed slots; repeatedly removing the first
 element of a List would make draining quadratic. Native collection storage and
 shared-owner facilities should remain canonical wherever their contracts fit.
@@ -652,8 +653,9 @@ promise access to a final state from an unfinished or consumed chain.
 snapshot policy and a callback invocation policy. The snapshot policy turns
 `scan_left`'s updated accumulator into `(carry, copy)`; its initial output still
 precedes the first pull. Both use `callables._scan._Carry` to move a carry into
-the callback and install the returned pair using `_take_pair`. The same carry
-owner serves `fp.control.scan`, below both iteration and control. An empty
+the callback. Its `replace` method destructures the returned pair, stores
+the next carry and returns the output. The same carry owner serves
+`fp.control.scan`, below both iteration and control. An empty
 Optional slot represents the interval where the callback owns the carry, so
 native error unwinding never destroys a moved value twice.
 

@@ -1,10 +1,9 @@
 """Canonical concatenation monoids; user monoids implement the same protocol."""
 from .protocols import Monoid, Semigroup, _start_as, _combine_as
 from ._accumulation import _Combine, _OptionalCombine
-from fp.callables.products import _take_pair
 from fp._internal.errors import _CommonError, _ErrorCompatible
-from std.memory import MaybeUninit
 from std.collections import KeyElement
+from fp._internal.native_collections import _take_entry
 from std.os import abort
 from std.builtin.rebind import downcast
 from std.iter import IterableOwned
@@ -282,18 +281,10 @@ struct ProductMonoid[L: Monoid, R: Monoid](Monoid):
             The exact common component error, stopping immediately.
         """
         comptime assert _ErrorCompatible[Self.Error, Self.L.Error] and _ErrorCompatible[Self.Error, Self.R.Error], "ProductMonoid: incompatible component errors"
-        var la = MaybeUninit[Self.L.Value]()
-        var lb = MaybeUninit[Self.R.Value]()
-        var ra = MaybeUninit[Self.L.Value]()
-        var rb = MaybeUninit[Self.R.Value]()
-        _take_pair(left^, la, lb)
-        _take_pair(right^, ra, rb)
-        var a = la^.unsafe_assume_init()
-        var b = lb^.unsafe_assume_init()
-        var c = ra^.unsafe_assume_init()
-        var d = rb^.unsafe_assume_init()
-        var first = _combine_as[Self.Error, _Combine[Self.L]](a^, c^)
-        var second = _combine_as[Self.Error, _Combine[Self.R]](b^, d^)
+        var (left_a, left_b) = left^
+        var (right_a, right_b) = right^
+        var first = _combine_as[Self.Error, _Combine[Self.L]](left_a^, right_a^)
+        var second = _combine_as[Self.Error, _Combine[Self.R]](left_b^, right_b^)
         return (first^, second^)
 
 
@@ -373,18 +364,7 @@ struct DictMonoid[K: KeyElement & Deinitable, S: Semigroup](Monoid):
             remaining entries are destroyed; external effects are not rolled back.
         """
         for var entry in right.take_items():
-            # DictEntry's consuming callback is the native boundary for moving
-            # both fields; a field move cannot leave the entry usable for the
-            # other field. Split through the shared owned-pair operation.
-            var pair = MaybeUninit[Tuple[Self.K, Self.S.Value]]()
-            def take(var key: Self.K, var value: Self.S.Value) {mut pair}:
-                pair.unsafe_ptr().unsafe_write((key^, value^))
-            entry^.deinit_with(take)
-            var key_slot = MaybeUninit[Self.K]()
-            var value_slot = MaybeUninit[Self.S.Value]()
-            _take_pair(pair^.unsafe_assume_init(), key_slot, value_slot)
-            var key = key_slot^.unsafe_assume_init()
-            var value = value_slot^.unsafe_assume_init()
+            var (key, value) = _take_entry(entry^)
             if key in left:
                 var earlier: Self.S.Value
                 try:

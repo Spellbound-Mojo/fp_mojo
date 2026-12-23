@@ -11,9 +11,7 @@ from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
 from std.collections.dict import DictEntry
 from std.iter import IterableOwned
 from std.hash import HasherBuilder, DefaultHashBuilder, DefaultComptimeHasher
-from std.memory import MaybeUninit
-from fp._internal.native_collections import _empty_deque_like, _empty_dict_like, _take_string_dict, _string_dict_from_native
-from fp.callables.products import _take_pair
+from fp._internal.native_collections import _take_entry, _empty_deque_like, _empty_dict_like, _take_string_dict, _string_dict_from_native
 from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary, MutableUnary, BorrowCallable, BinaryContract, ThunkContract
 from fp.callables.invoke import call_repeated, RepeatableUnary
 from .protocols import Monoid, Functor, RebindingFunctor, Filterable, FunctorFilter, _Accumulate, _map_accumulate, Monad, Traversable, Applicative
@@ -196,11 +194,7 @@ struct _EntryValues[K: KeyElement & Deinitable, H: HasherBuilder & Copyable & De
     comptime Error = Self.F.Error
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert RepeatableUnary[Self.F], "Dict callbacks must be repeatable"
-        var key_slot = MaybeUninit[Self.K]()
-        var value_slot = MaybeUninit[Self.F.Arg]()
-        _take_entry(arg^, key_slot, value_slot)
-        var key = key_slot^.unsafe_assume_init()
-        var value = value_slot^.unsafe_assume_init()
+        var (key, value) = _take_entry(arg^)
         var mapped = call_repeated(self.function, value^)
         return (key^, mapped^)
 
@@ -216,11 +210,7 @@ struct _DictInsert[K: KeyElement & Deinitable, T: Movable & Deinitable, H: Hashe
         return True
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        var key_slot = MaybeUninit[Self.K]()
-        var value_slot = MaybeUninit[Self.T]()
-        _take_pair(item^, key_slot, value_slot)
-        var key = key_slot^.unsafe_assume_init()
-        var value = value_slot^.unsafe_assume_init()
+        var (key, value) = item^
         acc[key^] = value^
         return acc^
 
@@ -412,11 +402,7 @@ def _dict_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherB
         var entry = _next_optional[DictEntry[K, A]](entries)
         if not entry:
             break
-        var key_slot = MaybeUninit[K]()
-        var value_slot = MaybeUninit[A]()
-        _take_entry(entry.unsafe_take(), key_slot, value_slot)
-        _ = key_slot^.unsafe_assume_init()
-        values.append(value_slot^.unsafe_assume_init())
+        values.append(entry.unsafe_take().reap_value())
     return values^
 
 
@@ -431,15 +417,6 @@ def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Mov
     var entries = source.take_items()
     return rebind_var[Dict[K, B, H]](_map_accumulate[type_of(entries), F, S, F.Error](
         f^, entries^, rebind_var[S.Acc](result^)))
-
-
-def _take_entry[K: KeyElement & Deinitable, T: Movable & Deinitable](
-    var entry: DictEntry[K, T], mut key: MaybeUninit[K], mut value: MaybeUninit[T]
-):
-    def take(var k: K, var v: T) {ref key, ref value}:
-        key.unsafe_write(k^)
-        value.unsafe_write(v^)
-    entry^.deinit_with(take)
 
 
 struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, FunctorFilter, _ValueFolding):
@@ -493,11 +470,7 @@ struct _FilterValues[K: KeyElement & Deinitable, U: Movable & Deinitable, H: Has
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert Self.F.Out == Optional[Self.U]
         var mapped = self.entry.call_mut(arg^)
-        var key_slot = MaybeUninit[Self.K]()
-        var value_slot = MaybeUninit[Optional[Self.U]]()
-        _take_pair(rebind_var[Tuple[Self.K, Optional[Self.U]]](mapped^), key_slot, value_slot)
-        var key = key_slot^.unsafe_assume_init()
-        var present = value_slot^.unsafe_assume_init()
+        var (key, present) = rebind_var[Tuple[Self.K, Optional[Self.U]]](mapped^)
         if present:
             return Optional((key^, present.unsafe_take()))
         return None

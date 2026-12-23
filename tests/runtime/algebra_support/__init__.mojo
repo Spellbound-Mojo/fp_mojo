@@ -1,7 +1,5 @@
 """Shared native values and callbacks for algebra/effect contracts."""
 from fp.callables import Binary, OnceThunk
-from fp.callables.products import _take_pair
-from std.memory import MaybeUninit
 
 
 def ints(*values: Int) -> List[Int]:
@@ -36,8 +34,6 @@ def split_pair[A: Movable & Deinitable, B: Movable & Deinitable](
     var pair: Tuple[A, B], mut first: Optional[A], mut second: Optional[B]
 ):
     """Move both elements of a possibly move-only pair into empty Optionals."""
-    var left = MaybeUninit[A]()
-    var right = MaybeUninit[B]()
-    _take_pair(pair^, left, right)
-    first = Optional(left^.unsafe_assume_init())
-    second = Optional(right^.unsafe_assume_init())
+    var (left, right) = pair^
+    first = Optional(left^)
+    second = Optional(right^)

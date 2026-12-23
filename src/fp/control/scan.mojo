@@ -46,10 +46,10 @@ Parameters:
 
 
 def _length_error[E: Movable & Deinitable](expected: Int, actual: Int) raises ScanError[E] -> Never:
-    comptime if E == Never:
-        raise rebind_var[ScanError[E]](ScanLengthError(expected, actual))
-    else:
-        raise rebind_var[ScanError[E]](Variant[ScanLengthError, ScanStepError[E]](ScanLengthError(expected, actual)))
+    var failure = ScanLengthError(expected, actual)
+    comptime guard E == Never else:
+        raise ScanError[E](failure^)
+    raise failure^
 
 
 def _length[E: Movable & Deinitable, static_length: Int, no_input: Bool](
@@ -174,7 +174,7 @@ def _scan[A: Movable & Deinitable, X: Movable & Deinitable,
         comptime if E == Never:
             _propagate_error[ScanError[E]](error^)
         else:
-            raise rebind_var[ScanError[E]](Variant[ScanLengthError, ScanStepError[E]](ScanStepError[E](error^)))
+            raise ScanError[E](ScanStepError[E](error^))
     if reverse:
         result.outputs.reverse()
     return result^.into_result()

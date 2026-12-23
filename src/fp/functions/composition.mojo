@@ -21,18 +21,6 @@ comptime _AllMutable[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Cl
 comptime _AllOnce[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Classify]().all_conforms_to[_OnceCapability]()
 
 
-def _stored_cell[index: Int, reverse: Bool, arity: Int, origin: Origin, *Fs: Movable & Deinitable](
-    pointer: Pointer[Composition[reverse, arity, *Fs], origin]
-) -> ref[origin] Optional[Fs[Fs.length - index - 1 if reverse else index]]:
-    """The stage that runs at position `index`."""
-    comptime C = Composition[reverse, arity, *Fs]
-    comptime physical = Fs.length - index - 1 if reverse else index
-    comptime assert C.Cells[physical] == Optional[Fs[physical]]
-    # Reflection keeps the reference's origin that of the whole composition.
-    ref cells = rebind[Tuple[*C.Cells]](reflect[C].field_ref[reflect[C].field_index["_cells"]()](pointer[]))
-    return rebind[Optional[Fs[physical]]](cells[physical])
-
-
 struct _StoredShared[reverse: Bool, arity: Int, origin: ImmOrigin, *Fs: Movable & Deinitable](_PipelineRunner):
     @staticmethod
     def apply[index: Int, R: Movable & Deinitable, E: Movable & Deinitable,
@@ -41,7 +29,7 @@ struct _StoredShared[reverse: Bool, arity: Int, origin: ImmOrigin, *Fs: Movable 
     ) raises E -> R:
         comptime P = Pointer[Composition[Self.reverse, Self.arity, *Self.Fs], Self.origin]
         comptime assert Environment.length == 1 and Environment[0] == P, "pipeline: exact storage origin required"
-        return _stage_shared[R, E](_stored_cell[index](rebind[P](environment[0])).value(), value^)
+        return _stage_shared[R, E](rebind[P](environment[0])[]._cell[index]().value(), value^)
 
 
 struct _StoredExclusive[reverse: Bool, arity: Int, once: Bool, origin: MutOrigin, *Fs: Movable & Deinitable](_PipelineRunner):
@@ -55,9 +43,9 @@ struct _StoredExclusive[reverse: Bool, arity: Int, once: Bool, origin: MutOrigin
         comptime P = Pointer[Composition[Self.reverse, Self.arity, *Self.Fs], Self.origin]
         comptime assert Environment.length == 1 and Environment[0] == P, "pipeline: exact storage origin required"
         comptime if Self.once:
-            return _stage_once[R, E](_stored_cell[index](rebind[P](environment[0])), value^)
+            return _stage_once[R, E](rebind[P](environment[0])[]._cell[index](), value^)
         else:
-            return _stage_mutable[R, E](_stored_cell[index](rebind[P](environment[0])).value(), value^)
+            return _stage_mutable[R, E](rebind[P](environment[0])[]._cell[index]().value(), value^)
 
 
 @fieldwise_init
@@ -104,7 +92,8 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         Fs: The stage types, in the order they were passed.
     """
     comptime Cells = Self.Fs.Map[_Cell]()
-    comptime Stage[index: Int]: Movable & Deinitable = Self.Fs[Self.Fs.length - index - 1 if Self.reverse else index]
+    comptime _physical[index: Int] = Self.Fs.length - index - 1 if Self.reverse else index
+    comptime Stage[index: Int]: Movable & Deinitable = Self.Fs[Self._physical[index]]
     comptime Ordered = TypeList.Tabulate[Self.Fs.length, Self.Stage[_]]()
     comptime Plan = _Plan[*Self.Ordered]
     comptime _HeadContract = downcast[Self.Stage[0], BinaryContract]
@@ -114,6 +103,12 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
     comptime Out: Movable & Deinitable = Self.Plan.Result
     comptime Error: Movable & Deinitable = Self.Plan.Failure
     var _cells: Tuple[*Self.Cells]
+
+    def _cell[index: Int](ref self) -> ref[self] Optional[Self.Stage[index]]:
+        comptime physical = Self._physical[index]
+        # Map and indexed access give the same cell distinct symbolic types.
+        comptime assert Self.Cells[physical] == Optional[Self.Stage[index]]
+        return rebind[Optional[Self.Stage[index]]](self._cells[physical])
 
     # Construction and extension validate through the same planner.
     @staticmethod
@@ -126,7 +121,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
             comptime assert _check_stage[index, Self.Stage[index], Self.Plan.StageOut[index - 1],
                                          Self.Plan.StageOut[index], Self.Error,
                                          "compose" if Self.reverse else "flow",
-                                         Self.Fs.length - 1 - index if Self.reverse else -1]()
+                                         Self._physical[index] if Self.reverse else -1]()
         return True
 
     def __init__(out self, var *functions: *Self.Fs):
@@ -486,7 +481,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages when the first takes no argument."""
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_shared[Self.Plan.StageOut[0], Self.Error, Self.Stage[0]](
-            _stored_cell[0](Pointer(to=self)))
+            self._cell[0]())
         comptime D = _StoredShared[Self.reverse, Self.arity, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
@@ -510,7 +505,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages on two arguments."""
         comptime assert Self.arity == 2, "composition: the first stage does not take two arguments"
         var head = _first_binary_shared[Self.Plan.StageOut[0], Self.Error, Self.Stage[0]](
-            _stored_cell[0](Pointer(to=self)), first^, second^)
+            self._cell[0](), first^, second^)
         comptime D = _StoredShared[Self.reverse, Self.arity, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
@@ -541,7 +536,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages with exclusive access when the first takes no argument."""
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], False](
-            _stored_cell[0](Pointer(to=self)))
+            self._cell[0]())
         comptime D = _StoredExclusive[Self.reverse, Self.arity, False, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
@@ -565,7 +560,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages on two arguments with exclusive access."""
         comptime assert Self.arity == 2, "composition: the first stage does not take two arguments"
         var head = _first_binary_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], False](
-            _stored_cell[0](Pointer(to=self)), first^, second^)
+            self._cell[0](), first^, second^)
         comptime D = _StoredExclusive[Self.reverse, Self.arity, False, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
@@ -574,7 +569,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages once, consuming them, when the first takes no argument."""
         comptime assert Self.arity == 0, "composition: the first stage takes arguments"
         var head = _first_thunk_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], True](
-            _stored_cell[0](Pointer(to=self)))
+            self._cell[0]())
         comptime D = _StoredExclusive[Self.reverse, Self.arity, True, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 
@@ -598,7 +593,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
         """Run the stages on two arguments once, consuming the composition."""
         comptime assert Self.arity == 2, "composition: the first stage does not take two arguments"
         var head = _first_binary_mut[Self.Plan.StageOut[0], Self.Error, Self.Stage[0], True](
-            _stored_cell[0](Pointer(to=self)), first^, second^)
+            self._cell[0](), first^, second^)
         comptime D = _StoredExclusive[Self.reverse, Self.arity, True, origin_of(self), *Self.Fs]
         return rebind_var[Self.Out](_pipe_at[1, Self.Plan.Results, Self.Error, D](head^, Pointer(to=self)))
 

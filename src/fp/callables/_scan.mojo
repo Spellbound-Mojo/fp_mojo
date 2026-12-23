@@ -1,7 +1,5 @@
 """Owned carry transitions shared by lazy and eager scans."""
-from std.memory import MaybeUninit
 from std.builtin.rebind import downcast, rebind_var
-from .products import _take_pair
 
 
 struct _Carry[A: Movable & Deinitable](Movable):
@@ -16,11 +14,9 @@ struct _Carry[A: Movable & Deinitable](Movable):
         comptime C = downcast[Self.A, Copyable & Deinitable]
         return rebind_var[Self.A](rebind[C](self.value.value()).copy())
     def replace[Y: Movable & Deinitable](mut self, var pair: Tuple[Self.A,Y]) -> Y:
-        var carry = MaybeUninit[Self.A]()
-        var output = MaybeUninit[Y]()
-        _take_pair(pair^, carry, output)
-        self.value = Optional(carry^.unsafe_assume_init())
-        return output^.unsafe_assume_init()
+        var (carry, output) = pair^
+        self.value = Optional(carry^)
+        return output^
 
 
 @fieldwise_init

@@ -62,7 +62,7 @@ provides a baseline. Each new change needs its own evidence.
 | 1. [Measure inference](#phase-1-results) | Probe the existing public API with isolated client programs. Compare fully typed, partially typed and inferred lambdas. | A reproducible matrix distinguishes accepted calls, missing type information and unrelated errors across both imports and optimization levels. |
 | 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check [eager pipelines](#phase-2-eager-pipelines) separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
 | 3. [Modernize examples](#phase-3-examples) | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
-| 4. Simplify implementations | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
+| 4. [Simplify implementations](#phase-4-implementations) | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
 | 5. Compare native sums | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
 | 6. Qualify the result | Measure representative build times, code size and run times against the baseline. Freeze the candidate and repeat the [verification gates](../contributing/development.md#verification-gates). | Record the exact inputs, routes, results and any remaining platform limits. Keep sustained-load qualification separate. |
 
@@ -299,18 +299,83 @@ passed with warnings treated as errors. Both complete README programs
 also passed across those eight configurations, printing
 `sum of squares = 50` and `result: 7`.
 
+## Phase 4. Implementations { #phase-4-implementations }
+
+### Moving a tuple
+
+An owned tuple can transfer all its elements in one pattern. The shared
+carry in eager and lazy scans now updates its state in three lines.
+
+```text
+var (carry, output) = pair^
+self.value = Optional(carry^)
+return output^
+```
+
+This works for move-only carries and outputs. The slot stays empty while
+the step owns the carry, including when it raises. The same tuple pattern
+replaces the private pair splitter in State, Writer, resource finalizers
+and iterator adapters. The generated native callbacks for `map_n` use it
+for fixed arities through eight. The two-argument case still delegates to
+[`_call_pair_as`](functions.md#pair-adaptation).
+
+When the caller keeps the tuple, separate elements can be borrowed
+mutably together. The scan ownership test swaps `result[0]` with
+`result[1][0]` and checks both move-only tokens before swapping them
+back. The original destruction counts still apply. A separate State
+probe swapped the returned value and state in place, taking the pair
+from `(11, 10)` to `(10, 11)`.
+
+### Narrowing a conditional type
+
+`ScanError[E]` is a length error when `E == Never` and a variant for a
+raising step. A compile-time guard lets each path construct its exact
+error directly.
+
+```text
+var failure = ScanLengthError(expected, actual)
+comptime guard E == Never else:
+    raise ScanError[E](failure^)
+raise failure^
+```
+
+The step-error path similarly raises `ScanError[E](ScanStepError[E](error^))`.
+An equality constraint such as `where R == Tuple[A, Y]` still requires
+an explicit conversion from the callback result `R` to the tuple type.
+For a conditional tuple input, binding the selected tuple type to a local
+before destructuring it avoids a spurious uninitialized-value diagnostic.
+
+### Stored callables
+
+- **Composition.** A nested `_` for the pointer origin and a dependent
+  default for the stage index both compiled. Moving access into
+  `Composition._cell` removes the pointer parameter and field reflection
+  altogether. The returned `ref[self]` follows the receiver's origin.
+  A checked rebind still connects the mapped cell type to the indexed
+  stage type. Extending a composition still uses `Tuple.concat`.
+- **Partial application.** The inferred argument pack must match the
+  stored signature. A dependent default alone did not establish that
+  equality. `Partial._call` checks the signature and rebinds the function
+  before branching. Each branch passes copied arguments and `*rest`.
+  Mixing arguments with a forwarded pack worked. Expanding a stored tuple
+  into the same call failed. The [prefix overloads](functions.md#why-the-limits-exist)
+  retain the native signatures and copy policy.
+
+### Implementation verification
+
+On December 23, 2026, two High-RAM Colab CPUs ran Mojo 1.3.0
+(`421b1046`) on Linux x86-64. All **976 focused checks** passed with
+warnings treated as errors. Each configuration covered 110 test programs,
+120 expected compiler rejections and 14 documentation examples.
+Source and precompiled imports agreed at O0 and O3. The public export
+inventory and the generated API reference stayed unchanged.
+
 ## Design constraints for later phases
 
 - **Callback signatures.** Locate the native signature and its generator
   before editing an overload. Use the existing invocation and traversal
   code. A missing inference context at one boundary calls for testing
   alternative argument or receiver types before proposing new public APIs.
-- **Generic code.** Start with the conditional `ScanError` alias and check
-  which branches of `comptime if` or `comptime guard` refine it enough to
-  remove a rebind. Test destructuring transferred tuples and borrowing
-  independent tuple elements in state and carry updates. Check mixed
-  variadic packs, nested `_` parameters and dependent defaults against
-  the existing composition and partial-application generators.
 - **Data and matching.** Try native `enum` for light states and `union`
   for events carrying data. Compare `match` and `case` with the
   [traffic light example](../reference/matching.md#match-several-values-at-once).

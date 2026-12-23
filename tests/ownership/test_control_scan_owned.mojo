@@ -62,6 +62,12 @@ def exercise[route:Int](fail:Bool) raises:
             assert_equal(state[].drops[index],0)
             if route!=4: assert_equal(result[1][index-1].id,index)
         assert_equal(state[].drops[0],0)
+        if route != 4:
+            # Borrow the two fields of the move-only result independently.
+            swap(result[0], result[1][0])
+            assert_equal(result[0].id, 1)
+            assert_equal(result[1][0].id, 0)
+            swap(result[0], result[1][0])
         _=result^
     assert_equal(state[].drops[0],1)
     for index in range(1,4):

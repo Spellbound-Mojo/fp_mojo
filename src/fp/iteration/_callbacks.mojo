@@ -228,9 +228,8 @@ def _predicate_repeated[T: Movable & Deinitable, C: BorrowCallContract & Movable
 from fp.callables.native import _Binary
 from fp.callables.protocols import BinaryContract
 from fp.callables.invoke import RepeatableBinary
-from fp.callables.products import _take_pair, _call_pair_as
+from fp.callables.products import _call_pair_as
 from fp.callables._receiver import _MutableBinaryRef
-from std.memory import MaybeUninit
 
 
 def _call_lazy_binary[A: Movable & Deinitable, B: Movable & Deinitable,
@@ -273,11 +272,7 @@ def _apply_lazy_pair[A: Movable & Deinitable, B: Movable & Deinitable,
             _MutableBinaryRef[C, origin_of(callback)](Pointer(to=callback)),
             rebind_var[Tuple[C.First, C.Second]](arg^)))
     else:
-        var left = MaybeUninit[A]()
-        var right = MaybeUninit[B]()
-        _take_pair(arg^, left, right)
-        var first = left^.unsafe_assume_init()
-        var second = right^.unsafe_assume_init()
+        var (first, second) = arg^
         comptime if F == def(var A, var B) thin -> R:
             return rebind[def(var A, var B) thin -> R](function)(first^, second^)
         elif indexed:

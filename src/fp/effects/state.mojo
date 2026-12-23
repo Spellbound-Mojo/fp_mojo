@@ -14,8 +14,7 @@ from fp.algebra.instances import IdentityFamily
 from fp.callables.protocols import (BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, OnceUnary, MutableUnary, Binary, MutableBinary)
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _OnceBorrowAvailable, _borrow_once_as, _binary_repeated_as, _unary_once_as
-from std.memory import MaybeUninit
-from fp.callables.products import _take_pair, _MapPair, _WithSecond as _WithState
+from fp.callables.products import _MapPair, _WithSecond as _WithState
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible
 from .protocols import Project, Stateful, Local, Listen, _CarrierOp, _LocalLifting, StateAction, StateFamily, _EndpointCompatible, _FAMILY_MISMATCH, _CHOICE_FAMILY, _CHOICE_VALUE
 from ._adapt import _op_as, _state_run_as, _map_as, _flat_map_as
@@ -167,14 +166,11 @@ struct _StateContinue[I: AnyType, F: UnaryContract & Movable & Deinitable, S: Mo
         var value_part: Self.F.Arg
         var state_part: Self.S
         comptime if Self.recover:
-            value_part = rebind_var[Self.F.Arg](arg^)
-            state_part = rebind_var[Self.S](self.initial^)
+            value_part = arg^
+            state_part = self.initial^
         else:
-            var value_slot = MaybeUninit[Self.F.Arg]()
-            var state_slot = MaybeUninit[Self.S]()
-            _take_pair(rebind_var[Tuple[Self.F.Arg, Self.S]](arg^), value_slot, state_slot)
-            value_part = value_slot^.unsafe_assume_init()
-            state_part = state_slot^.unsafe_assume_init()
+            var inputs: Tuple[Self.F.Arg, Self.S] = arg^
+            (value_part, state_part) = inputs^
         var action = rebind_var[Self.Action](_unary_once_as[Self.Error](self.function^, value_part^))
         comptime assert Self.Action._RunCompatible
         return _state_run_as[Self.Error](action^, rebind_var[Self.Action.State](state_part^))
@@ -216,11 +212,7 @@ struct _StatePrepare[I: AnyType, M: Monad, S: Movable & Deinitable, F: BinaryCon
     def _combine(var action: Self.Action, var function: Self.F, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert Self.Action.Family == Self.I, _FAMILY_MISMATCH
         comptime assert _ErrorCompatible[Self.Error, Self.Action.Error] and _ErrorCompatible[Self.Error, Self.M.MapError[Self.Action.Out, Self.Combine]]
-        var value_slot = MaybeUninit[Self.F.First]()
-        var state_slot = MaybeUninit[Self.S]()
-        _take_pair(arg^, value_slot, state_slot)
-        var value_part = value_slot^.unsafe_assume_init()
-        var state_part = state_slot^.unsafe_assume_init()
+        var (value_part, state_part) = arg^
         comptime assert Self.Action._RunCompatible
         var based = _state_run_as[Self.Error](action^, rebind_var[Self.Action.State](state_part^))
         return _map_as[Self.Error, Self.M](Self.Combine(_BindFirst[Self.F](function^, value_part^)), based^)
@@ -364,11 +356,7 @@ struct _StateTraverseStep[I: AnyType, M: Monad, S: Movable & Deinitable, K: _Acc
         comptime assert Self.A.Value == Self.K.Item, "traverse: every produced computation must have the accumulated value type"
         comptime assert Self.M.Pure[Self.First] == Self.Out, "traverse: State traversal needs a base whose carrier type stays the same across steps"
         comptime assert _ErrorCompatible[Self.Error, Self.A.Error] and _ErrorCompatible[Self.Error, Self.M.MapError[Self.A.Out, Self.Fold]]
-        var value_slot = MaybeUninit[Self.K.Acc]()
-        var state_slot = MaybeUninit[Self.S]()
-        _take_pair(first^, value_slot, state_slot)
-        var value_part = value_slot^.unsafe_assume_init()
-        var state_part = state_slot^.unsafe_assume_init()
+        var (value_part, state_part) = first^
         comptime assert Self.A._RunCompatible
         var based = _state_run_as[Self.Error](second^, rebind_var[Self.A.State](state_part^))
         return _map_as[Self.Error, Self.M](Self.Fold(value_part^), based^)
@@ -419,11 +407,7 @@ struct _StateFoldStep[I: AnyType, S: Movable & Deinitable, F: BinaryContract & M
     def call_mut(mut self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out:
         comptime assert RepeatableBinary[Self.F] and Self.Action.Family == Self.I
         comptime assert _ErrorCompatible[Self.Error, Self.F.Error] and _ErrorCompatible[Self.Error, Self.Action.Error]
-        var acc_slot = MaybeUninit[Self.F.First]()
-        var state_slot = MaybeUninit[Self.S]()
-        _take_pair(first^, acc_slot, state_slot)
-        var acc = acc_slot^.unsafe_assume_init()
-        var state = state_slot^.unsafe_assume_init()
+        var (acc, state) = first^
         var action = rebind_var[Self.Action](_binary_repeated_as[Self.Error](self.function, acc^, second^))
         comptime assert Self.Action._RunCompatible
         return _state_run_as[Self.Error](action^, rebind_var[Self.Action.State](state^))

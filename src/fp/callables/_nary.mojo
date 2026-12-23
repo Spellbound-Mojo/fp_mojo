@@ -2,11 +2,10 @@
 
 Mojo distinguishes a fixed native signature from a variadic pack signature.
 Each arity adapts that native call to Unary over a tuple; family execution stays
-in algebra._nary. Native Tuple.consume_elements moves the inputs into untagged
-slots; every slot is consumed before the possibly raising native call.
+in algebra._nary. Tuple patterns move the inputs before the native call,
+which may raise.
 """
 from std.builtin.rebind import downcast, rebind_var
-from std.memory import MaybeUninit
 from .protocols import Unary
 from .products import _call_pair_as, _OptionalCell
 from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef, _Unary, _RaisingUnary, _Binary, _RaisingBinary
@@ -21,11 +20,7 @@ struct _NativeNary1[A0: Movable & Deinitable, R: Movable & Deinitable, X: Movabl
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0}:
-            slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
+        var (a0,) = arg^
         return _call_native[Self.A0, Self.R, Self.X, Self.F, Self.raising](self.function[], a0^)
 
 struct _OwnedNativeNary1[A0: Movable & Deinitable, R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](Unary, Copyable where conforms_to(F, Copyable)):
@@ -76,20 +71,7 @@ struct _NativeNary3[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            else:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
+        var (a0, a1, a2) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin -> Out:
@@ -163,24 +145,7 @@ struct _NativeNary4[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        var slot3 = MaybeUninit[Self.A3]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2, ref slot3}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            elif index == 2:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-            else:
-                slot3.unsafe_ptr().unsafe_write(rebind_var[Self.A3](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
-        var a3 = slot3^.unsafe_assume_init()
+        var (a0, a1, a2, a3) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> Out:
@@ -254,28 +219,7 @@ struct _NativeNary5[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        var slot3 = MaybeUninit[Self.A3]()
-        var slot4 = MaybeUninit[Self.A4]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2, ref slot3, ref slot4}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            elif index == 2:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-            elif index == 3:
-                slot3.unsafe_ptr().unsafe_write(rebind_var[Self.A3](value^))
-            else:
-                slot4.unsafe_ptr().unsafe_write(rebind_var[Self.A4](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
-        var a3 = slot3^.unsafe_assume_init()
-        var a4 = slot4^.unsafe_assume_init()
+        var (a0, a1, a2, a3, a4) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> Out:
@@ -349,32 +293,7 @@ struct _NativeNary6[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        var slot3 = MaybeUninit[Self.A3]()
-        var slot4 = MaybeUninit[Self.A4]()
-        var slot5 = MaybeUninit[Self.A5]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2, ref slot3, ref slot4, ref slot5}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            elif index == 2:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-            elif index == 3:
-                slot3.unsafe_ptr().unsafe_write(rebind_var[Self.A3](value^))
-            elif index == 4:
-                slot4.unsafe_ptr().unsafe_write(rebind_var[Self.A4](value^))
-            else:
-                slot5.unsafe_ptr().unsafe_write(rebind_var[Self.A5](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
-        var a3 = slot3^.unsafe_assume_init()
-        var a4 = slot4^.unsafe_assume_init()
-        var a5 = slot5^.unsafe_assume_init()
+        var (a0, a1, a2, a3, a4, a5) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> Out:
@@ -448,36 +367,7 @@ struct _NativeNary7[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        var slot3 = MaybeUninit[Self.A3]()
-        var slot4 = MaybeUninit[Self.A4]()
-        var slot5 = MaybeUninit[Self.A5]()
-        var slot6 = MaybeUninit[Self.A6]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2, ref slot3, ref slot4, ref slot5, ref slot6}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            elif index == 2:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-            elif index == 3:
-                slot3.unsafe_ptr().unsafe_write(rebind_var[Self.A3](value^))
-            elif index == 4:
-                slot4.unsafe_ptr().unsafe_write(rebind_var[Self.A4](value^))
-            elif index == 5:
-                slot5.unsafe_ptr().unsafe_write(rebind_var[Self.A5](value^))
-            else:
-                slot6.unsafe_ptr().unsafe_write(rebind_var[Self.A6](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
-        var a3 = slot3^.unsafe_assume_init()
-        var a4 = slot4^.unsafe_assume_init()
-        var a5 = slot5^.unsafe_assume_init()
-        var a6 = slot6^.unsafe_assume_init()
+        var (a0, a1, a2, a3, a4, a5, a6) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> Out:
@@ -551,40 +441,7 @@ struct _NativeNary8[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     comptime Error = Self.X
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
-        var slot0 = MaybeUninit[Self.A0]()
-        var slot1 = MaybeUninit[Self.A1]()
-        var slot2 = MaybeUninit[Self.A2]()
-        var slot3 = MaybeUninit[Self.A3]()
-        var slot4 = MaybeUninit[Self.A4]()
-        var slot5 = MaybeUninit[Self.A5]()
-        var slot6 = MaybeUninit[Self.A6]()
-        var slot7 = MaybeUninit[Self.A7]()
-        def store[index: Int](var value: Self.Arg.Ts[index]) {ref slot0, ref slot1, ref slot2, ref slot3, ref slot4, ref slot5, ref slot6, ref slot7}:
-            comptime if index == 0:
-                slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))
-            elif index == 1:
-                slot1.unsafe_ptr().unsafe_write(rebind_var[Self.A1](value^))
-            elif index == 2:
-                slot2.unsafe_ptr().unsafe_write(rebind_var[Self.A2](value^))
-            elif index == 3:
-                slot3.unsafe_ptr().unsafe_write(rebind_var[Self.A3](value^))
-            elif index == 4:
-                slot4.unsafe_ptr().unsafe_write(rebind_var[Self.A4](value^))
-            elif index == 5:
-                slot5.unsafe_ptr().unsafe_write(rebind_var[Self.A5](value^))
-            elif index == 6:
-                slot6.unsafe_ptr().unsafe_write(rebind_var[Self.A6](value^))
-            else:
-                slot7.unsafe_ptr().unsafe_write(rebind_var[Self.A7](value^))
-        arg^.consume_elements(store)
-        var a0 = slot0^.unsafe_assume_init()
-        var a1 = slot1^.unsafe_assume_init()
-        var a2 = slot2^.unsafe_assume_init()
-        var a3 = slot3^.unsafe_assume_init()
-        var a4 = slot4^.unsafe_assume_init()
-        var a5 = slot5^.unsafe_assume_init()
-        var a6 = slot6^.unsafe_assume_init()
-        var a7 = slot7^.unsafe_assume_init()
+        var (a0, a1, a2, a3, a4, a5, a6, a7) = arg^
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
             comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> Out:

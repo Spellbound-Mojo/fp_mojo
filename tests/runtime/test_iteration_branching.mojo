@@ -2,9 +2,8 @@
 from fp.iteration import iterated, partition, partition_map, unzip, Unbounded, BoundedFail, BufferCapacityError, BufferLimitExceeded
 from fp.data import Result, Ok, Err
 from fp.callables import MutableUnary
-from fp.callables.products import _take_pair
 from std.iter import Iterator, IterableOwned, next
-from std.memory import ArcPointer, MaybeUninit
+from std.memory import ArcPointer
 from std.testing import assert_equal
 from std.os import abort
 
@@ -199,11 +198,8 @@ def owned() raises:
     var pulls = ArcPointer(List[Int]())
     var source_drops = ArcPointer(0)
     var handles = partition(I3Source(0,5,pulls,source_drops), i3_even, buffer=i3_capacity(1))
-    var first = MaybeUninit[type_of(handles[0])]()
-    var second = MaybeUninit[type_of(handles[1])]()
-    _take_pair(handles^, first, second)
-    var a = first^.unsafe_assume_init()
-    _ = second^.unsafe_assume_init()
+    var (a, discarded) = handles^
+    _ = discarded^
     assert_equal(next(a)._take_ok(), 0)
     assert_equal(next(a)._take_ok(), 2)
     assert_equal(next(a)._take_ok(), 4)

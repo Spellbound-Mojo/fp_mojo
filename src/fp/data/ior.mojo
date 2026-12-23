@@ -1,7 +1,5 @@
 """Inclusive-or values, stored by the existing inline Choice machinery."""
 from fp.adt.data import Cases, Choice, Data, Value
-from fp.callables.products import _take_pair
-from std.memory import MaybeUninit
 
 
 @fieldwise_init
@@ -72,10 +70,8 @@ struct Both[E: Movable & Deinitable, A: Movable & Deinitable](
         return (self.left^, self.right^)
 
     def _parts(deinit self) -> _IorParts[Self.E, Self.A]:
-        var diagnostics = MaybeUninit[Self.E]()
-        var payload = MaybeUninit[Self.A]()
-        _take_pair(self^.into_payload(), diagnostics, payload)
-        return _IorParts(Optional(diagnostics^.unsafe_assume_init()), Optional(payload^.unsafe_assume_init()))
+        var (diagnostics, payload) = self^.into_payload()
+        return _IorParts(Optional(diagnostics^), Optional(payload^))
 
 
 trait _IorData(Data):

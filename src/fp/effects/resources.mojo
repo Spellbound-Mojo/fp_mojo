@@ -1,12 +1,10 @@
 """Consumed native resource recipes with explicit, composable finalization."""
 from std.builtin.rebind import downcast, rebind_var
-from std.memory import MaybeUninit
 from fp.callables.protocols import ThunkContract, UnaryContract, Unary, BorrowCallContract, BorrowOnceCallable
 from fp.callables.invoke import _OnceThunkAvailable, _OnceUnaryAvailable
 from fp.callables._receiver import _OnceBorrowAvailable, _borrow_once_as, _unary_once_as
 from fp.callables._binding import _OwnedThunk, _OwnedUnary, _BorrowThunk
 from fp.callables._transforms import _IgnoreInput, _ValueThunk
-from fp.callables.products import _take_pair
 from fp.callables.native import _NativeThunk, NativeUnary, _NativeBorrow, _Thunk, _RaisingThunk, _Unary, _RaisingUnary, _Borrowing, _RaisingBorrowing
 from fp.data import Result, Ok, Err
 from fp._internal.errors import _ErrorCompatible
@@ -150,11 +148,9 @@ struct _PairRelease[L: _Releaser, R: _Releaser](_Releaser):
     comptime Value = Tuple[Self.L.Value, Self.R.Value]
     comptime Error = Self.L.Error
     def release[T: Movable & Deinitable, C: AnyType](deinit self, var value: Self.Value, var body: Outcome[T, Self.Error], ref context: C) -> Outcome[T, Self.Error]:
-        var left_slot = MaybeUninit[Self.L.Value]()
-        var right_slot = MaybeUninit[Self.R.Value]()
-        _take_pair(value^, left_slot, right_slot)
-        var left = _Lease(left_slot^.unsafe_assume_init(), self.left^)
-        var right = _Lease(right_slot^.unsafe_assume_init(), self.right^)
+        var (left_value, right_value) = value^
+        var left = _Lease(left_value^, self.left^)
+        var right = _Lease(right_value^, self.right^)
         return _close_two(left^, right^, body^, context)
 
 
@@ -169,20 +165,16 @@ struct _HoldRelease[L: _Releaser, R: _Releaser](_Releaser):
 
 
 def _pair_leases[L: _Releaser, R: _Releaser](var left: _Lease[L], var right: _Lease[R]) -> _Lease[_PairRelease[L, R]]:
-    var left_value = MaybeUninit[L.Value]()
-    var left_release = MaybeUninit[L]()
-    var right_value = MaybeUninit[R.Value]()
-    var right_release = MaybeUninit[R]()
-    _take_pair(left^.into_parts(), left_value, left_release)
-    _take_pair(right^.into_parts(), right_value, right_release)
-    return _Lease[_PairRelease[L, R]]((left_value^.unsafe_assume_init(), right_value^.unsafe_assume_init()), _PairRelease(left_release^.unsafe_assume_init(), right_release^.unsafe_assume_init()))
+    var (left_value, left_release) = left^.into_parts()
+    var (right_value, right_release) = right^.into_parts()
+    return _Lease[_PairRelease[L, R]](
+        (left_value^, right_value^), _PairRelease(left_release^, right_release^)
+    )
 
 
 def _hold_leases[L: _Releaser, R: _Releaser](var left: _Lease[L], var right: _Lease[R]) -> _Lease[_HoldRelease[L, R]]:
-    var value = MaybeUninit[R.Value]()
-    var release = MaybeUninit[R]()
-    _take_pair(right^.into_parts(), value, release)
-    return _Lease[_HoldRelease[L, R]](value^.unsafe_assume_init(), _HoldRelease(left^, release^.unsafe_assume_init()))
+    var (value, release) = right^.into_parts()
+    return _Lease[_HoldRelease[L, R]](value^, _HoldRelease(left^, release^))
 
 
 @fieldwise_init

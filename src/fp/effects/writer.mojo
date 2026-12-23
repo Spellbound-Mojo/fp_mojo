@@ -14,8 +14,7 @@ from fp.callables.protocols import (BorrowCallContract, UnaryContract, BinaryCon
                                     OnceBinary, MutableBinary, OnceThunk)
 from fp.callables.invoke import call_once, call_repeated, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _MutableUnaryRef, _MutableBinaryRef
-from std.memory import MaybeUninit
-from fp.callables.products import _take_pair, _MapPair
+from fp.callables.products import _MapPair
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from .protocols import Local, Listen, Censor, _CarrierOp, _LocalLifting, WriterFamily, _WriterType
 from ._adapt import _map_as
@@ -116,11 +115,7 @@ struct _WriterStep[I: WriterFamily, F: UnaryContract & Movable & Deinitable](
         return _map_as[Self.Error, Self.I.Base](Self.Join(log^), next^.into_base())
     def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         comptime assert _ErrorCompatible[Self.Error, Self.F.Error]
-        var log_slot = MaybeUninit[Self.W.Value]()
-        var value_slot = MaybeUninit[Self.F.Arg]()
-        _take_pair(arg^, log_slot, value_slot)
-        var log_part = log_slot^.unsafe_assume_init()
-        var value_part = value_slot^.unsafe_assume_init()
+        var (log_part, value_part) = arg^
         var next = rebind_var[Self.Next](_unary_once_as[Self.Error](self.function^, value_part^))
         return Self._join(log_part^, next^)
     def call_mut(mut self, var arg: Self.Arg) raises Self.Error -> Self.Out:
@@ -145,16 +140,8 @@ struct _WriterCombine[W: Monoid, F: BinaryContract & Movable & Deinitable](
     comptime Error = _CommonError[Self.W.Error, Self.F.Error]
     def call_once(deinit self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out:
         comptime assert _ErrorCompatible[Self.Error, Self.F.Error] and _ErrorCompatible[Self.Error, Self.W.Error]
-        var first_log_slot = MaybeUninit[Self.W.Value]()
-        var left_slot = MaybeUninit[Self.F.First]()
-        _take_pair(first^, first_log_slot, left_slot)
-        var first_log = first_log_slot^.unsafe_assume_init()
-        var left = left_slot^.unsafe_assume_init()
-        var second_log_slot = MaybeUninit[Self.W.Value]()
-        var right_slot = MaybeUninit[Self.F.Second]()
-        _take_pair(second^, second_log_slot, right_slot)
-        var second_log = second_log_slot^.unsafe_assume_init()
-        var right = right_slot^.unsafe_assume_init()
+        var (first_log, left) = first^
+        var (second_log, right) = second^
         var log = _append_log_as[Self.Error, Self.W](first_log^, second_log^)
         var value = _binary_once_as[Self.Error](self.function^, left^, right^)
         return Tuple(log^, value^)
@@ -205,11 +192,7 @@ struct _Listen[W: Monoid, T: Movable & Deinitable](Unary, Copyable, Defaultable)
     def call(self, var arg: Self.Arg) -> Self.Out:
         comptime assert conforms_to(Self.W.Value, Copyable), "listen: the log must be Copyable"
         comptime C = downcast[Self.W.Value, Copyable & Deinitable]
-        var log_slot = MaybeUninit[Self.W.Value]()
-        var value_slot = MaybeUninit[Self.T]()
-        _take_pair(arg^, log_slot, value_slot)
-        var log_part = log_slot^.unsafe_assume_init()
-        var value_part = value_slot^.unsafe_assume_init()
+        var (log_part, value_part) = arg^
         var log = log_part^
         var copy = rebind_var[Self.W.Value](rebind[C](log).copy())
         return Tuple(log^, Tuple(value_part^, copy^))

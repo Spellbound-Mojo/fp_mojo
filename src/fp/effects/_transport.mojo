@@ -4,12 +4,11 @@ Operations select a capability; representations own when and how the base
 carrier is reached. No operation here runs a Reader or threads a State.
 """
 from std.builtin.rebind import rebind_var
-from std.memory import MaybeUninit
 from fp.algebra.protocols import Monad, ErrorMapping
 from fp.algebra._contracts import MapContract
 from fp.algebra.error_mapping import MapBothContract, _map_both
 from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary
-from fp.callables.products import _take_pair, _WithSecond, _MapPair, _map_pair
+from fp.callables.products import _WithSecond, _MapPair, _map_pair
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from .protocols import Local, Listen, Censor, _CarrierOp
 from ._adapt import _local_as, _map_as, _op_as
@@ -101,11 +100,7 @@ struct _ListenPair[X: Movable & Deinitable, A: Movable & Deinitable, L: Movable 
     comptime Arg = Tuple[Self.Pair, Self.L]
     comptime Out = Tuple[Self.X, Tuple[Self.A, Self.L]] if Self.first else Tuple[Tuple[Self.A, Self.L], Self.X]
     def call(self, var arg: Self.Arg) -> Self.Out:
-        var pair_slot = MaybeUninit[Self.Pair]()
-        var log_slot = MaybeUninit[Self.L]()
-        _take_pair(arg^, pair_slot, log_slot)
-        var pair = pair_slot^.unsafe_assume_init()
-        var log = log_slot^.unsafe_assume_init()
+        var (pair, log) = arg^
         comptime Pairing = _WithSecond[Self.A, Self.L]
         comptime Mapping = _MapPair[Pairing, Self.X, not Self.first]
         return rebind_var[Self.Out](_map_pair[Self.X, not Self.first](
@@ -121,9 +116,5 @@ struct _ListenSum[N: Monad, A: Movable & Deinitable, L: Movable & Deinitable](Un
     comptime Out = Self._Map.Out
     comptime Error = Self._Map.Error
     def call(self, var arg: Self.Arg) raises Self.Error -> Self.Out:
-        var value_slot = MaybeUninit[Self.N.Pure[Self.A]]()
-        var log_slot = MaybeUninit[Self.L]()
-        _take_pair(arg^, value_slot, log_slot)
-        var value = value_slot^.unsafe_assume_init()
-        var log = log_slot^.unsafe_assume_init()
+        var (value, log) = arg^
         return Self.N.map(Self.Pair(log^), value^)

@@ -46,11 +46,10 @@ def native():
 
 Mojo distinguishes a fixed native signature from a variadic pack signature.
 Each arity adapts that native call to Unary over a tuple; family execution stays
-in algebra._nary. Native Tuple.consume_elements moves the inputs into untagged
-slots; every slot is consumed before the possibly raising native call.
+in algebra._nary. Tuple patterns move the inputs before the native call,
+which may raise.
 """
 from std.builtin.rebind import downcast, rebind_var
-from std.memory import MaybeUninit
 from .protocols import Unary
 from .products import _call_pair_as, _OptionalCell
 from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef, _Unary, _RaisingUnary, _Binary, _RaisingBinary
@@ -76,20 +75,14 @@ struct _NativeNary{n}[{params}, R: {MD}, X: {MD}, F: {MD}, raising: Bool, o: Imm
         if n == 2:
             out.append('        return _call_pair_as[Self.X](_NativeBinaryRef[Self.A0, Self.A1, Self.R, Self.X, Self.F, Self.raising, Self.o](self.function), arg^)\n')
         else:
-            out.extend(f'        var slot{i} = MaybeUninit[Self.A{i}]()\n' for i in range(n))
-            captures=', '.join(f'ref slot{i}' for i in range(n))
-            out.append(f'        def store[index: Int](var value: Self.Arg.Ts[index]) {{{captures}}}:\n')
-            for i in range(n):
-                if n == 1:
-                    out.append('            slot0.unsafe_ptr().unsafe_write(rebind_var[Self.A0](value^))\n')
-                else:
-                    branch = f'comptime if index == {i}' if i == 0 else 'else' if i == n-1 else f'elif index == {i}'
-                    out.append(f'            {branch}:\n                slot{i}.unsafe_ptr().unsafe_write(rebind_var[Self.A{i}](value^))\n')
-            out.append('        arg^.consume_elements(store)\n')
-            out.extend(f'        var a{i} = slot{i}^.unsafe_assume_init()\n' for i in range(n))
+            values = [f"a{i}" for i in range(n)]
+            arguments = ", ".join(values)
+            if n == 1:
+                arguments += ","
+            out.append(f"        var ({arguments}) = arg^\n")
             invocation = native_invocation(
                 "o" * n, ["Self." + name for name in names],
-                [f"a{i}" for i in range(n)], result="Self.R", error="Self.X",
+                values, result="Self.R", error="Self.X",
                 function_type="Self.F", function="self.function[]", raising="Self.raising",
             )
             if invocation is not None:
@@ -97,7 +90,7 @@ struct _NativeNary{n}[{params}, R: {MD}, X: {MD}, F: {MD}, raising: Bool, o: Imm
             else:
                 out.append(native_dispatch(
                     "o" * n, ["Self." + name for name in names],
-                    [f"a{i}" for i in range(n)], result="Self.R", error="Self.X",
+                    values, result="Self.R", error="Self.X",
                     function_type="Self.F", function="self.function[]",
                     raising="Self.raising", indent="        ", known_owned=True,
                 ))

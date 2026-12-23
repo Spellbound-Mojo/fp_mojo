@@ -100,9 +100,7 @@ def invocation():
             )
         prefix = copies([f"b[{i}]" for i in range(n)])
         args = prefix + ", *rest" if prefix else "*rest"
-        rows.append(
-            f"            return rebind[_Fn{n}[Self.R, Self.E, Self.Bs, Pack]](self.function)({args})\n"
-        )
+        rows.append(f"            return invoke({args})\n")
     return "".join(rows)
 
 

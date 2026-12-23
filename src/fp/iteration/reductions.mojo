@@ -5,14 +5,12 @@ from fp.callables.native import _Unary, _RaisingUnary, _NativeUnaryRef, _Borrowi
 from ._advance import _Source
 
 from std.builtin.rebind import downcast, rebind_var
-from std.memory import MaybeUninit
 from fp.algebra._accumulation import _Combine, _FirstPresent
 from fp.algebra.protocols import Monoid, _Accumulate, _map_accumulate, _start_as
 from fp.algebra.instances import _OptionalElement
 from fp.callables.protocols import UnaryContract, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
 from fp.callables._transforms import _ObserveOnce
-from fp.callables.products import _take_pair
 from fp._internal.errors import _CommonError, _ErrorCompatible
 
 
@@ -69,11 +67,7 @@ def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallCon
         F(function^), source^, Optional[Tuple[T, K]]())
     if not result:
         return None
-    var value_slot = MaybeUninit[T]()
-    var key_slot = MaybeUninit[K]()
-    _take_pair(result.unsafe_take(), value_slot, key_slot)
-    var value = value_slot^.unsafe_assume_init()
-    var key = key_slot^.unsafe_assume_init()
+    var (value, key) = result.unsafe_take()
     _ = key^
     return Optional(value^)
 

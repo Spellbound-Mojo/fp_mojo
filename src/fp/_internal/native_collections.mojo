@@ -1,4 +1,4 @@
-"""Version-specific native collection storage helpers, without callbacks.
+"""Version-specific native collection storage helpers.
 
 Adapted for Mojo 1.3.0.dev2026120405 (06742f62), modular/modular revision
 530c7a57238acb8668f207d04e3278c95803d1d3 (Mojo/stdlib/std/collections).
@@ -11,7 +11,9 @@ collection field accesses here until equivalent public operations preserve
 ownership, order and cost.
 """
 from std.collections import Deque, StringDict, KeyElement
+from std.collections.dict import DictEntry
 from std.hash import DefaultHashBuilder, DefaultComptimeHasher, HasherBuilder
+from std.memory import MaybeUninit
 
 
 @always_inline
@@ -48,6 +50,18 @@ def _empty_dict_like[K: KeyElement & Deinitable, T: Movable & Deinitable,
     var result = Dict[K, U, H](capacity=len(source))
     result._hash_builder = source.hasher().copy()
     return result^
+
+
+def _take_entry[K: KeyElement & Deinitable, T: Movable & Deinitable](
+    var entry: DictEntry[K, T]
+) -> Tuple[K, T]:
+    # DictEntry.deinit_with transfers both fields in one synchronous call.
+    # The callback initializes the pair exactly once before we take it.
+    var pair = MaybeUninit[Tuple[K, T]]()
+    def take(var key: K, var value: T) {ref pair}:
+        pair.unsafe_write((key^, value^))
+    entry^.deinit_with(take)
+    return pair^.unsafe_assume_init()
 
 
 def _take_string_dict[T: Movable & Deinitable](

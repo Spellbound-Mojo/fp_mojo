@@ -60,14 +60,12 @@ allows named wrappers to be reused without copying captures. Native factories
 use the existing ABI descriptor and `NativeBinary`, rather than a new native
 call boundary. Captured binary closures use `BinarySignature.capture` first.
 
-`callables.products._call_pair_as` owns pair-to-binary invocation. It delegates
-element transfer to `_take_pair` and receiver/error selection to
-`_binary_once_as`. `Tupled`, native two-argument n-ary application, and library
-callbacks in lazy zip/index mapping share this owner. Lazy native callbacks
-retain their existing mutable native invocation convention; that branch still
-uses the same `_take_pair` ownership primitive. Adapting a pair never changes
-which receiver mode a consumer requests, promotes an error without the existing
-compatibility proof, or unpacks tuples implicitly in composition.
+`callables.products._call_pair_as` moves the two elements out of the pair
+with `var (first, second) = pair^`. It passes them to `_binary_once_as` for
+receiver selection and error handling. `Tupled`, the binary adapter for
+`map_n` and library callbacks in lazy zip and index mapping share this
+implementation. Lazy native callbacks use the same tuple pattern with their
+existing mutable receiver. Composition passes a tuple to the next stage whole.
 
 `untupled` reverses the input adaptation using `flow(_Pair[A, B](), f)`.
 `Untupled` is an alias for that binary composition; it adds no storage, receiver
@@ -98,12 +96,12 @@ The original mutable and consuming paths still delegate to `_map_pair`.
 A shared path adds only a `_SharedUnaryRef` and delegates to that same function;
 its view marker enables named reuse in supported unary operations.
 
-`_map_pair` remains the sole owner of selecting a pair element, transferring
-both elements through `_take_pair`, invoking the callback and assembling the
-result. Native error unwinding releases the untouched element. No product
-mapping loop or second callback storage has been introduced. The factory's
-`Other` type describes the element that is not transformed; the input callback
-cannot infer that future argument before the pair is supplied.
+`_map_pair` selects a concrete input tuple type in each compile-time
+branch. Both branches move the selected element into `value` and the
+untouched one into `other`. One call to `call_once` transforms `value`.
+If it raises, native unwinding releases `other`. Otherwise the result
+retains the original element order. The factory needs the type `Other`
+because the callback sees only the selected element.
 
 Native factories use the canonical `native_factories` descriptor, including
 its literal no-value signatures. Native no-return callbacks leave a
@@ -368,6 +366,11 @@ and adds a selected error context.
 `flow(f^, g^, ...)` and `compose(..., g^, f^)` return one concrete type,
 `Composition`, parameterized by its stages, their execution order and the arity
 of the first-applied stage. It stores a native tuple of `Optional` components.
+`_physical[index]` maps execution order to storage order for both
+directions. The stage type, validation diagnostics and `_cell[index]()`
+use that same index. The accessor returns `ref[self]`, so each stage
+borrow retains the composition's origin and access mode.
+
 `Optional` lets a consuming call move each component out exactly once and gives
 native cleanup on every error path, without partial tuple moves. The same
 `_Plan` and stage traversal serve `pipe` and stored compositions; there is no
@@ -443,40 +446,34 @@ about three seconds.
 The finite signatures, invocation branches and factory overloads are generated
 from one prefix-arity definition in `scripts/generate_partial.py`. It shares
 native convention spelling with the other syntax generators and centralizes
-the copy policy. Generated-source parity and the Mojo 1.2 runtime/rejection
-suite cover all supported bound counts and the retained ownership contract.
+the copy policy.
 
 ### Why the limits exist
 
-The limits follow directly from Mojo 1.1.0 (8189361e), checked against the
-compiler and the `mojo/v1.1.0` standard library source:
+Mojo 1.3 lets a call combine individual arguments with a forwarded pack.
+For example, a two-argument prefix calls
+`invoke(b[0].copy(), b[1].copy(), *rest)`. The prefix lives in a tuple.
+Expanding that tuple cannot supply the native function's fixed, owned
+parameters. The library still generates one signature for each supported
+prefix length, from zero through eight.
 
-| Mojo 1.1 behavior | Consequence |
-|---|---|
-| A stored value can precede a forwarded pack only through its own declared parameter: "concatenating unpacked positional arguments is not supported". A `Tuple` cannot be unpacked into a call, a signature has one variadic pack, and `VariadicPack` has no public constructor. | Each bound count needs its own spelled signature and overload, so the count is capped at eight. |
-| A stored function cannot be re-typed to take more leading parameters. | Nested partials cannot be flattened, so they are rejected. |
-| Converting a function to a signature that passes a read parameter in an **owned** pack hands the target a dangling value when the type is not `ImplicitlyCopyable` (a `List` arrives with the right length and wrong contents). A read pack is correct for every type. | Remaining arguments travel as a read pack, so remaining parameters must be read. |
-| Keyword packs are homogeneous, cannot be forwarded into named parameters, and function parameter names are not reflected. | No keyword binding. |
-| A capturing closure does not convert to a pack-typed signature, and a generic struct cannot conform to an inferable function-type trait. | Targets are plain functions; `Partial` joins library functions through `Thunk`/`Unary`/`Binary`. |
-| A pack-typed function and a fixed-arity function have different calling conventions, so `rebind` between them is rejected. Rebinding between two pack-typed signatures that agree at instantiation works. | `Partial.call` reuses the pack-typed function by rebinding to the one- or two-element pack type. |
+The protocol views of `Partial` infer the remaining pack at each call.
+`_call` checks that the complete native signature matches the stored one,
+then rebinds the function pointer once. Each compile-time branch refines
+that signature to the right prefix length. Every branch borrows the
+remaining arguments and preserves the target's exact error type.
+The [native boundary notes](native-boundaries.md#callables-and-argument-packs)
+record how these calling conventions shaped the original design.
 
-A native closure expresses everything `partial` does not: keyword binding,
-reordering, skipping or binding more than eight arguments, owned or `mut`
-remaining parameters, capturing targets and building on another partial. Its
-capture list copies bound values, and it keeps the target's defaults and exact
-error type:
+Use a closure to bind keywords, reorder arguments, consume a remaining
+argument or build on another partial. A closure also lets the target keep
+its defaults. This example binds the base for integer parsing.
 
 ```text
 var base = 2
 def basetwo(text: String) raises {base} -> Int:
     return atol(text, base=base)
 ```
-
-The library could remove these restrictions if Mojo gains the corresponding
-native support. Pack concatenation or a public pack constructor would remove
-the argument cap and allow nested partials to be flattened. Correct owned-pack
-conversion would allow owned remaining parameters, and heterogeneous keyword
-packs forwarded into named parameters would allow keyword binding.
 
 ## Pipeline combinators
 

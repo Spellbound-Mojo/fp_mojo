@@ -1,11 +1,11 @@
 """Lazy, independently consumed branches with an explicit buffering policy."""
 from std.iter import Iterator, IterableOwned
 from std.collections import Deque
-from std.memory import ArcPointer, MaybeUninit
+from std.memory import ArcPointer
 from std.os import abort
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.exclusive import _ExclusiveCell, _exclusive
-from fp.callables.products import _take_pair, _OptionalCell
+from fp.callables.products import _OptionalCell
 from fp.callables.protocols import BorrowCallable, BorrowCallContract, UnaryContract
 from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.callables.invoke import RepeatableUnary, RepeatableBorrow
@@ -113,10 +113,8 @@ struct _Unzip[A: Movable & Deinitable, B: Movable & Deinitable](_Router):
     comptime First = Self.A
     comptime Second = Self.B
     def route(mut self, var value: Self.Input) -> _Routed[Self.A, Self.B]:
-        var first = MaybeUninit[Self.A]()
-        var second = MaybeUninit[Self.B]()
-        _take_pair(value^, first, second)
-        return _Routed(Optional(first^.unsafe_assume_init()), Optional(second^.unsafe_assume_init()))
+        var (first, second) = value^
+        return _Routed(Optional(first^), Optional(second^))
 
 
 @fieldwise_init

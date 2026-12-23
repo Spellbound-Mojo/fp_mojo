@@ -44,10 +44,10 @@ succeeds does not terminate.
 - A match keeps its frames and pending results in standard `List` storage
   instead of the native stack. That is the price of its depth guarantee; the
   [matching contract](matching.md#execution) gives the measured cost.
-- Hot paths in the algebra core avoid `Optional`/`Variant` storage for
-  non-trivial types, which Mojo initializes and takes out of line, and use
-  untagged `MaybeUninit` slots instead. A checked `Optional.take()` is not
-  inlined.
+- Owned tuples move directly into local bindings. The dictionary adapter
+  still needs one `MaybeUninit` slot to receive both fields from
+  `DictEntry.deinit_with`. When only the value is needed, it calls
+  `reap_value()` and skips that slot.
 
 ## Run-time evidence
 

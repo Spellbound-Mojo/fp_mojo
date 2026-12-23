@@ -32,7 +32,7 @@ def patch(folder, parts=None):
     if 'linear' in parts and not {'widen', 'held'} <= set(parts):
         raise SystemExit('patch_resources: linear needs widen and held')
 
-    s = sub(s, 'from std.memory import MaybeUninit\n', 'from std.memory import MaybeUninit\nfrom std.os import abort\n')
+    s = sub(s, 'from std.builtin.rebind import', 'from std.os import abort\nfrom std.builtin.rebind import')
     s = sub(s, 'from fp.callables.protocols import ThunkContract, UnaryContract, Unary, BorrowCallContract, BorrowOnceCallable\n',
             'from fp.callables.protocols import ThunkContract, UnaryContract, Unary, BorrowCallContract, BorrowOnceCallable, OnceThunk\n')
 
@@ -117,42 +117,24 @@ struct _Lease[R: _Releaser](Movable):
             'rebind[Pointer[F.Payload, origin_of(lease.value)]](lease.payload())')
 
     # Pair composition moves held parts; a product of linear values is rejected.
-    s = sub(s, '''        var left_slot = MaybeUninit[Self.L.Value]()
-        var right_slot = MaybeUninit[Self.R.Value]()
-        _take_pair(value^, left_slot, right_slot)
-        var left = _Lease(left_slot^.unsafe_assume_init(), self.left^)
-        var right = _Lease(right_slot^.unsafe_assume_init(), self.right^)''', '''        comptime assert conforms_to(Self.L.Value, Deinitable) and conforms_to(Self.R.Value, Deinitable), "fp: a product of linear resources is not supported"
-        comptime LV = downcast[Self.L.Value, Movable & Deinitable]
-        comptime RV = downcast[Self.R.Value, Movable & Deinitable]
-        var left_slot = MaybeUninit[LV]()
-        var right_slot = MaybeUninit[RV]()
-        _take_pair(rebind_var[Tuple[LV, RV]](value^), left_slot, right_slot)
-        var left = _Lease[Self.L](_Held(rebind_var[Self.L.Value](left_slot^.unsafe_assume_init())), self.left^)
-        var right = _Lease[Self.R](_Held(rebind_var[Self.R.Value](right_slot^.unsafe_assume_init())), self.right^)''')
-    s = sub(s, '''    var left_value = MaybeUninit[L.Value]()
-    var left_release = MaybeUninit[L]()
-    var right_value = MaybeUninit[R.Value]()
-    var right_release = MaybeUninit[R]()
-    _take_pair(left^.into_parts(), left_value, left_release)
-    _take_pair(right^.into_parts(), right_value, right_release)
-    return _Lease[_PairRelease[L, R]]((left_value^.unsafe_assume_init(), right_value^.unsafe_assume_init()), _PairRelease(left_release^.unsafe_assume_init(), right_release^.unsafe_assume_init()))''',
-              '''    comptime assert conforms_to(L.Value, Deinitable) and conforms_to(R.Value, Deinitable), "fp: a product of linear resources is not supported"
-    var left_value = MaybeUninit[_Held[L.Value]]()
-    var left_release = MaybeUninit[L]()
-    var right_value = MaybeUninit[_Held[R.Value]]()
-    var right_release = MaybeUninit[R]()
-    _take_pair(left^.into_held_parts(), left_value, left_release)
-    _take_pair(right^.into_held_parts(), right_value, right_release)
-    var pair = rebind_var[_PairRelease[L, R].Value]((left_value^.unsafe_assume_init().take(), right_value^.unsafe_assume_init().take()))
-    return _Lease[_PairRelease[L, R]](_Held(pair^), _PairRelease(left_release^.unsafe_assume_init(), right_release^.unsafe_assume_init()))''')
-    s = sub(s, '''    var value = MaybeUninit[R.Value]()
-    var release = MaybeUninit[R]()
-    _take_pair(right^.into_parts(), value, release)
-    return _Lease[_HoldRelease[L, R]](value^.unsafe_assume_init(), _HoldRelease(left^, release^.unsafe_assume_init()))''',
-              '''    var value = MaybeUninit[_Held[R.Value]]()
-    var release = MaybeUninit[R]()
-    _take_pair(right^.into_held_parts(), value, release)
-    return _Lease[_HoldRelease[L, R]](rebind_var[_Held[_HoldRelease[L, R].Value]](value^.unsafe_assume_init()), _HoldRelease(left^, release^.unsafe_assume_init()))''')
+    s = sub(s, '''        var (left_value, right_value) = value^
+        var left = _Lease(left_value^, self.left^)
+        var right = _Lease(right_value^, self.right^)''', '''        comptime assert conforms_to(Self.L.Value, Deinitable) and conforms_to(Self.R.Value, Deinitable), "fp: a product of linear resources is not supported"
+        var (left_value, right_value) = value^
+        var left = _Lease[Self.L](_Held(left_value^), self.left^)
+        var right = _Lease[Self.R](_Held(right_value^), self.right^)''')
+    s = sub(s, '.into_parts()', '.into_held_parts()', count=3)
+    s = sub(s, '''    var (left_value, left_release) = left^.into_held_parts()
+    var (right_value, right_release) = right^.into_held_parts()
+    return _Lease[_PairRelease[L, R]](
+        (left_value^, right_value^), _PairRelease(left_release^, right_release^)
+    )''', '''    comptime assert conforms_to(L.Value, Deinitable) and conforms_to(R.Value, Deinitable), "fp: a product of linear resources is not supported"
+    var (left_value, left_release) = left^.into_held_parts()
+    var (right_value, right_release) = right^.into_held_parts()
+    var pair = rebind_var[_PairRelease[L, R].Value]((left_value^.take(), right_value^.take()))
+    return _Lease[_PairRelease[L, R]](_Held(pair^), _PairRelease(left_release^, right_release^))''')
+    s = sub(s, 'return _Lease[_HoldRelease[L, R]](value^, _HoldRelease(left^, release^))',
+            'return _Lease[_HoldRelease[L, R]](rebind_var[_Held[_HoldRelease[L, R].Value]](value^), _HoldRelease(left^, release^))')
 
     # Remaining construction sites wrap the value explicitly.
     s = sub(s, 'Ok(_Lease[Self.Release](self.value^, Self.Release()))', 'Ok(_Lease[Self.Release](_Held(self.value^), Self.Release()))')

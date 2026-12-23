@@ -104,8 +104,11 @@ effects, eager stages have their specified separate call order instead.
    `_State*` structs plus `_StateGet` and `_StateModify`. A composed
    computation's type records its tree of operations directly.
 3. **Native movement.** Values move through `var` arguments and `deinit self`.
-   Hot paths use plain fields and untagged `MaybeUninit` slots
-   (`callables.products._take_pair`) rather than `Optional` or `Variant` storage.
+   A pattern such as `var (value, state) = pair^` transfers both fields,
+   even when neither type supports copying. For a dictionary entry,
+   `_internal.native_collections._take_entry` receives both fields from
+   `deinit_with` and returns one owned tuple. Value-only folds call
+   `reap_value()` directly.
 4. **Fixed-arity callbacks.** Operations take `Unary`, `Binary` (combiners) and
    `Thunk` (lazy right operands) in shared, exclusive or consuming modes; see
    [callables](callables.md#fixed-arity-protocols). Native functions and
@@ -321,10 +324,10 @@ flat result directly. Other families can change their concrete computation type
 at each combination, so generated type descriptions cover one to eight
 operands; they contain no execution or error-handling code. Native callback
 adapters also cover one to eight arguments because Mojo distinguishes a fixed
-function signature from a variadic signature. They consume tuples using the
-native `consume_elements` operation and call through the existing unary/binary
-boundaries or the generated higher-arity boundary. Library callbacks keep their
-existing Unary receiver contract over one tuple.
+function signature from a variadic signature. Each adapter destructures
+the owned tuple before calling the native function. The binary adapter
+delegates to `_call_pair_as`, which also handles `tupled`. Library callbacks
+keep their existing Unary receiver contract over one tuple.
 
 ### Dependent folds and conditions
 
