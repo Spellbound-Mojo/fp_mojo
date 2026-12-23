@@ -36,7 +36,7 @@ def area(s: S) -> Float64:
 def describe(s: S) -> String:
     """A guarded clause applies only when its guard holds; the next clause covers the rest."""
     return fp.match(s,
-        fp.when[lambda (r: Rect) -> Bool: r.width == r.height, lambda (r: Rect) -> String: "a square"],
+        fp.when[lambda (r: Rect): r.width == r.height, lambda (r: Rect) -> String: "a square"],
         lambda (r: Rect) -> String: "a rectangle",
         lambda (c: Circle) -> String: "a circle",
         lambda (s: S) -> String: "something else")

@@ -4,12 +4,16 @@ from std.testing import assert_equal
 from fp.functions import pipeline
 
 def text(var value: Int) -> String: return String(value)
-def bytes(var value: String) -> Int: return value.byte_length()
-def positive(value: Int) -> Bool: return value > 0
 
 def main() raises:
     var values: Array[Int, 2] = [7, 42]
-    var lengths = pipeline(values^).elements().map(text).map(bytes).get()
+    var lengths = (
+        pipeline(values^)
+        .elements()
+        .map(text)
+        .map(lambda (label) -> Int: label.byte_length())
+        .get()
+    )
     comptime assert type_of(lengths) == Array[Int, 2]
     assert_equal(lengths[0], 1)
     assert_equal(lengths[1], 2)
@@ -18,7 +22,7 @@ def main() raises:
     var queue = Deque[Int]()
     queue.append(-1)
     queue.append(42)
-    var labels = pipeline(queue^).filter(positive).map(text).get()
+    var labels = pipeline(queue^).filter(lambda x: x > 0).map(text).get()
     var label = labels.pop()
     assert_equal(label, "42")
     print("queue label:", label)

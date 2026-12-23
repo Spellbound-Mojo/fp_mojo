@@ -50,7 +50,8 @@ stateful library bodies—both moved (`body^`) and kept alive (`fori_loop_mut` /
 
 <!-- example: docs/examples/control_flow.mojo -->
 
-- `while_loop(below_ten, double, 1)` doubles `1` until it reaches `16`.
+- `while_loop(below_ten, lambda x: 2 * x, 1)` doubles `1` until it reaches
+  `16`. The initial carry fixes both types for the loop body.
 - `fori_loop(0, 5, add_index, 0)` sums indices `0` through `4` to `10`.
 - `scan(running_total, 0, xs^, reverse=True)` visits `3`, `2`, `1` (ending at
   carry `6`) and places outputs in input order (`[6, 5, 3]`).

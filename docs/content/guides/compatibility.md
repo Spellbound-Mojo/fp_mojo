@@ -3,12 +3,10 @@
 Use `Pipeline` and `Capture` for all new native callback code—they fix the
 family and native error context up front before matching your callbacks.
 
-- **FP Mojo 1.0.3** (`nightly`) targets **Mojo 1.3.0** (`421b1046`), with full
-  Linux x86-64 qualification recorded in the
-  [Mojo 1.3 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
-- **FP Mojo 1.0.2** (`main`) targets **Mojo 1.2.0** (`2016d0cd`) across Linux
-  x86-64 and macOS arm64.
-- **FP Mojo 1.0.0 / 1.0.1** targeted Mojo 1.1.0.
+`main` uses **Mojo 1.3.0** (`421b1046`). See the
+[Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+for qualification results and the [lambda examples](../architecture/mojo-13.md)
+for changes since that checkpoint.
 
 ## Migrating from earlier FP Mojo versions
 

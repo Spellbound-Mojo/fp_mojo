@@ -8,9 +8,9 @@ recovery, compile-time exhaustive pattern matching, pure effects, and cancelable
 async fibers—without giving up Mojo's native ownership (`var`, `ref`, `mut`) or
 exact compiler error types.
 
-FP Mojo **1.0.3** targets **Mojo 1.3.0** (verified on Linux x86-64; published
-1.0.2 targets Mojo 1.2.0). [Install the package](start/installation.md#install-the-package)
-or [work from a source checkout](start/installation.md#work-from-a-checkout).
+The examples use **Mojo 1.3.0** on `main`.
+[Run them from a source checkout](start/installation.md#work-from-a-checkout)
+or [build a local package](start/installation.md#install-the-package).
 
 <div class="hero-actions" markdown="1">
 [Get started](start/installation.md){ .button .primary }

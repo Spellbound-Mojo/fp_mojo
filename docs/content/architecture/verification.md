@@ -20,8 +20,8 @@ satisfy the same laws.
 | Tooling | `tests/tooling/` | The runners' audit rules | — |
 
 See the [Mojo 1.3 Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-for `nightly` and the [Mojo 1.2 qualification](../guides/compatibility.md#qualification-checkpoint)
-for the published release.
+for the full matrix on `cb2a175` and the [Mojo 1.3 plan](mojo-13.md)
+for the focused checks on later changes.
 
 Each runtime, ownership, law and integration program has a `main` that asserts
 its results with `std.testing`. `pixi run suite` builds these programs, the

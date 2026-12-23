@@ -12,12 +12,12 @@ def parse(var text: String) raises WorkflowTransportFailure -> Result[Int, Strin
     var amount: Int
     try: amount = atol(text)
     except: return Err(String("invalid amount"))
-    if amount < 0: return Err(String("negative amount"))
+    guard amount >= 0 else:
+        return Err(String("negative amount"))
     return Ok(amount)
 
 def receipt(var amount: Int, var shipping: Int, var tax: Int) -> String:
     return "total: " + String(amount + shipping + tax)
-def explain(var error: String) -> String: return error^
 
 def checkout(var amounts: List[String]) raises WorkflowTransportFailure -> Result[String, String]:
     return (pipeline(amounts^)
@@ -26,23 +26,33 @@ def checkout(var amounts: List[String]) raises WorkflowTransportFailure -> Resul
         .map_n((ok[String](5), ok[String](2)), receipt)
         .get())
 
+def checkout_text(var amounts: List[String]) raises Int -> String:
+    """Display validation errors to the customer and propagate transport status codes."""
+    try:
+        return checkout(amounts^).raise_on_err()
+    except String as message:
+        return message^
+    except WorkflowTransportFailure as failure:
+        raise failure.status
+
+
 def main() raises:
-    var accepted: Result[String, String]
-    try: accepted = checkout(List[String](["12", "15"]))
-    except _: raise Error("unexpected transport failure")
-    var accepted_text = accepted^.value_or(explain)
+    var accepted_text: String
+    var rejected_text: String
+    try:
+        accepted_text = checkout_text(List[String](["12", "15"]))
+        rejected_text = checkout_text(List[String](["12", "invalid", "15"]))
+    except _:
+        raise Error("unexpected transport failure")
     assert_equal(accepted_text, "total: 34")
     print(accepted_text)
-
-    var rejected: Result[String, String]
-    try: rejected = checkout(List[String](["12", "invalid", "15"]))
-    except _: raise Error("unexpected transport failure")
-    var rejected_text = rejected^.value_or(explain)
     assert_equal(rejected_text, "invalid amount")
     print(rejected_text)
 
     var status = 0
-    try: _ = checkout(List[String](["offline"]))
-    except error: status = error.status
+    try:
+        _ = checkout_text(List[String](["offline"]))
+    except code:
+        status = code
     assert_equal(status, 503)
     print("transport:", status)

@@ -3,7 +3,8 @@
 Pipelines provide a fluent, type-safe interface for transforming values step by step.
 Start with `pipeline(value)`, chain arbitrary operations, and finish with `.get()`
 or a recovery terminal. Plain functions, capturing closures, and library callables
-compose naturally without manual adapters or stage limits. This tutorial uses FP Mojo 1.0.3 on Mojo 1.3.0; see [Installation](../start/installation.md) and
+compose without manual adapters or stage limits. Use Mojo 1.3.0 and the
+[`main` checkout](../start/installation.md#work-from-a-checkout). See
 [Ownership and errors](../start/ownership.md) for setup and ownership basics.
 
 <a id="run-a-pipeline-over-a-list"></a>
@@ -72,7 +73,9 @@ uses all three forms without `as_unary`:
 
 The ten stages compute `"total: $58.30"`. The `discount` and `ship` closures
 capture ordinary arguments; `partial` binds the multiplier and coupon amount.
-Each stage's input and output types are inferred.
+The last stage adds the label with
+`.then(lambda (amount) -> String: "total: " + amount)`. The previous stage
+supplies the input type. Keep the result type because `then` can change it.
 
 <a id="stop-at-the-first-failure"></a>
 
@@ -95,7 +98,9 @@ with `.value_or(on_err)` for error-dependent recovery, `.get_or(value)` for an
 available default, `.get_or_else(factory)` for a lazy default, or `.to_optional()`
 to keep only success. These return the plain value or `Optional` directly. To propagate a stored error as a native
 exception, finish with `.raise_on_err()`; its raised type comes from the Result.
-See [Results and recovery](results.md).
+In the [checkout example](../reference/functions.md#handle-checkout-errors),
+one handler returns a validation message and another passes a transport
+status code to the caller. See [Results and recovery](results.md).
 
 ## Gather effects without family annotations
 
@@ -274,6 +279,11 @@ its length from a generic type. The container, element type and Array length
 are inferred, so no family import or annotation is needed:
 
 <!-- example: docs/examples/collection_families.mojo -->
+
+The queue uses `.filter(lambda x: x > 0)` to keep `42`. The queue supplies
+the element type and the filter requires `Bool`. In the array example,
+`.map(lambda (label) -> Int: label.byte_length())` turns each string into
+a length. The named `text` function is useful in both chains.
 
 Selection only moves the existing container. Array mapping preserves its fixed
 length; Deque and LinkedList also support filter and filter_map. Filtering a

@@ -6,9 +6,8 @@ Mojo 1.3.0.
 
 ## Prerequisites
 
-Install FP Mojo 1.0.3 or clone the repository first—see
-[Installation](../start/installation.md). Keep
-[Ownership and errors](../start/ownership.md) handy if you want a quick
+[Check out `main` and install the locked environment](../start/installation.md#work-from-a-checkout).
+Keep [Ownership and errors](../start/ownership.md) handy if you want a quick
 refresher on `var`, `ref`, `mut`, and how stored errors differ from raised
 exceptions.
 

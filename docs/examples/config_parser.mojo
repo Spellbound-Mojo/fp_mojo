@@ -33,7 +33,7 @@ comptime Checked = Result[Config, ConfigError]
 
 def parse(var line: String) -> Result[Entry, ConfigError]:
     var parts = line.split("=")
-    if len(parts) != 2:
+    guard len(parts) == 2 else:
         return Err(ConfigError("syntax"))
     try:
         return Ok(Entry(String(parts[0]), Int(String(parts[1]))))
@@ -44,7 +44,7 @@ def parse(var line: String) -> Result[Entry, ConfigError]:
 
 def record(var seen: Config, var entry: Entry) -> ControlFlow[ConfigError, Config]:
     """Take one entry into the configuration, or stop at the first invalid one."""
-    if entry.value <= 0:
+    guard entry.value > 0 else:
         return Break(ConfigError("positive values required"))
     if entry.key == "batch" and seen.batch == 0:
         seen.batch = entry.value
@@ -56,9 +56,9 @@ def record(var seen: Config, var entry: Entry) -> ControlFlow[ConfigError, Confi
 
 
 def complete(config: Config) -> Checked:
-    if config.batch == 0 or config.workers == 0:
+    guard config.batch != 0 and config.workers != 0 else:
         return Err(ConfigError("missing key"))
-    if config.workers > config.batch:
+    guard config.workers <= config.batch else:
         return Err(ConfigError("workers exceeds batch"))
     return Ok(config.copy())
 
@@ -104,6 +104,8 @@ def scenario(var lines: List[String], expected: String, parsed_lines: Int) raise
 def main() raises:
     scenario(["batch=12", "workers=4"], "ready: batch=12, workers=4", 2)
     scenario(["bad", "workers=4"], "error: syntax", 1)
+    scenario(["batch=12=3", "workers=4"], "error: syntax", 1)
+    scenario(["batch=0", "workers=no"], "error: integer", 2)
     scenario(["batch=12", "workers=no", "ignored=99"], "error: integer", 2)
     scenario(["batch=12", "batch=4"], "error: unknown or duplicate key", 2)
     scenario(["batch=12", "workers=0"], "error: positive values required", 2)

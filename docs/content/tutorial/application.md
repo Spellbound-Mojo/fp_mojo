@@ -1,11 +1,7 @@
 # 7. A configuration processor
 
-This case study demonstrates how to synthesize lazy streams, monadic `Result` sequencing,
-and exhaustive pattern matching into cohesive real-world workflows. The first program
-parses and validates structured configuration files using fail-fast pipelines.
-The second routes command queues using guarded pattern-matching clauses and typed
-dispatch error propagation. Both examples illustrate how to structure complex logic
-using pure, composable native functions.
+The first example parses configuration lines and stops at the first error.
+The second routes jobs through guarded patterns and handles dispatch errors.
 
 ## Parse and validate configuration
 
@@ -23,11 +19,17 @@ For `["batch=12", "workers=4"]`, both lines parse, `validate` records each entry
 with `fold_until`, and `complete` accepts the result, so `configure` returns
 `"ready: batch=12, workers=4"` after reading two lines.
 
-Each scenario in `main` stops at a different step:
+The statement `guard len(parts) == 2 else:` returns a syntax error before
+the parser indexes either field. It rejects missing and extra separators.
+The integer conversion runs only after that check.
+
+The examples exercise both parsing and validation.
 
 | Input | Result | Lines parsed |
 |---|---|---|
 | `["bad", "workers=4"]` | `error: syntax` | 1 |
+| `["batch=12=3", "workers=4"]` | `error: syntax` | 1 |
+| `["batch=0", "workers=no"]` | `error: integer` | 2 |
 | `["batch=12", "workers=no", "ignored=99"]` | `error: integer` | 2 |
 | `["batch=12", "batch=4"]` | `error: unknown or duplicate key` | 2 |
 | `["batch=12", "workers=0"]` | `error: positive values required` | 2 |
@@ -35,7 +37,8 @@ Each scenario in `main` stops at a different step:
 | `[]` | `error: missing key` | 0 |
 
 `collect_results` stops at the first parse error, so the lazy `map` never reads
-`"ignored=99"`. Validation runs only after every line has parsed: `record`
+`"ignored=99"`. The integer error in `workers=no` also takes precedence over
+`batch=0`, because validation starts only after every line parses. `record`
 returns `Break` at the first invalid entry, and the match on `ControlFlow` turns
 it into `Err`. `parse` converts the native error from `Int(...)` into
 `ConfigError("integer")` at its own boundary.

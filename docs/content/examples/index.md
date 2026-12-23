@@ -16,10 +16,10 @@ standard output against `docs/examples.json`.
 | Example | What it shows | Where it's explained |
 |---|---|---|
 | `pipeline_quickstart.mojo` | First fluent pipeline on Mojo 1.3 | [Welcome](../index.md#run-a-first-program) |
-| `quickstart.mojo` | Minimal installed-package smoke test using `pipe` | [Installation](../start/installation.md#install-the-package) |
+| `quickstart.mojo` | Check a locally precompiled package with `pipe` | [Installation](../start/installation.md#install-the-package) |
 | `combinators.mojo` | Shared collection operations in eager and lazy chains | [1. Eager pipelines](../tutorial/pipelines.md#use-combinators-for-collection-stages) |
 | `chained_pipeline.mojo` | Ten-stage pipeline mixing plain functions, closures, and `partial`s | [fp.functions](../reference/functions.md#chain-ten-stages-with-pipeline) |
-| `selected_workflow.mojo` | End-to-end checkout with traversal, folds, and `map_n` | [fp.functions](../reference/functions.md#select-family-and-native-errors-before-callbacks) |
+| `selected_workflow.mojo` | Checkout with typed handlers for validation and transport errors | [fp.functions](../reference/functions.md#handle-checkout-errors) |
 | `optional_default.mojo` | Finish an `Optional` with `.get_or_else` | [1. Eager pipelines](../tutorial/pipelines.md#finish-an-optional-with-a-lazy-default) |
 | `value_defaults.mojo` | Eager `.get_or` vs. lazy `.get_or_else` defaults | [1. Eager pipelines](../tutorial/pipelines.md#choose-a-constant-or-lazy-default) |
 | `inferred_traversal.mojo` | Gather `Optional`, `Result`, or `List` effects without family brackets | [1. Eager pipelines](../tutorial/pipelines.md#gather-effects-without-family-annotations) |
@@ -39,7 +39,7 @@ standard output against `docs/examples.json`.
 | Example | What it shows | Where it's explained |
 |---|---|---|
 | `iteration.mojo` | Lazy filter/map, ordered fold, and `scan_left` snapshots | [2. Folds and lazy iteration](../tutorial/iteration.md) |
-| `iteration_chaining.mojo` | Consuming `Iter` chains, `to_list`, and `enumerate` | [2. Folds and lazy iteration](../tutorial/iteration.md#chain-operations-with-methods) |
+| `iteration_chaining.mojo` | Lambda inference in a lazy fold, `to_list`, and `enumerate` | [2. Folds and lazy iteration](../tutorial/iteration.md#chain-operations-with-methods) |
 | `iteration_expansion.mojo` | Lazy prefixes, `zip`, `map_with_index`, and consuming terminals | [fp.iteration](../reference/iteration.md#prefixes-indexed-mapping-and-consuming-terminals) |
 | `generic_fold.mojo` | One `fold_left` over scalars, SIMD vectors, and move-only structs | [fp.iteration](../reference/iteration.md#fold-scalars-simd-vectors-and-documents-with-one-function) |
 | `non_empty_reductions.mojo` | Non-empty reductions returning values directly (no `Optional`) | [fp.iteration](../reference/iteration.md#use-a-non-empty-source-guarantee) |

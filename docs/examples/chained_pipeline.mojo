@@ -27,9 +27,6 @@ def dollars(cents: Int) -> String:
     return "$" + String(cents // 100) + (".0" if rest < 10 else ".") + String(rest)
 
 
-def label(amount: String) -> String: return "total: " + amount
-
-
 def total(text: String, quantity: Int, percent: Int, shipping: Int) raises PriceError -> String:
     def discount(cents: Int) {imm percent} -> Int:
         return cents - cents * percent // 100
@@ -45,7 +42,7 @@ def total(text: String, quantity: Int, percent: Int, shipping: Int) raises Price
         .then(with_tax)
         .then(to_nickel)
         .then(dollars)
-        .then(label)
+        .then(lambda (amount) -> String: "total: " + amount)
         .get())
 
 

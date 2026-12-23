@@ -85,11 +85,19 @@ closures, and `partial`s with no stage limit:
 
 <!-- example: docs/examples/chained_pipeline.mojo -->
 
-Here is a full checkout workflow that selects its native error once, sums into
-`Result` in one pass, combines shipping and tax with `map2`/`map_n`, and
-finishes with `value_or`:
+### Handle checkout errors
+
+`checkout` adds shipping and tax to a valid order. It returns an invalid
+amount as a stored `String` error. An offline service raises
+`WorkflowTransportFailure` directly.
 
 <!-- example: docs/examples/selected_workflow.mojo -->
+
+In `checkout_text`, the call to `raise_on_err()` raises the stored
+validation error. The `except String as message` handler returns that
+message for display. The `except WorkflowTransportFailure as failure`
+handler raises the status code so the caller can handle a service outage.
+A valid order reaches neither handler and returns `"total: 34"`.
 
 ## Selected error mapping, recovery, and observation
 

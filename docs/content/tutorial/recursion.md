@@ -38,7 +38,8 @@ evaluates to `10`.
   Its clauses take the constructors that change, with recursive fields already
   rewritten, and return the new value. Every other value is rebuilt from its
   rewritten children, and a value whose children did not change is reused. A
-  rewrite is one pass.
+  rewrite is one pass. In the first rule, the guard names `Add[E]`, so
+  the replacement can say `lambda (a) -> E: a.right`.
 - **Share values.** `Node` values are immutable, and copying one shares it, so
   `Add(shared, shared)` refers to one value twice. After 61 doublings of
   `Num(2)`, `evaluate(shared)` returns `4611686018427387904`, evaluating each

@@ -41,6 +41,11 @@ but declines `Rect(2.0, 3.0)`, whose sides differ, and the plain `Rect` clause
 returns `"a rectangle"`. A guarded clause alone never covers a constructor, so
 the plain `Rect` clause is required.
 
+Keep the constructor type in `lambda (r: Rect): r.width == r.height`.
+It identifies which values can reach the guard. Mojo infers the Boolean
+result. A false guard tries another clause, while a native `guard`
+statement takes an early exit from the enclosing block.
+
 Clauses are tried in the order written, and the first that applies is used. A
 clause that can never be selected, because an earlier clause for the same
 constructor cannot decline, is a compile-time error.

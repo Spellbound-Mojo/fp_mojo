@@ -1,6 +1,6 @@
 # API reference
 
-This reference covers FP Mojo 1.0.3's public API for Mojo 1.3.0. Every package
+This reference covers the public API on `main` for Mojo 1.3.0. Every package
 page opens with a quick-lookup table, core usage rules, and runnable examples,
 followed by its types and functions grouped by task.
 

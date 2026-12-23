@@ -10,6 +10,15 @@ def codepoints_of(text: String) -> List[Codepoint]:
 
 
 def main() raises:
+    var samples: List[Int] = [3, -1, 4]
+    var total = (
+        iterated(samples^)
+        .filter(lambda x: x > 0)
+        .map(lambda (x) -> Int: x * x)
+        .fold_left(lambda acc, x: acc + x, 0)
+    )
+    assert_equal(total, 25)
+
     var words: List[String] = ["hello", "world"]
     var chars = (
         iterated(words^)

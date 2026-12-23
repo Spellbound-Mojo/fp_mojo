@@ -1,8 +1,7 @@
 # Migrate to the advanced runtime
 
-The async runtime introduced in FP Mojo 1.0.2 (and carried forward on Mojo 1.3.0 in 1.0.3)
-unifies programs that previously used separate typed recipe structs under a single
-monadic type, `IO[T, E]`. On multi-core hosts, execution defaults to a
+The async runtime unifies programs that previously used separate typed
+recipe structs under a single monadic type, `IO[T, E]`. On multi-core hosts, execution defaults to a
 work-stealing thread pool rather than running strictly on the caller thread. Parallel
 combinators (`par_*`) pick between error accumulation (`ValidationFamily`)
 and concurrent fiber execution (`AsyncPar`) automatically from your callback's return type,
@@ -115,8 +114,8 @@ so callbacks under it, such as `Ref.modify`'s, must stay short.
 
 ## Implementors of `Spawn`
 
-`Spawn` gained `background` in FP Mojo 1.0.2, modeled on Cats Effect's
-`GenSpawn.background`: an associated `Backgrounded[V]` and a static
+`Spawn` requires two members for background tasks, an associated
+`Backgrounded[V]` and a static
 `background[V](var program: V) -> Backgrounded[V]`. The library's providers,
 `Async[E]` and the `Lift*` selections, have it. A capability dictionary
 written outside the library that conforms to `Spawn`, directly or through

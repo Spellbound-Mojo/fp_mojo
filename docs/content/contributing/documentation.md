@@ -99,7 +99,7 @@ claim, such as "Transform only the active branch", rather than "Example" or
 | `docs/examples.json` | The expected standard output of each included program |
 | `docs/public-exports.json` | The reviewed inventory of public names and their source modules |
 | `docs/api.json` | The public API's docstrings, extracted by `python scripts/api_docs.py` |
-| `docs/hooks.py` | MkDocs hooks: reads the version from `pixi.toml`, runs the documentation audit, expands directives and publishes source downloads |
+| `docs/hooks.py` | Reads the Mojo pin from `pixi.toml`, runs the documentation audit, expands directives and publishes source downloads |
 | `docs/theme/` | The theme: `main.html` and `404.html` templates, `assets/` with styles, scripts, favicon and bundled fonts with their licenses |
 | `scripts/docs_contract.py` | The audit and directive rendering, shared by the hooks and the tooling tests |
 
@@ -125,7 +125,7 @@ Pages include generated material with HTML-comment directives:
   pasted.
 - `source` renders a file from `docs/examples/` without a run command or output.
   Use it for a module, or when a page supplies its own run instructions, as in
-  the installed-package quickstart. Runnable programs still belong in the
+  the [precompiled package quickstart](../start/installation.md#install-the-package). Runnable programs still belong in the
   example manifest and need an `example` inclusion elsewhere on the site.
 
 Directives inside fenced code blocks are left alone. Directives never run library
@@ -202,9 +202,10 @@ theme switching, mobile navigation, copy buttons and search. Fonts are bundled,
 so the site makes no external requests; search uses MkDocs' generated index with
 its bundled Lunr. Keep URLs relative so the site works under any path.
 
-The header shows the version from `pixi.toml` and links to its GitHub release;
-the sidebar and footer name the Mojo series from the `mojo` dependency. Both are
-read at build time, so bumping the version at a release updates the site.
+The header links to the source checkout instructions. The header, sidebar
+and footer show the compiler version from the `mojo` dependency in
+`pixi.toml`. This keeps the examples tied to the compiler used to test them,
+even when the workspace version still names an earlier package.
 
 `site.css` defines every color as a token on `:root.light` and `:root.dark`; the
 rest of the stylesheet uses only the tokens. Syntax colors follow Catppuccin:

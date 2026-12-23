@@ -7,11 +7,13 @@ internals behind these boundaries, see
 
 ## Platforms and compiler versions
 
-| Release | Mojo version | Qualified platforms |
-|---|---|---|
-| **FP Mojo 1.0.3** (`nightly`) | Mojo 1.3.0 (`421b1046`) | **Linux x86-64**: full test matrix (24,450 checks across source & precompiled, O0 & O3, both async runtime profiles). macOS arm64, GPU execution, and overnight soak runs are pending separate qualification on 1.3.0. |
-| **FP Mojo 1.0.2** (`main`) | Mojo 1.2.0 (`2016d0cd`) | **Linux x86-64** and **macOS arm64**: full library and async runtime support. |
-| **FP Mojo 1.0.0 / 1.0.1** | Mojo 1.1.0 | Historical releases. |
+The examples on `main` use **Mojo 1.3.0** (`421b1046`). The
+[Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+covers commit `cb2a175`. All 24,450 checks passed across source and
+precompiled imports, O0 and O3, and both async runtime profiles.
+The [lambda inference checks](../architecture/mojo-13.md) cover later changes.
+Qualification for macOS arm64, GPU execution and overnight load remains
+separate.
 
 See [Mojo compatibility](../guides/compatibility.md) for version migration notes.
 

@@ -16,14 +16,19 @@ callbacks between eager and lazy operations, or transfer them explicitly with `^
 
 ## Chain operations with methods
 
-Start with `iterated(source)` to write transformations from left to right.
-Each transformation returns a native iterator with the same chaining methods.
-Finish with `to_list()` or its alias `collect_list()` to consume the remaining
-elements into a `List`.
+Start with `iterated(source)`, add transformations and choose how to
+consume the stream. The first chain below keeps `3` and `4`, squares
+them and adds `9 + 16` to get `25`. The fold starts at zero, so an
+empty input would give zero.
 
 <!-- example: docs/examples/iteration_chaining.mojo -->
 
-The first chain consumes `words`, expands each word into codepoints, and
+The predicate borrows each integer and returns `Bool`. Mojo infers both
+types. The mapper declares `-> Int` because it could produce a different
+type. The fold can omit the types because its accumulator and elements
+are both `Int`.
+
+The second chain consumes `words`, expands each word into codepoints, and
 collects ten values. It has the same behavior as
 `collect_list(flat_map(words^, codepoints_of))`: each word's codepoint list is
 built only when that word is reached. The helper still materializes an inner

@@ -59,10 +59,10 @@ def render(e: E) -> String:
 def simplify(e: E) -> E:
     """Remove additions of zero and multiplications by one, bottom-up."""
     return fp.rewrite(e,
-        fp.when[lambda (a: Add[E]) -> Bool: a.left == Num(0), lambda (a: Add[E]) -> E: a.right],
-        fp.when[lambda (a: Add[E]) -> Bool: a.right == Num(0), lambda (a: Add[E]) -> E: a.left],
-        fp.when[lambda (m: Mul[E]) -> Bool: m.left == Num(1), lambda (m: Mul[E]) -> E: m.right],
-        fp.when[lambda (m: Mul[E]) -> Bool: m.right == Num(1), lambda (m: Mul[E]) -> E: m.left])
+        fp.when[lambda (a: Add[E]): a.left == Num(0), lambda (a) -> E: a.right],
+        fp.when[lambda (a: Add[E]): a.right == Num(0), lambda (a) -> E: a.left],
+        fp.when[lambda (m: Mul[E]): m.left == Num(1), lambda (m) -> E: m.right],
+        fp.when[lambda (m: Mul[E]): m.right == Num(1), lambda (m) -> E: m.left])
 
 
 def main():

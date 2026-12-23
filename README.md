@@ -11,10 +11,10 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20x86--64%20%7C%20macOS%20arm64-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
-> **Release status:** FP Mojo **1.0.3** targets **Mojo 1.3.0** (`nightly`
-> branch, verified on Linux x86-64). Published FP Mojo 1.0.2 targets Mojo 1.2.0
-> (`main` branch). See [Installation](docs/content/start/installation.md) and
-> [Support and limitations](docs/content/guides/status.md).
+> The examples use **Mojo 1.3.0** on `main`. Follow the
+> [source checkout instructions](docs/content/start/installation.md#work-from-a-checkout)
+> to run them. See [Support and limitations](docs/content/guides/status.md)
+> for platform coverage.
 
 ## A quick taste
 
@@ -24,20 +24,28 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 from fp.functions import pipe
 from fp.iteration import iterated
 
-def positive(value: Int) -> Bool: return value > 0
-def square(value: Int) -> Int: return value * value
-def add(total: Int, value: Int) -> Int: return total + value
 
 def sum_of_squares(var values: List[Int]) -> Int:
-    # Lazy: filter and map pull one element at a time—no intermediate lists.
-    return iterated(values^).filter(positive).map(square).fold_left(add, 0)
+    return (
+        iterated(values^)
+        .filter(lambda x: x > 0)
+        .map(lambda (x) -> Int: x * x)
+        .fold_left(lambda acc, x: acc + x, 0)
+    )
 
-def report(total: Int) -> String: return "sum of squares = " + String(total)
+
+def report(total: Int) -> String:
+    return "sum of squares = " + String(total)
+
 
 def main():
     var values: List[Int] = [3, -1, 4, -1, 5]
     print(pipe(values^, sum_of_squares, report))   # sum of squares = 50
 ```
+
+The filter and fold infer all their types. The mapper can change the
+element type, so it declares `-> Int`. The fold pulls one element at a
+time without building intermediate lists.
 
 ### Structured async concurrency & instant virtual-time tests
 
@@ -50,7 +58,7 @@ def failure(var errors: EffectFailure[Int]) -> Int: return -1
 def canceled() -> Int: return 0
 
 def main() raises:
-    var slow = IO[NoneType, Int].sleep(Duration.seconds(60)).map(lambda (u: NoneType) -> Int: 42)
+    var slow = IO[NoneType, Int].sleep(Duration.seconds(60)).map(lambda (unit) -> Int: 42)
     var program = slow^.timeout_to(Duration.seconds(5), IO[Int, Int].pure(7))
 
     var control = TestControl(program^)
@@ -82,33 +90,19 @@ def main() raises:
 
 ## Install
 
-### From the Modular community channel (Pixi)
-
-Add the Modular channels to your `pixi.toml`:
-
-```toml
-[workspace]
-channels = ["https://conda.modular.com/max", "https://repo.prefix.dev/modular-community", "conda-forge"]
-```
-
-Then install `fp_mojo` alongside Mojo:
+Install [Pixi](https://pixi.sh), then use the locked environment on
+`main` to run the examples with Mojo 1.3.0.
 
 ```sh
-pixi add fp_mojo "mojo==1.3.0"
-```
-
-*(For published FP Mojo 1.0.2 on Mojo 1.2.0, install `"mojo==1.2.0"`.)*
-
-### From a source checkout
-
-```sh
-git clone https://github.com/Spellbound-Mojo/fp_mojo.git
+git clone --branch main https://github.com/Spellbound-Mojo/fp_mojo.git
 cd fp_mojo
-git switch nightly
 pixi install --locked
-pixi run mojo run -I src docs/examples/quickstart.mojo          # prints 42
+pixi run mojo run -I src docs/examples/pipeline_quickstart.mojo # prints 42
 pixi run mojo run -I src docs/examples/async_sequencing.mojo    # prints 42
 ```
+
+To reuse the compiled library across programs,
+[build a local package](docs/content/start/installation.md#install-the-package).
 
 ## Documentation
 

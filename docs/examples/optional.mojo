@@ -19,7 +19,7 @@ def sum_or_missing(values: Optional[List[Int]]) -> Int:
 
 def describe(result: Result[Int, String]) -> String:
     return fp.match(result,
-        fp.when[lambda (o: Ok[Int]) -> Bool: o.value > 40, lambda (o: Ok[Int]) -> String: "large"],
+        fp.when[lambda (o: Ok[Int]): o.value > 40, lambda (o: Ok[Int]) -> String: "large"],
         lambda (o: Ok[Int]) -> String: "small",
         lambda (e: Err[String]) -> String: "failed: " + e.value)
 

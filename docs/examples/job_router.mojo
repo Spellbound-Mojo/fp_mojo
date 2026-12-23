@@ -64,9 +64,9 @@ def defer(trace: Trace) -> Int:
 def route(command: C, trace: Trace) raises DispatchFailure -> Int:
     """Dispatch a submitted or retried job its guard allows; defer everything else."""
     return fp.match(command,
-        fp.when[lambda (s: Submit, t: Trace) -> Bool: allowed(s.job, t),
+        fp.when[lambda (s: Submit, t: Trace): allowed(s.job, t),
                 lambda (s: Submit, t: Trace) raises DispatchFailure -> Int: dispatch(s.job, t)],
-        fp.when[lambda (r: Retry, t: Trace) -> Bool: allowed(r.job, t),
+        fp.when[lambda (r: Retry, t: Trace): allowed(r.job, t),
                 lambda (r: Retry, t: Trace) raises DispatchFailure -> Int: dispatch(r.job, t)],
         lambda (c: C, t: Trace) -> Int: defer(t),
         context=trace)

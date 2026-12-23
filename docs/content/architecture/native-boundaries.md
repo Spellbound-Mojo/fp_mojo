@@ -1,6 +1,6 @@
 # Native Mojo boundaries
 
-The `nightly` branch pins [stable Mojo 1.3.0](../contributing/development.md#mojo-13-migration).
+The `main` branch pins [stable Mojo 1.3.0](../contributing/development.md#mojo-13-migration).
 Run `pixi run boundaries-test` to check each maintained Capture, Pipeline
 and native-view client against source and a fresh
 package at O0 and O3, with warnings treated as errors. Compiler crashes,
@@ -373,9 +373,6 @@ public types, and qualification limits remain unchanged.
   library callable is an alternative. Annotated iterator callbacks retain the
   state-update and destruction checks at O0 and O3.
 
-The MAX pin is 26.7.0 for the optional device environment. FP Mojo 1.0.0 and
-1.0.1 require Mojo 1.1.0 and are not supported with Mojo 1.2; use FP Mojo 1.0.2.
-
 ## Mojo 1.2 qualification
 
 The production Capture and Pipeline APIs select family and native error context
@@ -578,9 +575,9 @@ fixtures pass in the rejection suite.
 The following checkpoints record earlier stages of the migration. Their
 remaining-failure counts are superseded by the results above.
 
-The environment and lockfile select stable Mojo 1.2.0, but the library's full
-compatibility migration is **incomplete**. These are Linux x86-64 checkpoints
-from 2026-10-24; neither macOS nor GPU execution was requalified.
+On October 24, 2026, the environment used stable Mojo 1.2.0. The migration
+was still in progress on Linux x86-64. These checks did not cover macOS
+or GPU execution.
 
 | Check | Result |
 |---|---|

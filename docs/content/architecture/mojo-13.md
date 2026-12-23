@@ -61,7 +61,7 @@ provides a baseline. Each new change needs its own evidence.
 |---|---|---|
 | 1. [Measure inference](#phase-1-results) | Probe the existing public API with isolated client programs. Compare fully typed, partially typed and inferred lambdas. | A reproducible matrix distinguishes accepted calls, missing type information and unrelated errors across both imports and optimization levels. |
 | 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check [eager pipelines](#phase-2-eager-pipelines) separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
-| 3. Modernize examples | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
+| 3. [Modernize examples](#phase-3-examples) | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
 | 4. Simplify implementations | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
 | 5. Compare native sums | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
 | 6. Qualify the result | Measure representative build times, code size and run times against the baseline. Freeze the candidate and repeat the [verification gates](../contributing/development.md#verification-gates). | Record the exact inputs, routes, results and any remaining platform limits. Keep sustained-load qualification separate. |
@@ -267,21 +267,44 @@ regression tests include `filter_not`, register and memory inputs,
 typed captures, explicit type arguments and a lambda returning `Int`
 where the predicate requires `Bool`.
 
+## Phase 3. Examples { #phase-3-examples }
+
+Use the [quick reference](../guides/quick-reference.md) to choose the
+shortest form that preserves the operation's contract. Keep a named
+function when several stages share it or when its name explains the
+operation. The [lazy fold](../tutorial/iteration.md#chain-operations-with-methods)
+uses inline lambdas, while the [collection example](../tutorial/pipelines.md#map-sequence-elements)
+reuses the same named conversion for an array and a queue.
+
+The [configuration parser](../tutorial/application.md#parse-and-validate-configuration)
+uses `guard` to check the field count before indexing. It still parses
+every line before validating values unless a parse error stops it.
+The [virtual-time example](../tutorial/running.md#test-timeouts-on-virtual-time)
+takes the outcome before a `guard case` can exit, so the controller is
+consumed on every path.
+
+The [checkout example](../reference/functions.md#handle-checkout-errors)
+handles two native error types in one `try` block. A stored validation
+error reaches a handler only when `raise_on_err()` raises it. A function
+raising one `Variant` still exposes one error type, as in the
+[scan error contract](../reference/control-flow.md).
+
+### Example verification
+
+On December 23, 2026, two High-RAM Colab CPU hosts ran Mojo 1.3.0
+(`421b1046`) on Linux x86-64. All 141 documentation programs produced
+their reviewed output on the work-stealing and current-thread profiles,
+using source and precompiled imports at O0 and O3. All **1,128 checks**
+passed with warnings treated as errors. Both complete README programs
+also passed across those eight configurations, printing
+`sum of squares = 50` and `result: 7`.
+
 ## Design constraints for later phases
 
 - **Callback signatures.** Locate the native signature and its generator
   before editing an overload. Use the existing invocation and traversal
   code. A missing inference context at one boundary calls for testing
   alternative argument or receiver types before proposing new public APIs.
-- **Early exits.** In the configuration parser, a successful `guard` can
-  establish that a split produced exactly two fields. Use `guard case`
-  when a successful binding should remain in scope. Preserve the first
-  reported error, short-circuiting and destruction order.
-- **Typed handlers.** Use separate `except IOError as error` and
-  `except ParseError as error` clauses when recovery differs. A function
-  raising one `Variant` still exposes one error type. Preserve the
-  [scan error contract](../reference/control-flow.md) and the distinction
-  between raised errors and `Result` values.
 - **Generic code.** Start with the conditional `ScanError` alias and check
   which branches of `comptime if` or `comptime guard` refine it enough to
   remove a rebind. Test destructuring transferred tuples and borrowing

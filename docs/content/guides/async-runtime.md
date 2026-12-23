@@ -6,7 +6,7 @@ and Tokio: suspended `IO` effects, `Resource` management, coordination primitive
 (`Ref`, `Deferred`, `Queue`, `Semaphore`), cancelable lightweight fibers, parallel
 combinators (`both`, `race`), and virtual timers.
 
-FP Mojo 1.0.3 targets Mojo 1.3.0 (verified on 64-bit Linux; published FP Mojo 1.0.2 targets Mojo 1.2.0 across 64-bit Linux and macOS arm64).
+The examples use Mojo 1.3.0 on `main`.
 By default on multi-core hosts, the runtime schedules fibers in parallel across a
 work-stealing pool with one worker thread per logical processor;
 on single-core hosts, or for deterministic virtual-time testing,

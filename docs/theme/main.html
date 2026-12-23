@@ -17,7 +17,7 @@
 <header class="menu-bar">
   <button id="nav-toggle" class="icon-button mobile-only" aria-label="Open navigation" aria-expanded="false" aria-controls="site-nav">☰</button>
   <a class="brand" href="{{ nav.homepage.url | url }}">fp<span class="brand-dot">.</span>mojo</a>
-  <a class="version" href="{{ config.repo_url }}/releases/tag/v{{ config.extra.version }}" title="Release notes">v{{ config.extra.version }}</a>
+  <a class="version" href="{{ 'start/installation/' | url }}#work-from-a-checkout" title="Run from source">Mojo {{ config.extra.mojo }}</a>
   <div class="header-actions">
     <a href="{{ 'search/' | url }}" class="search-link">Search <kbd>/</kbd></a>
     <a href="{{ config.repo_url }}" class="icon-button repo-link" aria-label="Source on GitHub" title="Source on GitHub">
@@ -46,7 +46,7 @@
       {% if page.previous_page %}<a href="{{ page.previous_page.url | url }}"><small>Previous</small>{{ page.previous_page.title }}</a>{% else %}<span></span>{% endif %}
       {% if page.next_page %}<a href="{{ page.next_page.url | url }}"><small>Next</small>{{ page.next_page.title }}</a>{% endif %}
     </nav>{% endif %}
-    <footer>fp_mojo v{{ config.extra.version }} for Mojo {{ config.extra.mojo }} · Apache License 2.0 · <a href="{{ config.repo_url }}">Source on GitHub</a></footer>
+    <footer>FP Mojo for Mojo {{ config.extra.mojo }} · Apache License 2.0 · <a href="{{ config.repo_url }}">Source on GitHub</a></footer>
   </main>
 </div>
 {% if page and page.toc %}

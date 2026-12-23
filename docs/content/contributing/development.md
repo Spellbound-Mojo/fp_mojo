@@ -24,17 +24,15 @@ tooling does this for you).
 See the [Mojo 1.3 implementation plan](../architecture/mojo-13.md) for
 lambda inference, example updates and native language features.
 
-On `nightly`, `pixi install --locked` selects [stable Mojo 1.3.0](https://mojolang.org/releases/v1.3.0/)
+On `main`, `pixi install --locked` selects [stable Mojo 1.3.0](https://mojolang.org/releases/v1.3.0/)
 from Modular's `max` channel. Check that `pixi run --locked mojo --version`
 reports `Mojo 1.3.0 (421b1046)`. The package lock and the verification
 scripts require the same compiler. The optional `device` environment pairs
 it with MAX 26.8.0.
 
-The [release qualification](../guides/compatibility.md#qualification-checkpoint)
-covers FP Mojo 1.0.2 on Mojo 1.2.0. The six commits from `mojo_13` through
-`2c5433f` are now part of `nightly`. Their
-[development compiler results](#pinned-development-compiler-checkpoint)
-remain historical evidence.
+The [compatibility tables](../guides/compatibility.md#qualification-checkpoint)
+and the [development compiler results](#pinned-development-compiler-checkpoint)
+record earlier checkpoints.
 
 ### Stable Mojo 1.3 checkpoint on Linux x86-64
 

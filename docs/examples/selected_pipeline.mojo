@@ -16,7 +16,6 @@ def invalid(value: Int) -> String: return String("too large")
 def length(var message: String) -> Int: return message.byte_length()
 def recover(var code: Int) -> Result[Int, String]: return Ok(code)
 def double(var value: Int) -> Int: return value * 2
-def even(value: Int) -> Bool: return value % 2 == 0
 def as_text(value: Int) -> String: return String(value)
 
 def main() raises:
@@ -27,7 +26,14 @@ def main() raises:
     var trace = List[Int]()
     def size(values: List[Int]) {ref trace}: trace.append(len(values))
     def record(value: Int) {ref trace}: trace.append(value)
-    var pairs = pipeline[List[Int]]([1, 2, 3, 4]).tap(size).filter_not(even).tap_each(record).pair_with(as_text).get()
+    var pairs = (
+        pipeline[List[Int]]([1, 2, 3, 4])
+        .tap(size)
+        .filter_not(lambda x: x % 2 == 0)
+        .tap_each(record)
+        .pair_with(as_text)
+        .get()
+    )
     assert_equal(trace, List[Int]([4, 1, 3]))
     assert_equal(pairs[1][0], 3)
     assert_equal(pairs[1][1], "3")

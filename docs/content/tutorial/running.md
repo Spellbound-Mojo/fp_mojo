@@ -256,15 +256,16 @@ advances it, as Cats Effect's `TestControl` does:
 
 <!-- example: docs/examples/async_test_control.mojo -->
 
-`slow` sleeps 60 seconds and then produces `42`; `timeout_to` gives it five
-seconds before the fallback `7` wins. `TestControl(program^)` consumes the
-program. `tick()` runs everything runnable without moving time, which leaves
-the program waiting for the sleep's deadline and the timeout's.
-`next_interval()` reports the time to the earliest one, five seconds, so the
-program prints `5000`. `tick_all()`
-alternates ticking and advancing to the next deadline until the program
-completes. At five virtual seconds the timeout cancels `slow` and the result
-is `7`. The test finishes at once; no real time passes.
+`tick()` starts the 60-second sleep and its five-second timeout without
+advancing the clock. The program saves the earliest deadline with
+`next_interval()`. Then `tick_all()` advances virtual time until the
+timeout cancels the sleep and the fallback produces `7`.
+
+Take the outcome with `control^.results()` before checking the saved
+deadline. This consumes the controller even if the check fails.
+`guard case .some(interval) = deadline else:` reports a missing deadline
+and leaves `interval` in scope on success. The program prints `5000`
+milliseconds and the result `7`.
 
 The other operations step the same clock: `tick_one` takes one root poll,
 `advance` and `advance_and_tick` move time by a duration, `tick_for` runs

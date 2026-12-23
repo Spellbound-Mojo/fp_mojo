@@ -58,7 +58,7 @@ def name(light: L) -> String:
 def report(light: L, event: V, waiting: Int) -> String:
     """A plain third value takes part in guards like the others."""
     return fp.match((light, event, waiting),
-        fp.when[lambda (s: Red, e: Tick, n: Int) -> Bool: n > 3,
+        fp.when[lambda (s: Red, e: Tick, n: Int): n > 3,
                 lambda (s: Red, e: Tick, n: Int) -> String: "red with a queue of " + String(n)],
         lambda (s: L, e: Outage, n: Int) -> String: "outage " + String(e.code),
         lambda (s: L, e: V, n: Int) -> String: "normal")

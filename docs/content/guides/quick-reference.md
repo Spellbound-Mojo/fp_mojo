@@ -23,7 +23,9 @@ from fp.effects.async_runtime import (
 
 | Task | Call |
 |---|---|
-| Chain eager stages over a value or container | `pipeline(values^).filter(pred).map(fn).get()` |
+| Keep positive integers | `pipeline(xs^).filter(lambda x: x > 0).get()` |
+| Drop even integers | `pipeline(xs^).filter_not(lambda x: x % 2 == 0).get()` |
+| Square each integer | `pipeline(xs^).map(lambda (x) -> Int: x * x).get()` |
 | Pipeline over a list literal | `pipeline[List[Int]]([1, 2, 3]).map(fn).get()` |
 | Map fixed-size `Array` elements | `pipeline(arr^).elements().map(fn).get()` |
 | Map `Dict` / `StringDict` values (keeping keys) | `pipeline_values(d^).map(fn).get()` |
@@ -34,15 +36,20 @@ from fp.effects.async_runtime import (
 | Bind leading positional arguments | `var triple = partial(scale, 3)` |
 | Compose functions returning `Result` / `Optional` / `Reader` | `var chain = kleisli[ResultFamily[E]](parse).then(check)` |
 
+For a `List[Int]`, the filter knows the input and expects a `Bool`.
+A mapper can change the type, so give its result. If the eager predicate
+captures a threshold, write `.filter(lambda (x: Int) {imm k} -> Bool: x > k)`.
+
 See [`fp.functions`](../reference/functions.md).
 
 ## Lazy iteration & folds (`fp.iteration`)
 
 | Task | Call |
 |---|---|
-| Lazy filter + map + sum (zero intermediate lists) | `iterated(xs^).filter(pred).map(fn).sum()` |
+| Sum positive squares lazily | `iterated(xs^).filter(lambda x: x > 0).map(lambda (x) -> Int: x * x).fold_left(lambda acc, x: acc + x, 0)` |
 | Collect a lazy chain into a `List` | `iterated(xs^).map(fn).to_list()` |
-| Fold left with initial value | `iterated(xs^).fold_left(add, 0)` |
+| Sum integers, returning zero for an empty list | `iterated(xs^).fold_left(lambda acc, x: acc + x, 0)` |
+| Sum a nonempty list of integers | `iterated(xs^).reduce(lambda a, b: a + b)` |
 | Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(step, init)` |
 | First match or first mapped `Optional` | `iterated(xs^).find(pred)` / `.find_map(parse)` |
 | Slice a prefix lazily | `iterated(xs^).drop_while(pred).take(5)` |
@@ -50,7 +57,9 @@ See [`fp.functions`](../reference/functions.md).
 | Keep carry and outputs separately | `iterated(xs^).map_accumulate(step, init)` |
 | Traverse a sequence into `Result` / `Optional` / `IO` | `iterated(xs^).traverse(check)` |
 
-See [`fp.iteration`](../reference/iteration.md).
+A non-raising fold can omit the types when the accumulator and elements
+have the same type. See the [runnable chain](../tutorial/iteration.md#chain-operations-with-methods)
+and [`fp.iteration`](../reference/iteration.md).
 
 ## Errors, validation & native capture (`fp.data`)
 
@@ -67,6 +76,10 @@ See [`fp.iteration`](../reference/iteration.md).
 | Keep mutable state across captured calls | `var owner = Capture[MyErr]().stateful(step, init^)` |
 | Carry a value alongside non-fatal warnings | `Ior[NonEmptyList[String], Int]` (`Left`, `Right`, `Both`) |
 
+Use [`guard` for early returns](../tutorial/application.md#parse-and-validate-configuration).
+When two calls can raise different errors, use
+[typed handlers](../reference/functions.md#handle-checkout-errors) for different recovery paths.
+
 See [`fp.data`](../reference/data.md).
 
 ## Algebraic data types & pattern matching (`fp.adt`, `fp.matching`)
@@ -77,7 +90,7 @@ See [`fp.data`](../reference/data.md).
 | Stack-allocated non-recursive sum | `comptime Shape = Choice[ShapeData]` |
 | Shared heap-safe recursive tree / DAG | `comptime E = Node[Expr]` |
 | Exhaustive pattern match (1–3 subjects) | `fp.match(val, lambda (a: A) -> Int: ..., lambda (b: B) -> Int: ...)` |
-| Guarded clause | `fp.when[lambda (x: A) -> Bool: x.n > 0, lambda (x: A) -> Int: ...]` |
+| Guarded clause | `fp.when[lambda (x: A): x.n > 0, lambda (x: A) -> Int: ...]` |
 | Short-circuit a recursive branch | Return `Next(chosen_child)` from a clause |
 | Bottom-up rewrite of a `Node[F]` | `fp.rewrite(tree, fp.when[guard, rule])` |
 
