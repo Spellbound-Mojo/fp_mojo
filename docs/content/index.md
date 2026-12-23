@@ -67,11 +67,14 @@ run this program from the repository root:
 
 <!-- example: docs/examples/pipeline_quickstart.mojo -->
 
-`pipeline(21).then(twice).get()` runs `twice` once and returns `42`. Keep
-appending `.then(...)` for whole-value stages, or `.map(...)` and `.filter(...)`
-for elements inside a `List`, `Optional`, or `Result`. Plain raising functions
-infer their error type automatically; for raising closures, call
-`.raising[MyError]()` once before the first raising closure.
+The lambda doubles `21` and `.get()` returns `42`. Mojo infers the type of
+`x` from the pipeline. Keep `-> Int` here because a stage can change the
+type of the value. See [which lambda types you can omit](architecture/mojo-13.md#how-to-choose-the-annotations).
+
+Use `.then(...)` for the whole value and `.map(...)` or `.filter(...)` for
+elements inside a `List`, `Optional`, or `Result`. Mojo infers the error type
+of plain raising functions. For raising closures, call `.raising[MyError]()`
+once before the first raising closure.
 
 ## I want to…
 

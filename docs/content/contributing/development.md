@@ -21,6 +21,9 @@ tooling does this for you).
 
 ## Mojo 1.3 migration
 
+See the [Mojo 1.3 implementation plan](../architecture/mojo-13.md) for
+lambda inference, example updates and native language features.
+
 On `nightly`, `pixi install --locked` selects [stable Mojo 1.3.0](https://mojolang.org/releases/v1.3.0/)
 from Modular's `max` channel. Check that `pixi run --locked mojo --version`
 reports `Mojo 1.3.0 (421b1046)`. The package lock and the verification

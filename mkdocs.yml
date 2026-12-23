@@ -101,6 +101,7 @@ nav:
       - Algebra and effects: architecture/algebra.md
       - Laws: architecture/laws.md
       - Performance and targets: architecture/performance.md
+      - Using Mojo 1.3: architecture/mojo-13.md
       - Native Mojo boundaries: architecture/native-boundaries.md
       - Explicit async state machines: architecture/async-state-machines.md
       - Async composition: architecture/async-composition.md
