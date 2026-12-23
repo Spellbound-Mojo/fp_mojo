@@ -63,7 +63,7 @@ provides a baseline. Each new change needs its own evidence.
 | 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check [eager pipelines](#phase-2-eager-pipelines) separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
 | 3. [Modernize examples](#phase-3-examples) | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
 | 4. [Simplify implementations](#phase-4-implementations) | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
-| 5. Compare native sums | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
+| 5. [Compare native sums](#phase-5-native-sums) | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
 | 6. Qualify the result | Measure representative build times, code size and run times against the baseline. Freeze the candidate and repeat the [verification gates](../contributing/development.md#verification-gates). | Record the exact inputs, routes, results and any remaining platform limits. Keep sustained-load qualification separate. |
 
 ## Phase 1 results
@@ -370,20 +370,66 @@ warnings treated as errors. Each configuration covered 110 test programs,
 Source and precompiled imports agreed at O0 and O3. The public export
 inventory and the generated API reference stayed unchanged.
 
-## Design constraints for later phases
+## Phase 5. Native sums { #phase-5-native-sums }
+
+For a local state machine, use a native [`enum` or `union`](https://mojolang.org/docs/reference/enum-union-declarations/).
+The [traffic light](../reference/matching.md#match-several-values-at-once)
+uses an `enum` for the three light states and a `union` to distinguish a
+tick from an outage carrying a code. Native tuple patterns express the
+transitions and queue guard directly. The same example uses `Choice`
+and `fp.match` to implement the rules with named constructor types.
+It checks both events in every state and compares reports at queue
+lengths three and four, on either side of the guard.
+
+Use [`Choice`](../reference/adt.md#choosing-a-representation) when generic
+code needs a list of constructors, a tag and a borrowed constructor through
+`SumView`. For shared recursive data, `Node` keeps the explicit traversal
+stack, DAG memoization for copyable results, `Next` short-circuiting and
+bottom-up `fp.rewrite`. The traversal engine decides which children to
+visit and which results to reuse.
+
+### Passing values between representations
+
+`fp.match` can borrow an ordinary native sum as a whole value. Use a native
+`match` inside that clause to inspect the payload. In
+`tests/runtime/test_native_sums.mojo` a native light and a `Choice` event
+share a guarded tuple match. After the borrow ends, `Choice.unwrap` moves
+the outage into a native union. The whole union then moves into a `Result`.
+The test checks that the move-only payload survives both moves and drops
+exactly once. A separate compiler rejection test checks that a clause taking
+the payload type cannot select a native union case.
+
+Two direct conversions failed on stable Mojo 1.3.0 (`421b1046`).
+In a `SumView` implementation on a native union, the pattern-bound
+payload had a narrower origin than the reference promised by `get`.
+In a consuming `match event^`, binding a bare move-only payload with
+`var` still required a copy. Taking the payload from an `Optional` field
+worked, but that model also allowed an outage with no payload. The
+library keeps the borrow contract and uses no generated union fields
+or assumptions about layout.
+
+### Inside the matcher
+
+The [inline dispatcher](matching.md) uses a private native `enum` for
+subject kinds and a `union` for parameter selection. This removes integer
+sentinels and lets compile-time coverage checks and runtime dispatch
+share the same test. Public signatures and recursive traversal stay unchanged.
+
+### Native sum verification
+
+On December 23, 2026, two High-RAM Colab CPUs running Mojo 1.3.0
+(`421b1046`) on Linux x86-64 passed **432 focused checks** with warnings
+treated as errors. Each combination of source or precompiled imports
+and O0 or O3 covered 68 test programs, 32 expected compiler rejections
+and eight runnable examples. The public export inventory and generated
+API reference stayed unchanged.
+
+## Design constraints for qualification
 
 - **Callback signatures.** Locate the native signature and its generator
   before editing an overload. Use the existing invocation and traversal
   code. A missing inference context at one boundary calls for testing
   alternative argument or receiver types before proposing new public APIs.
-- **Data and matching.** Try native `enum` for light states and `union`
-  for events carrying data. Compare `match` and `case` with the
-  [traffic light example](../reference/matching.md#match-several-values-at-once).
-  Keep [`Choice`](../reference/adt.md) for
-  generic inline sums participating in FP protocols. Preserve the
-  explicit stack in `Node` traversals, shared DAG memoization, multi-subject
-  matching, `Next` short-circuiting and bottom-up `fp.rewrite`. Avoid
-  dependencies on generated native union members or layout.
 - **Release metadata.** Before publication, reconcile the package version,
   branch instructions, compiler pin and supported-platform claims. A
   compiler upgrade alone does not establish a published package version.

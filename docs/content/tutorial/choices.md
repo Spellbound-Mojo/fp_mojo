@@ -8,7 +8,8 @@ as shown in [chapter 4](matching.md)—and matched exhaustively with `fp.match`.
 `Choice` shares the exact same pattern-matching syntax as `Node`. The difference
 lies in memory layout: `Node` uses reference counting to support recursive/inductive
 graphs and immutable sharing, whereas `Choice` holds its active constructor inline.
-A bare native `Variant` is not a match subject.
+With a bare `Variant`, `fp.match` passes the whole value to a clause.
+Choose `Choice` to select clauses by their constructor types.
 
 ## Store a value in a Choice
 

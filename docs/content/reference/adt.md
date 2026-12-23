@@ -28,15 +28,19 @@ For hands-on walkthroughs, read
 
 ## Choosing a representation
 
-| Representation | Allocation | Recursion | Best for |
+| Representation | Storage | Recursion | Best for |
 |---|---|---|---|
-| `Choice[F]` | Inline stack (`Variant`) | None | Enums with typed payloads, state machines, protocol messages |
+| Native `enum` | Named values | None | A fixed set of states such as red, green and amber |
+| Native `union` | Case-specific payloads | No automatic traversal | Events inspected locally with Mojo `match` and `case` |
+| `Choice[F]` | Inline `Variant` | None | Named constructors exposed to `fp.match` and generic `SumView` code |
 | `Node[F]` | Reference-counted heap nodes | Arbitrary depth (heap-safe) | ASTs, expressions, shared immutable DAGs matched with `fp.match` |
 | Custom `InductiveUnion` (`Indirect` / `Owned`) | Shared or uniquely owned | Arbitrary depth (heap-safe) | Move-only recursive types or structs without `Data.Layer[R]` |
 | `GraphView` + `GraphScratch` | Zero allocation per call once warmed | Arbitrary depth | Arena-indexed or columnar DAGs where child reads use external context or raise |
 
-All traversals in `fp.adt` use an explicit evaluation stack rather than native
-call recursion, so graphs millions of levels deep never overflow the stack.
+The [traffic light](matching.md#match-several-values-at-once) shows the same
+state transitions with native patterns and `Choice`. For deep recursive
+data, the traversal algorithms in `fp.adt` use an explicit evaluation stack
+so native stack usage stays bounded.
 
 ## Runnable examples
 

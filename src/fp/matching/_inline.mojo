@@ -39,15 +39,24 @@ trait _ContextType:
 
 # ----------------------------------------------------------------- subject kinds
 
-comptime _PLAIN = 0
-comptime _NODE = 1
-comptime _CHOICE = 2
-comptime _OPTIONAL = 3
-comptime _CONTEXT = 4
-comptime _SUM = 5
+enum _SubjectKind:
+    case plain
+    case sum
+    case optional
+    case context
 
-comptime _ANY = -1     # A parameter that takes every case.
-comptime _NONE = -2    # A parameter that takes no case of the subject.
+
+# A selection describes a parameter at compile time. Only .one carries
+# a tag, so an invalid parameter can never double as a constructor index.
+union _Selection:
+    case whole()
+    case one(Int)
+    case invalid()
+
+
+# Optional tags belong to this matcher, independent of native layout.
+comptime _PRESENT = 0
+comptime _EMPTY = 1
 
 
 def _is_optional[S: AnyType]() -> Bool:
@@ -56,147 +65,138 @@ def _is_optional[S: AnyType]() -> Bool:
     return reflect[S].name().startswith("std.collections.optional.Optional[")
 
 
-def _kind[S: AnyType]() -> Int:
-    comptime if conforms_to(S, _NodeType):
-        return _NODE
-    elif conforms_to(S, _ChoiceType):
-        return _CHOICE
+def _kind[S: AnyType]() -> _SubjectKind:
+    # Nodes and inline choices use the same SumView protocol here.
+    # Only _expected needs to distinguish them for diagnostics.
+    comptime if conforms_to(S, SumView):
+        return .sum
     elif conforms_to(S, _ContextType):
-        return _CONTEXT
+        return .context
     elif _is_optional[S]():
-        return _OPTIONAL
-    elif conforms_to(S, SumView):
-        return _SUM
-    return _PLAIN
-
-
-def _is_sum_kind[kind: Int]() -> Bool:
-    return kind == _NODE or kind == _CHOICE or kind == _SUM
+        return .optional
+    return .plain
 
 
 def _cases[S: AnyType]() -> Int:
     """How many cases a subject of type `S` distinguishes."""
-    comptime kind = _kind[S]()
-    comptime if _is_sum_kind[kind]():
-        return downcast[S, SumView].Cases.count
-    elif kind == _OPTIONAL:
-        return 2
-    return 1
+    comptime match _kind[S]():
+        case .sum:
+            return downcast[S, SumView].Cases.count
+        case .optional:
+            return 2
+        case .plain | .context:
+            return 1
 
 
-def _selects[S: AnyType, A: AnyType]() -> Int:
-    """The case a parameter of type `A` takes in a subject of type `S`: an index, `_ANY` or `_NONE`."""
+def _selects[S: AnyType, A: AnyType]() -> _Selection:
+    """Classify the borrow a clause parameter requests at compile time."""
     comptime kind = _kind[S]()
-    comptime if _is_sum_kind[kind]():
-        comptime if A == S:
-            return _ANY
+    comptime if kind == .context:
+        comptime if A == downcast[S, _ContextType].Of:
+            return .whole()
+    elif S == Optional[NoneType]:
+        # The present and empty cases would both bind NoneType.
+        return .invalid()
+    elif A == S:
+        return .whole()
+    elif kind == .sum:
         comptime k = _index[downcast[S, SumView].Cases, A]()
         comptime if k >= 0:
-            return k
-        return _NONE
-    elif kind == _OPTIONAL:
-        comptime if A == S:
-            return _ANY
-        elif A == NoneType:
-            return 1
+            return .one(k)
+    elif kind == .optional:
+        comptime if A == NoneType:
+            return .one(_EMPTY)
         elif S == Optional[A]:
-            return 0
-        return _NONE
-    elif kind == _CONTEXT:
-        comptime if A == downcast[S, _ContextType].Of:
-            return _ANY
-        return _NONE
-    comptime if A == S:
-        return _ANY
-    return _NONE
+            return .one(_PRESENT)
+    return .invalid()
 
 
 def _accepts[S: AnyType, A: AnyType]() -> Bool:
-    """Whether `A` is a parameter type for a subject of type `S`."""
-    comptime if _kind[S]() == _OPTIONAL:
-        comptime if S == Optional[NoneType]:
+    comptime match _selects[S, A]():
+        case .invalid():
             return False
-    return _selects[S, A]() != _NONE
+        case .whole() | .one(_):
+            return True
 
 
 def _expected[S: AnyType]() -> String:
     """The parameter types a subject of type `S` accepts, for a diagnostic."""
-    comptime kind = _kind[S]()
-    comptime if kind == _NODE:
-        return "a constructor as stored, or the whole Node type"
-    elif kind == _CHOICE:
-        return "a constructor of its data type, or its whole type"
-    elif kind == _SUM:
-        return "a constructor of its sum type, or its whole type"
-    elif kind == _OPTIONAL:
-        return "the type of a present value, NoneType for an absent one, or the whole Optional"
-    elif kind == _CONTEXT:
-        return "the context's type"
-    return "the subject's type"
+    comptime match _kind[S]():
+        case .sum:
+            comptime if conforms_to(S, _NodeType):
+                return "a constructor as stored, or the whole Node type"
+            elif conforms_to(S, _ChoiceType):
+                return "a constructor of its data type, or its whole type"
+            return "a constructor of its sum type, or its whole type"
+        case .optional:
+            return "the type of a present value, NoneType for an absent one, or the whole Optional"
+        case .context:
+            return "the context's type"
+        case .plain:
+            return "the subject's type"
 
 
-def _hits[S: AnyType, A: AnyType, index: Int]() -> Bool:
-    """Whether a parameter of type `A` applies to case `index` of a subject of type `S`."""
-    comptime k = _selects[S, A]()
-    return k == _ANY or k == index
+@always_inline
+def _hits[S: AnyType, A: AnyType](index: Int) -> Bool:
+    """Use the same test for compile-time coverage and the live subject tag."""
+    comptime match _selects[S, A]():
+        case .whole():
+            return True
+        case .one(k):
+            return k == index
+        case .invalid():
+            return False
 
 
 @always_inline
 def _subject_tag[S: AnyType](subject: S) -> Int:
-    """Hoist a sum subject's active tag once before inline clause dispatch."""
-    comptime kind = _kind[S]()
-    comptime if _is_sum_kind[kind]():
-        return rebind[downcast[S, SumView]](subject).tag()
-    return 0
-
-
-@always_inline
-def _applies_tag[S: AnyType, A: AnyType](subject: S, tag: Int) -> Bool:
-    comptime k = _selects[S, A]()
-    comptime kind = _kind[S]()
-    comptime if k == _ANY:
-        return True
-    elif _is_sum_kind[kind]():
-        return tag == k
-    else:
-        var present = Bool(rebind[downcast[S, Boolable]](subject))
-        return present if k == 0 else not present
+    """Read a subject's active tag once before inline clause dispatch."""
+    comptime match _kind[S]():
+        case .sum:
+            return rebind[downcast[S, SumView]](subject).tag()
+        case .optional:
+            return _PRESENT if Bool(rebind[downcast[S, Boolable]](subject)) else _EMPTY
+        case _:
+            return 0
 
 
 @always_inline
 def _view[S: AnyType, A: AnyType](subject: S, none: Pointer[NoneType, ImmUntrackedOrigin]) -> Pointer[A, ImmUntrackedOrigin]:
-    """The clause argument for one subject: a stored constructor or value, or the subject itself."""
-    comptime k = _selects[S, A]()
-    comptime kind = _kind[S]()
-    comptime if kind == _CONTEXT:
-        return rebind[Pointer[A, ImmUntrackedOrigin]](rebind[_Context[A]](subject).value)
-    elif k == _ANY:
-        return Pointer(to=rebind[A](subject)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
-    elif _is_sum_kind[kind]():
-        ref stored = rebind[downcast[S, SumView]](subject).get[k]()
-        return Pointer(to=rebind[A](stored)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
-    elif k == 0:
-        ref present = rebind[Optional[A]](subject).unsafe_value()
-        return Pointer(to=present).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
-    else:
-        return rebind[Pointer[A, ImmUntrackedOrigin]](none)
+    """Borrow the subject or the selected payload for an admitted clause."""
+    comptime match _selects[S, A]():
+        case .whole():
+            comptime if _kind[S]() == .context:
+                return rebind[Pointer[A, ImmUntrackedOrigin]](rebind[_Context[A]](subject).value)
+            else:
+                return Pointer(to=rebind[A](subject)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+        case .one(k):
+            comptime if _kind[S]() == .sum:
+                ref stored = rebind[downcast[S, SumView]](subject).get[k]()
+                return Pointer(to=rebind[A](stored)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+            elif k == _PRESENT:
+                ref present = rebind[Optional[A]](subject).unsafe_value()
+                return Pointer(to=present).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+            else:
+                return rebind[Pointer[A, ImmUntrackedOrigin]](none)
+        case .invalid():
+            comptime assert False, "fp.match: invalid parameter reached inline dispatch"
 
 
 def _case_name[S: AnyType, index: Int]() -> String:
     comptime kind = _kind[S]()
-    comptime if _is_sum_kind[kind]():
+    comptime if kind == .sum:
         return String(reflect[downcast[S, SumView].Cases.Case[index]].base_name())
-    elif kind == _OPTIONAL:
-        return "a present value" if index == 0 else "None"
+    elif kind == .optional:
+        return "a present value" if index == _PRESENT else "None"
     return _name[S]()
 
 
 def _single_case_name[S: AnyType, index: Int]() -> String:
     """A case of a single subject, for a diagnostic."""
     comptime kind = _kind[S]()
-    comptime if _is_sum_kind[kind]():
+    comptime if kind == .sum:
         return "constructor " + _case_name[S, index]()
-    elif kind == _OPTIONAL:
+    elif kind == .optional:
         return _case_name[S, index]()
     return "the subject"
 
@@ -206,31 +206,34 @@ def _single_case_name[S: AnyType, index: Int]() -> String:
 def _subjects[S1: AnyType, S2: AnyType]() -> Int:
     """How many subjects are matched: the first, and the others that are not a context or absent."""
     var count = 1
-    comptime if not (S1 == _Absent) and _kind[S1]() != _CONTEXT:
+    comptime if not (S1 == _Absent) and _kind[S1]() != .context:
         count += 1
-    comptime if not (S2 == _Absent) and _kind[S2]() != _CONTEXT:
+    comptime if not (S2 == _Absent) and _kind[S2]() != .context:
         count += 1
     return count
 
 
 def _position[S: AnyType, p: Int, count: Int]() -> String:
     """Which subject parameter `p` belongs to, for a diagnostic."""
-    comptime if _kind[S]() == _CONTEXT:
+    comptime if _kind[S]() == .context:
         return "the context, of type " + _name[downcast[S, _ContextType].Of]()
     elif count == 1:
         return "the subject, of type " + _name[S]()
     return ("the first" if p == 0 else "the second" if p == 1 else "the third") + " subject, of type " + _name[S]()
 
 
-def _covers[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int, i0: Int, i1: Int, i2: Int]() -> Bool:
+@always_inline
+def _covers[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int](
+    i0: Int, i1: Int, i2: Int
+) -> Bool:
     comptime T = C.Sig[j]
-    return _hits[S0, T.First, i0]() and _hits[S1, T.Second, i1]() and _hits[S2, T.Third, i2]()
+    return _hits[S0, T.First](i0) and _hits[S1, T.Second](i1) and _hits[S2, T.Third](i2)
 
 
 def _settled[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, before: Int, i0: Int, i1: Int, i2: Int]() -> Bool:
     """Whether a clause before `before` that cannot decline covers the combination."""
     comptime for j in range(before):
-        comptime if not _guarded[C, j]() and _covers[C, S0, S1, S2, j, i0, i1, i2]():
+        comptime if not _guarded[C, j]() and _covers[C, S0, S1, S2, j](i0, i1, i2):
             return True
     return False
 
@@ -239,7 +242,7 @@ def _reachable[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int]() -
     comptime for i0 in range(_cases[S0]()):
         comptime for i1 in range(_cases[S1]()):
             comptime for i2 in range(_cases[S2]()):
-                comptime if _covers[C, S0, S1, S2, j, i0, i1, i2]() and not _settled[C, S0, S1, S2, j, i0, i1, i2]():
+                comptime if _covers[C, S0, S1, S2, j](i0, i1, i2) and not _settled[C, S0, S1, S2, j, i0, i1, i2]():
                     return True
     return False
 
@@ -249,9 +252,9 @@ def _uncovered[S0: AnyType, S1: AnyType, S2: AnyType, i0: Int, i1: Int, i2: Int]
     comptime if _subjects[S1, S2]() == 1:
         return "fp.match: " + _single_case_name[S0, i0]() + " has no clause that cannot decline"
     var names = _case_name[S0, i0]()
-    comptime if _kind[S1]() != _CONTEXT:
+    comptime if _kind[S1]() != .context:
         names += ", " + _case_name[S1, i1]()
-    comptime if not (S2 == _Absent) and _kind[S2]() != _CONTEXT:
+    comptime if not (S2 == _Absent) and _kind[S2]() != .context:
         names += ", " + _case_name[S2, i2]()
     return "fp.match: no clause that cannot decline covers (" + names + ")"
 
@@ -282,7 +285,7 @@ def _admit_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S
         comptime assert _accepts[S0, T.First](), (
             "fp.match: clause " + String(j) + " takes " + _name[T.First]() + " for " + _position[S0, 0, count]()
             + "; it takes " + _expected[S0]())
-        comptime if _kind[S1]() == _CONTEXT:
+        comptime if _kind[S1]() == .context:
             comptime assert _accepts[S1, T.Second](), (
                 "fp.match: clause " + String(j) + " takes " + _name[T.Second]() + " as its second parameter; the context is "
                 + _name[downcast[S1, _ContextType].Of]())
@@ -319,7 +322,7 @@ def _guaranteed[C: _ClauseSet, S0: AnyType, S1: AnyType, S2: AnyType, j: Int]() 
         comptime for i1 in range(_cases[S1]()):
             comptime for i2 in range(_cases[S2]()):
                 comptime if not _settled[C, S0, S1, S2, j, i0, i1, i2]():
-                    comptime if not _covers[C, S0, S1, S2, j, i0, i1, i2]():
+                    comptime if not _covers[C, S0, S1, S2, j](i0, i1, i2):
                         return False
     return True
 
@@ -353,7 +356,8 @@ def _run_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S2:
     var tag2 = _subject_tag(c)
     comptime for j in range(C.count):
         comptime T = C.Sig[j]
-        comptime if _guaranteed[C, S0, S1, S2, j]():
+        comptime guaranteed = _guaranteed[C, S0, S1, S2, j]()
+        if guaranteed or _covers[C, S0, S1, S2, j](tag0, tag1, tag2):
             var out = _call_on[C, j, E](clauses, a, b, c)
             comptime if conforms_to(T.Out, _Declinable):
                 var guarded = rebind_var[downcast[T.Out, _Declinable]](out^)
@@ -361,17 +365,4 @@ def _run_inline[C: _ClauseSet, R: Value, E: Value, S0: AnyType, S1: AnyType, S2:
                     return rebind_var[R](guarded^.take())
             else:
                 return rebind_var[R](out^)
-        else:
-            if (
-                _applies_tag[S0, T.First](a, tag0)
-                and _applies_tag[S1, T.Second](b, tag1)
-                and _applies_tag[S2, T.Third](c, tag2)
-            ):
-                var out = _call_on[C, j, E](clauses, a, b, c)
-                comptime if conforms_to(T.Out, _Declinable):
-                    var guarded = rebind_var[downcast[T.Out, _Declinable]](out^)
-                    if guarded.accepted():
-                        return rebind_var[R](guarded^.take())
-                else:
-                    return rebind_var[R](out^)
     abort("fp.match: no clause applies")

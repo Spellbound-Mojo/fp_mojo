@@ -74,7 +74,7 @@ standard output against `docs/examples.json`.
 | Example | What it shows | Where it's explained |
 |---|---|---|
 | `shapes.mojo` | Sum type matched with clauses, guards, context, and pairs | [4. Algebraic data and pattern matching](../tutorial/matching.md) |
-| `traffic_light.mojo` | Multi-subject matching across two and three values | [4. Algebraic data and pattern matching](../tutorial/matching.md#several-values-at-once) |
+| `traffic_light.mojo` | Compare native tuple patterns with guards and multi-subject `fp.match` | [4. Algebraic data and pattern matching](../tutorial/matching.md#several-values-at-once) |
 | `foundations.mojo` | Callbacks, folds, typed errors, and stack-allocated `Choice` | [5. Algebraic data types stored in place](../tutorial/choices.md#store-a-value-in-a-choice) |
 | `optional.mojo` | Exhaustive matching over `Optional` and `Result` with guards | [5. Algebraic data types stored in place](../tutorial/choices.md#match-result-optional-and-controlflow) |
 | `expression.mojo` | Structural recursion, `Next` short-circuiting, and bottom-up `fp.rewrite` | [6. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression) |

@@ -1,6 +1,6 @@
 """A sum type without recursion: clauses, a guard, a context and a pair of values."""
 import fp
-from fp.adt import Data, Cases, Node, Value
+from fp.adt import Data, Cases, Choice, Value
 
 
 @fieldwise_init
@@ -23,7 +23,7 @@ struct Shape(Data):
     comptime Layer[R: Value] = Cases[Circle, Rect, Dot]
 
 
-comptime S = Node[Shape]
+comptime S = Choice[Shape]
 
 
 def area(s: S) -> Float64:
@@ -53,7 +53,7 @@ def scaled_area(s: S, factor: Float64) -> Float64:
 
 def same_kind(a: S, b: S) -> Bool:
     """Two values matched together; the last clause takes every other combination."""
-    return fp.match((a, b),
+    return fp.match((a.copy(), b.copy()),
         lambda (x: Circle, y: Circle) -> Bool: True,
         lambda (x: Rect, y: Rect) -> Bool: True,
         lambda (x: Dot, y: Dot) -> Bool: True,

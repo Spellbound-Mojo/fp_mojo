@@ -18,10 +18,10 @@ or as multi-subject tuples.
 The program prints one line per shape: `a circle 3.0 12.0`,
 `a rectangle 6.0 24.0`, `a square 4.0 16.0` and `something else 0.0 0.0`.
 
-- **Constructors are ordinary structs.** `Circle`, `Rect` and `Dot` are
-  `@fieldwise_init` structs. `Shape` lists them in a `Cases`, and
-  `Node[Shape]` holds one of them. A constructor converts to a `Node`
-  implicitly, so `S(Circle(1.0))` and `var s: S = Dot()` both work.
+- **Constructors are ordinary structs.** `Shape` lists `Circle`, `Rect` and
+  `Dot` in `Cases`. `S` is short for `Choice[Shape]`, which stores one
+  constructor in place. A constructor converts to `S` implicitly, so
+  `S(Circle(1.0))` and `var s: S = Dot()` both work.
 - **A clause's parameter type selects its constructor.** `fp.match(s, ...)`
   calls the clause for the constructor `s` holds and returns its result. Every
   clause returns the same type: `area` returns `3.0` for `Circle(1.0)`.
@@ -62,18 +62,23 @@ the circle's `3.0` becomes `12.0`. The match borrows the context.
 `fp.match((a, b), ...)` matches two values together, and `(a, b, c)` three.
 Each clause takes one parameter per value, and the first clause whose parameters
 all apply is used. In `shapes.mojo`, `same_kind` returns `True` for two
-rectangles and `False` for a circle and a dot.
+rectangles and `False` for a circle and a dot. Building the tuple copies
+the two borrowed shapes explicitly. The match then borrows that tuple.
+
+The next program implements the same traffic light twice. Read `native_step`
+first. A native `enum` names the three lights. A `union` lets the outage
+event carry a code. Compare `step`, where the parameter types select the
+corresponding `Choice` constructors.
 
 <!-- example: docs/examples/traffic_light.mojo -->
 
-`step` combines a light with an event. Starting from red, four ticks give
-`green`, `amber`, `red` and `green`, and its last clause turns an outage into
-`red` in any state. Every combination of constructors must be covered.
+Starting from red, four ticks give `green`, `amber`, `red` and `green`.
+An outage turns any light red. Both implementations cover every pair.
 
-In `report`, the third value is a plain `Int`. A value that is not a `Node`
-takes part as it is, and guards can test it: `report(L(Red()), tick, 5)`
-returns `"red with a queue of 5"` because the guard `n > 3` holds, while a green
-light with a tick and `0` reaches the last clause, `"normal"`.
+In `native_report` and `report`, the third value is the queue length.
+The native `if n > 3` guard and `fp.when` draw the same line. With a red
+light and a tick, three cars give `"normal"` and four give
+`"red with a queue of 4"`. An outage reports its code regardless of the queue.
 
 ## Raise from a clause
 

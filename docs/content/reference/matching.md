@@ -54,8 +54,15 @@ stack:
 
 Match two or three values together by passing a tuple as the first argument.
 Here `step` covers every `(Light, Event)` pair exhaustively, and `report` adds
-an `Int` queue length with a `fp.when` guard:
+an `Int` queue length with an `fp.when` guard. Compare `native_step` and
+`native_report` for the same rules expressed with Mojo tuple patterns.
 
 <!-- example: docs/examples/traffic_light.mojo -->
+
+An ordinary native `enum` or `union` counts as **one whole subject** in
+`fp.match`. A clause can borrow `Change` and use native `match` to read
+`.outage(code)`. A clause taking `Int` cannot select that case directly.
+Use `Choice` when clauses need to select individual constructors through
+`SumView`. See [native sums and ownership](../architecture/mojo-13.md#phase-5-native-sums).
 
 <!-- api: matching -->

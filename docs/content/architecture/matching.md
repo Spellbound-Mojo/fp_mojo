@@ -310,11 +310,23 @@ and the position where its children's results begin on the value stack.
 - A declining `when` clause receives copies, so the results stay for the next
   clause, which evaluates only the fields not evaluated yet.
 
-A subject that is not a `Node`, a tuple of subjects, and any single-`Node` match
-whose admitted clauses neither fold any recursive field nor return `Next` (and
-match stored constructors or the whole `Node` directly) need no traversal loop:
-the clauses are tried in order against each component's case through the inline
-borrowed dispatcher, allocating no frame stack or memo table.
+The inline dispatcher handles tuples and single subjects that need no
+traversal. This includes a single `Node` when the clauses borrow its stored
+constructors or the whole node without folding children or returning `Next`.
+It allocates no frame stack or memo table.
+
+At compile time, `_SubjectKind` classifies a subject as a `SumView`,
+an `Optional`, a borrowed context or a plain value. `Node` and `Choice`
+share the `SumView` path and keep their own diagnostic wording.
+The private `_Selection` union records what each parameter can borrow.
+`.whole()` accepts every case, `.one(i)` selects a constructor or an
+`Optional` case, and `.invalid()` rejects the signature during admission.
+
+The compiler checks reachability and exhaustiveness by running `_covers`
+on the possible combinations of tags. Dispatch reads each sum's tag or
+optional's presence once and uses the same test on the live combination.
+When a clause covers every remaining combination, it skips the tag test.
+A false guard still tries the next clause.
 
 For recursive `Node` matches, the engine lowers statically after admission into
 one of two flat iterative loops:
@@ -396,5 +408,9 @@ matches and rewrites an expression type builds in about 8 seconds at O3.
   subject, and values computed on demand are not provided.
 - A match borrows; it never consumes its subject. Consuming access belongs to
   the types: `Choice.unwrap`, `Result.fold_owned`, `Optional.take`.
-- A native `Variant` is not a subject: a generic function cannot name its
-  alternatives. Declare the type with `Data` and store it in a `Choice`.
+- A bare `Variant` or [native union](mojo-13.md#phase-5-native-sums) is
+  a single case for coverage. A clause borrows the whole value. For
+  selection by constructor type, store the alternatives in a `Choice`.
+- `Optional[NoneType]` would bind `NoneType` for both presence and absence.
+  The matcher rejects this subject even when a clause takes the whole
+  optional.
