@@ -367,12 +367,14 @@ def argument(type_, convention, *, thin=False, known=True):
     return "var " + (f"_NativeOwnedArg[{type_}]" if thin and known else type_)
 
 
-def variants(operands, result="R", *, result_register=None):
+def variants(operands, result="R", *, result_register=None, project_reads=False):
     """Disjoint ABI evidence, retaining inferred parameter positions.
 
     An operation may fix the result ABI without fixing its inferred parameter:
     a Bool predicate cannot satisfy the non-register result alternative. The
     operation still owns result equality and every input convention remains.
+    With project_reads, a known operand supplies the register witness directly
+    so a lambda need not infer its own input before overload selection.
     """
     choices = []
     for op in operands:
@@ -386,9 +388,14 @@ def variants(operands, result="R", *, result_register=None):
                     (op.type, ((op.type, "TrivialRegisterPassable"),), ()),
                 ))
                 continue
-            p = op.read_parameter
-            if not p:
-                raise ValueError("Read operands need a fresh inference parameter")
+            if project_reads:
+                register = (f"downcast[{op.type}, TrivialRegisterPassable]", (),
+                            (f"conforms_to({op.type}, TrivialRegisterPassable)",))
+            else:
+                p = op.read_parameter
+                if not p:
+                    raise ValueError("Read operands need a fresh inference parameter")
+                register = (p, ((p, "TrivialRegisterPassable"),), (f"{p} == {op.type}",))
             choices.append(
                 (
                     (
@@ -396,7 +403,7 @@ def variants(operands, result="R", *, result_register=None):
                         (),
                         (f"not conforms_to({op.type}, TrivialRegisterPassable)",),
                     ),
-                    (p, ((p, "TrivialRegisterPassable"),), (f"{p} == {op.type}",)),
+                    register,
                 )
             )
         elif op.convention == "o" and not op.known:
@@ -525,7 +532,7 @@ def _thin_guard(selected, error):
 
 def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_closure=False,
                library=True, view=True, plain=True, repeatable=False, names=None, result_register=None,
-               thin_guard=_thin_guard):
+               thin_guard=_thin_guard, contextual_result=None):
     """Every form an entry point declares for one callback, and nothing else.
 
     `elements` are the callback's operand types, already known from earlier
@@ -554,6 +561,9 @@ def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_clo
     X, o and the fresh inputs in0, in1, so a surface keeps its public
     parameter names. `result_register` fixes the plain-function result
     bound when the operation fixes the result (a `Bool` predicate).
+    `contextual_result` also offers a pure thin signature with every type
+    supplied by the operation. Keep inferred forms for explicit arguments
+    and borrowed closures, whose origins and signature witnesses must survive.
     """
     names = {"C": "C", "R": "R", "X": "X", "o": "o", **(names or {})}
     C, R, X, o = names["C"], names["R"], names["X"], names["o"]
@@ -596,19 +606,23 @@ def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_clo
         return out
     operands = [Operand(e, convention, read_parameter=names.get(f"read{i}", f"{C}P{i}"))
                 for i, e in enumerate(elements)]
-    for raising in (False, True):
+    signatures = [(False, None), (True, None)]
+    if contextual_result:
+        signatures.append((False, contextual_result))
+    for raising, fixed in signatures:
+        output = fixed or R
         bound = result_register if result_register is not None else (False if raising else None)
-        for abi in variants(operands, R, result_register=bound):
+        for abi in variants(operands, None if fixed else R, result_register=bound, project_reads=bool(fixed)):
             error = X if raising else "Never"
             signature = ("def(" + ", ".join(argument(p, op.convention, thin=True) for p, op in zip(abi.payloads, operands))
-                         + ")" + (f" raises {X}" if raising else "") + f" thin -> {R}")
-            adapter = native_adapter(mode, list(abi.payloads), R, error, f"type_of({arg})", raising)
+                         + ")" + (f" raises {X}" if raising else "") + f" thin -> {output}")
+            adapter = native_adapter(mode, list(abi.payloads), output, error, f"type_of({arg})", raising)
             conditions = tuple(c for c in abi.conditions if not (raising and c == f"not conforms_to({R}, RegisterPassable)"))
             if raising and fixed_error:
                 conditions += (thin_guard(fixed_error, X),)
             out.append(Admission(
                 "thin", raising, tuple(f"{p}: {b}" for p, b in abi.parameters) + ((f"{X}: {MD}",) if raising else ()), (),
-                f"{arg}: {signature}", adapter, f"{adapter}({arg})", tuple(abi.payloads), R, error, conditions))
+                f"{arg}: {signature}", adapter, f"{adapter}({arg})", tuple(abi.payloads), output, error, conditions))
     return out
 
 # Dispatch is separate from admission: the complete native F is already known.

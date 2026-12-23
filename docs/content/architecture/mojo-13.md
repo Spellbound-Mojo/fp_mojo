@@ -8,11 +8,12 @@ stable Mojo 1.3.0 (`421b1046`).
 |---|---|---|
 | Sum a nonempty list of integers | `iterated(xs^).reduce(lambda a, b: a + b)` | Both inputs and the result |
 | Double an integer | `pipeline(21).then(lambda (x) -> Int: x * 2).get()` | The input |
-| Keep positive integers | `iterated(xs^).filter(lambda x: x > 0).to_list()` | The input and predicate result |
+| Keep positive integers in a list | `pipeline(xs^).filter(lambda x: x > 0).get()` | The input and predicate result |
+| Keep positive integers lazily | `iterated(xs^).filter(lambda x: x > 0).to_list()` | The input and predicate result |
 | Square each integer lazily | `iterated(xs^).map(lambda (x) -> Int: x * x).to_list()` | The input |
 
 Each row stands alone. Import `iterated` from `fp.iteration` and `pipeline`
-from `fp.functions`. The iterator calls consume `xs`, a `List[Int]`.
+from `fp.functions`. Each call that uses `xs` consumes a `List[Int]`.
 When an empty input should give zero, use
 `iterated(xs^).fold_left(lambda a, b: a + b, 0)`.
 Without a seed, `reduce` raises `EmptyReductionError` on empty input.
@@ -59,7 +60,7 @@ provides a baseline. Each new change needs its own evidence.
 | Phase | Work | Completion criterion |
 |---|---|---|
 | 1. [Measure inference](#phase-1-results) | Probe the existing public API with isolated client programs. Compare fully typed, partially typed and inferred lambdas. | A reproducible matrix distinguishes accepted calls, missing type information and unrelated errors across both imports and optimization levels. |
-| 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check eager pipelines separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
+| 2. [Improve callback inference](#phase-2-lazy-iterators) | Use the iterator's element type to infer callback inputs. Check [eager pipelines](#phase-2-eager-pipelines) separately. | Each accepted change preserves existing callers, overload selection, captures, ownership, origins and exact error types. Review any public contract change first. |
 | 3. Modernize examples | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
 | 4. Simplify implementations | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
 | 5. Compare native sums | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
@@ -190,7 +191,7 @@ and a closure signature are needed for each lazy adapter. Adding only a
 closure signature made ordinary named functions ambiguous. Each overload
 delegates to the same free operation, so the iterator still stores the
 original callback and preserves its captures. The fold still borrows its
-step. The free functions, eager pipelines and raising overloads are unchanged.
+step. This change left free functions and raising overloads unchanged.
 
 ### What changed for callers
 
@@ -220,6 +221,51 @@ and precompiled imports at O0 and O3 agreed on all 91 programs. All 240
 test, fixture and example checks passed. The 124 probe checks recorded
 80 successful executions and 44 compiler rejections. The probes measure
 which spellings work, so accepting a new spelling is a useful result.
+
+## Phase 2. Eager pipelines { #phase-2-eager-pipelines }
+
+With `xs = [3, -1, 4]`, `pipeline(xs^).filter(lambda x: x > 0).get()`
+returns `[3, 4]`. On a fresh copy of that input, `filter_not` with the
+same predicate returns `[-1]`. The pipeline knows the element type and
+both operations require a `Bool` result. A mapper can change the result
+type, so keep its return annotation, as in `.map(lambda (x) -> Int: x * x)`.
+
+For an eager predicate that captures a threshold, keep both annotations
+and the capture list, as in `.filter(lambda (x: Int) {imm k} -> Bool: x > k)`.
+On Mojo 1.3.0, fixing the result type on the borrowed closure overload
+prevented a previously valid named closure from compiling. Keeping the
+generic closure signature preserves the borrow and its origin. Raising
+predicates also keep their existing signatures and exact error types.
+
+Mojo checks a lambda before it uses the constraint `R == Bool`. For a
+noncapturing predicate, the generated thin function signatures now
+supply both types directly. The native calling convention requires
+separate signatures for register inputs such as `Int` and memory inputs
+such as `String`. A single conditional input type failed for stored
+function pointers. Both signatures use the existing callback adapter
+and family filtering operation. The family still determines the output
+carrier, evaluation order and construction error.
+
+### Which forms worked?
+
+On December 23, 2026, we repeated the ten eager list programs from
+[Phase 1](#phase-1-results) on High-RAM Colab CPUs with Mojo 1.3.0.
+Source and precompiled imports at O0 and O3 agreed on every program.
+
+| Operation | Before | After | Newly accepted forms |
+|---|---:|---:|---|
+| `filter` | 2/5 | 5/5 | No types, input only or result only |
+| `map` | 2/5 | 2/5 | Unchanged |
+
+The 40 checks produced 28 successful executions and 12 rejections.
+The three rejected `map` forms were the bare lambda, the inputs-only
+lambda and the local binding. All three had the same outcomes in Phase 1.
+
+The same four configurations passed all 404 checks covering 41 test
+programs, 54 rejection fixtures and six documentation examples. The
+regression tests include `filter_not`, register and memory inputs,
+typed captures, explicit type arguments and a lambda returning `Int`
+where the predicate requires `Bool`.
 
 ## Design constraints for later phases
 

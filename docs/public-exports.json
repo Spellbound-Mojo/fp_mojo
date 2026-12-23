@@ -11549,6 +11549,14 @@
      {
       "sha256": "c706d6e931cc5498db07c50434b80b0b94289735fbb959f26fecd49071d34a1a",
       "signature": "def filter[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, predicate: def(P) raises X thin -> R) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True]].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True]].Out, _CommonError[Self.E, X]] where conforms_to(Self.I, Filterable) and P == Self.I.Element[Self.V] and _CommonErrorCompatible[Self.E, X] and R == Bool and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
+     },
+     {
+      "sha256": "36da2412051d1b13144aac30e6a96585e645d4ffe1de1e49833d0c09bec744ad",
+      "signature": "def filter(deinit self, predicate: def(Self.I.Element[Self.V]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False]].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False]].Out, Self.E] where conforms_to(Self.I, Filterable) and not conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
+     },
+     {
+      "sha256": "6eb4602152bc9a7b49d7c41781ac81aba52b9faa5a1e018fd9a6bc012235be28",
+      "signature": "def filter(deinit self, predicate: def(downcast[Self.I.Element[Self.V], TrivialRegisterPassable]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False]].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False]].Out, Self.E] where conforms_to(Self.I, Filterable) and conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
      }
     ],
     "filter_effect": [
@@ -11675,6 +11683,14 @@
      {
       "sha256": "c7853b3ba9ca93c3d2dade9b2fced69448519ef968197b51a895271537cc2cb1",
       "signature": "def filter_not[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, predicate: def(P) raises X thin -> R) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], True].Out, _CommonError[Self.E, X]] where conforms_to(Self.I, Filterable) and P == Self.I.Element[Self.V] and _CommonErrorCompatible[Self.E, X] and R == Bool and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
+     },
+     {
+      "sha256": "eb88d999b95e0b7c1778b896b975009d754d2af069a74639a44b71e43b6eeaf2",
+      "signature": "def filter_not(deinit self, predicate: def(Self.I.Element[Self.V]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], True].Out, Self.E] where conforms_to(Self.I, Filterable) and not conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
+     },
+     {
+      "sha256": "69c938e60ef5546b1dee2ed497fb4eabe6053084986e2ca5c4c30f2b6cb94348",
+      "signature": "def filter_not(deinit self, predicate: def(downcast[Self.I.Element[Self.V], TrivialRegisterPassable]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], True].Out, Self.E] where conforms_to(Self.I, Filterable) and conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):"
      }
     ],
     "find_effect": [

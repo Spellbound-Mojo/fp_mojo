@@ -4464,6 +4464,36 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True]].Out, _CommonError[Self.E, X]](_Filtering[Self.I].filter(_NativeBorrow[P, R, X, type_of(predicate), True](predicate), self.value^))
 
     @always_inline
+    def filter(deinit self, predicate: def(Self.I.Element[Self.V]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False]].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False]].Out, Self.E] where conforms_to(Self.I, Filterable) and not conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
+        """Keep elements for which a noncapturing predicate returns True.
+
+        Args:
+            predicate: A non-raising function that borrows each element. Mojo infers the input and Bool result.
+
+        Returns:
+            A pipeline over the retained elements in the family's filtered carrier.
+
+        Raises:
+            The family's error if it cannot construct the filtered carrier.
+        """
+        return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False]].Out, Self.E](_Filtering[Self.I].filter(_NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False](predicate), self.value^))
+
+    @always_inline
+    def filter(deinit self, predicate: def(downcast[Self.I.Element[Self.V], TrivialRegisterPassable]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False]].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False]].Out, Self.E] where conforms_to(Self.I, Filterable) and conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
+        """Keep elements for which a noncapturing predicate returns True.
+
+        Args:
+            predicate: A non-raising function that borrows each element. Mojo infers the input and Bool result.
+
+        Returns:
+            A pipeline over the retained elements in the family's filtered carrier.
+
+        Raises:
+            The family's error if it cannot construct the filtered carrier.
+        """
+        return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False]].Out, Self.E](_Filtering[Self.I].filter(_NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False](predicate), self.value^))
+
+    @always_inline
     def filter_not[C: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: C) raises FilterContract[_Filtering[Self.I], Self.V, C, True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, C, True].Out, Self.E] where conforms_to(Self.I, Filterable) and C.Payload == Self.I.Element[Self.V] and C.Result == Bool and RepeatableBorrow[C] and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
         """Apply filter_not through the selected family's Filterable capability.
 
@@ -4530,6 +4560,36 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
     def filter_not[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, predicate: def(P) raises X thin -> R) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], True].Out, _CommonError[Self.E, X]] where conforms_to(Self.I, Filterable) and P == Self.I.Element[Self.V] and _CommonErrorCompatible[Self.E, X] and R == Bool and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
         """Apply filter_not through the selected family's Filterable capability."""
         return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], True].Out, _CommonError[Self.E, X]](_filter_with[Self.V, _NativeBorrow[P, R, X, type_of(predicate), True], _Filtering[Self.I], True](_NativeBorrow[P, R, X, type_of(predicate), True](predicate), self.value^))
+
+    @always_inline
+    def filter_not(deinit self, predicate: def(Self.I.Element[Self.V]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], True].Out, Self.E] where conforms_to(Self.I, Filterable) and not conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
+        """Keep elements for which a noncapturing predicate returns False.
+
+        Args:
+            predicate: A non-raising function that borrows each element. Mojo infers the input and Bool result.
+
+        Returns:
+            A pipeline over the retained elements in the family's filtered carrier.
+
+        Raises:
+            The family's error if it cannot construct the filtered carrier.
+        """
+        return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], True].Out, Self.E](_filter_with[Self.V, _NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False], _Filtering[Self.I], True](_NativeBorrow[Self.I.Element[Self.V], Bool, Never, type_of(predicate), False](predicate), self.value^))
+
+    @always_inline
+    def filter_not(deinit self, predicate: def(downcast[Self.I.Element[Self.V], TrivialRegisterPassable]) thin -> Bool) raises FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], True].Error -> Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], True].Out, Self.E] where conforms_to(Self.I, Filterable) and conforms_to(Self.I.Element[Self.V], TrivialRegisterPassable) and conforms_to(_Filtering[Self.I].FilteredFamily, Functor):
+        """Keep elements for which a noncapturing predicate returns False.
+
+        Args:
+            predicate: A non-raising function that borrows each element. Mojo infers the input and Bool result.
+
+        Returns:
+            A pipeline over the retained elements in the family's filtered carrier.
+
+        Raises:
+            The family's error if it cannot construct the filtered carrier.
+        """
+        return Pipeline[downcast[_Filtering[Self.I].FilteredFamily, Functor], FilterContract[_Filtering[Self.I], Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], True].Out, Self.E](_filter_with[Self.V, _NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False], _Filtering[Self.I], True](_NativeBorrow[downcast[Self.I.Element[Self.V], TrivialRegisterPassable], Bool, Never, type_of(predicate), False](predicate), self.value^))
 
     @always_inline
     def flat_map[C: UnaryContract & Movable & Deinitable](deinit self, var function: C) raises BindContract[_Binding[Self.I], Self.V, C].Error -> Pipeline[Self.I, BindContract[_Binding[Self.I], Self.V, C].Out, Self.E] where conforms_to(Self.I, Monad) and C.Arg == Self.I.Element[Self.V] and BindContract[_Binding[Self.I], Self.V, C].FamilyCompatible:

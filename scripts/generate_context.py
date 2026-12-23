@@ -189,7 +189,8 @@ def methods():
             conditions=["Self.E != Never"] if kind == "never" else [ThinError("Self.E", E)] if kind == "thin_raising" else [],
         )
 
-    def native_callbacks(mode, payload, arg, *, second=False, repeatable=False, library=True, result_register=None, view=False):
+    def native_callbacks(mode, payload, arg, *, second=False, repeatable=False, library=True,
+                         result_register=None, view=False, contextual_result=None):
         # Library and shared-view forms keep their selected-context records;
         # closures and plain functions come from the shared callback catalog,
         # with the pipeline's selected error fixed (Self.E and Never).
@@ -202,7 +203,8 @@ def methods():
         names = ({"C": "G", "R": "S", "X": "Y", "o": "q", "read0": "Q", "read1": "Q1"} if second
                  else {"read0": "P", "read1": "P1"})
         for form in admissions(mode, payloads, arg=arg, fixed_error="Self.E", known_closure=True, thin_guard=ThinError,
-                               library=False, view=False, names=names, result_register=result_register):
+                               library=False, view=False, names=names, result_register=result_register,
+                               contextual_result=contextual_result):
             yield dict(
                 params=[*form.parameters, "//", *form.explicit],
                 argument=form.argument,
@@ -1041,17 +1043,18 @@ def methods():
         filtering = name in ("filter", "filter_not")
         mode = "borrow" if filtering else "owned"
         arg = "predicate" if filtering else "function"
-        callbacks = (
-            borrowing_callbacks("Self.I.Element[Self.V]", arg, repeatable=False)
-            if filtering
-            else native_callbacks(mode, "Self.I.Element[Self.V]", arg, view=True)
-        )
+        # Mojo checks lambdas before the R == Bool constraint. Supply Bool
+        # directly for plain predicates. Capturing predicates still need the
+        # generic borrowed signature to preserve their native closure witness.
+        callbacks = native_callbacks(mode, "Self.I.Element[Self.V]", arg, view=True,
+                                     contextual_result="Bool" if filtering else None)
         for cb in callbacks:
             params = cb["params"]
             cbtype = cb["adapter_type"]
             conditions = [f"conforms_to(Self.I, {trait})"] + cb["conditions"]
             if filtering:
-                conditions.append(cb["result"] + " == Bool")
+                if cb["result"] != "Bool":
+                    conditions.append(cb["result"] + " == Bool")
                 if cbtype == "C":
                     conditions.append("RepeatableBorrow[C]")
             contract = None
@@ -1516,7 +1519,10 @@ def documented(source):
             if header[-1].rstrip().endswith(":"):
                 break
         out += header
-        if name in seen or name in ("raising", "get"):
+        # The parameter-free predicate signatures are the entry points for
+        # unannotated lambdas. Document them with the same argument sections.
+        inferred_predicate = name in ("filter", "filter_not") and header[0].lstrip().startswith(f"def {name}(")
+        if (name in seen and not inferred_predicate) or name in ("raising", "get"):
             if name in summaries and (i == len(lines) or not lines[i].lstrip().startswith('"""')):
                 out.append(indent + '"""' + summaries[name] + '"""\n')
             continue
@@ -1533,6 +1539,9 @@ def documented(source):
                     if closing:
                         break
         spec = parse_signature(" ".join(x.strip() for x in header))
+        if inferred_predicate:
+            keep = "True" if name == "filter" else "False"
+            summary = f"Keep elements for which a noncapturing predicate returns {keep}."
         doc = [indent + '"""' + summary + "\n"]
         if spec["parameters"]:
             doc += ["\n" + indent + "Parameters:\n"]
@@ -1551,6 +1560,8 @@ def documented(source):
             doc += ["\n" + indent + "Args:\n"]
             doc += [
                 indent + "    " + a["name"] + ": " + (
+                    "A non-raising function that borrows each element. Mojo infers the input and Bool result."
+                    if inferred_predicate else
                     "The selected branch handler, borrowing its payload for the call."
                     if name == "fold" and a["name"] in ("on_ok", "on_err") else
                     "The replacement, consumed; a single call moves it, while repeated calls require Copyable and copy it."
@@ -1566,7 +1577,8 @@ def documented(source):
             + indent
             + "Returns:\n"
             + indent
-            + ("    An owning fold stage; run(step) returns the target pipeline.\n" if name == "fold_effect" else
+            + ("    A pipeline over the retained elements in the family's filtered carrier.\n" if inferred_predicate else
+               "    An owning fold stage; run(step) returns the target pipeline.\n" if name == "fold_effect" else
                "    The selected handler value, without a pipeline wrapper.\n" if name in ("fold", "fold_owned") else
                "    The moved payload or fallback, without a pipeline wrapper.\n" if name in ("value_or", "get_or", "get_or_else") else
                "    A native Optional containing the moved success, or empty on Err.\n" if name == "to_optional" else
@@ -1579,7 +1591,8 @@ def documented(source):
                 + indent
                 + "Raises:\n"
                 + indent
-                + ("    The stored Result error, retaining its exact type and origins; independent of the selected callback error.\n"
+                + ("    The family's error if it cannot construct the filtered carrier.\n" if inferred_predicate else
+                   "    The stored Result error, retaining its exact type and origins; independent of the selected callback error.\n"
                    if name == "raise_on_err" else "    The exact callback or family error; it never becomes a stored Result error.\n")
             ]
         doc += [indent + '"""\n']

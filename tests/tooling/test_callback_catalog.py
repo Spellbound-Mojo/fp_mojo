@@ -1,4 +1,4 @@
-"""The callback catalog yields exactly the forms Mojo 1.2 requires."""
+"""Check native callback forms and the opt-in lambda inference context."""
 import sys
 import unittest
 from pathlib import Path
@@ -44,6 +44,20 @@ class CallbackCatalogTest(unittest.TestCase):
         self.assertNotIn("not conforms_to(R, RegisterPassable)", raising[0].conditions)
         self.assertIn("_NativeOwnedArg[E]", raising[0].argument)
         self.assertTrue(all(f.type.startswith("NativeUnary[") for f in thin))
+
+    def test_predicate_context_preserves_existing_forms(self):
+        options = dict(arg="predicate", fixed_error="Self.E", known_closure=True)
+        original = admissions("borrow", ["T"], **options)
+        forms = admissions("borrow", ["T"], contextual_result="Bool", **options)
+        self.assertEqual(forms[:-2], original)
+        memory, register = forms[-2:]
+        self.assertEqual(memory.conditions, ("not conforms_to(T, TrivialRegisterPassable)",))
+        self.assertEqual(register.conditions, ("conforms_to(T, TrivialRegisterPassable)",))
+        self.assertEqual(memory.argument, "predicate: def(T) thin -> Bool")
+        self.assertEqual(register.argument, "predicate: def(downcast[T, TrivialRegisterPassable]) thin -> Bool")
+        for form in (memory, register):
+            self.assertEqual((form.kind, form.result, form.error), ("thin", "Bool", "Never"))
+            self.assertFalse(form.parameters or form.explicit or form.raising)
 
 
 if __name__ == "__main__":

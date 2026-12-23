@@ -45,6 +45,14 @@ For list literals, give the element type explicitly:
 whenever you want to transform the entire container or switch families, and
 `.get()` to unwrap the final carrier.
 
+For a `List[Int]`, `pipeline(xs^).filter(lambda x: x > 0).get()` keeps
+positive values. Use `filter_not` with the same predicate to keep zero and
+negative values. Mojo infers both types for a noncapturing, non-raising
+predicate. If you capture a threshold, write
+`.filter(lambda (x: Int) {imm k} -> Bool: x > k)`. See
+[eager lambda inference](../architecture/mojo-13.md#phase-2-eager-pipelines)
+for examples and limits.
+
 **Native errors (`.raising[E]()`):** A raising plain function selects its own
 error type automatically when none is selected yet. Before passing a raising
 **closure**, call `.raising[MyError]()` once at the start of the chain—later
