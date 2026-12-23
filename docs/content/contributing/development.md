@@ -36,6 +36,80 @@ record earlier checkpoints.
 
 ### Stable Mojo 1.3 checkpoint on Linux x86-64
 
+On December 23, 2026, [`9f728b7` on `main`](https://github.com/Spellbound-Mojo/fp_mojo/commit/9f728b7032534c9c2af091bf00d8e973ee5326d4)
+passed **24,470 checks** on two High-RAM Colab CPU hosts with stable Mojo
+1.3.0 (`421b1046`). This freeze covers the [Mojo 1.3 changes](../architecture/mojo-13.md#phase-6-qualification)
+from lambda inference through native sums.
+The [performance comparison](../architecture/performance.md#mojo-13-release-comparison)
+used the [December 22 checkpoint](#december-22-linux-baseline) as its baseline.
+
+Each of the four configurations combines one import route (source or
+precompiled) with one optimization level (O0 or O3). Some programs
+participate in multiple suites. The totals count checks across those
+suites, with additional small-stack runs counted separately.
+
+| Check | Coverage | Passed |
+|---|---|---:|
+| Package builds | Source and precompiled packages, each with an O3 smoke client | 2 |
+| Host programs | 981 tests, 141 examples and 5 benchmark programs per configuration | 4,508 |
+| Compiler rejections | 2,896 fixtures per configuration, each with the expected diagnostic | 11,584 |
+| Native boundaries | 456 positive cases and 1,058 expected rejections per configuration | 6,056 |
+| Example output | 141 programs per configuration on the [work-stealing pool](../architecture/evidence/mojo13-stable-9f728b7-docs-work-stealing-linux.json) and [current thread](../architecture/evidence/mojo13-stable-9f728b7-docs-current-thread-linux.json) | 1,128 |
+| Async runtime | All declared routes for 251 clients | 1,192 |
+
+Both runtime profiles produced identical reviewed output for every example.
+The async run covered [`fiber_churn`](../architecture/evidence/mojo13-stable-9f728b7-async-churn-linux.json)
+and [four timing-sensitive clients](../architecture/evidence/mojo13-stable-9f728b7-async-timing-linux.json)
+on an idle host. The remaining clients ran in
+[group 1](../architecture/evidence/mojo13-stable-9f728b7-async-1-linux.json),
+[group 2](../architecture/evidence/mojo13-stable-9f728b7-async-2-linux.json),
+[group 3](../architecture/evidence/mojo13-stable-9f728b7-async-3-linux.json)
+and [group 4](../architecture/evidence/mojo13-stable-9f728b7-async-4-linux.json).
+All 44 extra runs with a 1 MiB stack passed, including all eight
+`fiber_churn` routes. The [upstream unwinding risk](../architecture/native-boundaries.md#mojo-13-linux-x86-64-o0-frame-pointer-unwinding)
+remains relevant to arbitrary callbacks.
+
+All 79 tooling tests, the generated API check and the strict site build
+also passed. This run covers Linux x86-64. It leaves macOS arm64, GPU
+execution and [sustained load](../architecture/async-qualification.md)
+for separate qualification.
+
+<details markdown="1">
+<summary>Reproduce the checks and verify the reports</summary>
+
+Check out the frozen commit and run `pixi install --locked`. Follow the
+[verification gates](#verification-gates) with the [coverage index](../architecture/mojo-13-qualification.json).
+The index lists the 159 host filters in order, starting at `000`, and the
+SHA-256 digests of all 651 reports. Each filter ran once per configuration.
+The audit checked the union of the filters against the full inventory
+and required exactly one result per program per configuration.
+
+- Build both package formats serially with `--compile-timeout 180`.
+  Point the package routes at the precompiled build.
+- Run `suite` with `--filter` for each listed filter, `--werror --jobs 1`,
+  `--compile-timeout 1800 --run-timeout 600` and up to five concurrent
+  filters. Run `compile-fail` with `--werror --jobs 6`. Repeat each
+  command at `--optimization 0` and `--optimization 3`, once with
+  `--source` and once with `--package <precompiled-build-directory>`.
+- Run `boundaries-test` with seven workers. Run both `docs-test` profiles
+  with six workers and `--compile-timeout 300`. For the async groups,
+  use the clients listed in each linked summary, one worker for the two
+  idle-host runs and six for the other four groups.
+
+The first two async launches lacked Pixi's standard-library paths and
+stopped during precompilation. The reruns used `pixi run --locked` with
+fresh output directories and unchanged limits. The producing checkout
+keeps both attempts and the final bundles in `.cache/mojo13-phase6/`.
+
+| Local file | SHA-256 |
+|---|---|
+| `inputs.sha` | `1507c3065f614b6974c5b042463dac35d8109ccc2d3ea98e5855b4f79f274462` |
+| `coverage.json` | `6cc8840d0d3722474dab9e36820acc61c65db9f4b400b0ff68b513ae3836962b` |
+
+</details>
+
+### December 22 Linux baseline { #december-22-linux-baseline }
+
 On December 22, 2026, the source tree committed as `cb2a175` on `nightly`
 passed **all 24,450 checks** on two High-RAM Colab CPU hosts with Mojo 1.3.0
 (`421b1046`). This includes the [iterator changes](../architecture/performance.md#consumer-driven-iteration-on-december-20-2026)

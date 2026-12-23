@@ -9,9 +9,9 @@ internals behind these boundaries, see
 
 The examples on `main` use **Mojo 1.3.0** (`421b1046`). The
 [Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-covers commit `cb2a175`. All 24,450 checks passed across source and
+covers commit `9f728b7`. All 24,470 checks passed across source and
 precompiled imports, O0 and O3, and both async runtime profiles.
-The [lambda inference checks](../architecture/mojo-13.md) cover later changes.
+This includes the [lambda inference and native sum changes](../architecture/mojo-13.md).
 Qualification for macOS arm64, GPU execution and overnight load remains
 separate.
 

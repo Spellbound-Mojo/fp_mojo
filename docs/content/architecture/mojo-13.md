@@ -54,8 +54,8 @@ the operation or when several callers share it.
 ## Implementation plan
 
 The plan targets [Mojo 1.3.0](https://mojolang.org/releases/v1.3.0/) on
-`main`. The [Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-provides a baseline. Each new change needs its own evidence.
+`main`. The [December 22 Linux checkpoint](../contributing/development.md#december-22-linux-baseline)
+(`cb2a175`) provides the baseline.
 
 | Phase | Work | Completion criterion |
 |---|---|---|
@@ -64,7 +64,7 @@ provides a baseline. Each new change needs its own evidence.
 | 3. [Modernize examples](#phase-3-examples) | Apply the verified forms to the README, quick reference, tutorials and runnable examples. Introduce guards and typed handlers where they clarify control flow. | Reviewed output stays the same. Verify the examples on both runtime profiles and check the rendered site. |
 | 4. [Simplify implementations](#phase-4-implementations) | Check conditional type refinement, tuple ownership, pack expansion and parameter inference in their existing owners. | Remove redundant conversions or overloads only after proving equivalent behavior for borrowed, owned, move-only and raising calls. |
 | 5. [Compare native sums](#phase-5-native-sums) | Compare a small state machine and a payload-bearing sum with the same programs using the existing ADT facilities. Evaluate interoperability separately. | Document when to choose each representation and which guarantees a native alternative can preserve. |
-| 6. Qualify the result | Measure representative build times, code size and run times against the baseline. Freeze the candidate and repeat the [verification gates](../contributing/development.md#verification-gates). | Record the exact inputs, routes, results and any remaining platform limits. Keep sustained-load qualification separate. |
+| 6. [Qualify the result](#phase-6-qualification) | Measure representative build times, code size and run times against the baseline. Freeze the candidate and repeat the [verification gates](../contributing/development.md#verification-gates). | Record the exact inputs, routes, results and any remaining platform limits. Keep sustained-load qualification separate. |
 
 ## Phase 1 results
 
@@ -424,12 +424,31 @@ and O0 or O3 covered 68 test programs, 32 expected compiler rejections
 and eight runnable examples. The public export inventory and generated
 API reference stayed unchanged.
 
-## Design constraints for qualification
+## Phase 6. Qualification { #phase-6-qualification }
+
+All **24,470 checks** passed on Linux x86-64 for
+[`9f728b7`](https://github.com/Spellbound-Mojo/fp_mojo/commit/9f728b7032534c9c2af091bf00d8e973ee5326d4)
+on `main`. This commit includes the first five phases and pins Mojo
+1.3.0 (`421b1046`). The reports and documentation follow the freeze in
+a separate commit.
+
+The [performance comparison](performance.md#mojo-13-release-comparison)
+uses six unchanged clients from the December 22 baseline. Executable
+sizes stayed the same. Median cold build times changed by less than a
+quarter of a second. The runtime measurements showed no consistent regression.
+
+The [Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+records the input hashes, test coverage and remaining limits. For this
+candidate, use the [source checkout](../start/installation.md#work-from-a-checkout).
+Package publication and [overnight qualification](async-qualification.md)
+remain separate steps.
+
+## Follow-up changes
 
 - **Callback signatures.** Locate the native signature and its generator
   before editing an overload. Use the existing invocation and traversal
-  code. A missing inference context at one boundary calls for testing
-  alternative argument or receiver types before proposing new public APIs.
-- **Release metadata.** Before publication, reconcile the package version,
-  branch instructions, compiler pin and supported-platform claims. A
-  compiler upgrade alone does not establish a published package version.
+  code. If a callback lacks inference context, test alternative argument
+  or receiver types before proposing a new public API.
+- **Release metadata.** Before publication, check the package version,
+  branch instructions, compiler pin and supported platforms against the
+  actual release artifact.

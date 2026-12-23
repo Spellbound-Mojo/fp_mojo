@@ -6,7 +6,7 @@ family and native error context up front before matching your callbacks.
 `main` uses **Mojo 1.3.0** (`421b1046`). See the
 [Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
 for qualification results and the [lambda examples](../architecture/mojo-13.md)
-for changes since that checkpoint.
+for the forms supported by this compiler.
 
 ## Migrating from earlier FP Mojo versions
 
@@ -29,8 +29,8 @@ synchronous `fp.effects.IO` programs to `fp.effects.async_runtime`.
 
 The catalog tables below track the reviewed Mojo 1.2.0 baseline qualification
 matrix (Linux x86-64 and macOS arm64, source and precompiled `.mojoc` imports at
-`-O0` and `-O3`). For the current Mojo 1.3.0 Linux x86-64 checkpoint (24,450
-passing checks on `cb2a175`), see
+`-O0` and `-O3`). For the current Mojo 1.3.0 Linux x86-64 checkpoint (24,470
+passing checks on `9f728b7`), see
 [Stable Mojo 1.3 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
 
 <!-- compatibility: current-qualification -->

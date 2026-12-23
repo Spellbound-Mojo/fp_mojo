@@ -10,7 +10,7 @@ cases and both serial O3 performance runs passed on commit `b753ce9`. An
 independent replay of the retained evidence audit also passed. These results
 qualify the tested runtime on Linux x86-64; macOS arm64 is covered by the
 focused source/package suites and a one-hour soak. This evidence does not
-qualify the Mojo 1.3 migration. On `nightly`, the
+qualify the Mojo 1.3 migration. On `main` at `9f728b7`, the
 [Mojo 1.3 Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
 passed all 1,192 checks in `experiments/async-state-machines/qualify.py`
 across source and package imports at O0 and O3, including both supported

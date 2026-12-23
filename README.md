@@ -13,8 +13,9 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 
 > The examples use **Mojo 1.3.0** on `main`. Follow the
 > [source checkout instructions](docs/content/start/installation.md#work-from-a-checkout)
-> to run them. See [Support and limitations](docs/content/guides/status.md)
-> for platform coverage.
+> to run them. The [Mojo 1.3 qualification](docs/content/contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+> covers Linux x86-64 at `9f728b7`. See [Support and limitations](docs/content/guides/status.md)
+> for other targets.
 
 ## A quick taste
 

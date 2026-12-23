@@ -68,6 +68,70 @@ Benchmarks compare against straightforward native code with the same order,
 ownership, copying and error behavior. A parallel reduction is not a fair
 baseline for a sequential fold, nor a borrowing binder for a copying one.
 
+## Mojo 1.3 release comparison { #mojo-13-release-comparison }
+
+The [Mojo 1.3 changes](mojo-13.md#phase-6-qualification) left executable
+size unchanged for all six clients. Median cold build times changed by
+less than 0.25 seconds. Of 40 runtime workloads, 39 had median library times
+within 2% of the previous checkpoint.
+
+On December 23, 2026, the same High-RAM Colab CPU ran the previous
+checkpoint (`cb2a175`) and the candidate (`9f728b7`). Both used Mojo 1.3.0
+(`421b1046`), Linux x86-64, source imports and O3. The client files,
+lockfile and measurement script were byte-identical across the two commits.
+
+| Client | Cold build, previous | Cold build, candidate | Executable bytes, both | `.text` bytes, previous → candidate |
+|---|---:|---:|---:|---:|
+| `bench_control` | 8.21 s | 8.03 s | 158,192 | 72,921 → 72,953 |
+| `bench_fusion` | 10.63 s | 10.87 s | 129,368 | 62,761 → 62,761 |
+| `bench_match` | 9.10 s | 9.25 s | 91,032 | 37,385 → 37,385 |
+| `test_match_inline` | 8.95 s | 9.05 s | 58,272 | 22,201 → 22,201 |
+| `test_composition` | 11.55 s | 11.48 s | 77,920 | 24,329 → 24,329 |
+| `test_partial` | 10.35 s | 10.39 s | 117,200 | 35,113 → 35,113 |
+
+The only change in machine code size was 32 extra bytes in the control
+benchmark. Equal sizes alone cannot establish identical instructions.
+
+### Runtime observations
+
+| Workload | Previous median | Candidate median |
+|---|---:|---:|
+| `scan_list` | 491.7 µs | 494.3 µs |
+| `map_collect` | 746.0 µs | 715.2 µs |
+| `array_find` | 530.5 µs | 538.1 µs |
+| `match_chain` | 49.0 µs | 48.5 µs |
+
+The largest decrease was 4.1% for `map_collect` and the largest increase
+was 1.4% for `array_find`. The run ranges overlapped for both workloads.
+The hand-written `map_collect` loop also ran faster in the candidate
+sample. These observations give no clear evidence of a repeatable speedup
+or slowdown from the library changes.
+
+### Reproduce the comparison
+
+Use the [cold-build runner](../contributing/benchmarks.md#measuring-compile-time)
+on each checkout with a fresh output directory for each round.
+
+```sh
+pixi run --locked measure-compilation --level 3 --threads 2 --timeout 180 --memory-mib 4096 \
+  tests/benchmarks/bench_control.mojo tests/benchmarks/bench_fusion.mojo \
+  tests/benchmarks/bench_match.mojo tests/runtime/test_match_inline.mojo \
+  tests/runtime/test_composition.mojo tests/runtime/test_partial.mojo
+```
+
+Run four rounds serially on an otherwise idle host, alternating which
+checkout goes first. Each build starts with an empty Mojo cache. Take the
+median of the four compile times. Record the file length and the `.text`
+section from `size -A` for each executable.
+
+For runtime measurements, run each of the three benchmark executables
+12 times per commit on one fixed logical CPU, alternating checkout order
+and cycling through the four builds. Each workload checks its result
+against a native loop and reports the median of nine samples. The table
+uses the median of the 12 library observations. The
+[measurements](mojo-13-measurements.json) include all 40 workloads,
+their native controls, build sizes, times and source hashes.
+
 ## Stream fusion plan for Mojo 1.3
 
 The target is a lazy pipeline whose optimized inner loop does the same work
