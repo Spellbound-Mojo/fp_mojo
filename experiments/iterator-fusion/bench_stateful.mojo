@@ -3,6 +3,7 @@
 from std.builtin.rebind import rebind_var
 from std.iter import Iterator
 from std.sys import argv
+from std.sys.defines import get_defined_int
 from std.testing import assert_true
 from bench_algebra import mix, paired
 from bench_fusion import dense
@@ -20,12 +21,12 @@ def before(x: Int) -> Bool:
     return x < 1 << 19
 
 
-def advance(var state: Int, var item: Int) -> Int:
-    return state ^ item
+def advance[shift: Int](var state: Int, var item: Int) -> Int:
+    return state ^ (item >> shift)
 
 
-def project(var state: Int, var item: Int) -> Tuple[Int, Int]:
-    var updated = advance(state, item)
+def project[shift: Int](var state: Int, var item: Int) -> Tuple[Int, Int]:
+    var updated = advance[shift](state, item)
     return (updated, updated >> 3)
 
 
@@ -69,31 +70,31 @@ def prefix[path: Route, take: Bool](n: Int, seed: Int) -> Int:
 
 
 @no_inline
-def snapshots[path: Route](n: Int, seed: Int) -> Int:
+def snapshots[path: Route, shift: Int = 0](n: Int, seed: Int) -> Int:
     comptime if path == .direct:
         var state = seed
         var total = state
         for i in range(n):
-            state = advance(state, mix(i))
+            state = advance[shift](state, mix(i))
             total += state
         return total
     else:
-        return consume[path](iterated(range(n)).map(mix).scan_left(advance, seed))
+        return consume[path](iterated(range(n)).map(mix).scan_left(advance[shift], seed))
 
 
 @no_inline
-def outputs[path: Route](n: Int, seed: Int) -> Int:
+def outputs[path: Route, shift: Int = 0](n: Int, seed: Int) -> Int:
     comptime if path == .direct:
         var total = 0
         var state = seed
         for i in range(n):
             if dense(i):
-                var (next_state, output) = project(state, mix(i))
+                var (next_state, output) = project[shift](state, mix(i))
                 state = next_state
                 total += output
         return total
     else:
-        var scan = iterated(range(n)).filter(dense).map(mix).scan_map(project, seed)
+        var scan = iterated(range(n)).filter(dense).map(mix).scan_map(project[shift], seed)
         return consume[path](scan^)
 
 
@@ -107,7 +108,7 @@ def window[library: Bool](n: Int, seed: Int) -> Int:
         return i < stop
     comptime if library:
         var items = iterated(range(n)).drop_while(early).take_while(inside)
-        return items^.map(mix).scan_map(project, seed).sum()
+        return items^.map(mix).scan_map(project[0], seed).sum()
     else:
         var total = 0
         var state = seed
@@ -118,7 +119,7 @@ def window[library: Bool](n: Int, seed: Int) -> Int:
             dropping = False
             if not inside(i):
                 break
-            var (next_state, output) = project(state, mix(i))
+            var (next_state, output) = project[0](state, mix(i))
             state = next_state
             total += output
         return total
@@ -138,3 +139,8 @@ def main() raises:
     paired[outputs[.direct], outputs[.pulls]]("output_pulls", n)
     paired[snapshots[.direct], snapshots[.wrapped]]("snapshot_free", n)
     paired[outputs[.direct], outputs[.wrapped]]("output_free", n)
+    # Different thin functions with the same signature share the cursor type.
+    # A second manual loop can change inlining in the original two loops.
+    comptime if get_defined_int["FP_SHARED_SCANS", 0]() == 1:
+        paired[snapshots[.direct, 1], snapshots[.pulls, 1]]("shifted_snapshot_pulls", n)
+        paired[outputs[.direct, 1], outputs[.pulls, 1]]("shifted_output_pulls", n)

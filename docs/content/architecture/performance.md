@@ -598,8 +598,8 @@ matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
 
 ### Prefixes and scans on December 23, 2026 { #stateful-traversal }
 
-When summing an `Iter` chain, use `scan.sum()` to let the scan feed
-each output straight to the sum. The [shared traversal](iteration.md#resuming-prefixes-and-scans)
+At `65ef384`, `scan.sum()` let the scan feed each output straight
+to the sum. The [shared traversal](iteration.md#resuming-prefixes-and-scans)
 also lets `take_while` end the source loop at its first rejection and
 `drop_while` stop calling its predicate after the prefix.
 
@@ -628,8 +628,8 @@ executable as the corresponding **after** measurement.
 | `scan_left`, free sum | 10.196 | 6.258 | 0.654 | 10.185 | 6.247 | 0.653 |
 | `scan_map`, free sum | 9.604 | 5.408 | 0.979 | 9.545 | 5.421 | 0.984 |
 
-**Limits.** A manual `for` loop and the free function `sum(scan^)`
-still call `Iter.__next__` on the wrapped scans. Forcing that method
+**Limits at this revision.** A manual `for` loop and the free function
+`sum(scan^)` both called `Iter.__next__` on wrapped scans. Forcing that method
 to inline improved those loops in a separate trial but slowed sparse
 selection and some filtered zip workloads.
 
@@ -651,6 +651,122 @@ direct loop.
 All 616 focused checks passed. They covered 84 runtime, ownership,
 integration and law programs, 63 expected compiler rejections and seven
 examples at O0 and O3 with source and package imports. The full release
+matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
+
+### Free terminals on wrapped scans { #wrapped-scans }
+
+Both `sum(scan^)` and `scan.sum()` use the same accumulator. At
+`65ef384`, the free function received a wrapper that hid the scan's
+ability to feed the sum directly. It asked for one output at a time,
+just like a manual `for` loop. With [conditional forwarding](iteration.md#passing-an-iter-to-a-free-function),
+the free function can use the same source loop as the method.
+
+In the [prefix and scan experiment](../contributing/benchmarks.md#compare-prefixes-and-scans),
+the two ways of summing each scan produced the same optimized instructions
+after accounting for addresses and padding. Neither called `Iter.__next__`.
+
+Median times in **milliseconds** for 1,048,576 inputs follow. The direct
+loop column comes from the updated source build.
+
+| Workload | Source before | Source after | Direct loop | Package before | Package after |
+|---|---:|---:|---:|---:|---:|
+| `scan_left`, free sum | 6.266 | 0.655 | 0.654 | 6.257 | 0.658 |
+| `scan_map`, free sum | 5.414 | 0.820 | 0.802 | 5.442 | 0.820 |
+| `scan_left`, method | 0.653 | 0.650 | 0.657 | 0.652 | 0.650 |
+| `scan_map`, method | 0.816 | 0.942 | 0.809 | 0.818 | 0.932 |
+| `scan_left`, manual pulls | 6.253 | 1.340 | 0.655 | 6.297 | 1.316 |
+| `scan_map`, manual pulls | 5.460 | 1.621 | 0.803 | 5.431 | 1.624 |
+
+**Method timings.** The `scan_map` method slowed by 15% in the combined
+source build. Its instructions stayed the same but the function moved
+from offset `0x1970` to `0x1980`. To check the method in isolation,
+keep only the `scan_map` call to `paired` in `bench_stateful.mojo`.
+All four isolated builds produced byte-identical binaries. Source medians
+were 0.825 ms before and 0.823 ms after. The measurements do not establish
+what caused the combined timing difference.
+
+**Manual iteration.** The `for` loop in this experiment also got faster.
+Once the free sum stopped calling `__next__`, Mojo inlined the remaining
+call. This depends on what else is compiled into the program. In a
+separate check, two manual loops used different scan callbacks with the
+same type. Mojo kept a shared `Iter.__next__` function and called those
+callbacks indirectly in both revisions. The wrapper still delegates
+each manual pull to the underlying iterator.
+
+**Verification.** A High RAM Colab CPU (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran nine rounds on one
+pinned core without concurrent builds. Each round shuffled 16 executables
+across the prefix and scan, selection, fusion and zip benchmarks.
+Nine separate rounds compared the four isolated binaries. All results
+matched the direct loops. The [measurements](wrapped-scan-measurements.json)
+include the timings and checksums. The combined prefix and scan executable's
+text section shrank from 52,037 to 51,285 bytes.
+
+All 656 focused checks passed. They covered 91 runtime, ownership,
+integration and law programs, 63 expected compiler rejections and ten
+examples with both import modes at O0 and O3. The full release matrix
+still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
+
+### Manual loops sharing a scan type { #manual-scans }
+
+The [shared scan experiment](../contributing/benchmarks.md#compare-prefixes-and-scans)
+adds a second manual loop for each scan type. Both loops use thin
+callbacks with the same signature. Before [selective inlining](iteration.md#manual-loops-over-scans),
+Mojo emitted one copy of `Iter.__next__` for each scan type. In the
+`scan_left` loop it called the map and scan callbacks indirectly. The
+`scan_map` loop also called the predicate indirectly.
+
+With inlining enabled for the scan driver, all four manual loops
+compiled without calls. Some work remains in the generated code.
+The snapshot loop checks whether it has emitted the initial value,
+and the filtered scan branches to search for its next input. The
+corresponding direct loops use a counted loop and conditional moves,
+respectively. A callback chosen at runtime can still require an
+indirect call.
+
+The table shows median **milliseconds** for 1,048,576 inputs. Both
+builds include the [wrapped scan change](#wrapped-scans) on top of
+`65ef384`. The direct loop column uses the updated source build.
+The shared build runs the original callbacks and a second pair that
+shift the mapped input right by one bit.
+
+| Manual loop | Source before | Source after | Direct loop | Package before | Package after |
+|---|---:|---:|---:|---:|---:|
+| `scan_left`, single caller | 1.461 | 0.929 | 0.654 | 1.467 | 0.890 |
+| `scan_map`, single caller | 1.658 | 1.010 | 0.766 | 1.637 | 1.013 |
+| `scan_left`, shared | 6.268 | 0.931 | 0.655 | 6.325 | 0.949 |
+| `scan_map`, shared | 5.408 | 1.012 | 0.802 | 5.455 | 0.999 |
+| `scan_left`, shared, shifted | 6.275 | 0.919 | 0.656 | 6.283 | 0.911 |
+| `scan_map`, shared, shifted | 5.514 | 1.008 | 0.842 | 5.474 | 1.008 |
+
+Adding a second caller now changes the original source timings by
+less than 1%. In the shared build, the original manual loops still
+take 42% and 26% longer than the corresponding direct loops.
+`sum(scan^)` took 0.656 and 0.819 ms. The `scan_map` method timing
+rose from 0.852 to 0.937 ms in the shared build and fell from 0.937
+to 0.855 ms in the single-caller build. Its instructions were unchanged
+in both comparisons.
+
+**Why limit inlining to scans?** Five preliminary rounds compared three
+policies on the same core. Forcing every `Iter.__next__` to inline slowed
+both of the following controls. The table shows median milliseconds
+for source imports.
+
+| Workload | Automatic | Scans only | All iterators |
+|---|---:|---:|---:|
+| Sparse `filter_map`, sum | 0.703 | 0.703 | 1.045 |
+| Dense left, sparse right, manual pulls | 0.747 | 0.762 | 1.252 |
+
+**Verification.** A High RAM Colab CPU (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran nine shuffled rounds
+of 20 executables on one pinned core without concurrent builds.
+The [measurements](manual-scan-measurements.json) include the timings,
+checksums and code sizes for both scan builds, selection, fusion and zip.
+The shared executable's text section shrank from 57,397 to 56,437 bytes.
+
+All benchmark results matched their direct loops. Both scan builds
+also passed with 0, 1 and 4,097 inputs. All 656 focused checks passed
+across source and package imports at O0 and O3. The full release
 matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
 
 ## Control loop plan for Mojo 1.3

@@ -218849,7 +218849,7 @@
      "name": "IteratorOwnedType"
     }
    ],
-   "description": "Start a chain with `iterated(source)`. The wrapper stores only the native\niterator and preserves its current position and embedded origins. Methods\nuse the same implementations and contracts as the free functions.",
+   "description": "Start a chain with `iterated(source)`. The wrapper stores only the native\niterator and preserves its current position and embedded origins. Methods\nuse the same implementations and contracts as the free functions.\nA free terminal such as `sum(items^)` can consume the underlying\npipeline directly, just like `items^.sum()`.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -230821,11 +230821,13 @@
     }
    ],
    "provider": "iteration/chaining",
-   "signature": "struct Iter[I: Iterator](Iterator, IterableOwned)",
+   "signature": "struct Iter[I: Iterator](Iterator, IterableOwned, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable))",
    "summary": "A native iterator with consuming transformation and terminal methods.",
    "traits": [
     "IterableOwned",
-    "Iterator"
+    "Iterator",
+    "_Push",
+    "_Resumable"
    ]
   },
   "iteration.MapIterator": {

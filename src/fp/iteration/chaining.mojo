@@ -52,7 +52,7 @@ from fp._internal.errors import _CommonError, _ErrorCompatible
 from fp.callables.protocols import UnaryContract
 from std.builtin.rebind import downcast
 from fp.callables._transforms import _Fill, _Replace, _TupleWith, _ObserveOnce, _ObserveNative
-from fp.iteration.adapters import _Map, _FilterMap
+from fp.iteration.adapters import _Map, _FilterMap, _InlineNext
 from fp.iteration.derived import compact as _derived_compact
 from fp.algebra.instances import ListFamily
 from fp.algebra.collections import _SourceFamily, _UnrecognizedCarrier, _CanonicalEffectMonoid
@@ -69,6 +69,7 @@ from std.iter import Iterator, IterableOwned
 from fp.callables.protocols import Unary, Binary, BorrowCallable
 from fp.data.control import ControlFlow
 from fp.iteration._advance import _Source, _source
+from fp.iteration._terminal import _Push, _Resumable, _drive as _drive_source
 from fp.iteration.adapters import (
     MapIterator,
     FilterIterator,
@@ -105,12 +106,14 @@ from fp.algebra._effect_combinators import _SearchStep, _fold_map_effect
 from fp.algebra._admission import _MapCompatible
 
 
-struct Iter[I: Iterator](Iterator, IterableOwned):
+struct Iter[I: Iterator](Iterator, IterableOwned, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable)):
     """A native iterator with consuming transformation and terminal methods.
 
     Start a chain with `iterated(source)`. The wrapper stores only the native
     iterator and preserves its current position and embedded origins. Methods
     use the same implementations and contracts as the free functions.
+    A free terminal such as `sum(items^)` can consume the underlying
+    pipeline directly, just like `items^.sum()`.
 
     Parameters:
         I: The concrete native iterator type, including any borrowed origins.
@@ -130,9 +133,24 @@ struct Iter[I: Iterator](Iterator, IterableOwned):
         """Consume the wrapper without restarting its iterator."""
         return self^
 
+    # Multiple loops can share this method even with different scan callbacks.
+    # Inline those pulls so each loop sees its own callback. Forcing this on
+    # every cursor slows sparse selections and some filtered zip workloads.
+    @inline(.always if conforms_to(Self.I, _InlineNext) else .automatic)
     def __next__(mut self) raises StopIteration -> Self.Element:
         """Advance the underlying native iterator once."""
         return self._iterator.__next__()
+
+    # A free terminal sees this wrapper, while a method passes the cursor
+    # directly. Preserve its capabilities independently: flatten can consume
+    # a whole stream but must keep its inner cursor when a pull can resume.
+    comptime _Output = downcast[Self.I, _Push]._Output if conforms_to(Self.I, _Push) else Never
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool where conforms_to(Self.I, _Push):
+        return _drive_source[Self._Output, Self.I, E, Emit, resume](self._iterator, emit)
 
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         """Return the underlying iterator's remaining length bounds.

@@ -79,7 +79,7 @@ def drop_prefix() raises:
     assert_equal(trace[],[1,2,3])
 
 
-def scan_failure() raises:
+def scan_failure[free: Bool]() raises:
     var inputs = ArcPointer(0)
     var carries = ArcPointer(0)
     var outputs = ArcPointer(0)
@@ -103,7 +103,10 @@ def scan_failure() raises:
     assert_equal(kept.value, 11)
     var failed = False
     try:
-        scan^.for_each(fail)
+        comptime if free:
+            for_each(scan^, fail)
+        else:
+            scan^.for_each(fail)
     except error:
         comptime assert type_of(error) == StopIteration
         failed = True
@@ -361,7 +364,8 @@ def stop_collect(var value: Int) raises StopIteration -> Optional[String]: raise
 
 def main() raises:
     pending_pair()
-    scan_failure()
+    scan_failure[False]()
+    scan_failure[True]()
     drop_prefix()
     mapped()
     terminals()

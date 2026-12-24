@@ -227,4 +227,21 @@ before the last quarter.
 The first five rows use `.sum()`. Rows ending in `_pulls` use a `for`
 loop, and `_free` passes the wrapped scan to `sum(scan^)`. Each row checks
 the sums during warmup and nine alternating samples, then reports median
-nanoseconds. See the [prefix and scan measurements](../architecture/performance.md#stateful-traversal).
+nanoseconds. Compare the [original prefix and scan measurements](../architecture/performance.md#stateful-traversal)
+with the [wrapped scan results](../architecture/performance.md#wrapped-scans).
+
+To measure two manual loops sharing a scan type, build the same program
+with `FP_SHARED_SCANS` enabled.
+
+```sh
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  -D FP_SHARED_SCANS=1 experiments/iterator-fusion/bench_stateful.mojo \
+  -o .cache/shared-scans
+taskset -c 0 .cache/shared-scans
+```
+
+The two extra rows use callbacks that shift each mapped input right by
+one bit before combining it with the carry. Their signatures match the
+original callbacks. Compare `snapshot_pulls` and `output_pulls` across
+the two builds to see how adding another caller affects the original
+loops. See the [manual scan results](../architecture/performance.md#manual-scans).

@@ -1,5 +1,7 @@
 """Native forwarding, lazy prefix scheduling and consuming terminal contracts."""
 from fp.iteration import iterated, zip_with, map_with_index, take_while, drop_while
+from fp.iteration import filter, sum as total_of
+from fp.iteration._terminal import _Push, _Resumable
 from std.testing import assert_equal
 from algebra_support.alignment import i4_done
 
@@ -31,6 +33,7 @@ def main() raises:
     resume_selection()
     resume_zip()
     resume_prefix_scan()
+    wrapped_traversal()
     captured()
     reductions()
     bounds()
@@ -174,6 +177,41 @@ def resume_prefix_scan() raises:
     i4_done(short)
     assert_equal(short^.sum(), 0)
     assert_equal(trace[], [102, 103])
+
+
+def wrapped_traversal() raises:
+    var trace = ArcPointer(List[Int]())
+    var source = iterated(I12TraceSource(1, 5, 1, trace))
+    comptime assert not conforms_to(type_of(source), _Push)
+    assert_equal(next(source), 1)
+    assert_equal(total_of(source^), 9)
+    assert_equal(trace[], [101, 102, 103, 104, 105])
+
+    trace[].clear()
+    var scan = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(pair, 10)
+    comptime assert conforms_to(type_of(scan), _Resumable)
+    # A free adapter keeps the wrapper. Resume after a rejected snapshot,
+    # then hand the remaining scan to a free terminal without restarting it.
+    var selected = filter(iterated(scan^), odd)
+    assert_equal(next(selected), 11)
+    assert_equal(trace[], [101])
+    assert_equal(total_of(selected^), 13)
+    assert_equal(trace[], [101, 102, 103, 104, 105])
+
+    var direct = iterated(range(1, 4)).scan_left(pair, 5)
+    assert_equal(next(direct), 5)
+    assert_equal(total_of(direct^), 6 + 8 + 11)
+
+    # Flatten can stream a terminal but must retain an unfinished inner
+    # iterator when a free filter pauses after its first match.
+    var groups: List[List[Int]] = [[1, 2, 3, 5], [], [7]]
+    var flat = iterated(groups^).flatten()
+    comptime assert conforms_to(type_of(flat), _Push)
+    comptime assert not conforms_to(type_of(flat), _Resumable)
+    var odds = filter(flat^, odd)
+    assert_equal(next(odds), 1)
+    assert_equal(next(odds), 3)
+    assert_equal(total_of(odds^), 12)
 
 
 def traces() raises:

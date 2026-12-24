@@ -43,6 +43,11 @@ error handling and cleanup therefore have the same owners as free-function
 calls. `collect_list()` delegates to `to_list()`, which calls the free
 `collect_list`.
 
+For a chain such as `items = iterated(xs).map(f).scan_left(add, 0)`,
+`sum(items^)` and `items^.sum()` can use the same scan loop. Both
+start at the current position. If you already pulled the initial
+snapshot, neither sum includes it again.
+
 `Iter` conforms to both native `Iterator` and `IterableOwned`. It can enter
 standard consuming adapters such as `enumerate`, `zip` and `chain`; their
 results can enter `iterated` to regain method syntax. The wrapper introduces
@@ -278,6 +283,42 @@ inner item also stops the outer traversal. A partially consumed adapter
 finishes its current inner source first. Subsequent inner sources can
 feed the same consumer directly, without storing each new cursor in the
 adapter between calls.
+
+### Passing an Iter to a free function
+
+A terminal method passes the stored iterator to the driver. A free
+function receives the whole `Iter[I]`. The wrapper forwards the
+traversal request to the same driver with the stored iterator, preserving
+the consumer's error type and whether it needs to resume later.
+
+The two conditional conformances on `Iter` reflect what `I` supports.
+
+| Stored iterator | What the driver can do through `Iter` |
+|---|---|
+| Native iterator with neither private trait | Pull with `__next__` at its current position |
+| `_Push` only, such as `flatten` | Feed a consuming terminal directly, but use `__next__` when a search can pause inside an inner source |
+| `_Resumable`, such as a scan | Forward both consuming and resumable requests |
+
+For example, `filter(flat^, odd)` may pause after the first match in
+a list. The next search must still see the rest of that list. Preserving
+the distinction between the two traits lets a later terminal drain the
+remaining items without losing that position. A native `for` loop
+continues to call `__next__`.
+
+### Manual loops over scans
+
+Two loops can use different callbacks but share the same `Iter` type.
+For example, two thin functions that take a pair of integers and return
+an integer have the same type. If both loops call a shared copy of
+`Iter.__next__`, that function must load the callback from the iterator
+on each step.
+
+`_ScanDriver` marks both `scan_left` and `scan_map` with the private
+`_InlineNext` trait. For these cursors, `Iter` asks Mojo to inline
+`__next__` so that the compiler can see the callback chosen by each
+loop. The same scan driver still advances the source, updates the
+carry and yields the output. Other iterators keep automatic inlining.
+See the [measurements for shared scan types](performance.md#manual-scans).
 
 ### Resuming after a match
 

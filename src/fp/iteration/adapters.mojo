@@ -416,9 +416,14 @@ def flat_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Dein
     return flatten(mapped^)
 
 
+trait _InlineNext(_Resumable):
+    """Resumable cursors whose stored callbacks benefit from inlining Iter.__next__."""
+    ...
+
+
 struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable,
                    I: Iterator, F: Movable & Deinitable, initial_snapshot: Bool,
-                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _Resumable):
+                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _InlineNext):
     comptime Element = Self.Y
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
