@@ -141,3 +141,45 @@ When reporting a benchmark, record the compiler build, optimization flags,
 operating system and architecture, data sizes, warm-up policy, repetitions and
 dispersion, and compare against native code with the same order, ownership,
 copying and error behavior.
+
+### Isolate the cost of filtered zip
+
+Use `experiments/iterator-fusion/bench_zip.mojo` to compare five ways of
+consuming the same pairs. Run the full experiment first, then build just
+one case and one route to check how sharing code affects optimization.
+The experiment reuses the predicates, combiner and median helper from
+`tests/benchmarks`. It runs separately from the release suite.
+
+```sh
+mkdir -p .cache
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  experiments/iterator-fusion/bench_zip.mojo -o .cache/zip-all
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  -D FP_ZIP_CASE=dense_sparse -D FP_ZIP_ROUTE=4 \
+  experiments/iterator-fusion/bench_zip.mojo -o .cache/zip-sum
+taskset -c 0 .cache/zip-all
+taskset -c 0 .cache/zip-sum
+```
+
+On Linux, choose an idle CPU available to your process. To compare a
+precompiled package, replace `-I src` with `-I` and the directory holding
+`fp.mojoc`. Keep `-I tests/benchmarks` in both builds.
+
+| `FP_ZIP_ROUTE` | Timed operation alongside the direct loop |
+|---|---|
+| 0 (default) | All four routes |
+| 1 | Pull each input manually, combine and add |
+| 2 | Pull native zip pairs, combine and add |
+| 3 | Pull `zip_with` results and add |
+| 4 | Consume `zip_with` with `sum()` |
+
+Set `FP_ZIP_CASE` to a row name from the full run. The optional first
+argument sets the input length (default 1,048,576). The second sets the
+offset captured by the predicates (default zero). For instance,
+`.cache/zip-all 4097 37` checks an odd length and a nonzero capture.
+Each row checks equal sums during warmup and ten timed samples, rotating
+the first route. Times are the upper median in nanoseconds. List setup
+and checksum comparisons take place outside the timed region.
+
+See the [filtered zip measurements](../architecture/performance.md#filtered-zip-boundaries)
+for the difference between shared and isolated builds.

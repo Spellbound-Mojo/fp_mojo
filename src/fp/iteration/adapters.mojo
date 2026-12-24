@@ -33,8 +33,9 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
         return True
     # Borrow the disjoint fields separately. Capturing the whole adapter
     # would alias the mutable borrow used to advance its source.
-    def step(var value: T) raises E {ref function, ref forward} -> Bool:
-        return forward(function.value(), value^)
+    ref callback = function.value()
+    def step(var value: T) raises E {ref callback, ref forward} -> Bool:
+        return forward(callback, value^)
     return _drive_source[T, I, E, type_of(step)](source, step)
 
 
@@ -45,7 +46,7 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
             apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
-    Iterator, IterableOwned, _CollectionSize, _Push where conforms_to(I, _Push)
+    Iterator, IterableOwned, _CollectionSize, _Push
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
@@ -151,13 +152,15 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter: source element type must match T"
+        # Borrow the predicate once for the whole search, including rejections.
+        ref predicate = self._function.value()
         while True:
             var item = _next_fused(self.source, self.done)
             var value = rebind_var[Self.T](item^)
             # Share the decision with eager filtering without wrapping an owned
             # native callback in a read-only BorrowCallable. Lazy invocation must
             # retain mutable access to captures (including at O3 on Mojo 1.1).
-            if Self._accepts(self._function.value(), value):
+            if Self._accepts(predicate, value):
                 return value^
 
 def filter[T: Movable & Deinitable, I: Movable & Deinitable, //](

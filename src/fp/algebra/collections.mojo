@@ -10,10 +10,13 @@ from std.builtin.rebind import rebind_var, downcast
 from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
 from std.collections.dict import DictEntry
 from std.iter import IterableOwned
+from std.traits.copyable import is_trivially_copyable
+from std.traits.deinitable import is_trivially_deinitable
 from std.hash import HasherBuilder, DefaultHashBuilder, DefaultComptimeHasher
 from fp._internal.native_collections import _take_entry, _empty_deque_like, _empty_dict_like, _take_string_dict, _string_dict_from_native
 from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary, MutableUnary, BorrowCallable, BinaryContract, ThunkContract
 from fp.callables.invoke import call_repeated, RepeatableUnary
+from fp.callables._receiver import _unary_repeated_as
 from .protocols import Monoid, Functor, RebindingFunctor, Filterable, FunctorFilter, _Accumulate, _map_accumulate, Monad, Traversable, Applicative
 from ._selection import _Select, _Keep
 from .instances import _ListElement, _NativeFamily, IdentityFamily
@@ -67,15 +70,27 @@ struct _ArrayFamily[N: Int](Functor):
     ) raises F.Error -> Self.Mapped[V, F]:
         comptime assert V == Array[F.Arg, Self.N], "map: Array carrier required"
         comptime assert RepeatableUnary[F], "map: the callback must be repeatable"
-        var source = rebind_var[Array[F.Arg, Self.N]](value^)
-        # Moving Mojo 1.3's owning Array iterator destroys its source slots.
-        # Borrow it in place. fill_with calls us once per slot in order and
-        # owns partial-result cleanup if the callback raises.
-        var iterator = iter(source^)
-        def produce(i: Int) raises F.Error {ref iterator, ref f} -> F.Out:
-            var item = _next_optional[F.Arg](iterator)
-            return call_repeated(f, item.unsafe_take())
-        return Array[F.Out, Self.N](fill_with=produce)
+        # Only trivial inputs can be read by index without observable copies
+        # or drops. A non-raising producer selects Array's vectorizable fill.
+        comptime if (
+            F.Error == Never and conforms_to(F.Arg, Copyable)
+            and is_trivially_copyable[F.Arg] and is_trivially_deinitable[F.Arg]
+        ):
+            comptime T = downcast[F.Arg, Copyable & Deinitable]
+            def at(i: Int) {ref value, ref f} -> F.Out:
+                var item = rebind[Array[T, Self.N]](value)[i].copy()
+                return _unary_repeated_as[Never](f, rebind_var[F.Arg](item^))
+            return Array[F.Out, Self.N](fill_with=at)
+        else:
+            # Moving Mojo 1.3's owning Array iterator destroys its source slots.
+            # Borrow it in place. fill_with calls us once per slot in order and
+            # owns partial-result cleanup if the callback raises.
+            var source = rebind_var[Array[F.Arg, Self.N]](value^)
+            var iterator = iter(source^)
+            def produce(i: Int) raises F.Error {ref iterator, ref f} -> F.Out:
+                var item = _next_optional[F.Arg](iterator)
+                return call_repeated(f, item.unsafe_take())
+            return Array[F.Out, Self.N](fill_with=produce)
 
 
 

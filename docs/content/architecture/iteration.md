@@ -264,9 +264,15 @@ including exhaustion recorded by an earlier `next`.
 
 The terminal keeps its accumulator in one Optional while a chain forwards
 items. This lets the captured consumer transfer ownership into a raising
-step. If the step fails, the slot is already empty. Plain maps over native
-sources keep the direct pull loop. Zip retains its left-to-right pull
-order, and external iterators need only implement the native protocol.
+step. If the step fails, the slot is already empty. A map can forward
+directly to the consumer even when its source supplies only `__next__`.
+The driver borrows the stored callback once for that traversal. A search
+after a manual `next` resumes with the same callback and source position.
+
+Zip still pulls from left to right. Each filter borrows its predicate once
+per requested output and uses it for every candidate until acceptance or
+exhaustion. If the right input ends, zip may already have pulled one
+unmatched value from the left.
 
 For `flatten` and `flat_map`, exhaustion of an inner source allows the
 outer traversal to continue. A consumer that stops while processing an
@@ -284,9 +290,10 @@ that need a movable cursor still use a buffer on Mojo 1.3.0, including
 Arrays wrapped in `iterated` before the terminal is selected.
 
 The driver reaches the callback through a typed `Pointer` that carries the
-owner's origin. For borrowed steps, `_consume_borrowed` keeps a single
-non-inlined call around the entire loop. This boundary matters on Mojo
-1.3.0 at O3. Inlining through pointer construction lost writes to an owned
+owner's origin. For a zero-size callback, `_consume_borrowed` lets the
+compiler inline the entire chain. For any other callback it keeps one
+non-inlined call around the loop. This boundary matters on Mojo 1.3.0
+at O3. Inlining through pointer construction lost writes to an owned
 capture when the same predicate passed from `find` to `any` and `all`.
 `tests/ownership/test_terminal_repeated_state.mojo` checks that the next
 call sees the updated state and that each capture is destroyed once.

@@ -31,7 +31,11 @@ def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S
         return rebind[downcast[S, _CollectionSize]](source)._collection_size()
     elif S == List[T] or _array_source[S]():
         return len(rebind[downcast[S, Sized]](source))
-    elif (S == type_of(iter(range(0)))) | (S == _OwnedIterator[List[T]]):
+    elif (
+        (S == type_of(iter(range(0))))
+        | (S == type_of(iter(range(0, 0))))
+        | (S == _OwnedIterator[List[T]])
+    ):
         return rebind[downcast[S, Iterator]](source).bounds()[0]
     else:
         return 0

@@ -36,8 +36,10 @@ succeeds does not terminate.
   `collect_list`, `collect_results`, `fp.control.scan` outputs, `Node` values
   (one allocation each) and the matching loop's frames and slots.
 - For one-to-one output, `_output_list` reserves known input lengths from
-  native Lists, Arrays and recognized cursors. A lazy map forwards the
-  remaining count. Eager `fp.control.scan` supplies its validated step
+  native Lists, Arrays and recognized cursors. These include both
+  `range(stop)` and `range(start, stop)`, which use different native
+  iterators. A lazy map forwards the remaining count, even after a
+  partial traversal. Eager `fp.control.scan` supplies its validated step
   count, including when it has no input. A filter, a potentially failing
   projection or scan step, or an unknown count starts with an empty List.
   The helper never calls an external iterator's `bounds` method.
@@ -168,14 +170,15 @@ elements directly. A consuming terminal can pass its step through a chain
 of filtering and mapping adapters. A rejected input then continues the
 same source loop, with no inner search for the next accepted item. For
 nested iteration the consumer also drives the current inner source to
-exhaustion or early exit. Plain mapping keeps the simpler native pull path.
-Borrowed callback steps keep one call boundary around the loop to preserve
-writes to captured state.
+exhaustion or early exit. Plain maps can pass their results directly to a
+terminal. Borrowed callbacks with storage keep one call boundary around
+the loop to preserve writes to captured state.
 
 Eager mapping and filtering keep their stage order. Interleaving two stages
 can change captured state, the first error and the order of destruction.
 For Array mapping, the native constructor owns destination initialization
-and partial cleanup. The owning source cursor stays in place. Moving it in
+and partial cleanup. A non-raising map can read trivial inputs by index.
+When a map needs the owning source cursor, it stays in place. Moving it in
 a separate three-element probe destroyed each element twice on Mojo 1.3.0
 at both O0 and O3. Folds, predicate searches and linear accumulation
 can borrow the cursor in place when given a raw Array. Array sources that
@@ -295,6 +298,126 @@ and a growth call site. With the relative timings sensitive to the
 executable, eager List mapping keeps the shared collection path. These
 measurements establish the cost for these binaries on this host. They
 do not isolate the cause of the variation.
+
+### Mapping and filtered zip on December 23, 2026
+
+Against `62ba385`, all four workloads ran faster in every round with
+both source and precompiled imports. Filtered zip still took 2.53 times
+as long as the paired native loop in the source build. For search, the
+List control below gives a more useful estimate than the range benchmark.
+
+The unchanged 14-case [fusion benchmark](../contributing/benchmarks.md#runtime-benchmarks)
+ran on one pinned core of a High RAM Colab CPU (AMD EPYC 7B12, Linux
+x86-64, Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`). Each of nine rounds
+shuffled the four executables. Each executable checked the results of
+nine alternating pairs after warmup. No builds ran during timing.
+Times are medians of the nine run medians in **microseconds**. The
+native column uses the revised source build.
+
+| Workload | Source before | Source after | Native | Package before | Package after |
+|---|---:|---:|---:|---:|---:|
+| `map_find` on a range | 621 | 0.030 | 126 | 618 | 0.030 |
+| Search control on a List | 3,633 | 1,973 | 1,648 | 3,633 | 1,978 |
+| `filtered_zip_sum` | 2,081 | 1,292 | 511 | 2,084 | 1,294 |
+| `array_map` | 1,341 | 651 | 516 | 1,355 | 649 |
+| `map_collect` | 361 | 260 | 219 | 367 | 267 |
+
+In `map_find`, the compiler could see both `mix` and the predicate
+through the [terminal driver](iteration.md#terminal-driver). It computed
+the first matching index arithmetically. The optimized library function
+has no loop, so the 30 ns measurement says little about general searches.
+The separate control used a borrowed List of 1,048,576 integers, with
+`-1` in the last slot and nonnegative indices elsewhere. Each timed
+search mapped `mix` and called a non-inlined predicate testing equality
+with `mix(-1)`. Both loops read the List through the last element. The
+library took 46% less time than before and finished within 20% of native.
+
+The filtered zip loop lost both indirect predicate calls while keeping
+native zip's pull order. Array mapping emitted vector multiplies. The
+collector reserved the remaining length of the two-argument range.
+Reversing the 14 cases in a separate source build preserved all four
+improvements over nine more rounds. The original benchmark's `.text`
+section shrank from 62,789 to 62,261 bytes in both import modes.
+
+Among the other cases, `array_sum_by` took about 4% longer in both
+builds. Its native comparison moved similarly and both functions had
+unchanged instructions. In 15 alternating rounds with only the two
+Array terminals, the source median for `array_sum_by` went from 801 to
+797 µs. The `array_find` median rose from 329 to 333 µs in isolation,
+from 328 to 330 µs in the full source build and from 322 to 331 µs in
+the package build.
+
+The focused checks covered 81 test programs, 23 expected compiler
+rejections and ten examples with both import modes at O0 and O3.
+All 456 checks passed. The earlier [release qualification](mojo-13.md#phase-6-qualification)
+covers the previous snapshot.
+
+### Where filtered zip spends time { #filtered-zip-boundaries }
+
+Two costs remain. A filter searches for its next match even when the
+compiler inlines the whole pipeline. When several pipelines share a zip
+iterator type, Mojo can also move advancement into a separate function
+that calls the predicates indirectly. Measure both configurations when
+changing iterator traversal.
+
+The [zip experiment](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip)
+compares a direct loop with four iterator routes. **Isolated** builds
+contain one case and one iterator route alongside its direct loop.
+The **full** build contains all 16 cases and all four routes. Each
+pair of columns below compares the loop and `zip_with(...).sum()` in
+the same executable. Times are in milliseconds for source imports.
+
+| Input | Isolated loop | Isolated sum | Full loop | Full sum |
+|---|---:|---:|---:|---:|
+| Plain ranges without filters | 0.819 | 1.318 | 0.652 | 1.315 |
+| Both filters always accept | 0.819 | 1.756 | 0.655 | 10.484 |
+| Only the right input has a sparse filter | 0.715 | 1.277 | 0.405 | 1.183 |
+| Dense left, sparse right | 0.419 | 1.209 | 0.412 | 2.161 |
+| Sparse left, dense right | 0.748 | 1.316 | 0.746 | 2.167 |
+| Both dense | 1.566 | 2.554 | 1.656 | 9.204 |
+| Both sparse | 1.105 | 2.438 | 1.104 | 4.126 |
+| Dense left, sparse right, captured offset | 0.740 | 1.304 | 0.423 | 1.169 |
+| Ascending Lists, dense left and sparse right | 0.802 | 1.442 | 0.798 | 2.065 |
+| Scrambled Lists, dense left and sparse right | 0.909 | 1.600 | 0.906 | 2.330 |
+
+**Finding the next match.** With a dense left and sparse right, the
+right filter rejects 1,032,193 of 1,048,576 candidates. The isolated
+loop that manually pulls both filtered inputs took 1.359 ms. Native
+zip with explicit addition took 1.207 ms, `zip_with` with explicit
+addition took 1.187 ms and `zip_with(...).sum()` took 1.209 ms. Each
+route had its own build. The manual pulls and the sum both retained
+exhaustion checks and a conditional cursor increment on the rejection
+path. Removing zip alone left this cost in place.
+
+**Sharing zip across callers.** In the full build the dense-left,
+sparse-right sum called a shared `_ZipIterator.__next__` with two
+indirect predicate calls. The isolated sum had no calls in its loop.
+Compiling just the sum route across all inputs also retained the
+indirect calls and took 2.169 ms. In the full build, a predicate that
+captured a runtime offset of zero kept the same selection and eliminated
+the indirect calls. That result depends on the generated code. It
+does not establish a general advantage for captured closures.
+
+**Implication for traversal.** Test a filter that can scan until it
+emits one item and then resume at the next input. Keep the existing
+[terminal driver](iteration.md#terminal-driver) for full consumption.
+Stopping that driver can discard an unfinished inner iterator, so
+restarting it would lose values. Check any proposed change against both
+the isolated rejection loop and the shared zip calls, including dense
+inputs where many pairs reach the combiner.
+
+**Method.** On December 23, 2026, one High RAM Colab CPU (AMD EPYC
+7B12, Linux x86-64, Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran
+62 executables in shuffled order for nine rounds on one pinned core
+with no concurrent builds. Each input above has 1,048,576 integers.
+Dense and sparse filters accept about 3/4 and 1/64 respectively.
+The table reports the median across rounds. For dense left and sparse
+right, the isolated sum ranged from 1.200 to 1.222 ms and the full
+sum from 2.150 to 2.166 ms. Precompiled imports gave medians of
+1.208 and 2.166 ms. The unchanged `bench_fusion` client ran its
+original `filtered_zip_sum` in 1.294 ms from source and 1.292 ms
+from the package. The [measurements](filtered-zip-measurements.json)
+include all rounds, shorter inputs, both import modes and source hashes.
 
 ## Control loop plan for Mojo 1.3
 

@@ -105,6 +105,18 @@ def traces() raises:
     assert_equal(left^.zip_with(right^, pair).sum(), 2)
     assert_equal(trace[], [100, 101, 200, 201, 102, 103, 202, 203])
     trace[].clear()
+    # A terminal must resume a partially pulled map without restarting the
+    # source, copying its callback or looking past the match.
+    var calls = 0
+    def counted(var value: Int) {mut calls} -> Int:
+        calls += 1
+        return value
+    var mapped = iterated(I12TraceSource(1, 6, 1, trace)).map(counted)
+    assert_equal(next(mapped), 1)
+    assert_equal(mapped^.find(odd), Optional(3))
+    assert_equal(calls, 3)
+    assert_equal(trace[], [101, 102, 103])
+    trace[].clear()
     # The first inner source is empty. Stop at the first accepted value
     # without pulling a third outer element.
     def expand(var value: Int) -> type_of(range(0)):
@@ -199,6 +211,15 @@ def reductions() raises:
 
 
 def bounds() raises:
+    # Reserve only the remaining count, even across an element type change.
+    var labels = iterated(range(7, 17)).map(lambda (x) -> String: String(x))
+    assert_equal(next(labels), "7")
+    var rest = labels^.collect_list()
+    assert_equal(rest.capacity(), List[String](capacity=9).capacity())
+    assert_equal(len(rest), 9)
+    assert_equal(rest[0], "8")
+    assert_equal(rest[8], "16")
+    assert_equal(len(iterated(range(7, 3)).collect_list()), 0)
     var trace = ArcPointer(List[Int]())
     var native = iterated(I12TraceSource(1,6,1,trace)).drop(1).take(3).enumerate()
     assert_equal(native.bounds()[0],3)

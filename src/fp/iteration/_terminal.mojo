@@ -7,6 +7,7 @@ Existing state/error/origin clients cover both boundaries.
 """
 
 from std.iter import IterableOwned, Iterator, iter
+from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.data.control import Break, Continue, ControlFlow
 from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional
@@ -128,16 +129,25 @@ def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
     return acc^
 
 
-# Keep the pointer to the caller's callback across a real call boundary.
-# Inlining through its construction loses owned capture writes between
-# successive find/any/all calls on Mojo 1.3 at O3 (test_terminal_repeated_state).
-@inline(.never)
+@inline(.always)
 def _consume_borrowed[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitable,
                       E: AnyType, F: AnyType, o: ImmOrigin,
                       apply: def(var K.Acc, var T, Pointer[F, origin=o]) raises E thin -> K.Acc](
     context: Pointer[F, origin=o], var acc: K.Acc, var iterator: I
 ) raises E -> K.Acc:
-    return _consume[K, T, I, E, Pointer[F, origin=o], apply](context, acc^, iterator^)
+    comptime run = _consume[K, T, I, E, Pointer[F, origin=o], apply]
+    comptime if size_of[F]() == 0:
+        # No stored state. Keep upstream callbacks visible to the optimizer.
+        return run(context, acc^, iterator^)
+    else:
+        # Inlining through pointer construction loses owned capture writes
+        # between find/any/all calls at O3 on 1.3 (test_terminal_repeated_state).
+        @inline(.never)
+        def with_state(
+            callback: Pointer[F, origin=o], var initial: K.Acc, var source: I
+        ) raises E -> K.Acc:
+            return run(callback, initial^, source^)
+        return with_state(context, acc^, iterator^)
 
 
 def _control_step[A: Movable & Deinitable, B: Movable & Deinitable,

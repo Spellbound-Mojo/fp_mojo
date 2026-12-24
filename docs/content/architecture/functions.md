@@ -520,11 +520,17 @@ private adapters specialize on the payload type inferred at that boundary.
 They are implementation dictionaries, not public element-fixed Functor families.
 No reflection into native storage layouts is used for type inference.
 
-Array mapping consumes the input with a local owning cursor. The
+Array mapping consumes the input and constructs the output in index
+order. If the callback cannot raise and the input elements support
+trivial copying and destruction, the producer reads each slot by index.
+This lets Mojo vectorize the non-raising `fill_with` loop. Both paths use
+the same repeatable receiver, including its mutable state.
+
+For all other inputs or a raising callback, the producer moves each
+element from a local owning cursor. The
 [Mojo 1.3 Array constructor](https://github.com/modular/modular/blob/mojo/v1.3.0/Mojo/stdlib/std/collections/array.mojo#L544-L594)
-calls the producer in index order and destroys the initialized prefix on
-failure. Each call moves the next input into the same repeatable receiver.
-The cursor destroys any remaining inputs. Keeping the cursor in place
+destroys the initialized prefix on failure. The cursor destroys any
+remaining inputs. Keeping the cursor in place
 avoids both intermediate lists and the premature destruction observed
 when moving the native owning Array iterator. Drop-count tests cover
 success and partial failure.
