@@ -96,6 +96,7 @@ nav:
       - Callables and invocation: architecture/callables.md
       - Functions and partial application: architecture/functions.md
       - Iteration: architecture/iteration.md
+      - Array fusion and GPU compatibility plan: architecture/array-fusion.md
       - Result, Optional and ControlFlow: architecture/data.md
       - Algebraic data and matching: architecture/matching.md
       - Algebra and effects: architecture/algebra.md

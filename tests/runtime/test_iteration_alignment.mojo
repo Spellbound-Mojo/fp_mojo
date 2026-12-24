@@ -1,5 +1,6 @@
 """Alignment preserves side tags, pull order, origins and owned payloads."""
 from fp.iteration import align, align_with, pad_zip, iterated, AlignWithIterator
+from fp.iteration._advance import _remaining_count
 from fp.data import Ior, Left, Right, Both
 from fp.callables import MutableUnary
 from algebra_support.alignment import I4Source, i4_done, i4_total
@@ -38,6 +39,7 @@ def tags() raises:
             assert_equal(values.bounds()[0], max(left_size,right_size))
             assert_equal(values.bounds()[1].value(), max(left_size,right_size))
             for index in range(max(left_size,right_size)):
+                assert_equal(_remaining_count(values), Optional(max(left_size, right_size) - index))
                 var item = next(values)
                 if index < left_size and index < right_size:
                     assert_equal(item.isa[Both[Int,Int]](), True)
@@ -50,10 +52,17 @@ def tags() raises:
                     assert_equal(item.isa[Right[Int]](), True)
                     assert_equal(item[Right[Int]].value, index+10)
             i4_done(values)
+            assert_equal(_remaining_count(values), Optional(0))
             assert_equal(values.bounds()[1].value(),0)
     assert_equal(iterated(count()).align_with(range(2),i4_total).take(4).to_list(),[0,2,2,3])
     var unknown=align(count(),range(1))
+    assert_equal(_remaining_count(unknown), Optional[Int]())
     assert_equal(Bool(unknown.bounds()[1]),False)
+
+    # An unknown side becomes exactly empty when its first pull fails.
+    var tail = align(empty[Int](), range(3))
+    _ = next(tail)
+    assert_equal(_remaining_count(tail), Optional(2))
 
 
 def traces() raises:

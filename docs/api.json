@@ -230821,12 +230821,13 @@
     }
    ],
    "provider": "iteration/chaining",
-   "signature": "struct Iter[I: Iterator](Iterator, IterableOwned, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable))",
+   "signature": "struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable))",
    "summary": "A native iterator with consuming transformation and terminal methods.",
    "traits": [
     "IterableOwned",
     "Iterator",
     "_Push",
+    "_Remaining",
     "_Resumable"
    ]
   },

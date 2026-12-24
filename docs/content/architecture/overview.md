@@ -11,6 +11,10 @@ storage, iteration and error propagation to their respective owners. This page
 maps those dependencies; the [design principles](principles.md) explain the
 rules behind them.
 
+The [array fusion and GPU compatibility plan](array-fusion.md) describes
+how indexed computations could share element operations with sequential
+iteration while keeping device execution explicit.
+
 ## Packages
 
 Each public package has an `__init__.mojo` that re-exports its supported names

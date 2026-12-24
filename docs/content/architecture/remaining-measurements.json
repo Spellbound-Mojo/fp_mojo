@@ -1,0 +1,490 @@
+{
+  "date": "2026-12-24",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "host": "High RAM Colab CPU, AMD EPYC 7B12, Linux x86-64",
+  "cpu": 3,
+  "base_commit": "e27601034543c0397d236ceb2223839f3203e39b",
+  "changed_library_sha256": {
+    "src/fp/iteration/_advance.mojo": "2bc01fb2c28c563ea36bcea8c68ca02c01930a6a7720a5ed8d3b627a2a4cb69c",
+    "src/fp/iteration/adapters.mojo": "4dfe003a16a3dd5d3642855cf4dfa842b291529efbfcda15c72b5993180cef6b",
+    "src/fp/iteration/alignment.mojo": "086a11b38f73e85ad4bf2591aacca8abb279ab5f52453c012fc297021112a6fe",
+    "src/fp/iteration/chaining.mojo": "3a15f7211e44bd26ab354f51e3c6a555db594185627c44f8cecf4c783bc1c4c5",
+    "src/fp/iteration/indexed.mojo": "24e15770a645489c9e4ca72c021a12d7f84df2c5f7975263c99ae6731b0335b5",
+    "src/fp/iteration/prefixes.mojo": "94a488460a569399d349941c4fa44757706b8a6db6d553744bb4096368927fb5"
+  },
+  "package_sha256": "3607db277484f8c39d98705b1c1a3d37fa2ee865bf0fe98561d10c9ef22475a7",
+  "benchmarks_sha256": {
+    "experiments/iterator-fusion/bench_remaining.mojo": "c6d0011ae813b26f18bd023b84f118e4b2651729cbeffcc769832789803fad2e",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed"
+  },
+  "device_control": {
+    "host": "High RAM Colab T4, Linux x86-64",
+    "device": "Tesla T4",
+    "api": "cuda",
+    "driver": "580.82.07",
+    "max_core": "26.8.0",
+    "inputs": 65,
+    "lanes": 16,
+    "source_sha256": {
+      "docs/examples/device/core.mojo": "f270de0ba78f5bbd87f15192f4c85cea2359e72c93517d1354fc977aaeadfd4e",
+      "docs/examples/device/host.mojo": "0b1b0039163ecd92fec72d36432e0846399b5711637e72229071df456ff12695",
+      "docs/examples/device/run.mojo": "4100f8cf4cd9c85911d9ca98c673783c49a4b0bd9b15b9449b35b508bb6a56b6"
+    },
+    "host_control_bytes": {
+      "src-O3": 54656,
+      "src-O0": 435024,
+      "pkg-O3": 54656,
+      "pkg-O0": 435024
+    },
+    "gpu_control_bytes": {
+      "src-O3": 105920,
+      "src-O0": 1790552,
+      "pkg-O3": 105920,
+      "pkg-O0": 1790552
+    },
+    "passed": true
+  },
+  "focused_checks": {
+    "programs": [
+      "tests/runtime/test_iteration_expansion.mojo",
+      "tests/runtime/test_iteration_alignment.mojo",
+      "tests/runtime/test_iteration_filtering_captured.mojo",
+      "tests/runtime/test_iteration_scan_map.mojo",
+      "tests/runtime/test_iteration_adapters.mojo",
+      "tests/runtime/test_collection_sources.mojo",
+      "tests/runtime/test_control_flow.mojo",
+      "tests/runtime/test_control_scan_owned.mojo",
+      "tests/runtime/test_iteration_flat_map_captured.mojo",
+      "tests/runtime/test_iteration_scan.mojo",
+      "tests/runtime/test_iteration_filtering_generic.mojo",
+      "tests/runtime/test_iteration_branching.mojo",
+      "tests/runtime/test_terminal_generic_errors.mojo",
+      "tests/integration/test_iteration_expansion_generic.mojo",
+      "tests/integration/test_iterated_errors.mojo",
+      "tests/integration/test_std_iterators.mojo",
+      "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "tests/ownership/test_iterated_ownership.mojo",
+      "tests/ownership/test_iteration_generic_scan.mojo",
+      "tests/ownership/test_iteration_adapters.mojo",
+      "tests/ownership/test_iteration_terminals.mojo",
+      "docs/examples/iteration_expansion.mojo",
+      "docs/examples/iteration_alignment.mojo",
+      "docs/examples/iteration_scan_map.mojo",
+      "docs/examples/iteration_chaining.mojo",
+      "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_once.mojo",
+      "tests/compile_fail/iteration_scan_map_output_origin.mojo",
+      "tests/compile_fail/iterated_consumed.mojo",
+      "tests/compile_fail/iterated_error_type.mojo"
+    ],
+    "imports": [
+      "src",
+      "fp.mojoc"
+    ],
+    "optimization": [
+      0,
+      3
+    ],
+    "passed": 124,
+    "matrix_sha256": "a02ba08a339c9a2b6c97b863683fca2b86787f04247f1861cc533070560fb5ee"
+  },
+  "collection": {
+    "inputs": 1048576,
+    "flags": [
+      "-O3",
+      "--Werror",
+      "-j",
+      "2"
+    ],
+    "rounds": 7,
+    "round_order": "Shuffle baseline, new and pkg in place with Python random.Random(421) each round.",
+    "samples_per_round": 9,
+    "builds_key": {
+      "baseline": "base source",
+      "new": "updated source",
+      "pkg": "updated precompiled package"
+    },
+    "build_ms_fresh_cache": {
+      "baseline": [
+        5331.5,
+        5538.6,
+        5330.8
+      ],
+      "new": [
+        5441.4,
+        5400.8,
+        5309.8
+      ],
+      "pkg": [
+        5133.9,
+        4983.2,
+        5083.0
+      ]
+    },
+    "builds": {
+      "baseline": {
+        "bytes": 102968,
+        "text": 44150,
+        "sha256": "21086b0f98fc127669ad282736bf24a2d04eceb77396213c74220e07c881b5a2"
+      },
+      "new": {
+        "bytes": 103072,
+        "text": 44886,
+        "sha256": "618e458ddd7a236cedf576ad22cd7bcb63be8c6cfa4dab2a46c134b7c4c6fad1"
+      },
+      "pkg": {
+        "bytes": 103072,
+        "text": 44886,
+        "sha256": "618e458ddd7a236cedf576ad22cd7bcb63be8c6cfa4dab2a46c134b7c4c6fad1"
+      }
+    },
+    "medians": {
+      "baseline": {
+        "exact": {
+          "length": 1048577,
+          "capacity": 2097152,
+          "native_ns": 1460040,
+          "library_ns": 15660849
+        },
+        "unknown": {
+          "length": 1048577,
+          "capacity": 2097152,
+          "native_ns": 1470370,
+          "library_ns": 14871428
+        }
+      },
+      "new": {
+        "exact": {
+          "length": 1048577,
+          "capacity": 1048577,
+          "native_ns": 1400740,
+          "library_ns": 11064619
+        },
+        "unknown": {
+          "length": 1048577,
+          "capacity": 2097152,
+          "native_ns": 1471200,
+          "library_ns": 15089609
+        }
+      },
+      "pkg": {
+        "exact": {
+          "length": 1048577,
+          "capacity": 1048577,
+          "native_ns": 1367820,
+          "library_ns": 13492659
+        },
+        "unknown": {
+          "length": 1048577,
+          "capacity": 2097152,
+          "native_ns": 1454150,
+          "library_ns": 17157279
+        }
+      }
+    },
+    "runs": {
+      "baseline": [
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1436210,
+            "library_ns": 15041838
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1448590,
+            "library_ns": 14614178
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1433510,
+            "library_ns": 15677599
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1480370,
+            "library_ns": 15016339
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1442860,
+            "library_ns": 15003489
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 2144520,
+            "library_ns": 17691639
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1869499,
+            "library_ns": 18174838
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 2357989,
+            "library_ns": 17582828
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1524809,
+            "library_ns": 15562048
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1470370,
+            "library_ns": 14680269
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1523900,
+            "library_ns": 15660849
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1464560,
+            "library_ns": 14871428
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1460040,
+            "library_ns": 16034618
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1396040,
+            "library_ns": 14826509
+          }
+        }
+      ],
+      "new": [
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1429690,
+            "library_ns": 11124309
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1452120,
+            "library_ns": 15089609
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1398940,
+            "library_ns": 11064619
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1465520,
+            "library_ns": 14912698
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1518710,
+            "library_ns": 11137800
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1535700,
+            "library_ns": 14961378
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1555030,
+            "library_ns": 11116929
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1833500,
+            "library_ns": 16170848
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1387170,
+            "library_ns": 10947589
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1531400,
+            "library_ns": 15342149
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1400740,
+            "library_ns": 10969849
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1471200,
+            "library_ns": 15583799
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1303780,
+            "library_ns": 10985639
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1386940,
+            "library_ns": 15041998
+          }
+        }
+      ],
+      "pkg": [
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1377360,
+            "library_ns": 14437119
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1453780,
+            "library_ns": 17524118
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1367820,
+            "library_ns": 13878568
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1553220,
+            "library_ns": 17719769
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1351250,
+            "library_ns": 13537209
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1434360,
+            "library_ns": 17157279
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1454239,
+            "library_ns": 12231129
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1615680,
+            "library_ns": 17715828
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1315030,
+            "library_ns": 13492659
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1406240,
+            "library_ns": 16930869
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1394669,
+            "library_ns": 12973409
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1456580,
+            "library_ns": 17044399
+          }
+        },
+        {
+          "exact": {
+            "length": 1048577,
+            "capacity": 1048577,
+            "native_ns": 1354740,
+            "library_ns": 12971858
+          },
+          "unknown": {
+            "length": 1048577,
+            "capacity": 2097152,
+            "native_ns": 1454150,
+            "library_ns": 17094438
+          }
+        }
+      ]
+    }
+  }
+}

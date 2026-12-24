@@ -6,14 +6,14 @@ from fp.callables.protocols import BinaryContract
 from fp.callables._views import _BinaryViewable
 from fp.callables._receiver import _SharedBinaryRef
 from fp.callables.invoke import RepeatableBinary
-from ._advance import _Source, _next_optional, _source
+from ._advance import _Source, _next_optional, _source, _Remaining, _remaining_count
 from ._native import _OwnedSource
 from .adapters import _Map
 from ._callbacks import _apply_lazy_pair, _IndexedBinary
 
 
 @fieldwise_init
-struct _Pairs[I: Iterator, J: Iterator](Iterator):
+struct _Pairs[I: Iterator, J: Iterator](Iterator, _Remaining):
     """Keep both pulls inline when several pipelines share a zip type."""
 
     comptime A = downcast[Self.I.Element, Movable & Deinitable]
@@ -21,6 +21,16 @@ struct _Pairs[I: Iterator, J: Iterator](Iterator):
     comptime Element = Tuple[Self.A, Self.B]
     var left: Self.I
     var right: Self.J
+
+    def _remaining_count(self) -> Optional[Int]:
+        var left = _remaining_count(self.left)
+        var right = _remaining_count(self.right)
+        # Even zero pairs can require an unmatched left pull.
+        if left == Optional(0) or right == Optional(0):
+            return Optional(0)
+        if left and right:
+            return Optional(min(left.value(), right.value()))
+        return None
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:

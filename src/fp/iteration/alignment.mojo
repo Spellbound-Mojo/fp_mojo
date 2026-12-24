@@ -5,13 +5,21 @@ from fp.data.ior import Ior, _ior_parts, _ior_from_parts
 from fp.callables.protocols import Unary, UnaryContract
 from fp.callables._views import _UnaryViewable
 from fp.callables.invoke import RepeatableUnary
-from ._advance import _Source, _source, _next_optional_fused
+from ._advance import _Source, _source, _next_optional_fused, _Remaining, _remaining_count
 from ._callbacks import _LazyUnary
 from .adapters import _Map
 
 
+def _longer(left: Optional[Int], right: Optional[Int]) -> Optional[Int]:
+    if left and right:
+        return Optional(max(left.value(), right.value()))
+    return None
+
+
 @fieldwise_init
-struct _Align[A: Movable & Deinitable, B: Movable & Deinitable, I: Iterator, J: Iterator](Iterator, IterableOwned):
+struct _Align[A: Movable & Deinitable, B: Movable & Deinitable, I: Iterator, J: Iterator](
+    Iterator, IterableOwned, _Remaining
+):
     comptime Element = Ior[Self.A, Self.B]
     comptime IteratorOwnedType = Self
     var left: Self.I
@@ -25,12 +33,15 @@ struct _Align[A: Movable & Deinitable, B: Movable & Deinitable, I: Iterator, J: 
         var right = _next_optional_fused[Self.B](self.right, self.right_done)
         if not left and not right: raise StopIteration()
         return _ior_from_parts(left^, right^)
+    def _remaining_count(self) -> Optional[Int]:
+        return _longer(
+            _remaining_count(self.left, self.left_done),
+            _remaining_count(self.right, self.right_done),
+        )
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         var left = (0, Optional(0)) if self.left_done else self.left.bounds()
         var right = (0, Optional(0)) if self.right_done else self.right.bounds()
-        var upper = Optional[Int]()
-        if left[1] and right[1]: upper = Optional(max(left[1].value(), right[1].value()))
-        return (max(left[0],right[0]), upper^)
+        return (max(left[0], right[0]), _longer(left[1], right[1]))
 
 
 @fieldwise_init

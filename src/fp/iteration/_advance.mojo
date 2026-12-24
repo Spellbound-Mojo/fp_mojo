@@ -2,6 +2,7 @@
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import rebind_var, downcast
 from std.reflection import reflect
+from std.sys.info import size_of
 
 
 comptime _OwnedIterator[S: Movable & Deinitable] = downcast[S, IterableOwned].IteratorOwnedType
@@ -17,9 +18,9 @@ def _array_source[S: Movable & Deinitable]() -> Bool:
         return reflect[S].name().startswith("std.collections.array.Array[")
 
 
-trait _CollectionSize:
-    """A private allocation hint for one-to-one stages. Zero also means unknown."""
-    def _collection_size(self) -> Int:
+trait _Remaining:
+    """Exact outputs left at this position, or None. Never pull or run user code."""
+    def _remaining_count(self) -> Optional[Int]:
         ...
 
 
@@ -27,18 +28,35 @@ def _unit_range_cursor[I: AnyType]() -> Bool:
     return (I == type_of(iter(range(0)))) | (I == type_of(iter(range(0, 0))))
 
 
-@inline(.always)
-def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S) -> Int:
-    # Consult only native sources with known counts and our own adapters.
-    # User-defined bounds may be estimates or have observable side effects.
-    comptime if conforms_to(S, _CollectionSize):
-        return rebind[downcast[S, _CollectionSize]](source)._collection_size()
-    elif S == List[T] or _array_source[S]():
-        return len(rebind[downcast[S, Sized]](source))
-    elif _unit_range_cursor[S]() or S == _OwnedIterator[List[T]]:
-        return rebind[downcast[S, Iterator]](source).bounds()[0]
+def _exact_native_cursor[I: Iterator]() -> Bool:
+    comptime if conforms_to(I.Element, Movable & Deinitable):
+        comptime T = downcast[I.Element, Movable & Deinitable]
+        return _unit_range_cursor[I]() or I == _OwnedIterator[List[T]]
     else:
-        return 0
+        return False
+
+
+@inline(.always)
+def _remaining_count[I: Iterator](source: I, done: Bool = False) -> Optional[Int]:
+    if done:
+        return Optional(0)
+    comptime if conforms_to(I, _Remaining):
+        return rebind[downcast[I, _Remaining]](source)._remaining_count()
+    elif _exact_native_cursor[I]():
+        # Only these native cursors have pure, exact upper bounds. A range
+        # wider than Int.max saturates its lower bound and has no upper one.
+        return source.bounds()[1]
+    else:
+        return None
+
+
+def _selected_count[I: Iterator](source: I, done: Bool, selecting: Bool = True) -> Optional[Int]:
+    # A predicate can discard any number of items. Once drop_while has
+    # stopped testing, the complete remaining suffix passes through.
+    var count = _remaining_count(source, done)
+    if selecting and count != Optional(0):
+        return None
+    return count
 
 
 def _output_list[T: Movable & Deinitable, U: Movable & Deinitable, E: AnyType,
@@ -46,9 +64,16 @@ def _output_list[T: Movable & Deinitable, U: Movable & Deinitable, E: AnyType,
     # An indexed scan knows its validated count even without an input.
     # A raising step may stop at the first element of a large range.
     comptime if E == Never:
-        return List[U](capacity=count.value() if count else _collection_size[T](source))
-    else:
-        return List[U]()
+        var remaining = count
+        if not remaining:
+            comptime if S == List[T] or _array_source[S]():
+                remaining = len(rebind[downcast[S, Sized]](source))
+            elif conforms_to(S, Iterator):
+                remaining = _remaining_count(rebind[downcast[S, Iterator]](source))
+        # A representable element count can still overflow the byte size.
+        if remaining and remaining.value() <= Int.max // max(1, size_of[U]()):
+            return List[U](capacity=remaining.value())
+    return List[U]()
 
 
 def _buffer_owned[S: Movable & Deinitable](var source: S) -> List[_OwnedElement[S]]:
@@ -60,7 +85,7 @@ def _buffer_owned[S: Movable & Deinitable](var source: S) -> List[_OwnedElement[
     return result^
 
 
-struct _CollectionSource[S: Movable & Deinitable](Iterator, _CollectionSize):
+struct _CollectionSource[S: Movable & Deinitable](Iterator, _Remaining):
     comptime Element = _OwnedElement[Self.S]
     comptime Cursor: Iterator = (
         List[Self.Element].IteratorOwnedType if _array_source[Self.S]() else _OwnedIterator[Self.S]
@@ -76,8 +101,8 @@ struct _CollectionSource[S: Movable & Deinitable](Iterator, _CollectionSize):
     def __next__(mut self) raises StopIteration -> Self.Element:
         return rebind_var[Self.Element](self.cursor.__next__())
 
-    def _collection_size(self) -> Int:
-        return _collection_size[Self.Element](self.cursor)
+    def _remaining_count(self) -> Optional[Int]:
+        return _remaining_count(self.cursor)
 
 
 # A source is a native iterator, used as it is, or an owned collection

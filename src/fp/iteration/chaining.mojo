@@ -68,7 +68,7 @@ from fp.iteration.derived import tap_each as _derived_tap_each
 from std.iter import Iterator, IterableOwned
 from fp.callables.protocols import Unary, Binary, BorrowCallable
 from fp.data.control import ControlFlow
-from fp.iteration._advance import _Source, _source
+from fp.iteration._advance import _Source, _source, _Remaining, _remaining_count
 from fp.iteration._terminal import _Push, _Resumable, _drive as _drive_source
 from fp.iteration.adapters import (
     MapIterator,
@@ -106,7 +106,7 @@ from fp.algebra._effect_combinators import _SearchStep, _fold_map_effect
 from fp.algebra._admission import _MapCompatible
 
 
-struct Iter[I: Iterator](Iterator, IterableOwned, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable)):
+struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where conforms_to(I, _Push), _Resumable where conforms_to(I, _Resumable)):
     """A native iterator with consuming transformation and terminal methods.
 
     Start a chain with `iterated(source)`. The wrapper stores only the native
@@ -151,6 +151,9 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Push where conforms_to(I, _Pu
         mut self, mut emit: Emit
     ) raises E -> Bool where conforms_to(Self.I, _Push):
         return _drive_source[Self._Output, Self.I, E, Emit, resume](self._iterator, emit)
+
+    def _remaining_count(self) -> Optional[Int]:
+        return _remaining_count(self._iterator)
 
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         """Return the underlying iterator's remaining length bounds.

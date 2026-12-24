@@ -1,5 +1,6 @@
 """Lazy carry/output transitions without copying, including generic forwarding."""
 from fp.iteration import iterated, scan_map, ScanMapIterator
+from fp.iteration._advance import _remaining_count
 from fp.callables import MutableBinary, Binary
 from algebra_support.scans import I5Carry, I5Input, I5Output
 from std.iter import Iterator, IterableOwned, next, iter
@@ -98,12 +99,14 @@ def ownership() raises:
         var source=List[I5Input]()
         for i in range(3): source.append(I5Input(i,inputs))
         var values=iterated(source^).scan_map(I5Step(calls,outputs,captures),I5Carry(0,carries))
+        assert_equal(_remaining_count(values), Optional(3))
         assert_equal(calls[],0)
         assert_equal(inputs[],0)
         var kept=List[I5Output]()
         for i in range(take_count):
             kept.append(next(values))
             assert_equal(kept[i].text,"output="+String(i+1))
+        assert_equal(_remaining_count(values), Optional(3 - take_count))
         assert_equal(inputs[],take_count)
         assert_equal(calls[],take_count)
         _=values^

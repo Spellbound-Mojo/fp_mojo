@@ -38,10 +38,13 @@ succeeds does not terminate.
 - For one-to-one output, `_output_list` reserves known input lengths from
   native Lists, Arrays and recognized cursors. These include both
   `range(stop)` and `range(start, stop)`, which use different native
-  iterators. A lazy map forwards the remaining count, even after a
-  partial traversal. Eager `fp.control.scan` supplies its validated step
+  iterators. The [remaining output count](array-fusion.md#remaining-length)
+  passes through `Iter`, lazy maps and scans, even after a partial traversal.
+  `zip_with` uses the shorter input and alignment uses the longer one.
+  Eager `fp.control.scan` supplies its validated step
   count, including when it has no input. A filter, a potentially failing
-  projection or scan step, or an unknown count starts with an empty List.
+  projection or scan step, an unknown count or an unrepresentable byte
+  size starts with an empty List.
   The helper never calls an external iterator's `bounds` method.
 - A match keeps its frames and pending results in standard `List` storage
   instead of the native stack. That is the price of its depth guarantee; the

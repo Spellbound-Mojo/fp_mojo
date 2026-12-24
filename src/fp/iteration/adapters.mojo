@@ -15,7 +15,7 @@ from ._callbacks import _snapshot_step
 from fp.callables._predicates import _filter_decision
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
-from fp.iteration._advance import _next_fused, _Source, _source, _CollectionSize, _collection_size
+from fp.iteration._advance import _next_fused, _Source, _source, _Remaining, _remaining_count, _selected_count
 from fp.iteration._terminal import _drive as _drive_source, _Push, _Resumable, _resume_next, _find, _quantify, _collect_list
 from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _apply_lazy_predicate
 from fp.callables.protocols import UnaryContract, BinaryContract
@@ -61,7 +61,7 @@ def _drive_stateful_stage[
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
             apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
-    Iterator, IterableOwned, _CollectionSize, _Resumable
+    Iterator, IterableOwned, _Remaining, _Resumable
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
@@ -77,8 +77,8 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
     def __iter__(var self) -> Self:
         return self^
 
-    def _collection_size(self) -> Int:
-        return 0 if self.done else _collection_size[Self.T](self.source)
+    def _remaining_count(self) -> Optional[Int]:
+        return _remaining_count(self.source, self.done)
 
     comptime _Output = Self.Element
 
@@ -131,7 +131,7 @@ def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitabl
 
 @fieldwise_init
 struct _Filter[T: Movable & Deinitable, I: Iterator,
-               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, Iterator, IterableOwned):
+               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -145,6 +145,9 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
 
     def __iter__(var self) -> Self:
         return self^
+
+    def _remaining_count(self) -> Optional[Int]:
+        return _selected_count(self.source, self.done)
 
     comptime _Output = Self.Element
 
@@ -242,7 +245,7 @@ def filter_not[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinit
 
 @fieldwise_init
 struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
-                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Resumable, Iterator, IterableOwned):
+                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Resumable, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -256,6 +259,9 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
 
     def __iter__(var self) -> Self:
         return self^
+
+    def _remaining_count(self) -> Optional[Int]:
+        return _selected_count(self.source, self.done)
 
     comptime _Output = Self.Element
 
@@ -313,7 +319,7 @@ def filter_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & De
 # Never construct a self-borrow between two fields of a movable flatten adapter.
 @fieldwise_init
 struct _Flatten[I: Iterator, S: Movable & Deinitable](
-    Iterator, IterableOwned, _Push where conforms_to(_Source[S].Element, Movable & Deinitable)
+    Iterator, IterableOwned, _Remaining, _Push where conforms_to(_Source[S].Element, Movable & Deinitable)
 ):
     comptime Inner = _Source[Self.S]
     comptime Element = Self.Inner.Element
@@ -324,6 +330,14 @@ struct _Flatten[I: Iterator, S: Movable & Deinitable](
 
     def __iter__(var self) -> Self:
         return self^
+
+    def _remaining_count(self) -> Optional[Int]:
+        # The last inner cursor can still have items after the final outer pull.
+        if self.done:
+            return Optional(0)
+        if _remaining_count(self.source) != Optional(0):
+            return None
+        return _remaining_count(self.current.value()) if self.current else Optional(0)
 
     comptime _Output = downcast[Self.Element, Movable & Deinitable]
 
@@ -423,7 +437,7 @@ trait _InlineNext(_Resumable):
 
 struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable,
                    I: Iterator, F: Movable & Deinitable, initial_snapshot: Bool,
-                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _InlineNext):
+                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _Remaining, _InlineNext):
     comptime Element = Self.Y
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
@@ -440,6 +454,15 @@ struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
         self.source = source^
         self.started = started
         self.done = done
+
+    def _remaining_count(self) -> Optional[Int]:
+        var count = _remaining_count(self.source, self.done)
+        comptime if Self.initial_snapshot:
+            if not self.started and not self.done:
+                if not count or count.value() == Int.max:
+                    return None
+                return Optional(count.value() + 1)
+        return count
 
     def __iter__(var self) -> Self:
         return self^

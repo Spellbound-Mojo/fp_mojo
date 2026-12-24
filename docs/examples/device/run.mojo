@@ -29,7 +29,7 @@ def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == 'cpu':
         raise Error('A GPU context is required; CPU execution is not a device result')
-    print('GPU:', ctx.name(), '; API:', ctx.api())
+    print('GPU:', ctx.device().get_name(), '; API:', ctx.api())
     var host = ctx.enqueue_create_host_buffer[DType.int64](Count)
     var input = ctx.enqueue_create_buffer[DType.int64](Count)
     var output = ctx.enqueue_create_buffer[DType.int64](Count * Width)

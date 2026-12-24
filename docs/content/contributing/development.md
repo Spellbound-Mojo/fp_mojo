@@ -28,7 +28,8 @@ On `main`, `pixi install --locked` selects [stable Mojo 1.3.0](https://mojolang.
 from Modular's `max` channel. Check that `pixi run --locked mojo --version`
 reports `Mojo 1.3.0 (421b1046)`. The package lock and the verification
 scripts require the same compiler. The optional `device` environment pairs
-it with MAX 26.8.0.
+it with MAX 26.8.0. See the [host and T4 checks](../architecture/array-fusion.md#device-qualification)
+for the commands and the scope of the device example.
 
 The [compatibility tables](../guides/compatibility.md#qualification-checkpoint)
 and the [development compiler results](#pinned-development-compiler-checkpoint)

@@ -5,7 +5,7 @@ from fp.callables.protocols import BorrowCallable, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
 from fp.callables._views import _BorrowViewable
 from fp.callables.products import _OptionalCell
-from ._advance import _Source, _source
+from ._advance import _Source, _source, _Remaining, _selected_count
 from ._callbacks import _LazyPredicate, _apply_lazy_predicate
 from ._terminal import _Resumable, _resume_next
 from .adapters import _drive_stateful_stage
@@ -13,7 +13,7 @@ from .adapters import _drive_stateful_stage
 
 @fieldwise_init
 struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
-               taking: Bool](Iterator, IterableOwned, _Resumable):
+               taking: Bool](Iterator, IterableOwned, _Remaining, _Resumable):
     comptime Element = Self.T
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
@@ -63,6 +63,9 @@ struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
     def __next__(mut self) raises StopIteration -> Self.T:
         comptime assert Self.I.Element == Self.T
         return _resume_next[Self.Element](self)
+
+    def _remaining_count(self) -> Optional[Int]:
+        return _selected_count(self.source, self.done, self.prefix)
 
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         if self.done: return (0, Optional(0))

@@ -1,7 +1,9 @@
 """Native forwarding, lazy prefix scheduling and consuming terminal contracts."""
 from fp.iteration import iterated, zip_with, map_with_index, take_while, drop_while
-from fp.iteration import filter, sum as total_of
+from fp.iteration import collect_list, filter, sum as total_of
+from fp.iteration._advance import _remaining_count, _output_list
 from fp.iteration._terminal import _Push, _Resumable
+from std.collections import Array
 from std.testing import assert_equal
 from algebra_support.alignment import i4_done
 
@@ -37,6 +39,8 @@ def main() raises:
     captured()
     reductions()
     bounds()
+    remaining()
+    selection_counts()
 
 # Trace sources make advancement and restart behavior observable.
 from std.iter import Iterator, IterableOwned, next, iter, empty
@@ -377,5 +381,77 @@ def bounds() raises:
     except StopIteration: pass
     assert_equal(taken.bounds()[0],0)
     assert_equal(taken.bounds()[1].value(),0)
+    assert_equal(_remaining_count(taken), Optional(0))
+
+
+def remaining() raises:
+    # No callback, including an initial snapshot, may run to measure the stream.
+    for n in range(5):
+        var calls = ArcPointer(0)
+        def visit(var x: Int) {calls} -> Int:
+            calls[] += 1
+            return x
+        var scan = iterated(range(7, 7 + n)).map(visit).scan_left(pair, 10)
+        assert_equal(_remaining_count(scan), Optional(n + 1))
+        assert_equal(next(scan), 10)
+        for i in range(n):
+            assert_equal(_remaining_count(scan), Optional(n - i))
+            assert_equal(calls[], i)
+            _ = next(scan)
+        assert_equal(_remaining_count(scan), Optional(0))
+        i4_done(scan)
+        assert_equal(_remaining_count(scan), Optional(0))
+        assert_equal(calls[], n)
+
+    var array: Array[Int, 3] = [4, 5, 6]
+    var items = iterated(array^)
+    assert_equal(next(items), 4)
+    assert_equal(_remaining_count(items), Optional(2))
+    assert_equal(collect_list(items^), [5, 6])
+
+    var pairs = iterated(range(12)).zip_with(range(10, 20), pair)
+    assert_equal(_remaining_count(pairs), Optional(10))
+    assert_equal(next(pairs), 10)
+    var rest = collect_list(iterated(pairs^))
+    assert_equal(rest, [12, 14, 16, 18, 20, 22, 24, 26, 28])
+    assert_equal(rest.capacity(), List[Int](capacity=9).capacity())
+
+    # Never reserve from an unrepresentable count, a byte size that would
+    # overflow, or a potentially failing operation.
+    var wide = iterated(range(-1, Int.max))
+    assert_equal(_remaining_count(wide), Optional[Int]())
+    assert_equal(next(wide), -1)
+    assert_equal(_remaining_count(wide), Optional(Int.max))
+    assert_equal(_output_list[Int, Int, Never](wide).capacity(), List[Int]().capacity())
+    var large = wide^.scan_left(pair, 7)
+    assert_equal(_remaining_count(large), Optional[Int]())
+    assert_equal(next(large), 7)
+    assert_equal(_remaining_count(large), Optional(Int.max))
+    assert_equal(_output_list[Int, Int, Error](iterated(range(19))).capacity(), List[Int]().capacity())
+
+
+def selection_counts() raises:
+    var kept = iterated(range(4)).filter(odd).filter_map(selected_text)
+    assert_equal(_remaining_count(kept), Optional[Int]())
+    i4_done(kept)
+    assert_equal(_remaining_count(kept), Optional(0))
+    assert_equal(_remaining_count(iterated(range(0)).filter(less)), Optional(0))
+    var prefix = iterated(range(7)).drop_while(less)
+    assert_equal(_remaining_count(prefix), Optional[Int]())
+    assert_equal(next(prefix), 3)
+    assert_equal(_remaining_count(prefix), Optional(3))
+    var groups: List[List[Int]] = [[], [1, 2, 3]]
+    var flat = iterated(groups^).flatten()
+    assert_equal(_remaining_count(flat), Optional[Int]())
+    assert_equal(next(flat), 1)
+    assert_equal(_remaining_count(flat), Optional(2))
+    assert_equal(collect_list(flat^), [2, 3])
+
+    var trace = ArcPointer(List[Int]())
+    var none = zip_with(I12TraceSource(1, 3, 1, trace), range(0), pair)
+    assert_equal(_remaining_count(none), Optional(0))
+    assert_equal(len(trace[]), 0)
+    assert_equal(len(collect_list(none^)), 0)
+    assert_equal(trace[], [101])
     assert_equal(iterated(range(2)).zip().to_list(),[(0,),(1,)])
     assert_equal(iterated(range(2)).chain().to_list(),[0,1])

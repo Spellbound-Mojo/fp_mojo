@@ -1,5 +1,6 @@
 """Captured filtering matches direct loops at every output prefix, including tail rejection."""
-from fp.iteration import filter, filter_map, iterated
+from fp.iteration import collect_list, filter, filter_map, iterated
+from fp.iteration._advance import _remaining_count
 from std.iter import Iterator, next
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -121,6 +122,14 @@ def composed_selection() raises:
 def main() raises:
     consume_after_pull()
     composed_selection()
+    # This source records every bounds query as 900. A collection must never
+    # invoke it, even under a transparent wrapper or after an earlier pull.
+    var events = ArcPointer(List[Int]())
+    var mapped = iterated(Source(0, 3, events)).map(lambda (x) -> Int: x * 2)
+    assert_equal(next(mapped), 2)
+    assert_equal(_remaining_count(mapped), Optional[Int]())
+    assert_equal(collect_list(mapped^), [4, 6])
+    assert_equal(events[], [100, 101, 102, 103])
     for length in range(7):
         for bias in range(3):
             var matches = List[Int]()
