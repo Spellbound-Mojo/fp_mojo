@@ -11,7 +11,7 @@ kernel as typed failures.
 """
 
 from std.builtin.rebind import downcast, rebind_var
-from fp.callables.native import _LazyUnary, _LazyOptional, _call_native_borrow, _call_native_binary
+from fp.callables.native import _LazyUnary, _call_native_borrow, _call_native_binary
 from fp.data.control import ControlFlow
 from fp.callables.protocols import BorrowCallContract, BorrowCallable, UnaryContract, Binary, BinaryContract
 from fp.callables.invoke import BorrowCallCompatible, invoke_borrowed, invoke_borrowed_repeated, RepeatableBorrow, RepeatableUnary, RepeatableBinary
@@ -91,22 +91,6 @@ def _apply_lazy_predicate[T: Movable & Deinitable, F: Movable & Deinitable](
         comptime Fn = downcast[F, _LazyPredicate[T]]
         comptime assert conforms_to(Fn, _LazyPredicate[T]), "filter: incompatible native predicate signature"
         return _call_lazy_predicate[T, Fn](rebind[Fn](function), value)
-
-
-def _apply_lazy_optional[T: Movable & Deinitable, U: Movable & Deinitable,
-                         F: Movable & Deinitable](mut function: F, var value: T) -> Optional[U]:
-    comptime if conforms_to(F, UnaryContract):
-        comptime C = downcast[F, UnaryContract & Movable & Deinitable]
-        comptime assert RepeatableUnary[C] and C.Error == Never and C.Arg == T and C.Out == Optional[U], "filter_map: exact non-raising unary callable required"
-        return rebind_var[Optional[U]](_unary_repeated_as[Never](rebind[C](function), rebind_var[C.Arg](value^)))
-    elif F == def(var T) thin -> Optional[U]:
-        return rebind[def(var T) thin -> Optional[U]](function)(value^)
-    else:
-        comptime Fn = downcast[F, _LazyOptional[T, U]]
-        comptime assert conforms_to(Fn, _LazyOptional[T, U]), "filter_map: incompatible native callback signature"
-        # Preserve the structural Optional result in this native call; replacing
-        # it with a generic R loses its witness on Mojo 1.2.
-        return rebind[Fn](function)(value^)
 
 
 def _binary_plain[A: Movable & Deinitable, T: Movable & Deinitable,

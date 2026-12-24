@@ -83,9 +83,11 @@ Lazy `map`, `filter_map` and `flat_map` admit library callbacks through
 `UnaryContract` plus `RepeatableUnary`, matching the capabilities their existing
 execution driver requires. The same `F` moves into the existing Optional cell;
 `_unary_repeated_as` selects mutable access when available and shared access
-otherwise. `filter_map` checks that capability before its exact Optional result
-proof. Its native branch retains the structural Optional signature needed by
-Mojo's native witness. No new adapter, loop or receiver policy is introduced.
+otherwise. On Mojo 1.3, the same unary callback helper used by `map`
+accepts `Optional[U]` as the complete result type for `filter_map`. The
+factory still requires that exact signature. The adapter matches
+`.some(var item)` to transfer the payload to the next stage, including
+when the payload is move-only.
 
 Shared view overloads still retain the original callback origin and supply a
 shared-only view to the driver. Generic owned forwarders use
@@ -290,8 +292,15 @@ Rejected inputs stay in the source loop. Each stage borrows its stored
 callback once for the search and records exhaustion only when its source
 ends. A callback error leaves the cursor after the item it received.
 
-The compiler chooses how to advance each stage. Maps and selections
-implement the private `_Resumable` refinement of `_Push`. They forward the
+In `filter_not(skip).filter_map(outer).filter_map(inner)`, an input
+rejected by `skip` reaches neither projection. If `outer` returns
+`Optional[Optional[Int]]`, only absence in the outer layer skips
+`inner`. A present value containing `None` reaches `inner` once. Both
+a manual pull and a consuming terminal use this rule, even when you
+switch from one to the other partway through the input.
+
+The compiler chooses how to advance each stage. Maps, selections, prefixes
+and scans implement the private `_Resumable` refinement of `_Push`. They forward the
 request through the same transformation used for full consumption. At
 `flatten`, the driver calls the adapter's native `__next__` so that the
 unfinished inner cursor stays in the adapter. This also covers `flat_map`.
@@ -306,6 +315,26 @@ Zip still pulls from left to right. If the right input ends, zip may
 already have pulled one unmatched value from the left. See the
 [filtered zip measurements](performance.md#filtered-zip-boundaries)
 for the effects of sharing a zip iterator type across pipelines.
+
+### Resuming prefixes and scans
+
+Consider `iterated(xs).drop_while(early).take_while(inside).scan_left(add, 0)`.
+The first `next` returns zero without reading `xs`. The next call skips
+items while `early` holds. The first item it rejects goes straight to
+`inside`, and later pulls never call `early` again. If you now call
+`.sum()`, it adds only the snapshots still to come.
+
+A consumer can stop a traversal after receiving a value. A failed
+`take_while` test also stops the source, but ends the prefix permanently.
+The prefix records that distinction so subsequent calls cannot pull past
+the rejected item. A scan stores its updated carry before handing over
+the output, even when the consumer stops or raises.
+
+`_drive_stateful_stage` borrows the prefix flag or scan carry separately
+from the callback and source. Capturing the whole adapter would also
+borrow those fields. The helper passes the state to each step and leaves
+traversal to the same `_drive_stage` used by maps and selections. See the
+[prefix and scan measurements](performance.md#stateful-traversal).
 
 ### Consuming arrays and borrowed callbacks
 
@@ -431,7 +460,7 @@ coverage and documentation, not another implementation named `get`.
 
 | Pass | Additions | Execution owner |
 |---|---|---|
-| I1 (implemented) | Fluent `take`, `drop`, `enumerate`, `zip`, `chain`; compile-time `take_while[predicate]` and `drop_while[predicate]`; derived `zip_with` and `map_with_index` | Native adapters, followed by existing `map` where needed |
+| I1 (implemented) | Fluent `take`, `drop`, `enumerate`, `zip`, `chain`; compile-time `take_while[predicate]` and `drop_while[predicate]`; derived `zip_with` and `map_with_index` | Native adapters and lazy map, with an inline pair iterator for `zip_with` |
 | I2 (implemented) | Captured-predicate `take_while`/`drop_while`; consuming `first`, `last`, `is_empty`, `count`, `count_where`, `contains`, `for_each`; terminal `to_non_empty_list`, `combine_all_optional`, `collect_fold` | Shared prefix state and existing callback bridges; existing terminal accumulation, NonEmptyList constructor and Semigroup |
 | I3 (implemented) | Lazy `partition`, `partition_map`, `unzip` with required `Unbounded` or `BoundedFail` buffering policy | One shared source owner, branch routing and queue engine; existing Result and tuple extraction |
 | I4 (implemented) | `align`, `align_with`, `pad_zip` | One two-source alignment iterator producing the existing Ior carrier |
@@ -464,22 +493,34 @@ Native delegation preserves native behavior, including non-positive `take` and
 does not promise fused exhaustion that a standard adapter does not provide.
 `take(0)` must not pull. A failed `take_while` predicate consumes that candidate;
 `drop_while` yields the first rejected candidate and stops calling the predicate.
-`zip_with` derives from zip and map; `map_with_index` derives from enumerate and
-map with `(index, value)` argument order. The pair policy in `_Map` passes
-library callbacks to `callables.products._call_pair_as`. For native callbacks
-it destructures the pair and forwards both values to the native receiver.
-The `ZipWithIterator` and `IndexedMapIterator` aliases retain the
-concrete callback and iterator types, including origins.
 
-Native `take_while` and `drop_while` take a compile-time thin predicate. Keep
-that form in I1. I2's value-taking predicate forms store a concrete closure or
-library borrowing callable, borrow each candidate, and use the existing lazy
-callback bridge. The native signature cannot carry that runtime callback state;
-`_Prefix` shares one state machine across both operations and all value-taking
-overloads. Drop stops testing after its first rejection; take records completion
-at its first rejection. These callbacks remain
-non-raising. The library-owned adapter records exhaustion once, as other
-library lazy adapters do.
+For `zip_with`, the private `_Pairs` iterator owns both normalized cursors.
+The cursors retain any borrowed origins. Each call pulls the left value
+first and holds it in an Optional while the right cursor searches.
+If the left ends, the right stays untouched. If the right ends, the slot
+drops the unmatched left value. A left value of `None` still forms a pair.
+
+Each filtered input uses [resumable selection](#resuming-after-a-match).
+In the [measured sums](performance.md#binary-traversal) the compiler
+inlined both pulls and predicates even when several pipelines shared
+the same iterator type. A terminal drives the
+pair iterator through the ordinary map loop, so an early exit after a
+pair prevents the next pull on either input. The variadic `zip` method
+continues to use the native adapter.
+
+`zip_with` and `map_with_index` share the pair policy in `_Map`. The latter
+uses native enumerate in `(index, value)` order. For library callbacks,
+the policy calls `callables.products._call_pair_as`. For native callbacks,
+it destructures the pair and forwards both values to the native receiver.
+Both public aliases retain the concrete callback and iterator types,
+including origins. Use `ZipWithIterator` in generic signatures. Its private
+map source changed from `_ZipIterator` to `_Pairs`.
+
+Native `take_while` and `drop_while` take a compile-time thin predicate.
+The `Iter` methods route both that form and runtime predicates through
+[`_Prefix`](#resuming-prefixes-and-scans). A runtime predicate can be a
+concrete closure or a library borrowing callable. Each predicate borrows
+its candidate and must be non-raising.
 
 `peekable` remains a direct standard operation initially: wrapping it in Iter
 would hide its `peek` method, whose pointer is tied to the adapter's buffered

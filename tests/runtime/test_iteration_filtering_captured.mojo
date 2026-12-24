@@ -89,8 +89,38 @@ def consume_after_pull() raises:
     assert_equal(exhausted^.map(twice).sum(), 0)
     assert_equal(trace[], List[Int]([100, 101]))
 
+def composed_selection() raises:
+    var trace = ArcPointer(List[Int]())
+
+    def skip(value: Int) -> Bool:
+        return value == 2
+
+    def outer(var value: Int) {trace} -> Optional[Optional[Int]]:
+        trace[].append(200 + value)
+        if value == 1:
+            return None
+        if value == 3:
+            return Optional(Optional[Int]())
+        return Optional(Optional(value))
+
+    def inner(var item: Optional[Int]) {trace} -> Optional[Int]:
+        var value = item.or_else(0)
+        trace[].append(300 + value)
+        return None if value == 4 else Optional(value)
+
+    var source = iterated(Source(0, 8, trace)).filter_not(skip)
+    var pipeline = source^.filter_map(outer).filter_map(inner)
+    # Outer absence skips the second callback. A present None reaches it.
+    assert_equal(next(pipeline), 0)
+    assert_equal(trace[], [100, 201, 101, 102, 203, 300])
+    trace[].clear()
+    assert_equal(pipeline^.find(lambda (x: Int) -> Bool: x == 5), Optional(5))
+    assert_equal(trace[], [103, 204, 304, 104, 205, 305])
+
+
 def main() raises:
     consume_after_pull()
+    composed_selection()
     for length in range(7):
         for bias in range(3):
             var matches = List[Int]()

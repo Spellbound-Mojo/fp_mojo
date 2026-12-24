@@ -484,11 +484,9 @@ comptime _RaisingUnary[A: Movable & Deinitable, R: Movable & Deinitable, E: Mova
 
 
 
-# Factory parameter names are part of native conformance recovery on Mojo 1.1.
-# Iterator factories introduce T/U (including an Optional result), while pipeline
-# promotion introduces A/R. Keep those admission spellings; invocation is shared.
+# Iterator factories introduce T/U, while pipeline promotion introduces A/R.
+# A lazy selection instantiates U with the complete Optional result type.
 comptime _LazyUnary[T: Movable & Deinitable, U: Movable & Deinitable] = def(var T) -> U
-comptime _LazyOptional[T: Movable & Deinitable, U: Movable & Deinitable] = def(var T) -> Optional[U]
 
 
 def _call_native_register_void[A: TrivialRegisterPassable, E: Movable & Deinitable,

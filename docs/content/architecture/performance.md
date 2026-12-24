@@ -475,6 +475,184 @@ rejections and ten examples at O0 and O3 with both source and package
 imports. All 512 checks passed. Full release qualification still covers
 the [earlier snapshot](mojo-13.md#phase-6-qualification).
 
+### Binary traversal on December 23, 2026 { #binary-traversal }
+
+With 16 pipelines in one executable, the dense-left, sparse-right
+`zip_with(...).sum()` took 0.434 ms, down from 1.823 ms at `a90f6cc`.
+The original `filtered_zip_sum` was already close to its direct loop.
+The improvement came from keeping the two [resumable searches](iteration.md#resuming-after-a-match)
+inline when pipelines shared an iterator type. In both import modes the
+full build previously called a shared `_ZipIterator.__next__` with two
+indirect predicate calls. The revised sum loop contained no calls.
+
+Times are medians in **milliseconds**. The direct loop ran in the
+revised source build. The shared build runs the sum and direct loop for
+all 16 cases. The full build includes all five routes. Dense filters
+accept about three quarters of the 1,048,576 inputs and sparse filters
+accept about one in 64.
+
+| Workload | Source before | Source after | Direct loop | Package before | Package after |
+|---|---:|---:|---:|---:|---:|
+| Original `filtered_zip_sum` | 0.438 | 0.428 | 0.435 | 0.430 | 0.430 |
+| Dense left, sparse right, shared | 2.157 | 0.446 | 0.434 | 2.174 | 0.446 |
+| Dense left, sparse right, full | 1.823 | 0.434 | 0.413 | 1.831 | 0.433 |
+| Sparse left, dense right, full | 2.143 | 0.743 | 0.750 | 2.441 | 0.740 |
+| Both dense, full | 8.287 | 2.346 | 1.665 | 8.303 | 2.354 |
+| Both sparse, full | 3.880 | 0.902 | 1.108 | 3.887 | 0.853 |
+| Captured offset, full | 0.516 | 0.445 | 0.440 | 0.514 | 0.452 |
+| Ascending Lists, full | 2.258 | 1.484 | 0.917 | 2.282 | 1.481 |
+| Ascending Lists, sparse left and dense right, full | 1.936 | 1.526 | 1.542 | 3.155 | 1.525 |
+| Lists with captured offset, full | 1.601 | 1.698 | 0.962 | 1.599 | 1.697 |
+
+**Choosing a pull order.** Five separate rounds compared three source
+builds. All pulled left first. One drove the left input and pulled right
+for each accepted left. Another held a left value while driving the right
+input, refreshing the left only if the consumer continued. The selected
+`_Pairs` iterator pulls both on demand. It reuses the map loop and needs
+no pending value between calls.
+
+| Full sum (ms) | Left drives | Right drives | Paired pulls |
+|---|---:|---:|---:|
+| Dense left, sparse right | 1.838 | 0.736 | 0.432 |
+| Sparse left, dense right | 4.101 | 0.442 | 0.745 |
+| Both dense | 7.803 | 2.100 | 2.340 |
+| Ascending Lists | 1.890 | 1.527 | 1.476 |
+
+**Limits.** Driving the right input won on reversed ranges. With captured
+List predicates, paired pulls slowed the sum by 6% in the full build and
+15% in the shared build. The isolated dense pair slowed by 3%. A manual
+`for` loop over `zip_with` still called both predicates and the combiner
+indirectly through `Iter.__next__` for shared thin callbacks. Forcing
+that method inline slowed manual pulls on filtered ranges. The separate
+fusion executable also showed a slower `list_map` (0.390 to 0.450 ms)
+and faster `array_map` (0.927 to 0.726 ms). Neither uses `zip_with`.
+
+**Verification.** A High RAM Colab CPU (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran 28 executables in shuffled
+order for nine rounds on one pinned core without concurrent builds.
+All results matched the direct loops. The first table reports medians
+across rounds after warmup. The full executable's text section grew from
+76,309 to 77,157 bytes. The [measurements](binary-traversal-measurements.json)
+include both comparisons. All 284 focused checks passed across source
+and package imports at O0 and O3, including 34 expected compiler rejections
+per configuration.
+
+### Selection and Optional callbacks on December 23, 2026 { #selection-callbacks }
+
+For a predicate followed by an independent projection, try
+`filter(dense).map(mix).sum()`. If one operation decides whether it
+has a result and produces it, `filter_map(selected).sum()` lets that
+operation run once. Both pipelines use one source loop.
+
+The original `filter_map_sum` comparison measures two differences.
+The direct loop tests `dense(i)` and adds `mix(i)` on success. The
+library callback `selected(i)` returns an `Optional[Int]`. Its machine
+code branches to construct that result and checks the presence flag
+before adding the payload.
+
+The [selection experiment](../contributing/benchmarks.md#compare-selection-with-the-same-callback)
+uses the same Optional callback in both loops. For both dense and sparse
+inputs, the direct loop and `filter_map(...).sum()` had identical
+instructions after accounting for function addresses and alignment.
+The two composed pipelines also had no calls in their loops. Iterating
+with `for` and adding the values manually retained additional branches
+to handle each [resumable pull](iteration.md#resuming-after-a-match).
+
+The table shows median times in **milliseconds** across nine rounds
+with 1,048,576 inputs. Each direct loop ran in the same executable as
+the library code beside it. Compare within each row. The two benchmarks
+place the same operations at different addresses.
+
+| Workload | Source | Direct loop | Package | Direct loop |
+|---|---:|---:|---:|---:|
+| Original `filter_map_sum` against a predicate | 0.982 | 0.490 | 0.982 | 0.491 |
+| Original `filter(dense).map(mix).sum()` | 0.719 | 0.489 | 0.720 | 0.491 |
+| Original two filters followed by map and sum | 0.848 | 0.815 | 0.851 | 0.815 |
+| Dense Optional callback, sum | 0.894 | 0.893 | 0.898 | 0.889 |
+| Sparse Optional callback, sum | 0.702 | 0.702 | 0.702 | 0.703 |
+| Dense Optional callback, manual pulls | 1.303 | 0.879 | 1.300 | 0.877 |
+| Sparse Optional callback, manual pulls | 0.727 | 0.713 | 0.725 | 0.704 |
+| Captured offset, sum | 0.882 | 0.981 | 0.877 | 0.980 |
+| `filter_not`, `filter_map`, `filter`, `map`, sum | 1.003 | 1.238 | 0.998 | 1.238 |
+| `filter_not`, two `filter_map` stages, sum | 1.061 | 1.566 | 1.030 | 1.564 |
+
+**Implementation.** Mojo 1.3 accepts `Optional[U]` as the result of
+the same unary callback used by `map`. Matching the returned value
+with `.some(var item)` transfers it without an unchecked extraction.
+This removed the separate callback implementation. All four builds
+of the selection experiment produced byte-identical executables.
+Timing differences between these builds reflect run variation.
+
+**Verification.** The baseline includes the [binary traversal](#binary-traversal)
+changes on top of `a90f6cc`. The [measurements](selection-measurements.json)
+identify both source snapshots and their packages by checksum. On a High
+RAM Colab CPU (AMD EPYC 7B12, Linux x86-64, Mojo 1.3.0 `421b1046`,
+`-O3 -j 2 --Werror`), nine rounds ran 12 executables in shuffled order
+on one pinned core without concurrent builds. Each executable checked
+the library result against its direct loop.
+
+All 588 focused checks passed. They covered 86 runtime, ownership,
+integration and law programs, 51 expected compiler rejections and ten
+examples at O0 and O3 with source and package imports. The full release
+matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
+
+### Prefixes and scans on December 23, 2026 { #stateful-traversal }
+
+When summing an `Iter` chain, use `scan.sum()` to let the scan feed
+each output straight to the sum. The [shared traversal](iteration.md#resuming-prefixes-and-scans)
+also lets `take_while` end the source loop at its first rejection and
+`drop_while` stop calling its predicate after the prefix.
+
+In the [prefix and scan experiment](../contributing/benchmarks.md#compare-prefixes-and-scans),
+all five chains ending in `.sum()` compiled without any calls in the
+optimized workload functions. Previously the four individual operations
+called `__next__` for each output, and the combined window called the
+map and scan callbacks. The executable's text section shrank from 55,333
+to 52,037 bytes in both import modes.
+
+The table shows median times in **milliseconds** for 1,048,576 inputs.
+The first five rows use `.sum()`. Each direct loop ran in the same
+executable as the corresponding **after** measurement.
+
+| Workload | Source before | Source after | Direct loop | Package before | Package after | Direct loop |
+|---|---:|---:|---:|---:|---:|---:|
+| `take_while` | 3.661 | 0.343 | 0.559 | 3.682 | 0.326 | 0.556 |
+| `drop_while` | 4.857 | 0.959 | 1.309 | 4.913 | 0.961 | 1.309 |
+| `scan_left` | 10.206 | 0.654 | 0.654 | 10.213 | 0.655 | 0.655 |
+| `scan_map` | 9.314 | 0.816 | 0.979 | 9.321 | 0.820 | 0.983 |
+| Captured window and `scan_map` | 3.530 | 0.653 | 0.978 | 3.545 | 0.655 | 0.981 |
+| `take_while`, manual pulls | 3.757 | 0.971 | 0.555 | 3.776 | 0.933 | 0.557 |
+| `drop_while`, manual pulls | 4.995 | 1.155 | 1.310 | 5.001 | 1.167 | 1.317 |
+| `scan_left`, manual pulls | 10.193 | 6.230 | 0.654 | 10.211 | 6.252 | 0.654 |
+| `scan_map`, manual pulls | 9.299 | 5.412 | 0.982 | 9.289 | 5.433 | 0.983 |
+| `scan_left`, free sum | 10.196 | 6.258 | 0.654 | 10.185 | 6.247 | 0.653 |
+| `scan_map`, free sum | 9.604 | 5.408 | 0.979 | 9.545 | 5.421 | 0.984 |
+
+**Limits.** A manual `for` loop and the free function `sum(scan^)`
+still call `Iter.__next__` on the wrapped scans. Forcing that method
+to inline improved those loops in a separate trial but slowed sparse
+selection and some filtered zip workloads.
+
+The four selection binaries were byte-identical. In the zip experiment
+all 65 workload functions kept the same instructions after accounting
+for addresses and padding. Some timings still varied. For example, the
+source median for a sparse left and dense right rose from 0.744 to
+0.808 ms, while the reverse pairing went from 0.456 to 0.444 ms.
+
+**Verification.** The baseline includes the [selection changes](#selection-callbacks)
+on top of the [binary traversal](#binary-traversal) and `a90f6cc`.
+The [measurements](stateful-traversal-measurements.json) identify the
+source files, packages and executables by checksum. On a High RAM Colab
+CPU (AMD EPYC 7B12, Linux x86-64, Mojo 1.3.0 `421b1046`,
+`-O3 -j 2 --Werror`), nine rounds ran 16 executables in shuffled order
+on one pinned core without concurrent builds. Every result matched its
+direct loop.
+
+All 616 focused checks passed. They covered 84 runtime, ownership,
+integration and law programs, 63 expected compiler rejections and seven
+examples at O0 and O3 with source and package imports. The full release
+matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
+
 ## Control loop plan for Mojo 1.3
 
 The goal is to keep default loops rolled as bounds grow, while preserving

@@ -183,3 +183,48 @@ and checksum comparisons take place outside the timed region.
 
 See the [filtered zip measurements](../architecture/performance.md#filtered-zip-boundaries)
 for the difference between shared and isolated builds.
+
+### Compare selection with the same callback
+
+The `filter_map_sum` case in `bench_fusion.mojo` compares a callback
+returning an Optional with a loop that tests a predicate directly.
+To measure the cost of the iterator with the same Optional callback
+on both sides, run the selection experiment on an idle Linux core.
+
+```sh
+mkdir -p .cache
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  experiments/iterator-fusion/bench_selection.mojo -o .cache/selection
+taskset -c 0 .cache/selection
+```
+
+The optional first argument sets the input length (default 1,048,576).
+The dense and sparse cases use `sum()`. The rows ending in `_pulls`
+add the same values in a `for` loop. The other cases cover a captured
+offset and chains of selectors. Each row checks equal sums during warmup
+and nine timed samples, alternates the execution order and reports
+median nanoseconds. See the [selection measurements](../architecture/performance.md#selection-callbacks).
+
+### Compare prefixes and scans
+
+Run the stateful iterator experiment on an idle Linux CPU to compare
+each pipeline with a direct loop that performs the same operations.
+
+```sh
+mkdir -p .cache
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  experiments/iterator-fusion/bench_stateful.mojo -o .cache/stateful
+taskset -c 0 .cache/stateful
+```
+
+The optional first argument sets the input length (default 1,048,576).
+The prefix cases filter the input and test whether each candidate is
+below 524,288. The scan cases sum either every accumulator snapshot,
+including the initial one, or one projected output per accepted input.
+The `window` case captures two bounds, skips the first quarter and stops
+before the last quarter.
+
+The first five rows use `.sum()`. Rows ending in `_pulls` use a `for`
+loop, and `_free` passes the wrapped scan to `sum(scan^)`. Each row checks
+the sums during warmup and nine alternating samples, then reports median
+nanoseconds. See the [prefix and scan measurements](../architecture/performance.md#stateful-traversal).

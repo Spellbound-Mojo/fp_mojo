@@ -71,8 +71,8 @@ def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
     mut iterator: I, mut emit: Emit
 ) raises E -> Bool:
     comptime assert I.Element == T
-    # A rejected candidate returns True without reaching the terminal. Only
-    # the terminal may stop the source, and only after an accepted item.
+    # A selection can skip a candidate and request another. A prefix can
+    # also stop its source when it reaches its own end.
     # A consuming stage such as flatten may discard an unfinished inner
     # source. When resuming, use its stateful __next__ at that boundary.
     comptime if conforms_to(I, _Push) and (not resume or conforms_to(I, _Resumable)):

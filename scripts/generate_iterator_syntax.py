@@ -103,7 +103,7 @@ def indexed(mode):
             result=f'ZipWithIterator[{a}, {b}, {r}, {it}, _Source[W], {cb}]' if iszip else f'IndexedMapIterator[{b}, {r}, {it}, {cb}]'
             value=shared.build if shared else 'function'+('' if kind=='thin' else '^')
             if mode=='free':
-                body='var source_iter = '+('_native_zip(source^, other^)' if iszip else '_enumerate(_OwnedSource(source^), start=start)')+'\n'
+                body='var source_iter = '+('_zip_pairs(source^, other^)' if iszip else '_enumerate(_OwnedSource(source^), start=start)')+'\n'
                 body+=f'return {result}({value}, source_iter^, False)'
             else:
                 args.insert(0,'deinit self')
@@ -111,8 +111,8 @@ def indexed(mode):
                 if iszip:args=['deinit self','var other: W',shared.argument if shared else 'var function: '+cb]
                 result='Iter['+result+']'
                 body='return Iter(_'+name+'(self._iterator^, '+('other^, '+value+')' if iszip else value+', start=start)')+')'
-            summary='Lazily combine pairs using native left-to-right zip followed by map.' if iszip else 'Lazily map (index, owned element), using native enumerate then map.'
-            out+=emit(name,params,args,result,condition,body,summary,'Construction is inert; each output moves its inputs into the non-raising callback.\n'+('Native zip can consume an earlier input before a later one ends.\n' if iszip else '')+'Mapping fuses exhaustion and retains owned captures, move-only results and native origins.',indent='' if mode=='free' else '    ',docs=kind=='thin')
+            summary='Lazily combine corresponding elements, pulling the left input first.' if iszip else 'Lazily map (index, owned element), using native enumerate then map.'
+            out+=emit(name,params,args,result,condition,body,summary,'Construction is inert; each output moves its inputs into the non-raising callback.\n'+('If the right input ends first, one unmatched left value is consumed.\n' if iszip else '')+'Mapping fuses exhaustion and retains owned captures, move-only results and native origins.',indent='' if mode=='free' else '    ',docs=kind=='thin')
     return out
 
 def native_methods():

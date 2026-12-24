@@ -230608,7 +230608,7 @@
         "variadic": false
        }
       ],
-      "description": "Construction is inert; each output moves its inputs into the non-raising callback.\nNative zip can consume an earlier input before a later one ends.\nMapping fuses exhaustion and retains owned captures, move-only results and native origins.",
+      "description": "Construction is inert; each output moves its inputs into the non-raising callback.\nIf the right input ends first, one unmatched left value is consumed.\nMapping fuses exhaustion and retains owned captures, move-only results and native origins.",
       "error": "",
       "parameters": [
        {
@@ -230647,7 +230647,7 @@
        "type": "Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]]"
       },
       "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W, var function: def(var A, var B) thin -> R) -> Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], def(var A, var B) thin -> R]] where Self.I.Element == A and _Source[W].Element == B",
-      "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+      "summary": "Lazily combine corresponding elements, pulling the left input first."
      },
      {
       "args": [
@@ -230712,7 +230712,7 @@
        "type": "Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], F]]"
       },
       "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable, //, F: def(var A, var B) -> R](deinit self, var other: W, var function: F) -> Iter[ZipWithIterator[A, B, R, Self.I, _Source[W], F]] where Self.I.Element == A and _Source[W].Element == B",
-      "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+      "summary": "Lazily combine corresponding elements, pulling the left input first."
      },
      {
       "args": [
@@ -230756,7 +230756,7 @@
        "type": "Iter[ZipWithIterator[F.First, F.Second, F.Out, Self.I, _Source[W], F]]"
       },
       "signature": "def zip_with[F: BinaryContract & Movable & Deinitable, W: Movable & Deinitable](deinit self, var other: W, var function: F) -> Iter[ZipWithIterator[F.First, F.Second, F.Out, Self.I, _Source[W], F]] where Self.I.Element == F.First and _Source[W].Element == F.Second and F.Error == Never and RepeatableBinary[F]",
-      "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+      "summary": "Lazily combine corresponding elements, pulling the left input first."
      },
      {
       "args": [
@@ -230807,7 +230807,7 @@
        "type": "Iter[ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, Self.I, _Source[W], _SharedBinaryRef[F, o]]]"
       },
       "signature": "def zip_with[F: _BinaryViewable, o: ImmOrigin, W: Movable & Deinitable](deinit self, var other: W, ref[o] function: F) -> Iter[ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, Self.I, _Source[W], _SharedBinaryRef[F, o]]] where Self.I.Element == _SharedBinaryRef[F, o].First and _Source[W].Element == _SharedBinaryRef[F, o].Second and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]",
-      "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+      "summary": "Lazily combine corresponding elements, pulling the left input first."
      }
     ]
    },
@@ -231298,8 +231298,8 @@
     }
    ],
    "provider": "iteration/indexed",
-   "signature": "comptime ZipWithIterator[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, J: Iterator, F: Movable & Deinitable = def(var A, var B) thin -> R] = _Map[Tuple[A, B], R, _ZipIterator[MutUntrackedOrigin, I, J], F, _apply_lazy_pair[A, B, R, F, False]]",
-   "summary": "The map of a native binary zip, retaining callback and source origins.",
+   "signature": "comptime ZipWithIterator[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, J: Iterator, F: Movable & Deinitable = def(var A, var B) thin -> R] = _Map[Tuple[A, B], R, _Pairs[I, J], F, _apply_lazy_pair[A, B, R, F, False]]",
+   "summary": "A lazy map over left-to-right pairs, retaining callback and source origins.",
    "traits": []
   },
   "iteration.align": {
@@ -250139,7 +250139,7 @@
        "variadic": false
       }
      ],
-     "description": "Construction is inert; each output moves its inputs into the non-raising callback.\nNative zip can consume an earlier input before a later one ends.\nMapping fuses exhaustion and retains owned captures, move-only results and native origins.",
+     "description": "Construction is inert; each output moves its inputs into the non-raising callback.\nIf the right input ends first, one unmatched left value is consumed.\nMapping fuses exhaustion and retains owned captures, move-only results and native origins.",
      "error": "",
      "parameters": [
       {
@@ -250185,7 +250185,7 @@
       "type": "ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R]"
      },
      "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W, var function: def(var A, var B) thin -> R) -> ZipWithIterator[A, B, R, _Source[V], _Source[W], def(var A, var B) thin -> R] where _Source[V].Element == A and _Source[W].Element == B",
-     "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+     "summary": "Lazily combine corresponding elements, pulling the left input first."
     },
     {
      "args": [
@@ -250264,7 +250264,7 @@
       "type": "ZipWithIterator[A, B, R, _Source[V], _Source[W], F]"
      },
      "signature": "def zip_with[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable, //, F: def(var A, var B) -> R](var source: V, var other: W, var function: F) -> ZipWithIterator[A, B, R, _Source[V], _Source[W], F] where _Source[V].Element == A and _Source[W].Element == B",
-     "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+     "summary": "Lazily combine corresponding elements, pulling the left input first."
     },
     {
      "args": [
@@ -250322,7 +250322,7 @@
       "type": "ZipWithIterator[F.First, F.Second, F.Out, _Source[V], _Source[W], F]"
      },
      "signature": "def zip_with[F: BinaryContract & Movable & Deinitable, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W, var function: F) -> ZipWithIterator[F.First, F.Second, F.Out, _Source[V], _Source[W], F] where _Source[V].Element == F.First and _Source[W].Element == F.Second and F.Error == Never and RepeatableBinary[F]",
-     "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+     "summary": "Lazily combine corresponding elements, pulling the left input first."
     },
     {
      "args": [
@@ -250387,7 +250387,7 @@
       "type": "ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, _Source[V], _Source[W], _SharedBinaryRef[F, o]]"
      },
      "signature": "def zip_with[F: _BinaryViewable, o: ImmOrigin, V: Movable & Deinitable, W: Movable & Deinitable](var source: V, var other: W, ref[o] function: F) -> ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, _Source[V], _Source[W], _SharedBinaryRef[F, o]] where _Source[V].Element == _SharedBinaryRef[F, o].First and _Source[W].Element == _SharedBinaryRef[F, o].Second and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]",
-     "summary": "Lazily combine pairs using native left-to-right zip followed by map."
+     "summary": "Lazily combine corresponding elements, pulling the left input first."
     }
    ],
    "provider": "iteration/indexed",

@@ -17,7 +17,7 @@ from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._advance import _next_fused, _Source, _source, _CollectionSize, _collection_size
 from fp.iteration._terminal import _drive as _drive_source, _Push, _Resumable, _resume_next, _find, _quantify, _collect_list
-from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _LazyOptional, _apply_lazy_predicate, _apply_lazy_optional
+from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _apply_lazy_predicate
 from fp.callables.protocols import UnaryContract, BinaryContract
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, RepeatableBorrow
 from fp.callables.protocols import BorrowCallable, BorrowCallContract
@@ -38,6 +38,20 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
         return forward(callback, value^)
     done = _drive_source[T, I, E, type_of(step), resume](source, step)
     return done
+
+
+@inline(.always)
+def _drive_stateful_stage[
+    T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable, S: Movable & Deinitable,
+    E: AnyType, Forward: def(mut F, mut S, var T) raises E -> Bool, resume: Bool,
+](
+    mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut state: S, mut forward: Forward
+) raises E -> Bool:
+    # Split the state from the other fields before capturing it. A closure
+    # over self.carry or self.prefix would also borrow the source and callback.
+    def step(mut callback: F, var value: T) raises E {ref state, ref forward} -> Bool:
+        return forward(callback, state, value^)
+    return _drive_stage[T, I, F, E, type_of(step), resume](function, source, done, step)
 
 
 # Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
@@ -140,9 +154,9 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     ) raises E -> Bool:
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
             var accepted = _apply_lazy_predicate[Self.T, Self.F](function, value)
-            if _filter_decision[Self.inverted](accepted):
-                return emit(value^)
-            return True
+            guard _filter_decision[Self.inverted](accepted) else:
+                return True
+            return emit(value^)
         return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
             self._function, self.source, self.done, forward)
 
@@ -250,10 +264,11 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
         mut self, mut emit: Emit
     ) raises E -> Bool:
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
-            var result = _apply_lazy_optional[Self.T, Self.U, Self.F](function, value^)
-            if result:
-                return emit(result.unsafe_take())
-            return True
+            guard case .some(var item) = _apply_lazy_unary[Self.T, Optional[Self.U], Self.F](
+                function, value^
+            ) else:
+                return True
+            return emit(item^)
         return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
             self._function, self.source, self.done, forward)
 
@@ -403,8 +418,9 @@ def flat_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Dein
 
 struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable,
                    I: Iterator, F: Movable & Deinitable, initial_snapshot: Bool,
-                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned):
+                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _Resumable):
     comptime Element = Self.Y
+    comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
     var carry: _Carry[Self.A]
@@ -423,17 +439,30 @@ struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
     def __iter__(var self) -> Self:
         return self^
 
-    def __next__(mut self) raises StopIteration -> Self.Element:
-        comptime assert Self.I.Element == Self.T, "scan_left: source element type must match T" if Self.initial_snapshot else "scan_map: source element type must match T"
-        if self.done: raise StopIteration()
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
         comptime if Self.initial_snapshot:
             comptime assert conforms_to(Self.A, Copyable) and Self.Y == Self.A
-            if not self.started:
+            if not self.started and not self.done:
                 self.started = True
-                return rebind_var[Self.Y](self.carry.snapshot())
-        var item = _next_fused(self.source, self.done)
-        var pair = Self.apply(self._function.value(), self.carry.take(), rebind_var[Self.T](item^))
-        return self.carry.replace(pair^)
+                if not emit(rebind_var[Self.Y](self.carry.snapshot())):
+                    return False
+        def forward(
+            mut function: Self.F, mut carry: _Carry[Self.A], var value: Self.T
+        ) raises E {ref emit} -> Bool:
+            # Restore the carry before the consumer can stop or raise.
+            var pair = Self.apply(function, carry.take(), value^)
+            return emit(carry.replace(pair^))
+        return _drive_stateful_stage[
+            Self.T, Self.I, Self.F, _Carry[Self.A], E, type_of(forward), resume
+        ](self._function, self.source, self.done, self.carry, forward)
+
+    @inline(.always)
+    def __next__(mut self) raises StopIteration -> Self.Element:
+        comptime assert Self.I.Element == Self.T, "scan_left: source element type must match T" if Self.initial_snapshot else "scan_map: source element type must match T"
+        return _resume_next[Self.Element](self)
 
 
 comptime _Scan[A: Copyable & Deinitable, T: Movable & Deinitable, I: Iterator,

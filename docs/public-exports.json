@@ -21987,7 +21987,7 @@
   },
   "iteration.ZipWithIterator": {
    "declarations": [
-    "comptime ZipWithIterator[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, J: Iterator, F: Movable & Deinitable = def(var A, var B) thin -> R] = _Map[Tuple[A, B], R, _ZipIterator[MutUntrackedOrigin, I, J], F, _apply_lazy_pair[A, B, R, F, False]]"
+    "comptime ZipWithIterator[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, J: Iterator, F: Movable & Deinitable = def(var A, var B) thin -> R] = _Map[Tuple[A, B], R, _Pairs[I, J], F, _apply_lazy_pair[A, B, R, F, False]]"
    ],
    "kind": "type or alias",
    "provider": "iteration/indexed"

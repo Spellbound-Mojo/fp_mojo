@@ -5,6 +5,7 @@ from std.testing import assert_equal
 from fp.iteration import iterated, count_where, for_each, collect_fold
 from fp.algebra import Monoid, Semigroup, StringMonoid
 from fp.callables import Binary, BorrowCallable, MutableUnary, MutableBinary
+from algebra_support.alignment import i4_done
 
 
 @fieldwise_init
@@ -25,6 +26,32 @@ def tokens(n: Int, drops: ArcPointer[Int]) -> List[I12OwnedToken]:
     var result = List[I12OwnedToken]()
     for i in range(n): result.append(I12OwnedToken(i,drops))
     return result^
+
+
+def pending_pair() raises:
+    var left_drops = ArcPointer(0)
+    var right_drops = ArcPointer(0)
+    var observed = ArcPointer(List[Int]())
+    def select(item: I12OwnedToken) {left_drops, observed} -> Bool:
+        observed[].append(left_drops[])
+        return item.value == 1
+    def keep(var left: I12OwnedToken, var right: I12OwnedToken) -> I12OwnedToken:
+        return left^
+    var right = iterated(tokens(4, right_drops)).filter(select)
+    var pairs = iterated(tokens(3, left_drops)).zip_with(right^, keep)
+    var first = next(pairs)
+    assert_equal(first.value, 0)
+    assert_equal(right_drops[], 2)
+    i4_done(pairs)
+    # The pending left value stays alive through every right rejection.
+    # Only the unmatched item has dropped when the right cursor ends.
+    assert_equal(observed[], [0, 0, 0, 0])
+    assert_equal(left_drops[], 1)
+    assert_equal(right_drops[], 4)
+    _ = pairs^
+    assert_equal(left_drops[], 2)
+    _ = first^
+    assert_equal(left_drops[], 3)
 
 
 def drop_prefix() raises:
@@ -50,6 +77,43 @@ def drop_prefix() raises:
     assert_equal(drops[],5)
     assert_equal(states[],1)
     assert_equal(trace[],[1,2,3])
+
+
+def scan_failure() raises:
+    var inputs = ArcPointer(0)
+    var carries = ArcPointer(0)
+    var outputs = ArcPointer(0)
+    var trace = ArcPointer(List[Int]())
+    def step(
+        var carry: I12OwnedToken, var item: I12OwnedToken
+    ) {outputs, trace} -> Tuple[I12OwnedToken, I12OwnedToken]:
+        trace[].append(item.value)
+        carry.value += item.value
+        var output = I12OwnedToken(carry.value, outputs)
+        return (carry^, output^)
+    def reject(item: I12OwnedToken) -> Bool:
+        return item.value == 0
+    def fail(var item: I12OwnedToken) raises StopIteration {trace} -> NoneType:
+        trace[].append(item.value)
+        raise StopIteration()
+
+    var items = iterated(tokens(5, inputs)).drop_while(reject)
+    var scan = items^.scan_map(step, I12OwnedToken(10, carries))
+    var kept = next(scan)
+    assert_equal(kept.value, 11)
+    var failed = False
+    try:
+        scan^.for_each(fail)
+    except error:
+        comptime assert type_of(error) == StopIteration
+        failed = True
+    assert_equal(failed, True)
+    assert_equal(trace[], [1, 2, 13])
+    assert_equal(inputs[], 5)
+    assert_equal(carries[], 1)
+    assert_equal(outputs[], 1)
+    _ = kept^
+    assert_equal(outputs[], 2)
 
 
 def mapped() raises:
@@ -296,6 +360,8 @@ def stop_collect(var value: Int) raises StopIteration -> Optional[String]: raise
 
 
 def main() raises:
+    pending_pair()
+    scan_failure()
     drop_prefix()
     mapped()
     terminals()

@@ -1,9 +1,11 @@
 """Native forwarding, lazy prefix scheduling and consuming terminal contracts."""
 from fp.iteration import iterated, zip_with, map_with_index, take_while, drop_while
 from std.testing import assert_equal
+from algebra_support.alignment import i4_done
 
 def pair(var a: Int, var b: Int) -> Int: return a + b
 def less(x: Int) -> Bool: return x < 3
+def odd(value: Int) -> Bool: return value % 2 != 0
 def sink(var x: Int) -> NoneType: return None
 
 def main() raises:
@@ -27,6 +29,8 @@ def main() raises:
     assert_equal(len(nonempty.value()), 3)
     traces()
     resume_selection()
+    resume_zip()
+    resume_prefix_scan()
     captured()
     reductions()
     bounds()
@@ -110,6 +114,68 @@ def resume_selection() raises:
     assert_equal(descending^.to_list(), [0])
 
 
+def resume_zip() raises:
+    var trace = ArcPointer(List[Int]())
+    def choose(var value: Int) -> Optional[Optional[Int]]:
+        if value == 1:
+            return None
+        if value == 0:
+            return Optional(Optional[Int]())
+        return Optional(Optional(value))
+    def combine(var left: Optional[Int], var right: Int) -> Int:
+        return left.or_else(-1) + right
+    # A present None is an ordinary left value. Resume both searches
+    # after a manual pull, then stop at the first matching pair.
+    var left = iterated(I12TraceSource(0, 6, 1, trace)).filter_map(choose)
+    var right = iterated(I12TraceSource(2, 9, 2, trace)).filter(odd)
+    var pairs = left^.zip_with(right^, combine)
+    assert_equal(next(pairs), 2)
+    assert_equal(trace[], [100, 202, 203])
+    assert_equal(pairs^.find(odd), Optional(7))
+    assert_equal(trace[], [100, 202, 203, 101, 102, 204, 205])
+
+    # When the left cursor ends first, leave the right cursor untouched.
+    trace[].clear()
+    var end = zip_with(I12TraceSource(3, 3, 1, trace), I12TraceSource(1, 4, 2, trace), pair)
+    i4_done(end)
+    assert_equal(trace[], [103])
+
+
+def resume_prefix_scan() raises:
+    var trace = ArcPointer(List[Int]())
+    var checked = ArcPointer(List[Int]())
+    def skip(value: Int) {checked} -> Bool:
+        checked[].append(value)
+        return less(value)
+    def below_seven(value: Int) -> Bool:
+        return value < 7
+
+    var items = iterated(I12TraceSource(0, 10, 1, trace)).filter(odd)
+    var window = items^.drop_while(skip).take_while(below_seven)
+    var sums = window^.scan_left(pair, 0)
+    assert_equal(next(sums), 0)
+    assert_equal(len(trace[]), 0)
+    assert_equal(next(sums), 3)
+    assert_equal(trace[], [100, 101, 102, 103])
+    # Resume after the first accepted item. Drop no longer tests, take
+    # consumes seven, and neither the snapshot nor the callback repeats.
+    assert_equal(sums^.collect_list(), [8])
+    assert_equal(checked[], [1, 3])
+    assert_equal(trace[], [100, 101, 102, 103, 104, 105, 106, 107])
+
+    trace[].clear()
+    var untouched = iterated(I12TraceSource(1, 5, 1, trace)).scan_left(pair, 9)
+    assert_equal(untouched^.take_while(less).count(), 0)
+    assert_equal(len(trace[]), 0)
+
+    # The first rejected input ends the prefix even if the source has more.
+    var short = iterated(I12TraceSource(2, 7, 1, trace)).take_while(less)
+    assert_equal(next(short), 2)
+    i4_done(short)
+    assert_equal(short^.sum(), 0)
+    assert_equal(trace[], [102, 103])
+
+
 def traces() raises:
     var trace = ArcPointer(List[Int]())
     var no_pull = iterated(I12TraceSource(0,4,1,trace)).take(0).drop(-2).enumerate()
@@ -133,8 +199,6 @@ def traces() raises:
     trace[].clear()
     # While the right side skips, retain the pending left element. A short
     # right side still consumes exactly one unmatched left element.
-    def odd(value: Int) -> Bool:
-        return value % 2 != 0
     var left = iterated(I12TraceSource(0, 6, 1, trace)).filter(odd)
     var right = iterated(I12TraceSource(0, 3, 2, trace)).filter(odd)
     assert_equal(left^.zip_with(right^, pair).sum(), 2)

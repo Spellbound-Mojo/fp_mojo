@@ -1,18 +1,21 @@
 """Lazy prefix adapters with retained, non-raising runtime predicates."""
 from std.iter import Iterator, IterableOwned
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import downcast
 from fp.callables.protocols import BorrowCallable, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
 from fp.callables._views import _BorrowViewable
 from fp.callables.products import _OptionalCell
-from ._advance import _Source, _source, _next_fused
+from ._advance import _Source, _source
 from ._callbacks import _LazyPredicate, _apply_lazy_predicate
+from ._terminal import _Resumable, _resume_next
+from .adapters import _drive_stateful_stage
 
 
 @fieldwise_init
 struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
-               taking: Bool](Iterator, IterableOwned):
+               taking: Bool](Iterator, IterableOwned, _Resumable):
     comptime Element = Self.T
+    comptime _Output = Self.Element
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
     var source: Self.I
@@ -26,23 +29,41 @@ struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
 
     def __iter__(var self) -> Self:
         return self^
+
+    @inline(.always)
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
+        mut self, mut emit: Emit
+    ) raises E -> Bool:
+        var rejected = False
+        def forward(
+            mut function: Self.F, mut prefix: Bool, var value: Self.T
+        ) raises E {ref rejected, ref emit} -> Bool:
+            if prefix:
+                var accepted = _apply_lazy_predicate[Self.T, Self.F](function, value)
+                comptime if Self.taking:
+                    if not accepted:
+                        rejected = True
+                        return False
+                else:
+                    if accepted:
+                        return True
+                    prefix = False
+            return emit(value^)
+
+        _ = _drive_stateful_stage[Self.T, Self.I, Self.F, Bool, E, type_of(forward), resume](
+            self._function, self.source, self.done, self.prefix, forward
+        )
+        # A failed take stops the upstream loop and exhausts this prefix.
+        # A downstream stop leaves the prefix ready for the next pull.
+        if rejected:
+            self.done = True
+        return self.done
+
+    @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.T:
         comptime assert Self.I.Element == Self.T
-        while True:
-            var item = _next_fused(self.source, self.done)
-            var value = rebind_var[Self.T](item^)
-            if not self.prefix:
-                return value^
-            var accepted = _apply_lazy_predicate[Self.T, Self.F](self._function.value(), value)
-            comptime if Self.taking:
-                if accepted:
-                    return value^
-                self.done = True
-                raise StopIteration()
-            else:
-                if not accepted:
-                    self.prefix = False
-                    return value^
+        return _resume_next[Self.Element](self)
+
     def bounds(self) -> Tuple[Int, Optional[Int]]:
         if self.done: return (0, Optional(0))
         var lower, upper = self.source.bounds()
