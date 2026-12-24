@@ -320,6 +320,19 @@ loop. The same scan driver still advances the source, updates the
 carry and yields the output. Other iterators keep automatic inlining.
 See the [measurements for shared scan types](performance.md#manual-scans).
 
+If you handle the initial value of a fresh `scan_left` separately,
+take it with `next(items)` and then loop over `items^`. That first
+pull returns a copy of the initial carry even for an empty source.
+It also lets Mojo remove the initial-value check from the rest of the
+loop. On a partially consumed scan, `next` would take the next remaining
+snapshot and could signal exhaustion.
+
+When you need every output, `items^.for_each(visit)` lets the scan
+call your function as it produces each value. A manual loop over a
+filtered input instead asks for the next match each time. That search
+can pay off when the filter rejects most inputs. See the
+[comparison across filter densities](performance.md#scan-controls).
+
 ### Resuming after a match
 
 Suppose you filter a flattened list of lists and call `next` twice. If the

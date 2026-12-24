@@ -245,3 +245,27 @@ one bit before combining it with the carry. Their signatures match the
 original callbacks. Compare `snapshot_pulls` and `output_pulls` across
 the two builds to see how adding another caller affects the original
 loops. See the [manual scan results](../architecture/performance.md#manual-scans).
+
+### Isolate the cost of pulling scan outputs
+
+Build the same experiment with `FP_SCAN_CONTROLS` to vary where the
+loop handles the initial value and how it finds the next input.
+
+```sh
+mkdir -p .cache
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  -D FP_SCAN_CONTROLS=1 experiments/iterator-fusion/bench_stateful.mojo \
+  -o .cache/scan-controls
+taskset -c 0 .cache/scan-controls
+```
+
+| Compare | What changes |
+|---|---|
+| `snapshot_pulls` and `snapshot_first` | The latter sums the first `next` result before entering the loop. Both include the initial snapshot in the timing and checksum. |
+| `snapshot_each` and `output_each` | A `for_each` callback adds each value to a captured total. Compare with `snapshot_pulls` and `output_pulls`. |
+| `unfiltered_pulls`, `output_pulls` and `sparse_pulls` | The scan receives all inputs, about three in four or about one in 64. |
+| `output_search` and `sparse_search` | The handwritten reference searches for one accepted input at a time. The library runs the same loop as in the corresponding `_pulls` row. |
+| `sparse_sum` and `sparse_pulls` | The same sparse scan feeds `.sum()` or a manual loop. |
+
+You can combine the flag with `-D FP_SHARED_SCANS=1`. See the
+[scan control measurements](../architecture/performance.md#scan-controls).

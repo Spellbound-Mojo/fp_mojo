@@ -1,12 +1,12 @@
 """Compare lazy prefixes and scans with equivalent single-pass loops."""
 
 from std.builtin.rebind import rebind_var
-from std.iter import Iterator
+from std.iter import Iterator, next
 from std.sys import argv
 from std.sys.defines import get_defined_int
 from std.testing import assert_true
 from bench_algebra import mix, paired
-from bench_fusion import dense
+from bench_fusion import dense, sparse
 from fp.iteration import Iter, iterated, sum as total_of
 
 
@@ -15,6 +15,15 @@ enum Route:
     case pulls
     case summed
     case wrapped
+    case first_then_loop
+    case each
+    case search
+
+
+enum Selection:
+    case all
+    case dense
+    case sparse
 
 
 def before(x: Int) -> Bool:
@@ -30,15 +39,34 @@ def project[shift: Int](var state: Int, var item: Int) -> Tuple[Int, Int]:
     return (updated, updated >> 3)
 
 
+def add_output[shift: Int](mut state: Int, mut total: Int, i: Int):
+    var (next_state, output) = project[shift](state, mix(i))
+    state = next_state
+    total += output
+
+
 @inline(.always)
 def consume[path: Route, I: Iterator](var items: Iter[I]) -> Int where I.Element == Int:
     comptime if path == .summed:
         return items^.sum()
     elif path == .wrapped:
         return total_of(items^)
-    else:
-        comptime assert path == .pulls
+    elif path == .each:
         var total = 0
+        def add(var value: Int) {mut total} -> NoneType:
+            total += value
+            return None
+        items^.for_each(add)
+        return total
+    else:
+        comptime assert path == .pulls or path == .first_then_loop
+        var total = 0
+        comptime if path == .first_then_loop:
+            # Include the actual first snapshot in the timed work, even for n = 0.
+            try:
+                total = rebind_var[Int](next(items))
+            except:
+                return total
         for var item in items^:
             total += rebind_var[Int](item^)
         return total
@@ -83,18 +111,31 @@ def snapshots[path: Route, shift: Int = 0](n: Int, seed: Int) -> Int:
 
 
 @no_inline
-def outputs[path: Route, shift: Int = 0](n: Int, seed: Int) -> Int:
-    comptime if path == .direct:
+def outputs[path: Route, shift: Int = 0, selection: Selection = .dense](n: Int, seed: Int) -> Int:
+    comptime accept = sparse if selection == .sparse else dense
+    comptime if path == .direct or path == .search:
         var total = 0
         var state = seed
-        for i in range(n):
-            if dense(i):
-                var (next_state, output) = project[shift](state, mix(i))
-                state = next_state
-                total += output
+        comptime if path == .search:
+            # A pull must find one accepted input before returning to its caller.
+            comptime assert selection != .all
+            var i = 0
+            while i < n:
+                while not accept(i):
+                    i += 1
+                    if i == n:
+                        return total
+                add_output[shift](state, total, i)
+                i += 1
+        else:
+            for i in range(n):
+                if selection == .all or accept(i):
+                    add_output[shift](state, total, i)
         return total
+    elif selection == .all:
+        return consume[path](iterated(range(n)).map(mix).scan_map(project[shift], seed))
     else:
-        var scan = iterated(range(n)).filter(dense).map(mix).scan_map(project[shift], seed)
+        var scan = iterated(range(n)).filter(accept).map(mix).scan_map(project[shift], seed)
         return consume[path](scan^)
 
 
@@ -119,9 +160,7 @@ def window[library: Bool](n: Int, seed: Int) -> Int:
             dropping = False
             if not inside(i):
                 break
-            var (next_state, output) = project[0](state, mix(i))
-            state = next_state
-            total += output
+            add_output[0](state, total, i)
         return total
 
 
@@ -144,3 +183,12 @@ def main() raises:
     comptime if get_defined_int["FP_SHARED_SCANS", 0]() == 1:
         paired[snapshots[.direct, 1], snapshots[.pulls, 1]]("shifted_snapshot_pulls", n)
         paired[outputs[.direct, 1], outputs[.pulls, 1]]("shifted_output_pulls", n)
+    comptime if get_defined_int["FP_SCAN_CONTROLS", 0]() == 1:
+        paired[snapshots[.direct], snapshots[.first_then_loop]]("snapshot_first", n)
+        paired[snapshots[.direct], snapshots[.each]]("snapshot_each", n)
+        paired[outputs[.direct], outputs[.each]]("output_each", n)
+        paired[outputs[.search], outputs[.pulls]]("output_search", n)
+        paired[outputs[.direct, 0, .all], outputs[.pulls, 0, .all]]("unfiltered_pulls", n)
+        paired[outputs[.direct, 0, .sparse], outputs[.pulls, 0, .sparse]]("sparse_pulls", n)
+        paired[outputs[.search, 0, .sparse], outputs[.pulls, 0, .sparse]]("sparse_search", n)
+        paired[outputs[.direct, 0, .sparse], outputs[.summed, 0, .sparse]]("sparse_sum", n)

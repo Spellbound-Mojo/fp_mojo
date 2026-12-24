@@ -772,6 +772,72 @@ also passed with 0, 1 and 4,097 inputs. All 656 focused checks passed
 across source and package imports at O0 and O3. The full release
 matrix still covers the [earlier snapshot](mojo-13.md#phase-6-qualification).
 
+### Initial snapshots and filtered inputs { #scan-controls }
+
+For a fresh `scan_left`, you can take the first value with `next` and
+then loop over the remaining snapshots. For a callback that visits
+every value, you can use `for_each`. Both approaches let Mojo move
+the initial snapshot out of the loop in this experiment. The first
+pull still copies the initial carry and leaves the source untouched.
+
+**Why keep the current driver?** Four ways of rewriting the initial
+snapshot check compiled to the same instructions. In five preliminary
+rounds, bypassing the resumable driver and pulling the underlying
+source directly increased the shared `scan_left` time from 0.944 to
+1.976 ms and `scan_map` from 1.042 to 1.743 ms. The existing driver
+also keeps pause, exhaustion and carry handling in one place.
+
+**What changes with a filter?** A manual loop over `scan_map` asks
+for one result at a time. The filter searches until it can supply that
+input. The dense test accepted 786,434 of 1,048,576 inputs. The sparse
+test accepted 16,383. In the optimized integer loops, `.sum()` tested
+each input and used conditional moves to update the carry and total.
+The manual loop branched past the scan work on rejected inputs.
+
+The table gives median **milliseconds** with source imports. Both builds
+enable the [scan controls](../contributing/benchmarks.md#isolate-the-cost-of-pulling-scan-outputs).
+The shared build also includes the second pair of callbacks.
+
+| Workload | Single caller | Shared type |
+|---|---:|---:|
+| `scan_left`, direct loop | 0.655 | 0.654 |
+| `scan_left`, manual loop | 0.868 | 0.902 |
+| `scan_left`, first `next` then loop | 0.659 | 0.654 |
+| `scan_left`, `for_each` | 0.655 | 0.657 |
+| Dense `scan_map`, direct loop | 0.982 | 0.802 |
+| Dense `scan_map`, handwritten search | 0.668 | 0.903 |
+| Dense `scan_map`, manual loop | 0.978 | 1.006 |
+| Dense `scan_map`, `for_each` | 0.818 | 0.820 |
+| Dense `scan_map`, `.sum()` | 0.932 | 0.855 |
+| Sparse `scan_map`, direct loop | 0.844 | 0.801 |
+| Sparse `scan_map`, handwritten search | 0.479 | 0.488 |
+| Sparse `scan_map`, manual loop | 0.570 | 0.728 |
+| Sparse `scan_map`, `.sum()` | 0.844 | 0.787 |
+
+The handwritten search was faster than the manual filtered scan in
+both builds. Searching for a match explains the branch, but it does
+not explain the entire timing gap. Manual pulls beat `.sum()` on
+the sparse input in both builds. Mojo can evaluate pure arithmetic
+speculatively in these integer examples. The library must still call
+the user's scan step only for accepted inputs.
+
+**Timing sensitivity.** Without a filter, the manual `scan_map` and
+the direct loop had identical instructions after excluding padding
+and normalizing jump addresses. They took 0.654 and 0.492 ms at
+offsets `0x1920` and `0x1840` in the single-caller build, then 0.656
+and 0.658 ms in the shared build. The dense `for_each` and `.sum()`
+loops also had identical instructions. These measurements do not
+establish a consistent advantage for either terminal.
+
+**Verification.** The [measurements](scan-control-measurements.json)
+cover nine shuffled rounds of eight optimized executables on one
+pinned High RAM Colab CPU core (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`). All 72 runs matched
+the reference checksums. The original scan functions retained their
+optimized instructions in every build. With source and package imports
+at O0 and O3, all four flag combinations also passed at lengths
+0, 1, 2, 7, 65 and 4,097.
+
 ## Control loop plan for Mojo 1.3
 
 The goal is to keep default loops rolled as bounds grow, while preserving
