@@ -6,7 +6,7 @@ from bench_algebra import paired
 from fp.iteration import run_lengths, sum as total_of, sum_by
 from fp.iteration.runs import _reduce_runs
 from fp.iteration._segments import _adjacent
-from fp.iteration._views import _MapView
+from fp.iteration._views import _IndexedView, _MapView, _int_at
 from indexed_consumers import Totals
 from indexed_pairs import Limit, indexed_sum
 from indexed_segments import Edges, Heads, Keys, Record, amount, check, edge, inputs, records
@@ -50,15 +50,20 @@ def sparse_score(var head: Optional[Record]) -> Int:
 
 @no_inline
 def native[width: Int, counts: Bool = False](n: Int, seed: Int) -> Int:
+    return native_score[counts](Keys(seed, n, width), seed)
+
+
+@inline(.always)
+def native_score[counts: Bool, V: _IndexedView](keys: V, seed: Int) -> Int where V.Element == Int:
+    var n = len(keys)
     if n == 0:
         return 0
-    var keys = Keys(seed, n, width)
-    var key = keys[0]
+    var key = _int_at(keys, 0)
     var total = 0
     var count = 0
     var result = 0
     for i in range(n):
-        var current = keys[i]
+        var current = _int_at(keys, i)
         if key != current:
             result += score((key, (total, count)))
             key = current

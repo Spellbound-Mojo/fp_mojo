@@ -40,6 +40,7 @@ the 1 and saves it. That extra read is observable on a live source.
 |---|---|---|
 | Native `Iterator` | Take the next owned item once. The consumer may retain it. | Read a stream, mutate a capture or wait for input. |
 | Native `peekable` adapter | Inspect the next item repeatedly, then take it. | The first peek can pull upstream. Subsequent peeks reuse the buffered item. |
+| Private `_ContiguousCursor` | Inspect the unread suffix and advance by a checked prefix length. | Expose stable storage in pull order without running callbacks. |
 | Independent indexed view | Read a valid position without advancing a cursor. | Recompute a value only when repeated reads preserve semantics and origins. |
 
 Keep `Iterator` as the baseline. A separate `Stream` trait would add
@@ -49,15 +50,11 @@ evaluations observable. A filtered cursor might need many upstream
 pulls to obtain a single additional value. An exact remaining count
 also gives no permission to read ahead.
 
-For a future fast path, require a positive guarantee on the **current
-cursor**. A useful candidate is a stable, borrowed contiguous suffix
-with an explicit operation for advancing over an already inspected
-prefix. It could support a block search for the next change in integer
-data. An adapter would have to preserve the guarantee explicitly.
-Measure it against the scalar cursor on short and long runs before
-adding a trait. Keep moves, comparisons, destruction and observable
-pulls in order. Arbitrary equality can have side effects, so even a
-contiguous source alone cannot justify comparing extra keys.
+The capability belongs to the **current cursor**. An adapter must
+preserve it explicitly. For example, filtering a contiguous input still
+produces an ordinary stream. The public adapter always uses ordered
+traversal. The [contiguous experiment](#searching-a-contiguous-suffix)
+measures when inspecting several integers at once helps.
 
 ### Ownership at a run boundary
 
@@ -69,6 +66,83 @@ so the last pair cannot be emitted twice. The cursor uses constant
 additional storage beyond its source and the retained key. The existing
 [Array storage rules](array-fusion.md#first-end-to-end-experiment)
 still apply when converting an owned source to a movable iterator.
+
+### Searching a contiguous suffix
+
+The private `_SpanCursor` in `fp.iteration._contiguous` borrows a
+`Span[Int, o]`. Its suffix retains the original element origin `o`.
+The caller must keep both the storage and the values stable throughout
+traversal. A read-only span alone cannot prevent writes through the
+owner. The reader binds the origin where the span type is known.
+This avoids converting an element borrow to a borrow of the cursor.
+
+`_suffix()` gives the entire unread span. Its length is the exact
+remaining count. Inspect the span before calling `_advance(n)`, which
+consumes exactly `n` items. Zero and the whole remaining length are
+valid. An invalid count returns `False` and leaves the cursor unchanged.
+
+The experiment feeds weighted keys into the same run reducer as
+`run_lengths`. For input `[4, 4, 4, 9, 9]`, the reducer sees
+`(4, 1)`, `(4, 2)` and `(9, 1)` before it emits `(4, 3)`. Only
+continuations can be batched. Consuming both 9s at once would advance
+too far if the consumer stopped or raised after the first output.
+
+The vector search tests complete packs of four or eight integers,
+then scans from the first mixed pack or the short tail one item at a
+time. It can inspect values past a boundary without consuming them.
+Native integer comparisons have no observable effects. User-defined
+equality, ownership transfers and destructors require separate guarantees
+before a consumer can do this safely.
+
+### When batching helps
+
+Keep the contiguous search private. On the measured CPU, the eight-lane
+search took about half a millisecond for runs of 4,096 integers, a
+3.73× speedup over ordered traversal. For pairs it took 1.97× as long.
+The four-lane search won at length 16. Contiguous storage makes these
+searches possible, but says little about the distribution of run lengths.
+
+Each cell is the median time in milliseconds across 25 source runs at
+`-O3` on one Intel Xeon core. All consumers borrowed the same 1,048,576
+integers. Timings include the checksum reduction and exclude allocation
+and input generation. The stream column uses public `run_lengths`.
+The scalar and SIMD columns batch continuations. The irregular input
+uses lengths from 1 to 128 in powers of two, with adjacent equal keys
+merging into a single run.
+
+| Run length | Native loop | Stream | Scalar | SIMD 4 | SIMD 8 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 2.198 | 2.163 | 3.284 | 3.314 | 2.926 |
+| 2 | 2.163 | 1.969 | 3.680 | 4.690 | 3.880 |
+| 7 | 2.127 | 1.808 | 1.579 | 1.700 | 2.005 |
+| 16 | 2.090 | 1.732 | 1.227 | 1.030 | 1.122 |
+| 64 | 2.086 | 1.712 | 0.896 | 0.724 | 0.662 |
+| 257 | 2.072 | 1.766 | 0.889 | 0.609 | 0.566 |
+| 4,096 | 2.118 | 1.740 | 0.822 | 0.607 | 0.467 |
+| 1,048,576 | 2.056 | 1.706 | 0.798 | 0.568 | 0.466 |
+| Irregular | 2.090 | 2.103 | 1.420 | 1.311 | 1.315 |
+
+The packaged build showed the same tradeoff. For length 257, the
+eight-lane search was 3.00× as fast as the stream with a precompiled
+package and 3.12× with source imports. Both builds used two 256-bit
+loads and one combined test for each complete eight-integer pack.
+
+The [measurements](contiguous-measurements.json) include the samples,
+checksums and input hashes for source and precompiled imports. On a
+High-RAM Linux x86-64 Colab CPU, use the locked Mojo 1.3.0 environment
+and run the source comparison with the following commands.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src \
+  -I tests/benchmarks -I experiments/iterator-fusion \
+  experiments/iterator-fusion/bench_contiguous.mojo -o /tmp/bench_contiguous
+pixi run --locked taskset -c 3 /tmp/bench_contiguous 1048576 5
+```
+
+For the package comparison, replace `-I src` with the include directory
+containing `fp.mojoc`. Run each executable five times, alternating
+which runs first. Each process rotates the five consumers and checks
+every result against the native loop.
 
 ## Method chains
 
