@@ -73,10 +73,11 @@ Lazy `filter_map` uses the same guarded native Optional projection as eager
 `find_map`. `_OptionalElement` only inspects an element after native carrier
 recognition; each consumer still requires the exact Optional shape. Owned
 library callables can infer their payload without changing existing explicit
-payload bindings. Shared views retain the callback origin through the existing
-`_FilterMap`, whose pull, absence and cleanup loop is unchanged. Generic
-forwarders with symbolic `F.Out == Optional[U]` retain the explicit `[U]`
-route because that equality does not prove a computed projection on Mojo 1.2.
+payload bindings. Shared views retain the callback origin through
+`_FilterMap`. Both a single pull and a terminal use the same rule to skip
+absent outputs. Generic forwarders with symbolic `F.Out == Optional[U]`
+retain the explicit `[U]` route because that equality does not prove a
+computed projection on Mojo 1.2.
 
 Lazy `map`, `filter_map` and `flat_map` admit library callbacks through
 `UnaryContract` plus `RepeatableUnary`, matching the capabilities their existing
@@ -162,7 +163,7 @@ The pull rules:
 2. **No speculative pulls.** Each output pulls only what it needs to produce
    that output or detect exhaustion.
 3. **Fused exhaustion.** Once a source reports exhaustion, the adapter never
-   pulls it again (`iteration._advance._next_fused`).
+   pulls it again. Stopping after one accepted value leaves the source live.
 4. **No caching.** Laziness does not add replay, multiple traversal or safety
    on infinite input; an adapter has the traversal capability of its source.
 5. **Origins stay attached.** An adapter over a borrowed collection carries the
@@ -269,17 +270,44 @@ directly to the consumer even when its source supplies only `__next__`.
 The driver borrows the stored callback once for that traversal. A search
 after a manual `next` resumes with the same callback and source position.
 
-Zip still pulls from left to right. Each filter borrows its predicate once
-per requested output and uses it for every candidate until acceptance or
-exhaustion. If the right input ends, zip may already have pulled one
-unmatched value from the left.
-
 For `flatten` and `flat_map`, exhaustion of an inner source allows the
 outer traversal to continue. A consumer that stops while processing an
 inner item also stops the outer traversal. A partially consumed adapter
 finishes its current inner source first. Subsequent inner sources can
 feed the same consumer directly, without storing each new cursor in the
 adapter between calls.
+
+### Resuming after a match
+
+Suppose you filter a flattened list of lists and call `next` twice. If the
+first match occurs halfway through a list, the second call must start with
+the next item in that same list. Switching to a terminal after either call
+must also preserve that position.
+
+`filter`, `filter_not` and `filter_map` ask the driver for one output.
+The consumer moves that output into a local Optional and stops immediately.
+Rejected inputs stay in the source loop. Each stage borrows its stored
+callback once for the search and records exhaustion only when its source
+ends. A callback error leaves the cursor after the item it received.
+
+The compiler chooses how to advance each stage. Maps and selections
+implement the private `_Resumable` refinement of `_Push`. They forward the
+request through the same transformation used for full consumption. At
+`flatten`, the driver calls the adapter's native `__next__` so that the
+unfinished inner cursor stays in the adapter. This also covers `flat_map`.
+
+In a resumable search over `range(stop)` or `range(start, stop)`, the
+driver tests the native range for emptiness before advancing it. This
+lets Mojo simplify the cursor increment on rejected inputs. A user
+iterator can report a lower bound of zero while it still has elements,
+so the driver uses only `__next__` to advance those iterators.
+
+Zip still pulls from left to right. If the right input ends, zip may
+already have pulled one unmatched value from the left. See the
+[filtered zip measurements](performance.md#filtered-zip-boundaries)
+for the effects of sharing a zip iterator type across pipelines.
+
+### Consuming arrays and borrowed callbacks
 
 For a raw Array, `_consume` opens the owning iterator and lends it to
 `_pull`. This avoids the temporary List for folds, `first`, predicate

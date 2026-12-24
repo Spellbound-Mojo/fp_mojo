@@ -23,6 +23,10 @@ trait _CollectionSize:
         ...
 
 
+def _unit_range_cursor[I: AnyType]() -> Bool:
+    return (I == type_of(iter(range(0)))) | (I == type_of(iter(range(0, 0))))
+
+
 @inline(.always)
 def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S) -> Int:
     # Consult only native sources with known counts and our own adapters.
@@ -31,11 +35,7 @@ def _collection_size[T: Movable & Deinitable, S: Movable & Deinitable](source: S
         return rebind[downcast[S, _CollectionSize]](source)._collection_size()
     elif S == List[T] or _array_source[S]():
         return len(rebind[downcast[S, Sized]](source))
-    elif (
-        (S == type_of(iter(range(0))))
-        | (S == type_of(iter(range(0, 0))))
-        | (S == _OwnedIterator[List[T]])
-    ):
+    elif _unit_range_cursor[S]() or S == _OwnedIterator[List[T]]:
         return rebind[downcast[S, Iterator]](source).bounds()[0]
     else:
         return 0

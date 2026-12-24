@@ -1,5 +1,6 @@
 """Move-only payload transfer and cleanup when a lazy traversal is abandoned."""
 from fp.iteration import map, filter, filter_map, flat_map, flatten, collect_list
+from fp.iteration._terminal import _drive
 from std.iter import iter, once, Iterator
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -81,7 +82,54 @@ def abandon_flatten(drops: ArcPointer[Int], pulls: ArcPointer[Int]) raises:
     _ = first^
     _ = output^
 
+def resume_inner() raises:
+    var drops = ArcPointer(0)
+    var pulls = ArcPointer(0)
+    var head = List[IterationAdaptersToken]()
+    for i in range(1, 9):
+        head.append(IterationAdaptersToken(i, drops))
+    var tail: List[IterationAdaptersToken] = [IterationAdaptersToken(9, drops)]
+    var groups: List[List[IterationAdaptersToken]] = [tail^, head^]
+    var mapped = map(flatten(Outer(groups^, pulls)), increment)
+    var items = filter_map(filter(mapped^, even), optional)
+    var seen = List[Int]()
+    def pair(var item: IterationAdaptersToken) {ref seen} -> Bool:
+        seen.append(item.value)
+        return len(seen) < 2
+    # Stop midway through the first inner list, leaving its suffix intact.
+    assert_equal(_drive[IterationAdaptersToken, type_of(items), Never, type_of(pair), True](
+        items, pair), False)
+    assert_equal(seen, [2, 4])
+    assert_equal(pulls[], 1)
+    assert_equal(drops[], 3)
+    def fail(var item: IterationAdaptersToken) raises StopIteration {ref seen} -> Bool:
+        seen.append(item.value)
+        raise StopIteration()
+    var caught = False
+    try:
+        _ = _drive[IterationAdaptersToken, type_of(items), StopIteration, type_of(fail), True](
+            items, fail)
+    except StopIteration:
+        caught = True
+    assert_equal(caught, True)
+    assert_equal(seen, [2, 4, 6])
+    assert_equal(drops[], 5)
+    var last_in_head = items.__next__()
+    assert_equal(last_in_head.value, 8)
+    assert_equal(pulls[], 1)
+    assert_equal(drops[], 6)
+    var rest = collect_list(items^)
+    assert_equal(len(rest), 1)
+    assert_equal(rest[0].value, 10)
+    assert_equal(pulls[], 3)
+    assert_equal(drops[], 7)
+    _ = last_in_head^
+    _ = rest^
+    assert_equal(drops[], 9)
+
+
 def main() raises:
+    resume_inner()
     for mode in range(4):
         var drops = ArcPointer(0)
         abandon(mode, drops)

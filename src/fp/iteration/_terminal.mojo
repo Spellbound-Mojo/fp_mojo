@@ -1,4 +1,4 @@
-"""One consuming terminal driver and native step/result adaptations.
+"""Shared consuming and resumable traversal with native step/result adaptations.
 
 Typed callback pointers preserve native owner origins and captured writes through
 ControlFlow at O3. The final native callable bridge keeps its read convention:
@@ -10,7 +10,7 @@ from std.iter import IterableOwned, Iterator, iter
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.data.control import Break, Continue, ControlFlow
-from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional
+from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _unit_range_cursor
 
 
 trait _LiveAccumulator:
@@ -37,14 +37,19 @@ struct _Continuing[A: Movable & Deinitable, B: Movable & Deinitable](_LiveAccumu
 trait _Push:
     """Forward items until exhausted (True) or the consumer stops (False).
 
-    This is a consuming operation. A stopped inner traversal must stop its
-    outer source before the next pull, even when more inner sources remain.
+    A stopped inner traversal must stop its outer source before the next
+    pull. Only _Resumable stages can forward a request to resume later.
     """
     comptime _Output: Movable & Deinitable
-    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
         ...
+
+
+trait _Resumable(_Push):
+    """Keep the cursor after a stop or error and remember source exhaustion."""
+    ...
 
 
 struct _Running(_LiveAccumulator):
@@ -62,22 +67,39 @@ def _emit[T: Movable & Deinitable, E: AnyType, Emit: def(var T) raises E -> Bool
 
 @inline(.always)
 def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
-           Emit: def(var T) raises E -> Bool](
+           Emit: def(var T) raises E -> Bool, resume: Bool = False](
     mut iterator: I, mut emit: Emit
 ) raises E -> Bool:
     comptime assert I.Element == T
     # A rejected candidate returns True without reaching the terminal. Only
     # the terminal may stop the source, and only after an accepted item.
-    comptime if conforms_to(I, _Push):
+    # A consuming stage such as flatten may discard an unfinished inner
+    # source. When resuming, use its stateful __next__ at that boundary.
+    comptime if conforms_to(I, _Push) and (not resume or conforms_to(I, _Resumable)):
         comptime P = downcast[I, _Push]
         comptime assert P._Output == T
         # The iterator and the emitter name the same element through different
         # associated types. Recover its native callable witness after equality.
         comptime Fn = downcast[Emit, def(var P._Output) raises E -> Bool]
-        return rebind[P](iterator)._drive[E, Fn](rebind[Fn](emit))
+        return rebind[P](iterator)._drive[E, Fn, resume](rebind[Fn](emit))
     else:
         return _pull[_Running, T, I, E, Pointer[Emit, origin_of(emit)],
-                     _emit[T, E, Emit, origin_of(emit)]](Pointer(to=emit), True, iterator)
+                     _emit[T, E, Emit, origin_of(emit)], resume](Pointer(to=emit), True, iterator)
+
+
+@inline(.always)
+def _resume_next[T: Movable & Deinitable, I: Iterator](
+    mut iterator: I
+) raises StopIteration -> T:
+    comptime assert conforms_to(I, _Resumable)
+    var result = Optional[T]()
+    def take(var value: T) {ref result} -> Bool:
+        result = Optional(value^)
+        return False
+    if _drive[T, I, Never, type_of(take), True](iterator, take):
+        raise StopIteration()
+    # Only take can stop this traversal, after moving one value into result.
+    return result.unsafe_take()
 
 
 @inline(.always)
@@ -113,11 +135,18 @@ def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitab
 
 @inline(.always)
 def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
-          E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc](
+          E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc,
+          resume: Bool = False](
     context: C, var acc: K.Acc, mut iterator: I
 ) raises E -> K.Acc:
     comptime assert I.Element == T
     while K.live(acc):
+        # Only these native ranges have a pure, exact emptiness test. It
+        # lets Mojo advance unconditionally inside a resumable search.
+        # Keep the simpler loop for consuming terminals and arbitrary sources.
+        comptime if resume and _unit_range_cursor[I]():
+            if iterator.bounds()[0] == 0:
+                break
         # Pull directly into the native payload. Wrapping each pull in an
         # Optional leaves tag checks in optimized map and projection loops.
         var value: T

@@ -354,11 +354,10 @@ covers the previous snapshot.
 
 ### Where filtered zip spends time { #filtered-zip-boundaries }
 
-Two costs remain. A filter searches for its next match even when the
-compiler inlines the whole pipeline. When several pipelines share a zip
-iterator type, Mojo can also move advancement into a separate function
-that calls the predicates indirectly. Measure both configurations when
-changing iterator traversal.
+The baseline at `ce13b71` exposed two costs. A filter searched for its
+next match even when the compiler inlined the whole pipeline. When
+several pipelines shared a zip iterator type, Mojo also moved advancement
+into a separate function that called the predicates indirectly.
 
 The [zip experiment](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip)
 compares a direct loop with four iterator routes. **Isolated** builds
@@ -398,14 +397,6 @@ captured a runtime offset of zero kept the same selection and eliminated
 the indirect calls. That result depends on the generated code. It
 does not establish a general advantage for captured closures.
 
-**Implication for traversal.** Test a filter that can scan until it
-emits one item and then resume at the next input. Keep the existing
-[terminal driver](iteration.md#terminal-driver) for full consumption.
-Stopping that driver can discard an unfinished inner iterator, so
-restarting it would lose values. Check any proposed change against both
-the isolated rejection loop and the shared zip calls, including dense
-inputs where many pairs reach the combiner.
-
 **Method.** On December 23, 2026, one High RAM Colab CPU (AMD EPYC
 7B12, Linux x86-64, Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran
 62 executables in shuffled order for nine rounds on one pinned core
@@ -418,6 +409,71 @@ sum from 2.150 to 2.166 ms. Precompiled imports gave medians of
 original `filtered_zip_sum` in 1.294 ms from source and 1.292 ms
 from the package. The [measurements](filtered-zip-measurements.json)
 include all rounds, shorter inputs, both import modes and source hashes.
+
+### Resumable selection on December 23, 2026
+
+In the original `filtered_zip_sum` benchmark, [resuming after a match](iteration.md#resuming-after-a-match)
+cut the median time from 1.292 to 0.441 ms. The paired native loop took
+0.461 ms in the revised build. The two ranges each contain 1,048,576
+integers. The left filter accepts about three quarters of its input and
+the right accepts about one in 64. The speedup depends on the sources
+and which other pipelines share the executable.
+
+The table compares `ce13b71` with the revised traversal in **milliseconds**.
+The direct loop comes from the revised source build. The zip experiment
+times `zip_with(...).sum()` in three configurations. An isolated build
+contains a single case, a shared build contains all 16 cases with just
+the sum route, and a full build contains all cases and routes.
+
+| Workload | Source before | Source after | Direct loop | Package before | Package after |
+|---|---:|---:|---:|---:|---:|
+| Original `filtered_zip_sum` | 1.292 | 0.441 | 0.461 | 1.300 | 0.447 |
+| Dense left, sparse right, isolated | 1.211 | 0.481 | 0.469 | 1.213 | 0.526 |
+| Dense left, sparse right, shared | 2.177 | 2.167 | 0.436 | 2.168 | 2.160 |
+| Dense left, sparse right, full | 2.177 | 1.831 | 0.419 | 2.175 | 1.832 |
+| Both dense, full | 9.307 | 8.316 | 1.670 | 9.262 | 8.323 |
+| Captured offset, full | 1.172 | 0.549 | 0.450 | 1.172 | 0.547 |
+| Ascending Lists, isolated | 1.463 | 1.526 | 1.017 | 1.451 | 1.529 |
+| Ascending Lists, full | 2.079 | 3.181 | 1.093 | 2.164 | 2.285 |
+| Scrambled Lists, full | 2.203 | 3.247 | 1.161 | 2.227 | 2.525 |
+| Ascending Lists, sparse left and dense right, full | 3.152 | 1.925 | 1.544 | 3.502 | 1.932 |
+
+**What changed.** A filter uses the same transformation for one pull
+and for a whole terminal. Checking a native unit-step range for emptiness
+before a resumable pull removed the conditional increment in the isolated
+rejection loop. The compiler also replaced a multiply on every candidate
+with an addition. Extending the check to consuming terminals slowed
+`map_find` in a trial, so only resumable searches use it.
+
+**Remaining costs.** With several pipelines sharing the native zip
+iterator, its advancement still made two indirect predicate calls. The
+full build took over four times as long as its direct loop on the
+dense-left, sparse-right ranges. Lists get no range specialization.
+Their isolated median rose by 4% from source and 5% from the package.
+In the full build, the revised ascending List times varied from 2.22 to
+3.19 ms from source. Reversing which side had the sparse filter improved
+the median. Both orders matter when evaluating changes to zip.
+
+**Array control.** In the same 14-case executable, `array_map` rose from
+0.654 to 0.968 ms and its direct loop rose from 0.527 to 0.810 ms.
+Both functions retained their respective instructions and moved by
+32 bytes in the executable. Reversing the case order reproduced the
+slowdown. Building just the Array case produced byte-identical executables
+with medians of 0.662 and 0.665 ms. The combined build remains slower.
+These measurements do not establish the cause.
+
+**Verification.** On a High RAM Colab CPU (AMD EPYC 7B12, Linux x86-64,
+Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`), each of nine rounds ran
+28 executables in shuffled order on one pinned core with no concurrent
+builds. Each executable checked its results against direct loops.
+The table gives the median of the nine run medians. The two additional
+Array controls ran for 15 rounds. The [measurements](resumable-traversal-measurements.json)
+include the raw run medians, code sizes and source hashes.
+
+Focused verification covered 81 test programs, 37 expected compiler
+rejections and ten examples at O0 and O3 with both source and package
+imports. All 512 checks passed. Full release qualification still covers
+the [earlier snapshot](mojo-13.md#phase-6-qualification).
 
 ## Control loop plan for Mojo 1.3
 

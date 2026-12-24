@@ -16,7 +16,7 @@ from fp.callables._predicates import _filter_decision
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._advance import _next_fused, _Source, _source, _CollectionSize, _collection_size
-from fp.iteration._terminal import _drive as _drive_source, _Push, _find, _quantify, _collect_list
+from fp.iteration._terminal import _drive as _drive_source, _Push, _Resumable, _resume_next, _find, _quantify, _collect_list
 from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _LazyOptional, _apply_lazy_predicate, _apply_lazy_optional
 from fp.callables.protocols import UnaryContract, BinaryContract
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, RepeatableBorrow
@@ -26,8 +26,8 @@ from fp.iteration._callbacks import _predicate_callable, _predicate_repeated
 
 @inline(.always)
 def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
-                 E: AnyType, Forward: def(mut F, var T) raises E -> Bool](
-    mut function: _OptionalCell[F], mut source: I, done: Bool, mut forward: Forward
+                 E: AnyType, Forward: def(mut F, var T) raises E -> Bool, resume: Bool](
+    mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut forward: Forward
 ) raises E -> Bool:
     if done:
         return True
@@ -36,7 +36,8 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
     ref callback = function.value()
     def step(var value: T) raises E {ref callback, ref forward} -> Bool:
         return forward(callback, value^)
-    return _drive_source[T, I, E, type_of(step)](source, step)
+    done = _drive_source[T, I, E, type_of(step), resume](source, step)
+    return done
 
 
 # Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
@@ -46,7 +47,7 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
             apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
-    Iterator, IterableOwned, _CollectionSize, _Push
+    Iterator, IterableOwned, _CollectionSize, _Resumable
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
@@ -68,12 +69,12 @@ struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
     comptime _Output = Self.Element
 
     @inline(.always)
-    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
             return emit(Self.apply(function, value^))
-        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
             self._function, self.source, self.done, forward)
 
     @inline(.always)
@@ -116,7 +117,7 @@ def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitabl
 
 @fieldwise_init
 struct _Filter[T: Movable & Deinitable, I: Iterator,
-               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Push, Iterator, IterableOwned):
+               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, Iterator, IterableOwned):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -131,37 +132,24 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
     def __iter__(var self) -> Self:
         return self^
 
-    @staticmethod
-    @inline(.always)
-    def _accepts(mut function: Self.F, value: Self.T) -> Bool:
-        return _filter_decision[Self.inverted](_apply_lazy_predicate[Self.T, Self.F](function, value))
-
     comptime _Output = Self.Element
 
     @inline(.always)
-    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
-            if Self._accepts(function, value):
+            var accepted = _apply_lazy_predicate[Self.T, Self.F](function, value)
+            if _filter_decision[Self.inverted](accepted):
                 return emit(value^)
             return True
-        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
             self._function, self.source, self.done, forward)
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter: source element type must match T"
-        # Borrow the predicate once for the whole search, including rejections.
-        ref predicate = self._function.value()
-        while True:
-            var item = _next_fused(self.source, self.done)
-            var value = rebind_var[Self.T](item^)
-            # Share the decision with eager filtering without wrapping an owned
-            # native callback in a read-only BorrowCallable. Lazy invocation must
-            # retain mutable access to captures (including at O3 on Mojo 1.1).
-            if Self._accepts(predicate, value):
-                return value^
+        return _resume_next[Self.Element](self)
 
 def filter[T: Movable & Deinitable, I: Movable & Deinitable, //](
     var source: I, function: def(T) thin -> Bool
@@ -240,7 +228,7 @@ def filter_not[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinit
 
 @fieldwise_init
 struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
-                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Push, Iterator, IterableOwned):
+                  I: Iterator, F: Movable & Deinitable = def(var T) thin -> Optional[U]](_Resumable, Iterator, IterableOwned):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -258,7 +246,7 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
     comptime _Output = Self.Element
 
     @inline(.always)
-    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
         def forward(mut function: Self.F, var value: Self.T) raises E {ref emit} -> Bool:
@@ -266,17 +254,13 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
             if result:
                 return emit(result.unsafe_take())
             return True
-        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward)](
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
             self._function, self.source, self.done, forward)
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
         comptime assert Self.I.Element == Self.T, "filter_map: source element type must match T"
-        while True:
-            var item = _next_fused(self.source, self.done)
-            var value = rebind_var[Self.T](item^)
-            var result = _apply_lazy_optional[Self.T, Self.U, Self.F](self._function.value(), value^)
-            if result: return result.take()
+        return _resume_next[Self.Element](self)
 
 def filter_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitable, R: Movable & Deinitable, //](
     var source: I, function: def(var T) thin -> R
@@ -329,9 +313,10 @@ struct _Flatten[I: Iterator, S: Movable & Deinitable](
     comptime _Output = downcast[Self.Element, Movable & Deinitable]
 
     @inline(.always)
-    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool](
+    def _drive[E: AnyType, Emit: def(var Self._Output) raises E -> Bool, resume: Bool](
         mut self, mut emit: Emit
     ) raises E -> Bool:
+        comptime assert not resume, "only __next__ retains a new inner cursor"
         if self.done:
             return True
         # A caller may already have taken a prefix by hand. Complete that

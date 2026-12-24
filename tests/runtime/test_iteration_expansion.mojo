@@ -26,6 +26,7 @@ def main() raises:
     var nonempty = iterated(range(3)).to_non_empty_list()
     assert_equal(len(nonempty.value()), 3)
     traces()
+    resume_selection()
     captured()
     reductions()
     bounds()
@@ -73,6 +74,40 @@ struct I12ResumingSource(Iterator):
 def selected_text(var x: Int) -> Optional[String]:
     if x % 2 == 0: return Optional(String(x))
     return None
+
+
+def resume_selection() raises:
+    # An iterator can yield again after exhaustion. Every selection stage
+    # must respect the first stop, even with more input behind it.
+    var selected = iterated(I12ResumingSource(0)).filter(less).filter_map(selected_text)
+    assert_equal(next(selected), "0")
+    for _ in range(2):
+        var ended = False
+        try:
+            _ = next(selected)
+        except StopIteration:
+            ended = True
+        assert_equal(ended, True)
+    assert_equal(selected^.count(), 0)
+
+    var trace = ArcPointer(List[Int]())
+    var calls = 0
+    def skip(value: Int) {mut calls} -> Bool:
+        calls += 1
+        return calls % 3 != 0
+    var items = iterated(I12TraceSource(1, 9, 1, trace)).filter_not(skip).filter_map(selected_text)
+    assert_equal(next(items), "6")
+    assert_equal(trace[], [101, 102, 103, 104, 105, 106])
+    assert_equal(items^.count(), 0)
+    assert_equal(calls, 8)
+    assert_equal(trace[], [101, 102, 103, 104, 105, 106, 107, 108, 109])
+
+    var high = iterated(range(Int.max - 2, Int.max)).filter_not(less)
+    assert_equal(next(high), Int.max - 2)
+    assert_equal(high^.count(), 1)
+    var descending = iterated(range(4, -1, -2)).filter(less)
+    assert_equal(next(descending), 2)
+    assert_equal(descending^.to_list(), [0])
 
 
 def traces() raises:
