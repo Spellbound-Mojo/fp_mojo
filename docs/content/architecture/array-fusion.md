@@ -1,14 +1,13 @@
 # Array fusion and GPU compatibility plan
 
-**Phase 1, December 24, 2026.** A collector can now reserve a List for
-the remaining outputs of a partially consumed pipeline. The
-[host and GPU controls](#device-qualification) also run on the pinned
-toolchain. Indexed execution and parallel reductions are still planned.
+**December 24, 2026.** The seven experiments are complete.
+[Review the decisions](#decisions-after-the-seven-experiments) before
+choosing an implementation. Public iterators retain their ordered behavior.
 
 The target is to write an element operation once and use it in an
 ordered iterator, a counted CPU loop or an explicit GPU kernel when
-its contract permits. Existing code keeps its
-evaluation order, ownership, errors and short-circuit behavior. This page
+its contract permits. Existing code keeps its evaluation order,
+ownership, errors and short-circuit behavior. This page
 tracks development separately from [release qualification](../guides/status.md).
 
 Consider two ranges, a pointwise combination and a sum. The ranges can
@@ -16,6 +15,69 @@ supply both values at index `i`. An ordered loop can visit those pairs
 in sequence. A GPU kernel can evaluate independent pairs concurrently.
 Combining their results in a tree requires a separate reduction contract.
 Each of these decisions needs different information.
+
+## Decisions after the seven experiments
+
+Keep ordered traversal as the default. A remaining count can help size
+a list. It says nothing about whether a read can be repeated, skipped
+or moved to a different thread. The public iterator module and its
+dependencies do not import the experimental modules. The module layer test checks this
+[dependency boundary](overview.md#layers-and-dependency-direction) transitively.
+
+| Capability | Decision | Reason |
+|---|---|---|
+| Exact remaining counts, counted loops and trivial Array reads | Share the implementation internally. | Existing native types already express the required ownership and effects. |
+| Multiple summaries and stable extrema | Use `fold_map` with `ProductMonoid` and the shared keyed comparison. | One traversal suffices when both summaries consume the same inputs. Keep partial orders on the ordered path. |
+| [Run lengths](#adjacent-pairs-and-consecutive-runs) | Review for public use first. | The cursor needs one pending item and no user callback. Its lookahead must be explicit. |
+| Adjacent projections and run reduction | Keep private. | The projection borrows two overlapping inputs. A public design still needs to specify callback receivers, inference and error handling. |
+| Independent views, inline Array cursors and integer profiles | Keep private. | Purity, stack cost, aliasing and the cost of inspection depend on the source and workload. |
+| Sparse run heads, masked SIMD and GPU launches | Keep explicit in experiments. | Density, longest run, arithmetic guarantees and transfer costs can change which implementation wins. |
+
+### First candidate for a public API
+
+A proposed `run_lengths(source)` would consume an ordered source and
+yield owned pairs of the first key in each consecutive run and its
+`Int` count. An `Iter` method would delegate to the same operation.
+Keys need equivalence under equality. Each run must fit in `Int`.
+An empty source yields nothing and an infinite run never completes.
+No public entry point has been added.
+
+This operation needs a documented exception to the iterator guide's
+no-lookahead rule. For input `[2, 2, 1, 2]`, requesting the first
+pair `(2, 2)` consumes the first `1`. The cursor owns that key until
+it resumes or is dropped. Construction pulls nothing. The implementation
+must leave existing adapters' pull order unchanged.
+
+### Checks across the seven phases
+
+The [combined check record](array-review-checks.json) lists the inputs,
+programs and results for the consolidated implementation. The phase
+measurements below describe their respective snapshots. Repeat the
+commands in each section with source and precompiled imports, at O0
+and O3. Use stable Mojo 1.3.0 (`421b1046`) with `--Werror -j 2` on
+High RAM Colab Linux x86-64 hosts.
+
+| Scope | Result across four builds per program |
+|---|---|
+| 64 host tests, 31 expected rejections and 7 runnable examples | 408 checks passed with the original diagnostic, output and timeout requirements. |
+| 9 CPU benchmark clients and the host device control | 40 executions matched their references. The [scan controls](performance.md#scan-controls) used both compile-time flags. |
+| 5 GPU experiment clients and the device control | 24 executions passed on a Tesla T4. The CPU and device environments produced identical precompiled packages. |
+
+The 14 O3 source kernels used at most 41 registers per thread. CUDA
+13.0 `ptxas` reported zero stack and spill bytes for every kernel on
+`sm_75`. These are focused development checks. They do not cover the
+full release matrix.
+
+One test starts with owned values `[10, 20, 20, 30]`, repeats each
+index twice, gathers, reverses and pulls one item. The seven remaining
+items sum to 130. Searching the suffix finds four 20s. Converting it
+back to a cursor yields runs `[(30, 1), (20, 4), (10, 2)]`. This checks
+that all three consumers see the same unread domain.
+
+The Array cursor and view clients also passed all eight runs at
+length 4,096 with a 1 MiB stack limit. This bounds the tested cases
+only. The [inline Array experiment](#first-end-to-end-experiment)
+remains private.
 
 ## What to borrow from Parrot
 
@@ -65,12 +127,12 @@ predicate has an exact number of **candidate** positions. Its number of
 
 ### Ownership of shared code
 
-| Responsibility | Owner and proposed change |
+| Responsibility | Implementation |
 |---|---|
 | Invocation and effects | Keep `fp.callables` and `iteration._callbacks` responsible for native signatures, captures and typed errors. Extract a common element operation when more than one traversal needs it. |
-| Sources and storage | Generalize `iteration._advance` to describe the remaining extent and available access. Share Array eligibility checks with `algebra.collections` in a lower-level module. |
+| Sources and storage | `iteration._advance` owns remaining counts and the shortest-input rule. `fp._internal.native_collections` owns trivial Array eligibility and reads. |
 | Ordered traversal | Keep `iteration._terminal` responsible for pulling, forwarding, resumption and stopping. Keep `iteration.chaining` a forwarding layer. |
-| Indexed traversal | Let a finite view describe how to read a logical position. Share the counted loop with `control._loops._indexed` where the contracts match. If both layers need a common primitive, move it below both and keep the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
+| Indexed traversal | `iteration._views` owns independent reads, position transforms and the cursor bridge. `iteration._view_terminals` owns indexed folding and equality counts. Counted reductions, `fori_loop` and scans share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
 | Device execution | Put MAX imports, layout adaptation, transfers, launches and synchronization in optional device clients. Keep host-only imports and precompilation independent of MAX. |
 
@@ -206,28 +268,859 @@ cost against streaming. Make any storage or reuse visible to the owner.
 
 ## First end-to-end experiment
 
-Use two finite ranges with different starting offsets, a pure integer
-projection and one output per pair. Check the same projection with a
-handwritten reference, the existing `zip_with` path, a counted CPU loop
-and a caller-launched kernel. Write the individual outputs first. This
-isolates indexing and invocation from parallel reduction order. Then
-compare the ordered CPU sum and an explicitly associative device reduction
-on bounded inputs. Keep launch and transfer costs separate.
+### Range pairs on the CPU
 
-The [saved zip measurements](manual-scan-measurements.json) on Linux
-x86-64 with Mojo 1.3.0 at O3 motivate this choice. On 1,048,576 inputs
-the plain range sum took 1.319 ms against 0.712 ms for the direct loop
-with source imports. The dense-left, sparse-right case took 0.443 ms
-against 0.416 ms. Use both as controls for any replacement.
+The private `_RangePairs` view pairs two unit strides. The `_range_pairs`
+constructor checks both native unit ranges with the same
+shorter-length rule as `zip_with`. It rejects unknown lengths and invalid
+positions. For a suffix, the caller supplies the number of pairs already
+consumed. Construction advances the offsets once. Reading position
+`i` applies a compile-time projection to the two offsets plus `i`.
+No intermediate arrays are needed.
 
-For Arrays, measure the distinct paths separately. A raw consuming
-terminal already borrows its owning iterator in place. A lazy cursor
-currently [buffers the Array in a List](iteration.md#consuming-arrays-and-borrowed-callbacks).
-Test an owner plus an index for trivial payloads. Measure stack use,
-bytes moved, allocations, early abandonment and throughput as the width
-grows. Retain the safe fallback for nontrivial owners. Moving the native
-owning Array iterator has [failed cleanup checks](performance.md#decisions)
-on the pinned compiler.
+An `_IndexedCursor` owns such a view and its next position. It can
+move into an ordered pipeline and report its remaining length.
+The other direction still requires a source with known indexing
+semantics. In particular, a length alone cannot recover an arbitrary
+partially consumed iterator.
+
+The experiment uses the XOR projection from the existing zip benchmark.
+The experiment uses `fp.control.fori_loop` to collect the outputs and
+its counted driver to sum them. It checks all outputs and the ordered
+sum against a handwritten loop. The
+`zip_with` control actually pulls each skipped pair before collecting
+the rest. The cases cover both empty sides, a singleton, unequal lengths,
+negative offsets, complete and partial consumption, and tails around warp
+and block boundaries.
+
+In Phase 2, for 1,048,576 pairs, the O3 inner loop used the same six
+x86-64 instructions in both the counted and direct paths. The counted path
+checks the domain once before the loop. The ordered zip path still
+checks both cursors as it goes.
+
+| CPU sum, milliseconds | Handwritten | Ordered `zip_with` | Indexed |
+|---|---:|---:|---:|
+| Source imports | 0.655 | 1.314 | 0.655 |
+| Precompiled imports | 0.658 | 1.315 | 0.655 |
+
+The direct column uses the reference paired with the indexed path.
+In a separate run of the existing `bench_zip` controls, the plain pair
+sum took 1.310 ms against 0.662 ms. With dense left and sparse right
+filters, the ordered sum took 0.439 ms against 0.417 ms. Keep that
+second workload on ordered cursors. The accepted positions in its two
+inputs need not coincide.
+
+### The same projection on a T4
+
+The GPU client passes two 64-bit starts and a 32-bit count to the
+kernel. Each in-range thread calls the same element operation as the CPU
+view and writes one value. Empty inputs skip all launches. After reading
+back the results, the client checks every element and 128 sentinel slots
+past the logical end. The largest case produces 1,048,576 outputs.
+
+Only after those checks does the client launch two reductions. Each
+warp sums strided input values with zero for inactive lanes. One lane
+writes its warp's subtotal to a separate buffer. The second launch uses
+one warp to combine at most 1,024 subtotals. The experiment bounds both
+the starting offsets and the lengths by 2²⁰ in magnitude. Every partial
+sum fits in a signed 64-bit integer in any evaluation order. The largest
+case returned **305,135,616** on both devices. This argument applies to
+the chosen integer workload. It gives no permission to reassociate an
+arbitrary fold or floating-point sum.
+
+| T4 operation, 1,048,576 outputs | Median µs |
+|---|---:|
+| Project the pairs and synchronize | 50.7 |
+| Map the output buffer for host verification | 667.2 |
+| Reduce in two launches and synchronize | 62.9 |
+| Map the scalar result | 11.2 |
+
+These are host wall times from seven O3 runs, each with smaller cases
+first. They exclude buffer creation and host assertions. Mapping measures
+entry into the host mapping context for the allocated buffer. The two
+ranges are implicit, so there is no bulk input transfer. Reading back
+all outputs cost more than the projection and reductions together.
+A future sum-only kernel should keep intermediate values on the device.
+
+The projection's PTX contains one guarded global store and no input
+loads from global memory. The reductions use warp shuffles. Assembling
+the emitted PTX with `ptxas` 13.0.88 for `sm_75` reported 12 registers
+per projection thread and 16 per reduction thread. All three kernels
+had zero stack and spill bytes. These resource counts describe the
+offline assembly of the compiler's PTX.
+
+### Array storage
+
+Use an inline Array owner only when copying and destroying a slot have
+no observable effect. The Array functor and the experimental cursor
+share this check and the indexed read in `fp._internal.native_collections`.
+The cursor owns the Array and stores a position. It holds no pointer
+into its own storage. Pointer elements retain their original borrowed
+origins. The compiler rejects substituting a cursor that borrows a local
+for one that borrows the caller's value.
+
+The table compares sums over batches containing 524,288 integers in
+total. Each batch constructs its Array before passing it to a
+non-inlined consumer. The raw terminal borrows an owning iterator in
+place. The existing lazy path buffers the Array in a List. The native
+control moves the owning iterator directly and is restricted to `Int`.
+The last column uses the indexed cursor.
+
+| Width | Raw terminal (ms) | Buffered (ms) | Native cursor (ms) | Indexed cursor (ms) |
+|---:|---:|---:|---:|---:|
+| 8 | 0.654 | 2.474 | 3.994 | 0.962 |
+| 128 | 0.290 | 0.758 | 0.435 | 0.289 |
+| 1,024 | 0.286 | 0.639 | 0.290 | 0.287 |
+| 4,096 | 0.489 | 0.691 | 0.332 | 0.328 |
+
+Each raw time is the reference paired with the indexed cursor. At width
+4,096 the raw and indexed sum consumers had identical instructions.
+The timing difference alone cannot establish that the indexed sum is
+faster than the raw terminal.
+
+The compiler emitted one allocation for the buffered path and none for
+the indexed path at every tested width. At width 4,096 the buffer helper
+copies 32,768 bytes to the stack and writes another 32,768 bytes into
+the reserved List. The indexed sum copies 32,768 bytes to the stack.
+Its consumer reserves 32,776 bytes in addition to the caller's Array.
+At width 8 it repeatedly spills the small Array to the stack inside
+the loop. These counts come from the generated code.
+
+When only the first item is needed, the indexed consumer compiles to
+a load or register move and a return. The buffered path still fills
+the whole List. At width 128 the indexed batches took 0.057 ms against
+0.550 ms buffered. All four builds passed a separate run with a 1 MiB
+stack limit through width 4,096.
+
+**Storage decision.** Keep the inline owner private. Its cheap early
+exit and lower allocation traffic justify further work, but large
+inline values increase the size of every enclosing cursor. Preserve
+the [existing buffer](iteration.md#consuming-arrays-and-borrowed-callbacks)
+for the public lazy path and the in-place raw terminal. The native
+owning Array iterator still has [cleanup failures](performance.md#decisions)
+for nontrivial owners on the pinned compiler.
+
+## Index transformations
+
+A view owns its inputs and describes how to read one position. For
+example, start with the five values `[10, 11, 12, 13, 14]`. Take every
+second position, reverse the result and repeat the sequence twice. The
+logical result is `[14, 12, 10, 14, 12, 10]`. Gathering positions
+`[0, 0, 4]` requests only `[14, 14, 12]`. The two reads of position
+zero each produce a fresh value. No stage needs to store the six values.
+
+### Which operations qualify
+
+`iteration._views._IndexedView` provides a stable length, an element
+type and a read within that length. Use `at(i)` for a dynamic index that
+might be invalid. It returns an empty `Optional` without reading the
+source. Subscripting requires a valid index. The internal `_read` path
+relies on the enclosing loop or view to establish that precondition.
+
+The private `_MapView` and `_ZipView` accept compile-time, non-raising
+thin functions that take ownership of their inputs. The caller must also
+know that reads are independent and repeatable. Mojo cannot establish
+that from the signature. A function may create a fresh move-only result
+for each read. Reusing a stored move-only element would consume it twice.
+Keep arbitrary callbacks, typed failures and stateful scans on the ordered
+path. Check device eligibility separately.
+
+| View | Logical domain and validation |
+|---|---|
+| Map and zip | Map retains the source length. Zip reads left then right at the same index up to the shorter length. |
+| Slice | Require `0 <= start <= stop <= n` and `step > 0`. The stop is exclusive. Reject invalid bounds before reading. |
+| Reverse | Position `i` reads `n - 1 - i`. An empty input has no valid reads. |
+| Repeat | Reject a negative count or a length product above `Int.max`. Repeat each value with integer division or the whole sequence with remainder. A zero factor gives an empty view. |
+| Gather | Validate the entire borrowed index span before evaluating any source value. Reject negative and out-of-range positions. Preserve order and duplicates. |
+
+`iteration._views._Reindexed` implements all position changes with one
+read of the position followed by one read of the source. Slicing, reversal
+and the remaining suffix use the same stride representation. The checked
+constructors validate dynamic input. A kernel can construct the same view
+without raising when the host has established its bounds.
+
+### Aliasing, consumption and lifetime
+
+Two reads may share immutable storage. A gather keeps the exact borrowed
+span it validated, including its origin. A view cannot outlive that
+storage. Keep borrowed values and positions stable throughout traversal.
+The read-only span alone cannot exclude an element write through its
+list owner. Use [owned storage](#when-to-inspect-a-list) to retain
+facts across queries.
+
+For example, the index list `[1]` is valid for a two-element source.
+If its owner replaces 1 with 4, a subsequent `gather.at(0)` returns
+an empty `Optional` before reading the source. Checked reads through a
+reversal or slice propagate that result. Subscripting and cursor pulls
+require stable indices. They abort on an invalid gather position before
+passing it to an unchecked source read. This check cannot detect a
+change to a different valid position or keep invalidated storage alive.
+Generated strides and repetitions need no extra per-read check.
+
+A consuming cursor moves the whole view and tracks a position. Moving it back through `_remaining_view`
+makes position zero refer to the next unread item, even after earlier
+slices or pulls. Dropping the cursor releases the owner once.
+
+The device experiment validates indices on the host and copies them
+into a separate device buffer. A read-only MAX tensor supplies positions
+to the same `_Reindexed` implementation. The host retains the input and
+disjoint output buffers through synchronization and readback. The kernel
+uses the same bounded range pair, pointwise projection, stride, reversal
+and repetition as the CPU.
+
+### CPU and T4 results
+
+The [Phase 3 measurements](view-measurements.json) use the same hardware models
+and timing method as Phase 2. `bench_views` starts with 1,048,576 range
+pairs, applies XOR and the existing integer `mix` function, then visits
+even positions in reverse. The first two rows sum 524,288 outputs. The
+last two sum 1,048,576. The repeat reference computes the source position
+for each output. Both gather timings include building and validating
+the index list. The Phase 3 timings predate the per-read check for
+borrowed indices. These are medians in milliseconds.
+
+| CPU workload | Native loop | View | View / native |
+|---|---:|---:|---:|
+| Reversed stride, counted | 0.393 | 0.392 | 1.00× |
+| Reversed stride, cursor | 0.396 | 0.394 | 0.99× |
+| Repeat sequence twice | 2.023 | 2.286 | 1.13× |
+| Gather with repeated indices | 5.385 | 7.464 | 1.39× |
+
+**After consolidation.** On a single Intel Xeon core, the O3 source
+gather took 15.147 ms with the new check, up 3.1% from 14.697 ms
+before consolidation. The respective native loops took 13.085 and
+13.132 ms. These [nine alternating rounds](array-review-checks.json)
+include index construction and validation. The comparison covers the
+whole refactor, so it cannot isolate the cost of one bounds check.
+
+The counted sum passes the view directly to the shared `_indexed` loop.
+An earlier version captured it in a `fori_loop` callback. For the
+composed gather, O3 left a callback call per element. Passing the view
+as the loop context removes that call. The counted loop
+still receives the strides as runtime values. The generated gather loop
+multiplies by those strides and computes a remainder. Test whether
+combining adjacent strides before traversal reduces this overhead.
+For a sequential consumer, compare a nested loop over cycles to computing
+a remainder per output. Keep the current views private.
+
+The range-pair control now uses the generic zip. Its O3 loop advances
+two positions by their respective strides and takes seven instructions.
+The sum took 0.490 ms against 0.654 ms for the six-instruction direct loop
+on this CPU. The older six-instruction match describes Phase 2 only.
+
+Across three serial O3 builds with fresh caches, `bench_views` took
+a median 5.60 seconds and produced a 104,144-byte executable, including
+the reference loops and checks. The simpler `bench_indexed` control
+took 5.31 seconds and produced 82,288 bytes. Source and package imports
+produced identical O3 binaries for both programs.
+
+On the T4 the kernel reads one 64-bit index and writes one 64-bit result
+per active thread. Its PTX has one global load and one global store.
+`ptxas` reported 26 registers per thread and zero stack or spill bytes.
+The program compares every result with the host reference and checks
+128 untouched positions after the output. It skips empty launches.
+
+| T4 gather, 1,048,576 outputs | Median µs |
+|---|---:|
+| Map the index buffer, fill it from host indices and synchronize | 2,918 |
+| Launch the composed kernel and synchronize | 77.6 |
+| Map the output buffer for host access | 651 |
+
+The preparation time starts after host validation. The output time
+excludes comparing the values. For this workload, reusing device-resident
+indices and consuming results on the device would avoid more work than
+optimizing the projection alone. The kernel uses implicit range inputs.
+Real device arrays would also incur value loads.
+
+### Reproducing the indexed experiments
+
+The [Phase 2 measurements and build details](indexed-measurements.json) cover
+Linux x86-64 on separate High RAM Colab instances with Mojo 1.3.0
+(`421b1046`). The CPU was an AMD EPYC 7B12. The GPU was a Tesla T4 with
+driver 580.82.07 and MAX 26.8.0. Both environments precompiled the
+same package bytes. The three new programs ran with source and package
+imports at O0 and O3. Each CPU program's two O3 import modes produced
+identical executables.
+
+CPU timings use seven shuffled rounds on one pinned core. Each new
+benchmark alternates the reference and library calls for nine paired
+samples per round. The original zip control rotates the order of its
+five routes over ten samples. The tables report medians of the round
+medians. Times include the work to produce and consume the inputs.
+
+Three serial O3 builds with fresh compiler caches gave median source
+build times of 5.18 seconds for `bench_indexed` and 7.99 seconds for
+`bench_array_cursor`. Their executable sizes were 81,992 and 164,824
+bytes respectively. Each program includes its reference loops and
+verification code.
+
+Run the following on the CPU instance from the repository root.
+
+```sh
+for client in bench_indexed bench_array_cursor bench_zip bench_views
+do
+  pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+    -I experiments/iterator-fusion "experiments/iterator-fusion/$client.mojo" -o "/tmp/$client"
+  pixi run --locked "/tmp/$client"
+done
+```
+
+On the T4, use the same source tree and the device environment.
+
+```sh
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/indexed_gpu.mojo -o /tmp/indexed_gpu
+pixi run --locked -e device /tmp/indexed_gpu
+```
+
+Add `--emit asm` to a separate build with a fresh output path to
+inspect the host loops or the GPU kernel PTX files. The GPU program
+checks every result before it prints `indexed device: ok`.
+
+## Composing consumers
+
+For `[8, 2, 8, 2]`, one traversal can return a sum of 20, a count of
+four, a minimum of 2 at position 1 and a maximum of 8 at position 0.
+On empty input the totals are zero and both extrema are absent.
+
+Use `fold_map` with `ProductMonoid[IntSumMonoid, IntSumMonoid]` to
+accumulate a sum and count. The projection produces `(value, 1)`.
+A second product holds the extrema. Each present candidate carries its
+position and key. Nest the products to compute all four quantities from
+a single observation per input. Positions start at zero in the remaining
+input. The same rule applies after earlier pulls.
+
+### What the two paths share
+
+- **Ordered cursor.** The existing `fold_map` owns callback invocation,
+  including captures and typed failures. The product evaluates the left
+  component first. A failing identity prevents any read. A failing
+  projection or combination stops before the next pull.
+- **Indexed view.** The private `_indexed_combine` borrows a view,
+  initializes the monoid once and combines one fresh value per position
+  in order. A mapped view supplies the projection. A zip with a position
+  range supplies the index for extrema. This path uses the same counted
+  loop as `fori_loop` and control scans.
+- **Extrema.** `_KeyedExtremum` compares cached keys strictly. The
+  earlier payload wins on equality. `min_by` and `max_by` use the
+  same comparison through the optional accumulator and retain their
+  left-to-right behavior. `OptionalMonoid` supplies the empty result
+  for each component of the product.
+
+These reductions all start from identities, visit the same items and
+return their final accumulators. Keep the existing product and fold.
+Revisit a broader interface if a consumer needs independent stopping
+or a distinct finalization step. A product consumes separate owned
+contributions. A projection cannot move one stored value into two outputs.
+The extrema experiment retains integer positions and keys.
+
+### CPU comparison
+
+The [Phase 4 measurements](consumer-measurements.json) cover 1,048,576
+pairs of implicit ranges on a High RAM Colab Intel Xeon at 2.20 GHz with
+Mojo 1.3.0 (`421b1046`). Each observation uses the same integer XOR.
+The full summary returns both totals and the position and value of
+each extremum. Each row has its own paired native loop. Times are
+medians of seven rounds on one core, with nine alternating samples per
+round and shuffled executable order.
+
+| CPU workload | Native ms | Product ms | Product / native |
+|---|---:|---:|---:|
+| Sum and count, cursor | 0.825 | 0.725 | 0.88× |
+| Sum and count, indexed | 0.820 | 0.761 | 0.93× |
+| Full summary, cursor | 2.880 | 2.615 | 0.91× |
+| Full summary, indexed | 2.835 | 3.170 | 1.12× |
+
+The O3 assembly has no calls inside any of the six measured functions.
+For sum and count, the cursor and the native loop have the same six
+inner-loop operations. The indexed version also increments a count.
+Treat the small timing differences as specific to this machine and
+workload. Prefer the existing ordered `fold_map` for a host iterator.
+An indexed view remains useful for direct access and device execution.
+
+Three fresh-cache O3 source builds took a median 8.42 seconds for
+`bench_consumers` and 8.11 seconds for the single-sum `bench_indexed`
+control. Their executables occupied 132,672 and 82,288 bytes respectively,
+including reference functions and tests. For both programs the O3
+source and package builds produced identical executables.
+
+### Keeping ties stable on a T4
+
+A left-biased choice is associative on totally ordered keys. Swapping
+equal candidates can change the winner. For example, merging positions
+0 and 2 before 1 and 3 can let position 2 beat an equally good position 1.
+The T4 kernel combines adjacent segments in order, doubling their width
+at each step. Every lane participates in all five shuffle stages of a warp's
+reduction, and an absent tail contributes the product identity. Successive
+launches read partial results in the same order. Keep arbitrary callbacks
+and partially ordered keys sequential. Prove that each partial sum fits
+its type before regrouping integer addition.
+
+The experiment uses the same `Summary.combine` on the CPU and GPU.
+Each intermediate row contains six 64-bit integers. A count of zero
+identifies an empty row. The bounded inputs keep all sums representable.
+The first launch reduces 1,048,576 inputs to 32,768 rows. Three more
+launches reduce those rows to 1,024, then 32, then one. The last launch writes a separate output buffer. The program
+checks a guard row after both the result and the partials.
+
+| T4 workload, 1,048,576 inputs | Reduction µs | Map result µs |
+|---|---:|---:|
+| Mixed values | 188.7 | 10.2 |
+| Every value tied | 189.6 | 10.8 |
+
+Times are medians of seven O3 runs on a High RAM Colab Tesla T4 with
+MAX 26.8.0. Reduction includes launch and synchronization. Mapping covers
+the result and guard, 96 bytes in total. Verification of the scratch
+buffer runs separately. Inputs are implicit ranges, so the experiment
+measures no host-to-device input transfer.
+
+Checking each optional candidate for presence before reading it let the
+compiler remove an error path that survived a count check. For `sm_75`,
+`ptxas` reported 36 registers per thread with no stack or spill traffic.
+
+### Reproducing the product experiments
+
+Run the first pair of commands on the CPU instance and the second on
+the T4. Both programs check all six fields against a direct loop before
+reporting success.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/bench_consumers.mojo -o /tmp/bench_consumers
+pixi run --locked /tmp/bench_consumers
+
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/consumers_gpu.mojo -o /tmp/consumers_gpu
+pixi run --locked -e device /tmp/consumers_gpu
+```
+
+## Adjacent pairs and consecutive runs
+
+For keys `[2, 2, 1, 2]`, an adjacent projection sees `(2, 2)`, `(2, 1)`
+and `(1, 2)`. Run-length encoding produces `[(2, 2), (1, 1), (2, 1)]`.
+The last 2 starts a new run. Global grouping would have to remember
+the earlier 2s.
+
+### What the cursor keeps
+
+`_Neighbors` in `fp.iteration._segments` uses the existing iterator
+driver and an initially empty scan carry. Construction pulls nothing.
+Each step takes the pending item and the next input, saves one item
+and optionally emits a result.
+
+- `_adjacent` lends the two inputs to a non-raising projection and
+  retains the later one for the next pair. Even a move-only value can
+  participate twice. The projection cannot return a borrow that would
+  outlive its owner. A source of length `n` yields `max(0, n - 1)` results.
+- `_reduce_runs` seeds each run with its first key and value. Equal keys
+  keep the first key and combine the values from left to right with a
+  non-raising `Semigroup`. A different key starts the next run and
+  releases the finished one. Exhaustion emits the final run once.
+- `_run_lengths` attaches an `Int` of one to each key with `tuple_right`
+  and passes the result to `_reduce_runs` with `IntSumMonoid`. Each
+  count must fit in `Int`.
+
+The cursor saves the new neighbor before a consumer can stop or raise.
+At a run boundary it has already pulled the first item of the next group.
+Resuming uses that item without pulling it again. The cursor
+marks itself exhausted before delivering the last run, even when the
+consumer raises a typed error during delivery.
+
+The state occupies one pending entry between steps, plus any storage
+owned by the accumulator. An empty input yields nothing. A singleton
+yields one run and no pairs. Input length alone generally cannot
+predict the number of runs. An infinite run never yields its result.
+
+### Independent reads and sparse output
+
+`_AdjacentView` reads both positions of a pair. Interior inputs can be
+read twice. `_RunHeads` preserves the input length and returns an
+`Optional` at each position. Index zero and positions whose key differs
+from the preceding key each own a run. Its owner folds forward with
+the same `_merge_run` as the cursor. Other positions return `None`.
+For the example above, the run lengths occupy positions 0, 2 and 3.
+
+Use an indexed view only when independent repeated reads, comparisons
+and combinations have no observable side effects and all origins remain
+valid. Equality must be an equivalence relation. The cursor compares
+with the first key, while the head test compares with the previous key.
+Evaluating all positions takes linear work, including repeated reads.
+The longest run determines the longest sequential chain.
+
+### CPU results for adjacent pairs and runs
+
+The [Phase 5 measurements](segment-measurements.json) use Mojo
+1.3.0 (`421b1046`) and one core of a High RAM Colab Intel Xeon at
+2.20 GHz. Each loop consumes 1,048,576 generated keys. The key at
+position `i` is `((start + i) // width) & 7`, so a key repeats after
+eight runs. Each O3 source result is the median of seven rounds.
+Each round alternates nine pairs of calls with offsets 17 through 25
+and checks that each result matches its native loop.
+
+| CPU workload | Run width | Native ms | Library ms | Library / native |
+|---|---:|---:|---:|---:|
+| Adjacent, cursor | 7 | 3.215 | 5.109 | 1.59× |
+| Adjacent, indexed | 7 | 3.224 | 5.061 | 1.57× |
+| Run lengths | 7 | 3.023 | 3.663 | 1.21× |
+| Sum and count, cursor | 1 | 2.963 | 5.481 | 1.85× |
+| Sum and count, indexed | 1 | 2.971 | 14.932 | 5.03× |
+| Sum and count, cursor | 7 | 4.062 | 4.868 | 1.20× |
+| Sum and count, indexed | 7 | 4.059 | 14.442 | 3.56× |
+| Sum and count, cursor | 257 | 3.888 | 4.864 | 1.25× |
+| Sum and count, indexed | 257 | 3.897 | 14.628 | 3.75× |
+
+The generated input makes division part of this benchmark. In the O3
+assembly the native loops and the indexed adjacent projection specialize
+the divisor. The cursor loops and indexed run reduction still contain
+integer division instructions. The compiler inlined the operation that
+attaches a count to each key and the indexed test for a run head.
+Each position after the first still reads its predecessor. Every head
+also walks forward through its run. These ratios include key generation.
+Grouping keys already stored in memory could give different results.
+
+Prefer the ordered cursor for host reductions over runs. On this
+workload the indexed path takes about three times as long. For adjacent
+pairs the two versions have similar costs. The indexed version computes
+each interior key twice, while the cursor retains it between steps.
+
+Three fresh-cache O3 source builds took a median 8.12 seconds for
+`bench_segments` and 7.20 seconds for the `bench_indexed` control.
+The executables occupied 141,360 and 82,288 bytes respectively, including
+the reference loops and tests. For each program, the O3 source and
+package builds produced identical executables.
+
+### T4 results for consecutive runs
+
+One thread per input computes an adjacent projection and tests for a
+run head. The kernel writes four disjoint `Int32` planes for the
+projection, key, sum and count. The final projection is zero. A zero
+count identifies a position without a run. The kernel needs neither
+atomics nor a separate compaction pass. The host skips empty inputs,
+checks every output against the known run boundaries and checks 128
+untouched guard elements after each plane's active region.
+
+| Run width | Runs | Launch and synchronize µs | Map output µs |
+|---:|---:|---:|---:|
+| 1 | 1,048,576 | 91.6 | 1,301.9 |
+| 7 | 149,797 | 169.7 | 1,300.4 |
+| 257 | 4,081 | 711.3 | 1,299.3 |
+
+These are medians of seven O3 runs on a High RAM Colab Tesla T4 with
+MAX 26.8.0. Each launch processes 1,048,576 generated inputs starting
+at offset 17. There is no input transfer. Mapping the full output
+(16 MiB plus guards) costs more than the kernel at every width.
+The timer stops before host verification. For `sm_75`, `ptxas` reported
+34 registers per thread, zero stack bytes and no spills.
+
+Longer runs leave fewer threads combining values. Keep this sparse
+representation for experiments where the next device consumer can use
+it directly. Compact output or cooperative reduction within a long run
+would need separate measurements and an explicit ordering contract.
+
+### Reproducing the segment experiments
+
+Run the first pair on a High RAM CPU instance and the second on a
+High RAM T4. Both programs check partial runs at either end of the
+input, recurring keys, a single long run and partial blocks.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/bench_segments.mojo -o /tmp/bench_segments
+pixi run --locked /tmp/bench_segments
+
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/segments_gpu.mojo -o /tmp/segments_gpu
+pixi run --locked -e device /tmp/segments_gpu
+```
+
+## Choosing an execution path
+
+Consider `[3, -2, 4, 1]` and the predicate `x < 4`. You can consume
+that selection in three ways.
+
+| Operation | Result | Output storage |
+|---|---|---|
+| Stable compaction | `[3, -2, 1]` | The selected prefix of an `Int32` buffer, plus its length |
+| Masked sum | `2` | One `Int64` |
+| Inclusive masked scan | `[3, 1, 1, 2]` | One `Int64` per input, plus the final sum |
+
+The scan preserves input positions. A rejected item adds zero and
+repeats the previous sum. An empty input writes nothing and returns
+zero. If only the sum matters, reduce contributions directly and avoid
+allocating a packed copy or a prefix array.
+
+### Why these operations can run in parallel
+
+The private `fp.iteration._masked` module borrows an immutable
+`Span[Int32]` and stores one exclusive upper bound. The comparison and
+conversion have no observable side effects. Each accepted value widens
+to `Int64` before addition. At most 2³² inputs are allowed. Even 2³²
+copies of −2³¹ sum to exactly −2⁶³. Every intermediate sum of a subset
+therefore fits, regardless of grouping. Counts obey the same bound on
+the number of inputs.
+
+Keep arbitrary predicates, typed errors, floating-point sums and general
+carry scans on their existing ordered paths. Neither an exact length
+nor a non-raising callback gives permission to change evaluation order.
+The specialization accepts no user callback and makes no automatic
+device or vector-width choice.
+
+### CPU storage and lane order
+
+The scalar and SIMD implementations use the same indexed view. A
+position denotes a pack of 1, 2, 4, 8 or 16 inputs. The last pack fills
+missing lanes with the upper bound, which fails the strict comparison
+even at the limits of `Int32`. The number of packs says nothing about
+the number of selected items.
+
+- The sum delegates to `_indexed_combine` and `SIMDSumMonoid` and
+  reduces the lanes once at the end.
+- The scan doubles the distance between lanes at each step. Each lane
+  reads the previous step's sums. Adding the preceding pack's total
+  produces global prefixes. Zero padding preserves the final carry.
+- Compaction skips empty packs and stores fully selected packs together.
+  Mixed packs visit selected lanes in order. The returned count identifies
+  the written prefix.
+
+The caller supplies distinct, initialized output storage for at least
+one element per input. The functions reject short buffers before writing.
+An unaligned full-vector load requires a complete pack inside the borrowed
+span. A full scan store covers those same positions. For compaction the
+write position cannot exceed the first input position of the current
+pack, and a padded pack cannot pass the all-selected test. These bounds
+justify the native pointer operations. The pointers stay inside the
+operation, and tails use checked scalar accesses.
+
+### CPU timing by width
+
+The CPU and T4 use the same 1,048,576 signed values. Cutoffs of −120
+and 120 select 32,766 items (3.1%) and 1,015,808 items (96.9%).
+The CPU compares a direct native loop with the scalar specialization
+and two explicit SIMD widths. Each method checks its results outside
+the timer and uses preallocated storage.
+
+| Operation | Selection | Direct ms | Scalar ms | 4 lanes ms | 8 lanes ms |
+|---|---|---:|---:|---:|---:|
+| Compact | Sparse | 0.729 | 0.438 | 0.428 | 0.337 |
+| Compact | Dense | 0.950 | 0.548 | 0.456 | 0.340 |
+| Sum | Sparse | 0.678 | 0.671 | 0.308 | 0.257 |
+| Sum | Dense | 0.671 | 0.673 | 0.319 | 0.270 |
+| Scan | Sparse | 0.806 | 0.700 | 1.441 | 0.769 |
+| Scan | Dense | 0.804 | 0.695 | 1.442 | 0.765 |
+
+These are O3 source medians from seven rounds on one pinned core
+of a High RAM Colab AMD EPYC 7B12 with Mojo 1.3.0 (`421b1046`).
+Each round takes nine samples and rotates which method runs first.
+The compiler reports four native `Int64` lanes. Eight lanes gave the
+fastest compaction and sum. The scalar scan won at both densities.
+The SIMD scan has to combine lanes and propagate a carry between
+packs. Choosing a single width for every operation would miss this
+difference.
+
+The [Phase 6 measurements](masked-measurements.json) include round
+medians, input digests and instruction counts. The O3 assembly uses
+packed 64-bit adds for the four- and eight-lane sums and scans.
+Three fresh-cache builds took a median 5.09 seconds for `bench_masked`
+and 5.21 seconds for the `bench_indexed` control. The executables,
+including test and reference code, occupied 106,312 and 82,288 bytes.
+For each program, source and package imports gave identical O3 binaries.
+
+### How the T4 preserves positions
+
+The device client uses the same comparison and widening as the CPU.
+Each warp receives 32 adjacent positions. Every lane participates,
+with zero contributions beyond the active tail. A sum uses
+`warp.sum` and recursively reduces one total per warp.
+
+For a scan, five shuffle stages compute local inclusive prefixes.
+The next level reads each group's last valid prefix. Once the top
+level fits in one warp, successive launches add each previous group's
+global total to all positions in the next group. Each level has a
+separate scratch range. Ordered launches keep the parent complete
+before any child reads it.
+
+Compaction applies the same scan to zeroes and ones. An accepted
+item with inclusive count `k` writes to `k - 1`. Each destination
+has one writer, so the last pass preserves input order without atomics.
+This also gives a way to align independently filtered streams by
+accepted position. Each stream would need its own compaction.
+
+### T4 timing with transfers
+
+| Operation | Selection | Upload µs | Device µs | Map µs | Round trip µs |
+|---|---|---:|---:|---:|---:|
+| Compact | Sparse | 363.1 | 149.5 | 342.7 | 854.2 |
+| Compact | Dense | 363.4 | 165.4 | 344.0 | 873.2 |
+| Sum | Sparse | 356.0 | 72.1 | 13.9 | 445.1 |
+| Sum | Dense | 358.0 | 73.0 | 14.5 | 445.2 |
+| Scan | Sparse | 358.9 | 161.3 | 662.4 | 1,183.7 |
+| Scan | Dense | 359.5 | 161.2 | 662.1 | 1,182.2 |
+
+Each column is a median over seven O3 runs on a High RAM Colab Tesla T4
+with MAX 26.8.0. The round trip measures each run from the start of
+the input copy through host access to the last result. It includes
+synchronization after upload and computation. Allocation, input staging,
+guard fills and verification are outside the timer.
+
+The upload covers 4 MiB plus a guard. Each operation maps a scalar
+and guard. Compaction also maps the entire 4 MiB output capacity plus
+its guard, even for sparse selections. A scan maps 8 MiB plus its guard.
+For a chain of device consumers, keep intermediate values on the device
+when possible. For a host result, include the output cost in the decision.
+The five `sm_75` kernels used 12–16 registers per thread, zero stack bytes
+and no spills.
+
+For these inputs the T4 finished each computation faster than the
+best CPU path when the data stayed on the device. The CPU finished
+all six cases sooner when the comparison included the round trip.
+Keep the execution choice explicit. A pipeline that already owns
+device buffers has different costs from one starting with a host list.
+
+### Reproducing the masked experiments
+
+Use the CPU instance for the first pair of commands and the T4 for the
+second. The CPU argument selects nine timing samples per large case.
+Both programs compare every output against a separate scalar reference.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/bench_masked.mojo -o /tmp/bench_masked
+pixi run --locked /tmp/bench_masked 9
+
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/masked_gpu.mojo -o /tmp/masked_gpu
+pixi run --locked -e device /tmp/masked_gpu
+```
+
+## Ordering, uniqueness and bounds
+
+Suppose the view yields `[9, 9, 5, 5, 1, 1]`. A query for 12 can
+return zero using just the bounds. Finding both edges of the run of 5s
+gives a count of two. Taking every second position yields `[9, 5, 1]`.
+It still has descending order. The general slice rule cannot prove that
+the duplicates are gone, so it still searches for both edges on a hit.
+
+### Which facts survive a transformation
+
+`fp.iteration._properties` tracks weak ordering, whether every value is
+distinct and an inclusive interval enclosing all values. Unknown order
+permits any sequence. Absence of a uniqueness guarantee permits either
+distinct or repeated values. Full native integer bounds are always safe.
+Only views with native `Int` elements participate.
+
+| Source or transformation | Guarantees available without inspecting the result |
+|---|---|
+| Stride | The step gives direction. A nonzero step makes values unique. The endpoints bound the values. If the endpoint arithmetic could overflow, decline the shortcut. |
+| Slice or remaining suffix | Keep order, uniqueness and the source interval. The bounds can be wider than the selected subset. |
+| Reverse | Swap ascending and descending. Retain uniqueness and bounds. |
+| Repeat each item | Retain order and bounds. Repeated positions lose uniqueness. |
+| Repeat the whole sequence | Keep bounds. Multiple passes over a sequence of length greater than one lose both ordering and uniqueness. |
+| Gather | Compose the directions of data and positions. Uniqueness needs distinct values and distinct positions. Keep the data bounds. |
+| Arbitrary map or zip | Forget all three facts, even if the callback happens to be the identity. |
+
+All position transforms use the same rule on `_Reindexed`. The rule
+combines facts from the source and the position view. Asking for facts
+does not invoke an element callback. Ordinary borrowed spans carry no
+cached value facts.
+
+### Two consumers
+
+`_count_equal` answers a query without consuming the view. A key outside
+the known interval needs no reads. If both endpoints equal the key,
+the answer is the length. For sorted inputs, a binary search locates
+the first candidate in either direction. A unique hit needs no second
+search. For repeated values, a second search locates the end of the
+equal run. Both searches compare keys directly, including `Int.min`
+and `Int.max`. An unordered input uses the existing count accumulator
+and can stop after one hit only when uniqueness is known.
+
+`_gather_view` can skip the initial scan of positions when the entire
+known interval lies within the source. A wider interval does not prove
+that an invalid position occurs. For example, slicing positions −1
+through 5 down to 0 through 4 is valid for five inputs even if the
+original bounds survive. The fallback checks every actual position
+before any source value is read. The span-based gather delegates to
+this same validation. The [read-time check](#aliasing-consumption-and-lifetime)
+protects the source independently of this construction step.
+
+### When to inspect a list
+
+For repeated queries, `_ProfiledInts` takes ownership of a native list
+and inspects it once. The pass computes bounds, tests both orderings and
+checks adjacent equality. Only a monotone sequence with no equal
+neighbors proves uniqueness this way. An unsorted list keeps its bounds
+without allocating a set. Inspection takes linear time and constant
+additional space when the caller transfers the list.
+
+The owner matters. On Mojo 1.3.0, a list element could change from 2
+to 0 while a read-only span still observed the list. A bound cached
+before that write incorrectly ruled out 0. The profile now moves the
+list and exposes no mutating operation. Move an explicit copy if the
+original list must remain available. That choice adds linear storage.
+
+The [Phase 7 measurements](property-measurements.json) compare frequency
+queries over 1,048,576 integers in descending runs of eight. The direct
+loop and plain span read the entire input for each key. The last three
+columns query the same profile with different setup costs.
+
+| Queries | Direct µs | Plain span µs | Reuse profile µs | Inspect and query µs | Copy, inspect and query µs |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 588.56 | 576.21 | 0.54 | 1,344.15 | 1,916.39 |
+| 32 | 17,416.60 | 17,443.86 | 19.44 | 1,356.65 | 1,932.89 |
+
+Scan directly for a single lookup on this input. At 32 queries, moving
+and inspecting the list was about 12.8 times faster than scanning it
+for each key. Even including a copy, the batch was about nine times
+faster. Expect smaller savings on unordered data where most keys fall
+inside the observed interval.
+
+These O3 source results use one pinned core of a High RAM Colab AMD
+EPYC 7B12 with Mojo 1.3.0 (`421b1046`). Each of seven rounds takes
+nine samples, rotating the first query method. Each sample adds its
+own setup costs before computing the medians. The inspection alone
+took a median 1,342.78 µs. Copying took 566.45 µs. The smallest times
+include timer and dispatch overhead.
+
+Three fresh-cache builds took a median 4.27 seconds for
+`bench_properties` and 5.06 seconds for the `bench_indexed` control.
+Their executables occupied 70,168 and 82,288 bytes including tests.
+For each program the O3 source and precompiled imports produced
+identical executables.
+
+### Frequency queries on a T4
+
+One thread answers one query over 32,768 generated values. Keys include
+hits, interior gaps and misses beyond both endpoints. An identity map
+drops the facts for the full-scan control. Both paths compute the same
+answers and check the 128 untouched slots following the output.
+
+| 1,025 queries | Full scan µs | With facts µs | With facts and readback µs |
+|---|---:|---:|---:|
+| Ascending, runs of four | 7,083.2 | 23.4 | 33.3 |
+| Descending, unique | 7,082.8 | 19.6 | 28.8 |
+
+Times are medians of seven O3 runs on a High RAM Colab Tesla T4 with
+MAX 26.8.0. The first two columns include launch and synchronization.
+The last includes mapping 4,612 bytes of results and guard space.
+The two kernels used 30 and 41 registers per thread, no stack and
+no spills. No input upload or profiling was necessary. These figures
+compare a full scan per query with binary search on an implicit view.
+They do not estimate the cost of profiling or transferring a host list.
+
+### Reproducing the property experiments
+
+Run the first pair of commands on the CPU instance and the second on
+the T4. The host control accepts a sample count from one through nine.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/bench_properties.mojo -o /tmp/bench_properties
+pixi run --locked /tmp/bench_properties 9
+
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/iterator-fusion experiments/iterator-fusion/properties_gpu.mojo -o /tmp/properties_gpu
+pixi run --locked -e device /tmp/properties_gpu
+```
 
 ## Device qualification
 
@@ -246,8 +1139,8 @@ reference for inputs from −32 to 32. The GPU control launches two
 blocks of 64 threads for 65 inputs and checks the result after mapping
 the output to the host. The kernel asserts its target at compile time.
 The program also rejects a CPU context. This exercises kernel-local
-operations including a sequential fold. The indexed range-pair kernel
-and cross-thread reduction are separate experiments.
+operations including a sequential fold. The [indexed kernel and cross-thread reduction](#the-same-projection-on-a-t4)
+exercise a separate workload.
 
 To repeat the source checks with the [locked environments](../contributing/development.md),
 run the first pair of commands on a host and the second on a CUDA machine.
@@ -278,12 +1171,12 @@ if a future host adapter submits work on another task's behalf.
 | Phase | Deliverable | Decision before expanding |
 |---|---|---|
 | 1. Establish the contracts (complete) | Audit source and adapter capabilities. Establish host and device baselines. Propagate exact remaining counts through wrappers and one-to-one stages. | Compare known and unknown paths after partial consumption. Verify calls, errors, cleanup and unchanged short-circuiting. |
-| 2. Share indexed operations | Run the range-pair experiment on CPU and GPU. Add the trivial Array storage experiment. | Require equal results and preserve origins. Check generated loops, allocation traffic, stack size and kernel resource use. |
-| 3. Extend index transformations | Add eligible pointwise maps, zip and slicing. Evaluate reversal, repetition and gathering as views. | Define bounds, duplicate reads, aliasing and storage lifetime before exposing a public view. |
-| 4. Compose consumers | Start with `ProductMonoid` and `fold_map`. Test sum and count in one traversal, then extrema with stable ties. | Add a more general fold only for demonstrated gaps in initialization, independent stopping or finalization. |
-| 5. Add adjacent and segmented operations | Derive adjacent projections, run-length encoding and consecutive reductions from shared state transitions. | Resolve overlap, final partial groups, empty inputs and move-only payloads before public APIs. |
-| 6. Specialize execution | Compare scalar, CPU SIMD and GPU implementations of selection, reduction and eligible associative scans. | Measure dense and sparse data, tails, numerical behavior and end-to-end cost including transfers. |
-| 7. Extend value properties | Add ordering, uniqueness or numeric domain facts one at a time. | Require a consumer that can legally use each fact and an equivalent test with the fact removed. |
+| 2. Share indexed operations (complete) | Run the range-pair experiment on CPU and GPU. Add the trivial Array storage experiment. | Require equal results and preserve origins. Check generated loops, allocation traffic, stack size and kernel resource use. |
+| 3. Extend index transformations (complete) | Add eligible pointwise maps, zip and slicing. Evaluate reversal, repetition and gathering as views. | Define bounds, duplicate reads, aliasing and storage lifetime before exposing a public view. |
+| 4. Compose consumers (complete) | Start with `ProductMonoid` and `fold_map`. Test sum and count in one traversal, then extrema with stable ties. | Add a more general fold only for demonstrated gaps in initialization, independent stopping or finalization. |
+| 5. Add adjacent and segmented operations (complete) | Derive adjacent projections, run-length encoding and consecutive reductions from shared state transitions. | Resolve overlap, final partial groups, empty inputs and move-only payloads before public APIs. |
+| 6. Specialize execution (complete) | Compare scalar, CPU SIMD and GPU implementations of selection, reduction and eligible associative scans. | Measure dense and sparse data, tails, numerical behavior and end-to-end cost including transfers. |
+| 7. Extend value properties (complete) | Propagate ordering, uniqueness and numeric bounds through indexed integer views. | Require a consumer that can legally use each fact and an equivalent test with the fact removed. |
 
 For every phase, compare the specialized and generic forms with the
 same inputs. Follow Parrot's [evaluation counters and property tests](https://github.com/NVlabs/parrot/blob/d2321dadaf62a24aaca3d0d20ddb1351703bb9d3/tests/test_properties.cu#L39-L78).
@@ -299,3 +1192,56 @@ at O0 and O3. Each configuration included 21 runtime, integration and
 ownership programs, four example output checks and six expected compiler
 rejections. The [measurement record](remaining-measurements.json) lists
 the programs. The host and T4 controls ran separately.
+
+Phase 2 passed 92 focused checks across the same four configurations.
+Each included 16 runtime, integration and ownership clients, two examples
+and five expected compiler rejections. The new cases check all valid
+suffixes for paired lengths zero through four, invalid positions, length
+overflow, partial traversal across moves and preservation of borrowed
+origins. The CPU and GPU experiments ran separately.
+
+Phase 3 passed 100 focused checks. Each of the four configurations
+ran 17 runtime, integration and ownership clients, two examples and
+six expected compiler rejections. These include repeated reads of
+move-only outputs, partial traversal, invalid bounds, overflow, cleanup
+on failure and early exit, and rejection of a gather that would outlive
+its indices. CPU and GPU measurements ran separately.
+
+Phase 4 passed 148 focused checks. Each configuration included 26
+runtime, integration, ownership and law checks, three example outputs
+and eight expected compiler rejections. The tests include initialization
+and combination failures, move-only winners and rejected candidates,
+and 125 three-key inputs under both adjacent groupings. Each experiment
+also ran at O0 and O3 with source and package imports.
+
+Phase 5 passed 132 focused checks. Each configuration included 24
+runtime, ownership and integration programs, three example outputs
+and six expected compiler rejections. The new tests compare all 255
+binary sequences through length seven with direct loops. They also
+cover order-sensitive concatenation, early stops, resumption after a
+typed error, destruction of move-only keys and values, and rejection
+of raising lazy reducers and mismatched origins. The CPU and T4
+experiments ran separately in all four configurations. The CPU
+segment program also passed each configuration with a 1 MiB stack
+and a timing argument of 4,096.
+
+Phase 6 passed 128 focused checks. Each configuration included 22
+runtime, ownership and integration programs, three example outputs
+and seven expected compiler rejections. The new runtime test covers
+1,750 combinations of input length, cutoff and width. It checks
+unaligned suffixes, extreme signed values, padding and short buffers.
+The CPU and T4 experiments passed in all four configurations. The
+CPU experiment also passed all four with a 1 MiB stack. Device tests
+include signed totals beyond 32 bits in both directions, partial warps,
+multiple levels and guards after each output and the scratch region.
+
+Phase 7 passed 148 focused checks. Each configuration included 26
+runtime, ownership and integration programs, three example outputs
+and eight expected compiler rejections. Tests compare every combination
+of retained facts with direct counts for five keys on all 1,093
+sequences of length zero through six over three values. Read counters
+check early stops and skipped validation. Other cases cover overflow,
+loose bounds, transformations, partially consumed views and rejection
+of aliases that would survive an ownership transfer. CPU and T4
+experiments passed all four configurations. The host benchmark also
+passed each with a 1 MiB stack.

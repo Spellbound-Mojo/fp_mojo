@@ -6,6 +6,9 @@ struct _Carry[A: Movable & Deinitable](Movable):
     # The slot is empty while the callback owns the carry. This also makes
     # eager native-error unwinding destroy only values still owned by the scan.
     var value: Optional[Self.A]
+    def __init__(out self):
+        # Neighboring pairs seed from the first input. Only take a present carry.
+        self.value = None
     def __init__(out self, var initial: Self.A):
         self.value = Optional(initial^)
     def take(mut self) -> Self.A:

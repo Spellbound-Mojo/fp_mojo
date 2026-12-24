@@ -5,8 +5,8 @@ from fp.callables.native import _Unary, _RaisingUnary, _NativeUnaryRef, _Borrowi
 from ._advance import _Source
 
 from std.builtin.rebind import downcast, rebind_var
-from fp.algebra._accumulation import _Combine, _FirstPresent
-from fp.algebra.protocols import Monoid, _Accumulate, _map_accumulate, _start_as
+from fp.algebra._accumulation import _Combine, _FirstPresent, _KeyedExtremum, _OptionalCombine
+from fp.algebra.protocols import Monoid, _map_accumulate, _start_as
 from fp.algebra.instances import _OptionalElement
 from fp.callables.protocols import UnaryContract, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
@@ -32,38 +32,16 @@ def _find_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
     return rebind_var[F.Out](_map_accumulate[V, F, _FirstPresent[U], F.Error](function^, source^, Optional[U]()))
 
 
-struct _Choose[T: Movable & Deinitable, K: Comparable & Movable & Deinitable, smallest: Bool](_Accumulate):
-    comptime Item = Tuple[Self.T, Self.K]
-    comptime Acc = Optional[Self.Item]
-    @staticmethod
-    def start() -> Self.Acc:
-        return None
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        if not acc:
-            return Optional(item^)
-        # Strict comparison preserves the first element on ties. Keys are
-        # computed once, including for the first element, and retained by value.
-        var better: Bool
-        comptime if Self.smallest:
-            better = item[1] < acc.value()[1]
-        else:
-            better = acc.value()[1] < item[1]
-        if better:
-            return Optional(item^)
-        return acc^
-
-
 def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable, smallest: Bool](
     var function: C, var source: V
 ) raises C.Failure -> Optional[T]:
     comptime K = downcast[C.Result, Comparable & Movable & Deinitable]
     comptime assert C.Payload == T and K == C.Result and RepeatableBorrow[C]
     comptime F = _ObserveOnce[T, C, True]
-    var result = _map_accumulate[V, F, _Choose[T, K, smallest], C.Failure](
+    # This remains a left fold even for partial orders. _ObserveOnce computes
+    # and retains exactly one key per visited element.
+    comptime Choice = _OptionalCombine[_KeyedExtremum[T, K, smallest]]
+    var result = _map_accumulate[V, F, Choice, C.Failure](
         F(function^), source^, Optional[Tuple[T, K]]())
     if not result:
         return None

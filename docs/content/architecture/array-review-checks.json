@@ -1,0 +1,513 @@
+{
+  "date": "2026-12-24",
+  "base_commit": "6396c977bb16f32c7ef0e8bb3d6daed56302467c",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "environment": {
+    "platform": "High RAM Colab, Linux x86-64",
+    "mem_total_kib_each": 53467180,
+    "cpu": "Intel Xeon 2.20 GHz",
+    "gpu": "Tesla T4",
+    "max_core": "26.8.0",
+    "cuda_driver": "580.82.07"
+  },
+  "package_sha256": "eb444bd4e56d9a71b7e325cd4eb6389f9e9018068b4f970e95ac08695bcfeb4c",
+  "inputs_sha256": {
+    "docs/examples/device/core.mojo": "f270de0ba78f5bbd87f15192f4c85cea2359e72c93517d1354fc977aaeadfd4e",
+    "docs/examples/device/host.mojo": "0b1b0039163ecd92fec72d36432e0846399b5711637e72229071df456ff12695",
+    "docs/examples/device/run.mojo": "4100f8cf4cd9c85911d9ca98c673783c49a4b0bd9b15b9449b35b508bb6a56b6",
+    "experiments/iterator-fusion/bench_array_cursor.mojo": "65fd9ca0d93f4da5ae0d142d46baceae9f11165e7de9372a0ec70d085faa4a9f",
+    "experiments/iterator-fusion/bench_consumers.mojo": "1aa3f3dc947844551ff748e6e9a8a897108ac092b9146c0cfe5e518cc54a5410",
+    "experiments/iterator-fusion/bench_indexed.mojo": "3ec259fac420dc628b07e86a6ca7040a5561e3dc70c20bbbbe944d12a90ed667",
+    "experiments/iterator-fusion/bench_masked.mojo": "2d82be12f71fdec783c3be89dab026ce1ca8ac22edbe233ed7f710a1b1500694",
+    "experiments/iterator-fusion/bench_properties.mojo": "e3490d520938c78a5f0c59e7b4f5a506f1c7811a4ec5456e9966ea7175a90c15",
+    "experiments/iterator-fusion/bench_remaining.mojo": "c6d0011ae813b26f18bd023b84f118e4b2651729cbeffcc769832789803fad2e",
+    "experiments/iterator-fusion/bench_segments.mojo": "c6ea2b0ae6baa53463d0d40027f0df2111a492f51dc4b25399066597a659d02f",
+    "experiments/iterator-fusion/bench_stateful.mojo": "e1a900fb1cba3546e3ed34b1725efc66ffa3c2e810b54f6d222ad5d86838f792",
+    "experiments/iterator-fusion/bench_views.mojo": "ea219cd4faf1558113f763daa359c9ef406104d86b428f022261bbe31fbd2208",
+    "experiments/iterator-fusion/consumers_gpu.mojo": "076e4aa4ac6cf3cdc3e40faeacf9f61422030e1386af5840aafd826d4dd0f5f3",
+    "experiments/iterator-fusion/indexed_consumers.mojo": "6be37d818b9bbf76aefedc6c5d77800857294a8fe0f3cc0407060e461d4e404b",
+    "experiments/iterator-fusion/indexed_gpu.mojo": "3e87de15e0742317528ee1dd3d942d5e9d92c8f84516d1f20868939752286c8a",
+    "experiments/iterator-fusion/indexed_pairs.mojo": "6f0df62e899a8b8c1788a657a3109f9f26c1a68d1a71d0e90c9102951aa68ec8",
+    "experiments/iterator-fusion/indexed_properties.mojo": "6e0f3f516ffc564b081bbc6809153177bb2a646e5a90ee4447ef816f586b2082",
+    "experiments/iterator-fusion/indexed_segments.mojo": "b4d764b8070b1d6d39575ea2ada79d3ed00fbbf6f2800ca445e4ec5d34446937",
+    "experiments/iterator-fusion/indexed_transforms.mojo": "af93f82727a26c2d4208cf7f2ff948e5c88200bc2524480ba283e6ee39f4e78c",
+    "experiments/iterator-fusion/masked_gpu.mojo": "0ff5a95f7b1bdc99058f875275e67573f1f223612ddf6d948a77e03016798bec",
+    "experiments/iterator-fusion/masked_inputs.mojo": "25ec0a3e842df20154fd6a42a742abb1986e5dc255fe2b17d33943b9bc4dedcb",
+    "experiments/iterator-fusion/properties_gpu.mojo": "a4f80ef6ef45d944bbb967bfc4252243a90eed03d6b5a68eca59a42e7aa298a7",
+    "experiments/iterator-fusion/segments_gpu.mojo": "c1772b3e1c10bfecdaee0c0901c287c48e6ca98e058f3699f0b0ecc5be091f32",
+    "pixi.lock": "b6eec9b952fb363bfeb84d430da1834ef1d2f01ab7cd566d95d8f63c815b6297",
+    "pixi.toml": "5236e0c7e7b401e9514eaa99f17b65d632cb9aeea00e2424e494dc894f4a3f32",
+    "src/fp/_internal/loops.mojo": "357854bb47c8710f01dccc1a4ffef21642c415485d32e847d368f6f087efb298",
+    "src/fp/_internal/native_collections.mojo": "d20d516d87ef11d79952e02962fd4d6ccc1a32315639a46d973593e04e2c0aba",
+    "src/fp/algebra/_accumulation.mojo": "2b97db84c94f06dcebe5a9de459d1937f4f333aaeddda9a3a2ebe4807ef4ba81",
+    "src/fp/algebra/collections.mojo": "0cedfb47f8b6da5614276e4066061b7d1a194387df4b551e5a951e87fc70fbde",
+    "src/fp/callables/_scan.mojo": "ca6e3a551fce2e355c49aeed9f385cf307208c3162b3c9fad879fe369a8c279e",
+    "src/fp/control/_loops.mojo": "b34a0f63daf108ddc8da335e3b0778648d68c122e02a53e72e181eeb8de6eb58",
+    "src/fp/control/loops.mojo": "89c95546aee58e2acd8599d1d117b848e4710a97de191b40d3d1251d2fdee73a",
+    "src/fp/control/scan.mojo": "e0a256b9181d386207ef5022139bfb468c8f9f0db57eef0bcfb46a46b7f655fb",
+    "src/fp/iteration/_advance.mojo": "f58164ba5e1e8fdbf58a0a0f84f36ba26c1f2474d018e8580a622ba53b0491d1",
+    "src/fp/iteration/_masked.mojo": "240811f8ccc6975446760ba60ede0f1b12bf316a3ad4ffdca2b625561e2a46a4",
+    "src/fp/iteration/_properties.mojo": "701f81ea9321d0189e528971cb508a2cb11bbdc7e77b2756ae1194d7014a6436",
+    "src/fp/iteration/_segments.mojo": "5feb17d264fbf933202b7a523b158d3cfd39f4c4f6d916629a6657aedd23d584",
+    "src/fp/iteration/_view_terminals.mojo": "fc3b849935e40e4640217b42a7a5936d098f1778cc6f1fabe742dc690b7095d9",
+    "src/fp/iteration/_views.mojo": "38c7b7e4a2291c50b4cba58e893b2ecfc4d7333151a3aeae6fb88c5b1066004e",
+    "src/fp/iteration/indexed.mojo": "95c3dc7d24191efa19db2b0e41ad1a0f450ec0d7386c2efef220f0162a70fb92",
+    "src/fp/iteration/reductions.mojo": "ba7d601e3405d0fb1c13c435d0c64aa55a0cb0b8a4483a9d35c64e91d464cc50",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/compile_fail/iteration_indexed_array_origin.mojo": "ac1adfbe350eaf7cf2e39b2f3e7b46d65f9f1d1ee7366821afb4578c22d3b985",
+    "tests/compile_fail/iteration_indexed_gather_origin.mojo": "68121d34b55deb2d1c72826dc5a84a10d5ad9f185608bcac6f366d8ec419e227",
+    "tests/compile_fail/iteration_masked_origin.mojo": "620a8f9fa17f992ef562e1d66e8a53b8fbfd19cc332a555a3de1e2829168cbdc",
+    "tests/compile_fail/iteration_masked_width.mojo": "80df4e6cc3fba23ae9a95cdb73ff9ece21fdac052d5c9e99aaf5fb402e625485",
+    "tests/compile_fail/iteration_profile_alias.mojo": "d1452992e88d8c8d7981872277f6b1e4b2a2f03c30403a479cbba2ae898a42f6",
+    "tests/compile_fail/iteration_profile_origin.mojo": "e18030b7008ff12210b4fdd35337f708b44f5a985fdf8aa423c37587fc931814",
+    "tests/compile_fail/iteration_runs_origin.mojo": "f20963dda2c15b4c8766ed4e1e61327a886a75ebaa3b42b879d7ce58a1d5a486",
+    "tests/compile_fail/iteration_runs_raising.mojo": "f054f7a4d2c766e047b84dc2c6ec9407fb31bbce12522ca795e7df97baf4e322",
+    "tests/laws/test_stable_extrema.mojo": "860197c8e612821350b86075c7cce40d797cdf2961dd1eaaffd40bfbc08318f9",
+    "tests/ownership/test_indexed_consumers.mojo": "4035549239b115f30fd983eb1bfc9d2bc56dc4440e6f68b0c299b371da1502d2",
+    "tests/ownership/test_iteration_segments_owned.mojo": "9c9f75baeebf912d030442b3e09aafa32872d95be77e65deb0f3ded33871eef7",
+    "tests/runtime/test_iteration_indexed.mojo": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+    "tests/runtime/test_iteration_masked.mojo": "e64add15826b223a8eb4623d717d4c66caabd12b6f9cc733ae9a14f09ef05a1d",
+    "tests/runtime/test_iteration_properties.mojo": "a659d446e2d209170609839651b6bad2b73a763ada242b5ca9898197186233d8",
+    "tests/runtime/test_iteration_segments.mojo": "5613e882d63276507b9965ab3bc3377ecc68a5aa6a823dc2e03cae102c92e7f3",
+    "tests/runtime/test_iteration_views.mojo": "cae24be339ccc88ad7ad4d022b89518bebcfdc3cdcd38d68e19959f87b71bbdc",
+    "tests/tooling/test_module_layers.py": "e99232152ab7521f748172ef38e1977660f42062218fbf6365b76be9b3e1b3c5"
+  },
+  "build": {
+    "modes": [
+      "src-O0",
+      "src-O3",
+      "pkg-O0",
+      "pkg-O3"
+    ],
+    "flags": [
+      "--Werror",
+      "-j",
+      "2"
+    ],
+    "bench_stateful_defines": [
+      "FP_SHARED_SCANS=1",
+      "FP_SCAN_CONTROLS=1"
+    ]
+  },
+  "focused": {
+    "programs": [
+      "docs/examples/composable_monoids.mojo",
+      "docs/examples/control_flow.mojo",
+      "docs/examples/iteration_alignment.mojo",
+      "docs/examples/iteration_chaining.mojo",
+      "docs/examples/iteration_expansion.mojo",
+      "docs/examples/iteration_filtering_generic.mojo",
+      "docs/examples/iteration_scan_map.mojo",
+      "tests/compile_fail/context_collection_families_array_shape.mojo",
+      "tests/compile_fail/context_reductions_fold_map_error.mojo",
+      "tests/compile_fail/context_reductions_min_by_error.mojo",
+      "tests/compile_fail/context_reductions_monoid_error.mojo",
+      "tests/compile_fail/inferred_monoid_origin.mojo",
+      "tests/compile_fail/iterated_consumed.mojo",
+      "tests/compile_fail/iterated_error_type.mojo",
+      "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "tests/compile_fail/iteration_expansion_zip_input.mojo",
+      "tests/compile_fail/iteration_expansion_zip_origin.mojo",
+      "tests/compile_fail/iteration_expansion_zip_raising.mojo",
+      "tests/compile_fail/iteration_filtering_generic_raising.mojo",
+      "tests/compile_fail/iteration_filtering_raising.mojo",
+      "tests/compile_fail/iteration_indexed_array_origin.mojo",
+      "tests/compile_fail/iteration_indexed_gather_origin.mojo",
+      "tests/compile_fail/iteration_masked_origin.mojo",
+      "tests/compile_fail/iteration_masked_width.mojo",
+      "tests/compile_fail/iteration_profile_alias.mojo",
+      "tests/compile_fail/iteration_profile_origin.mojo",
+      "tests/compile_fail/iteration_runs_origin.mojo",
+      "tests/compile_fail/iteration_runs_raising.mojo",
+      "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_once.mojo",
+      "tests/compile_fail/iteration_scan_map_output_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_raising.mojo",
+      "tests/compile_fail/monoid_product_unlike_errors.mojo",
+      "tests/compile_fail/mutable_projection_min_by_once.mojo",
+      "tests/compile_fail/terminal_callback_view_key_convention.mojo",
+      "tests/compile_fail/terminal_callback_view_origin.mojo",
+      "tests/compile_fail/terminal_sink_view_origin.mojo",
+      "tests/integration/test_combinator_expansion_generic.mojo",
+      "tests/integration/test_control_flow.mojo",
+      "tests/integration/test_iterated_errors.mojo",
+      "tests/integration/test_iteration_expansion_generic.mojo",
+      "tests/integration/test_std_iterators.mojo",
+      "tests/laws/test_composable_monoid_laws.mojo",
+      "tests/laws/test_stable_extrema.mojo",
+      "tests/ownership/test_composable_monoids_owned.mojo",
+      "tests/ownership/test_context_collection_families_ownership.mojo",
+      "tests/ownership/test_control_scan_owned.mojo",
+      "tests/ownership/test_fori_loop_owned.mojo",
+      "tests/ownership/test_indexed_consumers.mojo",
+      "tests/ownership/test_iterated_ownership.mojo",
+      "tests/ownership/test_iteration_adapters.mojo",
+      "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "tests/ownership/test_iteration_generic_scan.mojo",
+      "tests/ownership/test_iteration_segments_owned.mojo",
+      "tests/ownership/test_iteration_terminals.mojo",
+      "tests/ownership/test_mutable_projections_ownership.mojo",
+      "tests/ownership/test_repeatable_scan_ownership.mojo",
+      "tests/ownership/test_scan_native_origins.mojo",
+      "tests/ownership/test_terminal_callback_views_ownership.mojo",
+      "tests/ownership/test_terminal_generic_predicates.mojo",
+      "tests/ownership/test_terminal_sink_views_ownership.mojo",
+      "tests/runtime/test_canonical_monoids.mojo",
+      "tests/runtime/test_collection_sources.mojo",
+      "tests/runtime/test_composable_monoids.mojo",
+      "tests/runtime/test_context_collection_families.mojo",
+      "tests/runtime/test_context_collection_storage.mojo",
+      "tests/runtime/test_context_reductions_behavior.mojo",
+      "tests/runtime/test_context_reductions_errors.mojo",
+      "tests/runtime/test_context_reductions_native.mojo",
+      "tests/runtime/test_control_flow.mojo",
+      "tests/runtime/test_control_scan_owned.mojo",
+      "tests/runtime/test_correctness_scan_initial.mojo",
+      "tests/runtime/test_family_filter_collections.mojo",
+      "tests/runtime/test_fori_loop_mut.mojo",
+      "tests/runtime/test_fori_loop_owned.mojo",
+      "tests/runtime/test_iteration_adapters.mojo",
+      "tests/runtime/test_iteration_alignment.mojo",
+      "tests/runtime/test_iteration_branching.mojo",
+      "tests/runtime/test_iteration_captured_scan.mojo",
+      "tests/runtime/test_iteration_expansion.mojo",
+      "tests/runtime/test_iteration_filtering_captured.mojo",
+      "tests/runtime/test_iteration_filtering_generic.mojo",
+      "tests/runtime/test_iteration_flat_map_captured.mojo",
+      "tests/runtime/test_iteration_indexed.mojo",
+      "tests/runtime/test_iteration_masked.mojo",
+      "tests/runtime/test_iteration_properties.mojo",
+      "tests/runtime/test_iteration_scan.mojo",
+      "tests/runtime/test_iteration_scan_map.mojo",
+      "tests/runtime/test_iteration_segments.mojo",
+      "tests/runtime/test_iteration_views.mojo",
+      "tests/runtime/test_kleisli.mojo",
+      "tests/runtime/test_mutable_projections.mojo",
+      "tests/runtime/test_mutable_projections_contract.mojo",
+      "tests/runtime/test_native_sums.mojo",
+      "tests/runtime/test_non_empty_reductions.mojo",
+      "tests/runtime/test_owned_fill_forwarding.mojo",
+      "tests/runtime/test_repeatable_scan.mojo",
+      "tests/runtime/test_terminal_callback_views.mojo",
+      "tests/runtime/test_terminal_generic_errors.mojo",
+      "tests/runtime/test_terminal_never_predicates.mojo",
+      "tests/runtime/test_terminal_sink_views.mojo"
+    ],
+    "compile_timeout_seconds": 180,
+    "execution_timeout_seconds": 60,
+    "passed": 408,
+    "matrix_sha256": "3d55315c90af2babcbb6d42db5ec273020fb821757c93eb59b9c1eb3075bebb2",
+    "report_sha256": "84f01c9a4d2706616657e63a89e93a79a45dec4d4790f04d81ca0b9ed99d7625"
+  },
+  "host": {
+    "programs": [
+      "core_host",
+      "bench_views",
+      "bench_properties",
+      "bench_remaining",
+      "bench_indexed",
+      "bench_consumers",
+      "bench_array_cursor",
+      "bench_segments",
+      "bench_masked",
+      "bench_stateful"
+    ],
+    "passed": 40,
+    "binary_manifest_sha256": "07ab1334f2a0d0cd986b51ea81c3fefee3581c05c86d5bb160393283c3fadf8c"
+  },
+  "device": {
+    "programs": [
+      "core_gpu",
+      "indexed_gpu",
+      "consumers_gpu",
+      "segments_gpu",
+      "masked_gpu",
+      "properties_gpu"
+    ],
+    "passed": 24,
+    "binary_manifest_sha256": "cbad2c76f68512889b8bfcdca404603f0dc4e618dbefd2698ef89041030409a4"
+  },
+  "kernels": {
+    "target": "sm_75",
+    "columns": [
+      "registers",
+      "stack_bytes",
+      "spill_store_bytes",
+      "spill_load_bytes"
+    ],
+    "resources": {
+      "consumers_gpu-src-O3_consumers_gpu_reduce_groups_T6A6AoA6A6A_68942982165e88eb": [
+        36,
+        0,
+        0,
+        0
+      ],
+      "core_gpu-src-O3_run_kernel_TileTensor_True_M6A6AoA6A6AcBsAgA_8ab63753e596a35b": [
+        26,
+        0,
+        0,
+        0
+      ],
+      "indexed_gpu-src-O3_indexed_gpu_gather_TileTensor6A6AoA6A6A_90758fc8123910b5": [
+        26,
+        0,
+        0,
+        0
+      ],
+      "indexed_gpu-src-O3_indexed_gpu_project_TileTenso6A6AoA6A6A_1b764f1f447c855c": [
+        12,
+        0,
+        0,
+        0
+      ],
+      "indexed_gpu-src-O3_indexed_gpu_reduce_warps_Tens6A6AcB6A6A_877739aa94156abe": [
+        16,
+        0,
+        0,
+        0
+      ],
+      "indexed_gpu-src-O3_indexed_gpu_reduce_warps_Tens6A6AcB6A6A_fffaf43c6678b5f9": [
+        16,
+        0,
+        0,
+        0
+      ],
+      "masked_gpu-src-O3_masked_gpu_distribute_masked_in6A6AcB_36336dcb7df3c362": [
+        12,
+        0,
+        0,
+        0
+      ],
+      "masked_gpu-src-O3_masked_gpu_distribute_masked_in6A6AcB_f0481466a920cec3": [
+        12,
+        0,
+        0,
+        0
+      ],
+      "masked_gpu-src-O3_masked_gpu_local_totals_masked_6A6AcB_2760062f8558e930": [
+        14,
+        0,
+        0,
+        0
+      ],
+      "masked_gpu-src-O3_masked_gpu_local_totals_masked_6A6AcB_80243b7eccbe0b7f": [
+        16,
+        0,
+        0,
+        0
+      ],
+      "masked_gpu-src-O3_masked_gpu_local_totals_masked_6A6AcB_dd278db4aaba32cc": [
+        14,
+        0,
+        0,
+        0
+      ],
+      "properties_gpu-src-O3_properties_gpu_frequencies_Bo6A6AcB6A6A_b91867b0e1e9411c": [
+        30,
+        0,
+        0,
+        0
+      ],
+      "properties_gpu-src-O3_properties_gpu_frequencies_Bo6A6AcB6A6A_cd37f822ec89eeca": [
+        41,
+        0,
+        0,
+        0
+      ],
+      "segments_gpu-src-O3_segments_gpu_project_TileTens6A6AoA6A6A_1a3e8ad781006d36": [
+        34,
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "stack_1_mib_4096": [
+    "bench_array_cursor-src-O0",
+    "bench_array_cursor-src-O3",
+    "bench_array_cursor-pkg-O0",
+    "bench_array_cursor-pkg-O3",
+    "bench_views-src-O0",
+    "bench_views-src-O3",
+    "bench_views-pkg-O0",
+    "bench_views-pkg-O3"
+  ],
+  "gather": {
+    "method": "CPU 3 pinned after concurrent checks. Seven alternating source and package rounds of bench_views O3, each a median of nine paired samples. Includes building and validating indices for 1048576 items.",
+    "columns": [
+      "native",
+      "indexed"
+    ],
+    "src": {
+      "nanoseconds": [
+        [
+          13336681,
+          15190141
+        ],
+        [
+          13777317,
+          15394165
+        ],
+        [
+          13519302,
+          15588619
+        ],
+        [
+          13400636,
+          15202355
+        ],
+        [
+          13164777,
+          15033933
+        ],
+        [
+          13209398,
+          15099309
+        ],
+        [
+          13005724,
+          14973483
+        ]
+      ],
+      "median_ns": [
+        13336681,
+        15190141
+      ]
+    },
+    "pkg": {
+      "nanoseconds": [
+        [
+          13160621,
+          15371000
+        ],
+        [
+          13324017,
+          15507878
+        ],
+        [
+          13296149,
+          15227693
+        ],
+        [
+          13239757,
+          15162363
+        ],
+        [
+          13200174,
+          15524535
+        ],
+        [
+          13062115,
+          15143505
+        ],
+        [
+          13083277,
+          15044218
+        ]
+      ],
+      "median_ns": [
+        13200174,
+        15227693
+      ]
+    }
+  },
+  "gather_comparison": {
+    "method": "O3 source imports. Alternate pre-consolidation and consolidated bench_views executables on CPU 3 for nine rounds. Time 1048576 inputs with index creation and validation. Each entry is a median of nine paired samples.",
+    "columns": [
+      "native",
+      "indexed"
+    ],
+    "before": {
+      "binary_sha256": "ae8931b132b76b0f455324326b6be8602a6303fe0c598ad9dc442e76c5e9e3c7",
+      "nanoseconds": [
+        [
+          13180050,
+          14696694
+        ],
+        [
+          13144697,
+          14739280
+        ],
+        [
+          13131976,
+          14669507
+        ],
+        [
+          13199276,
+          14704776
+        ],
+        [
+          13236361,
+          14837394
+        ],
+        [
+          13040172,
+          14674164
+        ],
+        [
+          13026672,
+          14602449
+        ],
+        [
+          13056529,
+          14720743
+        ],
+        [
+          13053302,
+          14625254
+        ]
+      ],
+      "median_ns": [
+        13131976,
+        14696694
+      ]
+    },
+    "after": {
+      "binary_sha256": "ad4b244beeb49fc5333c98017014d782a2feee0fb3ec189502c84c7eb58861eb",
+      "nanoseconds": [
+        [
+          13126597,
+          15146790
+        ],
+        [
+          13256891,
+          15281942
+        ],
+        [
+          13118576,
+          15194947
+        ],
+        [
+          13080045,
+          15078102
+        ],
+        [
+          13061187,
+          15186813
+        ],
+        [
+          13032812,
+          15122806
+        ],
+        [
+          13281753,
+          15189320
+        ],
+        [
+          13084959,
+          15082022
+        ],
+        [
+          13057912,
+          15026133
+        ]
+      ],
+      "median_ns": [
+        13084959,
+        15146790
+      ]
+    }
+  }
+}

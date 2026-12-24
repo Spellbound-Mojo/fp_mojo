@@ -26,27 +26,6 @@ def _while[A: Movable & Deinitable, P: AnyType, F: AnyType,
     return value^
 
 
-def _indexed[A: Movable & Deinitable, C: AnyType, E: Movable & Deinitable,
-             step: def(var A, Int, C) raises E thin -> A,
-             unroll: Int, static: Bool = False, lower_bound: Int = 0,
-             upper_bound: Int = 0](lower: Int, upper: Int, context: C, var value: A
-) raises E -> A:
-    comptime assert unroll >= 0, "control: unroll must be nonnegative"
-    comptime assert unroll != 0 or static, "control: full unrolling requires static bounds or static_length"
-    comptime if unroll == 0:
-        comptime for index in range(lower_bound, upper_bound):
-            value = step(value^, index, context)
-    else:
-        var index = lower
-        while index < upper:
-            comptime for offset in range(unroll):
-                if index < upper:
-                    value = step(value^, index, context)
-                    # index < upper <= Int.max proves this increment is safe.
-                    index += 1
-    return value^
-
-
 def _for_step[A: Movable & Deinitable, F: AnyType, E: Movable & Deinitable,
               origin: ImmOrigin,
               apply: def(var Int, var A, F) raises E thin -> A](

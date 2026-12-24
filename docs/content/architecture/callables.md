@@ -106,9 +106,11 @@ Extrema and lazy iterator observation use `_ObserveOnce`'s existing
 repeatable receiver, guarded by `RepeatableBorrow` at admission. Its
 `call_mut` borrows a payload through the canonical borrowing dispatcher,
 then `_observed` retains that payload beside the projection or discards the
-projection. `_extremum` still delegates to `_map_accumulate` and `_Choose`:
-keys are computed once and strict comparison retains the first tie. No
-observer loop, receiver policy, or cleanup path is duplicated.
+projection. `_extremum` uses `_map_accumulate` with `_OptionalCombine`
+to seed the first candidate. `_KeyedExtremum` compares the retained keys
+strictly and keeps the earlier value on ties. Each key is computed once.
+The [product reduction](array-fusion.md#composing-consumers) uses this same
+comparison when combining adjacent groups.
 
 Family observation retains `_Observe` as its adapter type, preserving existing
 generic `Family.Mapped` and `Family.MapError` signatures. It exposes a shared

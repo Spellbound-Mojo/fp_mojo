@@ -1,0 +1,80 @@
+"""Time preallocated selection, exact reduction and inclusive scan on signed storage."""
+
+from std.sys import argv, simd_width_of
+from std.testing import assert_equal, assert_true
+from std.time import perf_counter_ns
+from fp.iteration._masked import _masked
+from indexed_pairs import Limit
+from masked_inputs import Guard, Operation, Sample, Sentinel, shapes
+
+
+@no_inline
+def execute[op: Operation, width: Int](
+    input: Span[Int32, _], upper: Int32, mut packed: List[Int32], mut prefix: List[Int64]
+) raises -> Int64:
+    comptime if width == 0:
+        var result = Int64(0)
+        for i in range(len(input)):
+            var x = input[i]
+            if x < upper:
+                comptime if op == .compact:
+                    packed[Int(result)] = x
+                    result += 1
+                else:
+                    result += Int64(x)
+            comptime if op == .scan:
+                prefix[i] = result
+        return result
+    else:
+        var blocks = _masked[width](input, upper)
+        comptime if op == .compact:
+            return Int64(blocks.compact(packed))
+        elif op == .scan:
+            return blocks.scan(prefix)
+        else:
+            return blocks.total()
+
+
+def measure[op: Operation, width: Int](
+    data: Sample, mut packed: List[Int32], mut prefix: List[Int64]
+) raises -> Int:
+    var begin = perf_counter_ns()
+    var result = execute[op, width](Span(data.values), data.upper, packed, prefix)
+    var duration = Int(perf_counter_ns() - begin)
+    comptime if op == .compact:
+        assert_equal(result, Int64(data.count))
+        assert_equal(packed, data.packed)
+    else:
+        assert_equal(result, data.total)
+        comptime if op == .scan:
+            assert_equal(prefix, data.prefix)
+    return duration
+
+
+def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
+    var n = len(data.values)
+    for round in range(repeats):
+        for code in range(4):
+            # Cycle the first method. The native control has width zero.
+            var slot = (code + round) % 4
+            var packed = List[Int32](length=n + Guard, fill=Sentinel)
+            var prefix = List[Int64](length=n + Guard, fill=Sentinel)
+            comptime for i in range(4):
+                if slot == i:
+                    comptime width = (0, 1, 4, 8)[i]
+                    var ns = measure[op, width](data, packed, prefix)
+                    if n == Limit:
+                        print(name, data.upper, data.count, width, ns)
+
+
+def main() raises:
+    var repeats = Int(String(argv()[1])) if len(argv()) > 1 else 1
+    assert_true(1 <= repeats <= 9)
+    print("Int64 lanes", simd_width_of[DType.int64]())
+    for spec in shapes():
+        var data = Sample(spec[0], spec[1])
+        var rounds = repeats if spec[0] == Limit else 1
+        compare[.compact]("compact", data, rounds)
+        compare[.total]("total", data, rounds)
+        compare[.scan]("scan", data, rounds)
+    print("masked host: ok")

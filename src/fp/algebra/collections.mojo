@@ -10,10 +10,11 @@ from std.builtin.rebind import rebind_var, downcast
 from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
 from std.collections.dict import DictEntry
 from std.iter import IterableOwned
-from std.traits.copyable import is_trivially_copyable
-from std.traits.deinitable import is_trivially_deinitable
 from std.hash import HasherBuilder, DefaultHashBuilder, DefaultComptimeHasher
-from fp._internal.native_collections import _take_entry, _empty_deque_like, _empty_dict_like, _take_string_dict, _string_dict_from_native
+from fp._internal.native_collections import (
+    _TrivialArrayElement, _read_array, _take_entry, _empty_deque_like,
+    _empty_dict_like, _take_string_dict, _string_dict_from_native,
+)
 from fp.callables.protocols import BorrowCallContract, UnaryContract, Unary, MutableUnary, BorrowCallable, BinaryContract, ThunkContract
 from fp.callables.invoke import call_repeated, RepeatableUnary
 from fp.callables._receiver import _unary_repeated_as
@@ -72,13 +73,10 @@ struct _ArrayFamily[N: Int](Functor):
         comptime assert RepeatableUnary[F], "map: the callback must be repeatable"
         # Only trivial inputs can be read by index without observable copies
         # or drops. A non-raising producer selects Array's vectorizable fill.
-        comptime if (
-            F.Error == Never and conforms_to(F.Arg, Copyable)
-            and is_trivially_copyable[F.Arg] and is_trivially_deinitable[F.Arg]
-        ):
+        comptime if F.Error == Never and _TrivialArrayElement[F.Arg]:
             comptime T = downcast[F.Arg, Copyable & Deinitable]
             def at(i: Int) {ref value, ref f} -> F.Out:
-                var item = rebind[Array[T, Self.N]](value)[i].copy()
+                var item = _read_array(rebind[Array[T, Self.N]](value), i)
                 return _unary_repeated_as[Never](f, rebind_var[F.Arg](item^))
             return Array[F.Out, Self.N](fill_with=at)
         else:

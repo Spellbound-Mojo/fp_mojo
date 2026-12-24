@@ -1,0 +1,1072 @@
+{
+  "date": "2026-12-24",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "base_commit": "6396c977bb16f32c7ef0e8bb3d6daed56302467c",
+  "inputs_sha256": {
+    "src/fp/callables/_scan.mojo": "ca6e3a551fce2e355c49aeed9f385cf307208c3162b3c9fad879fe369a8c279e",
+    "src/fp/callables/_transforms.mojo": "989506d27259db7b06a4c8c59eb803561ab7326820ddfe6a5d2356e54635c8e4",
+    "src/fp/callables/_receiver.mojo": "d68a4f8ed94768b32abb7041e3a0a56263915e50a44009ce47fd9c0e8412bdeb",
+    "src/fp/_internal/loops.mojo": "357854bb47c8710f01dccc1a4ffef21642c415485d32e847d368f6f087efb298",
+    "src/fp/iteration/_segments.mojo": "b80baa8b6461c9f90f9c442005c4b33c297f8a7c48087ec72b93b806eb53bc73",
+    "src/fp/iteration/_views.mojo": "d470277f3c44de991a6accf0df25c122aba548758b0125e8bde8c328554073e4",
+    "src/fp/iteration/_terminal.mojo": "2873f44dec2ee68377b7af457a3c7aa11402d080f9216d0d61c1cdfb61432817",
+    "src/fp/iteration/_advance.mojo": "c35638186f2573e64327cfa1fd4973d4665e85bf2e2b0e4ed4e654363ae78490",
+    "src/fp/iteration/derived.mojo": "f8ee18ccf0473ab62ea27cf04e2a2994cabbef056f4cbeb5748e7b61c7d9321e",
+    "src/fp/iteration/adapters.mojo": "4dfe003a16a3dd5d3642855cf4dfa842b291529efbfcda15c72b5993180cef6b",
+    "src/fp/iteration/reductions.mojo": "97cde597e28d7318b6379cfddc29fff775376cb2da2dcfd6a34552456afffc11",
+    "src/fp/algebra/_accumulation.mojo": "2b97db84c94f06dcebe5a9de459d1937f4f333aaeddda9a3a2ebe4807ef4ba81",
+    "src/fp/algebra/monoids.mojo": "c4063d6338ac067a68ab493c2364f0d97095e24e123dea4213352c6a9faf0a38",
+    "src/fp/algebra/protocols.mojo": "525c1dcdff56a6a4d47e4fbca99a93cd9c3760b7c1959d50fa9f5ea00a241350",
+    "experiments/iterator-fusion/bench_segments.mojo": "c6ea2b0ae6baa53463d0d40027f0df2111a492f51dc4b25399066597a659d02f",
+    "experiments/iterator-fusion/indexed_segments.mojo": "a0da430856b9cfde8d28220c8126e8f8024269c8436a21b715c58460b229d316",
+    "experiments/iterator-fusion/segments_gpu.mojo": "c1772b3e1c10bfecdaee0c0901c287c48e6ca98e058f3699f0b0ecc5be091f32",
+    "experiments/iterator-fusion/indexed_pairs.mojo": "a22edc56cb7ba7f2540a55bc4b43b9f04bde9e0f0dd071b88e42ac284a964845",
+    "experiments/iterator-fusion/indexed_consumers.mojo": "274d00b769e6dfa242dc51d43863242f9a1c0316ac6154deed9cb7e22e93ee9e",
+    "experiments/iterator-fusion/bench_indexed.mojo": "3ec259fac420dc628b07e86a6ca7040a5561e3dc70c20bbbbe944d12a90ed667",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/runtime/test_iteration_segments.mojo": "5613e882d63276507b9965ab3bc3377ecc68a5aa6a823dc2e03cae102c92e7f3",
+    "tests/ownership/test_iteration_segments_owned.mojo": "9c9f75baeebf912d030442b3e09aafa32872d95be77e65deb0f3ded33871eef7",
+    "tests/compile_fail/iteration_runs_origin.mojo": "f20963dda2c15b4c8766ed4e1e61327a886a75ebaa3b42b879d7ce58a1d5a486",
+    "tests/compile_fail/iteration_runs_raising.mojo": "f054f7a4d2c766e047b84dc2c6ec9407fb31bbce12522ca795e7df97baf4e322"
+  },
+  "package_sha256": "2c1f4734c17d84ee9225adbc153d04a690aee513e3561608aa40b6cf36c3f679",
+  "flags": [
+    "--Werror",
+    "-j",
+    "2",
+    "-O3"
+  ],
+  "platform": "Linux x86-64, High RAM Colab",
+  "cpu": {
+    "model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "core": 3,
+    "protocol": "Seven shuffled rounds, seed 421. Nine alternating pairs per round. Each time pair is [native, measured] in ns. Inputs are 1048576 generated keys. Width 7 for adjacent and run_lengths. Other cases include the width as a suffix. The additional zip control reports medians only.",
+    "programs": {
+      "host": "bench_indexed",
+      "segments": "bench_segments"
+    },
+    "suffixes": "pkg uses fp.mojoc, 0 means O0. Otherwise O3 with source imports by default.",
+    "o3_binaries": {
+      "host": {
+        "sha256": "b422a3f4b7c15aa72d9b53d4b8d446a9f48336223cdb1f15402cd6b9b458ff09",
+        "size": 82288
+      },
+      "hostpkg": {
+        "sha256": "b422a3f4b7c15aa72d9b53d4b8d446a9f48336223cdb1f15402cd6b9b458ff09",
+        "size": 82288
+      },
+      "segments": {
+        "sha256": "05cbfb234148ac7fe4b1e89052269452ccc6c6366ab21449284865de43c712b4",
+        "size": 141360
+      },
+      "segmentspkg": {
+        "sha256": "05cbfb234148ac7fe4b1e89052269452ccc6c6366ab21449284865de43c712b4",
+        "size": 141360
+      }
+    },
+    "builds": {
+      "host": {
+        "bytes": 82288,
+        "wall_seconds": 13.001
+      },
+      "host0": {
+        "bytes": 641696,
+        "wall_seconds": 12.692
+      },
+      "hostpkg": {
+        "bytes": 82288,
+        "wall_seconds": 10.245
+      },
+      "hostpkg0": {
+        "bytes": 641696,
+        "wall_seconds": 12.441
+      },
+      "segments": {
+        "bytes": 141360,
+        "wall_seconds": 14.83
+      },
+      "segments0": {
+        "bytes": 1136760,
+        "wall_seconds": 16.36
+      },
+      "segmentspkg": {
+        "bytes": 141360,
+        "wall_seconds": 10.092
+      },
+      "segmentspkg0": {
+        "bytes": 1136760,
+        "wall_seconds": 16.682
+      }
+    },
+    "fresh_cache_source_build_ms": {
+      "host": [
+        7195.8,
+        7291.2,
+        7183.9
+      ],
+      "segments": [
+        8129.0,
+        8076.3,
+        8116.0
+      ]
+    },
+    "median_ns": {
+      "host": {
+        "ordered": [
+          1078854,
+          2704273
+        ],
+        "counted": [
+          1071517,
+          946591
+        ]
+      },
+      "segmentspkg": {
+        "adjacent_cursor": [
+          3216708,
+          5096233
+        ],
+        "adjacent_indexed": [
+          3213884,
+          5064529
+        ],
+        "run_lengths": [
+          3031440,
+          3667734
+        ],
+        "runs_cursor_1": [
+          2967194,
+          5490477
+        ],
+        "runs_indexed_1": [
+          2967843,
+          14899899
+        ],
+        "runs_cursor_7": [
+          4067693,
+          4889892
+        ],
+        "runs_indexed_7": [
+          4077506,
+          14424562
+        ],
+        "runs_cursor_257": [
+          3897787,
+          4856290
+        ],
+        "runs_indexed_257": [
+          3885412,
+          14597272
+        ]
+      },
+      "hostpkg": {
+        "ordered": [
+          1074282,
+          2701031
+        ],
+        "counted": [
+          1069463,
+          941920
+        ]
+      },
+      "segments": {
+        "adjacent_cursor": [
+          3214866,
+          5109082
+        ],
+        "adjacent_indexed": [
+          3223586,
+          5061021
+        ],
+        "run_lengths": [
+          3022961,
+          3663454
+        ],
+        "runs_cursor_1": [
+          2963236,
+          5481487
+        ],
+        "runs_indexed_1": [
+          2971371,
+          14932267
+        ],
+        "runs_cursor_7": [
+          4061512,
+          4868370
+        ],
+        "runs_indexed_7": [
+          4058671,
+          14441878
+        ],
+        "runs_cursor_257": [
+          3888437,
+          4864262
+        ],
+        "runs_indexed_257": [
+          3896973,
+          14627917
+        ]
+      }
+    },
+    "rounds_ns": {
+      "segments": {
+        "adjacent_cursor": [
+          [
+            3238096,
+            5126315
+          ],
+          [
+            3216142,
+            5109082
+          ],
+          [
+            3228996,
+            5156492
+          ],
+          [
+            3204514,
+            5082296
+          ],
+          [
+            3205740,
+            5105116
+          ],
+          [
+            3214670,
+            5130437
+          ],
+          [
+            3214866,
+            5088152
+          ]
+        ],
+        "adjacent_indexed": [
+          [
+            3223586,
+            5088996
+          ],
+          [
+            3224720,
+            5068499
+          ],
+          [
+            3225879,
+            5089635
+          ],
+          [
+            3218874,
+            5047743
+          ],
+          [
+            3209102,
+            5042108
+          ],
+          [
+            3229875,
+            5061021
+          ],
+          [
+            3202170,
+            5047587
+          ]
+        ],
+        "run_lengths": [
+          [
+            3022961,
+            3665010
+          ],
+          [
+            3029694,
+            3666425
+          ],
+          [
+            3051595,
+            3672044
+          ],
+          [
+            3018754,
+            3663372
+          ],
+          [
+            3022998,
+            3663454
+          ],
+          [
+            3022370,
+            3661012
+          ],
+          [
+            3016294,
+            3661231
+          ]
+        ],
+        "runs_cursor_1": [
+          [
+            2961696,
+            5501287
+          ],
+          [
+            2971428,
+            5476497
+          ],
+          [
+            2978129,
+            5470873
+          ],
+          [
+            2954643,
+            5465547
+          ],
+          [
+            2957725,
+            5482137
+          ],
+          [
+            2963236,
+            5481487
+          ],
+          [
+            2974620,
+            5481818
+          ]
+        ],
+        "runs_indexed_1": [
+          [
+            2983800,
+            14984436
+          ],
+          [
+            2978335,
+            14932612
+          ],
+          [
+            2974338,
+            15098379
+          ],
+          [
+            2961933,
+            14877447
+          ],
+          [
+            2961541,
+            14870566
+          ],
+          [
+            2955497,
+            14867950
+          ],
+          [
+            2971371,
+            14932267
+          ]
+        ],
+        "runs_cursor_7": [
+          [
+            4061512,
+            4868370
+          ],
+          [
+            4069994,
+            4874876
+          ],
+          [
+            4147501,
+            4955432
+          ],
+          [
+            4053661,
+            4861856
+          ],
+          [
+            4042964,
+            4863436
+          ],
+          [
+            4046827,
+            4860467
+          ],
+          [
+            4075982,
+            4897329
+          ]
+        ],
+        "runs_indexed_7": [
+          [
+            4038182,
+            14450402
+          ],
+          [
+            4071588,
+            14511846
+          ],
+          [
+            4046535,
+            14440684
+          ],
+          [
+            4058671,
+            14414985
+          ],
+          [
+            4064779,
+            14441878
+          ],
+          [
+            4054052,
+            14408597
+          ],
+          [
+            4083784,
+            14449292
+          ]
+        ],
+        "runs_cursor_257": [
+          [
+            3882048,
+            4864826
+          ],
+          [
+            3893162,
+            4864262
+          ],
+          [
+            3883060,
+            4873782
+          ],
+          [
+            3916440,
+            4892083
+          ],
+          [
+            3888437,
+            4841633
+          ],
+          [
+            3894019,
+            4842505
+          ],
+          [
+            3881686,
+            4858695
+          ]
+        ],
+        "runs_indexed_257": [
+          [
+            3896973,
+            14729784
+          ],
+          [
+            3916385,
+            14627917
+          ],
+          [
+            3887759,
+            14590718
+          ],
+          [
+            3895287,
+            14626159
+          ],
+          [
+            3865445,
+            14533872
+          ],
+          [
+            3954122,
+            14779636
+          ],
+          [
+            3916905,
+            14659444
+          ]
+        ]
+      },
+      "segmentspkg": {
+        "adjacent_cursor": [
+          [
+            3225248,
+            5089547
+          ],
+          [
+            3216708,
+            5109133
+          ],
+          [
+            3216928,
+            5096233
+          ],
+          [
+            3204051,
+            5085332
+          ],
+          [
+            3210167,
+            5119199
+          ],
+          [
+            3208575,
+            5085029
+          ],
+          [
+            3220470,
+            5125779
+          ]
+        ],
+        "adjacent_indexed": [
+          [
+            3213884,
+            5064529
+          ],
+          [
+            3215500,
+            5091323
+          ],
+          [
+            3203095,
+            5049411
+          ],
+          [
+            3220077,
+            5066801
+          ],
+          [
+            3211804,
+            5070328
+          ],
+          [
+            3225694,
+            5057178
+          ],
+          [
+            3209294,
+            5062231
+          ]
+        ],
+        "run_lengths": [
+          [
+            3039629,
+            3669676
+          ],
+          [
+            3026415,
+            3667734
+          ],
+          [
+            3038396,
+            3691475
+          ],
+          [
+            3058949,
+            3664599
+          ],
+          [
+            3018933,
+            3674638
+          ],
+          [
+            3020458,
+            3662160
+          ],
+          [
+            3031440,
+            3666332
+          ]
+        ],
+        "runs_cursor_1": [
+          [
+            2963144,
+            5494912
+          ],
+          [
+            2967194,
+            5479584
+          ],
+          [
+            2956896,
+            5487060
+          ],
+          [
+            2958707,
+            5490477
+          ],
+          [
+            2974197,
+            5494079
+          ],
+          [
+            2969374,
+            5486085
+          ],
+          [
+            2995098,
+            5496470
+          ]
+        ],
+        "runs_indexed_1": [
+          [
+            2968023,
+            14897264
+          ],
+          [
+            2969593,
+            14944881
+          ],
+          [
+            2962746,
+            14927427
+          ],
+          [
+            2966815,
+            14906507
+          ],
+          [
+            2967843,
+            14899899
+          ],
+          [
+            2962360,
+            14881260
+          ],
+          [
+            2968755,
+            14898226
+          ]
+        ],
+        "runs_cursor_7": [
+          [
+            4079906,
+            4859212
+          ],
+          [
+            4070447,
+            4890688
+          ],
+          [
+            4061722,
+            4904589
+          ],
+          [
+            4060258,
+            4882109
+          ],
+          [
+            4053115,
+            4889892
+          ],
+          [
+            4097072,
+            4887454
+          ],
+          [
+            4067693,
+            4921022
+          ]
+        ],
+        "runs_indexed_7": [
+          [
+            4062681,
+            14413225
+          ],
+          [
+            4085872,
+            14483015
+          ],
+          [
+            4050944,
+            14424562
+          ],
+          [
+            4077506,
+            14419082
+          ],
+          [
+            4072368,
+            14497490
+          ],
+          [
+            4084166,
+            14422216
+          ],
+          [
+            4083941,
+            14481195
+          ]
+        ],
+        "runs_cursor_257": [
+          [
+            3897787,
+            4876311
+          ],
+          [
+            3903091,
+            4854045
+          ],
+          [
+            3876503,
+            4853654
+          ],
+          [
+            3889767,
+            4861695
+          ],
+          [
+            3940182,
+            4950190
+          ],
+          [
+            3876397,
+            4856290
+          ],
+          [
+            3900788,
+            4852564
+          ]
+        ],
+        "runs_indexed_257": [
+          [
+            3882933,
+            14615342
+          ],
+          [
+            3899404,
+            14636842
+          ],
+          [
+            3883713,
+            14545384
+          ],
+          [
+            3882287,
+            14587530
+          ],
+          [
+            3885412,
+            14597272
+          ],
+          [
+            3888104,
+            14570674
+          ],
+          [
+            3899336,
+            14642192
+          ]
+        ]
+      }
+    },
+    "small_stack": {
+      "bytes": 1048576,
+      "client": "bench_segments",
+      "size_argument": 4096,
+      "passed": [
+        "segments",
+        "segments0",
+        "segmentspkg",
+        "segmentspkg0"
+      ]
+    },
+    "assembly": {
+      "adjacent_native": {
+        "divide_instructions": 0,
+        "abort_calls": 0,
+        "other_calls": 0
+      },
+      "adjacent_cursor": {
+        "divide_instructions": 2,
+        "abort_calls": 0,
+        "other_calls": 0
+      },
+      "adjacent_indexed": {
+        "divide_instructions": 0,
+        "abort_calls": 0,
+        "other_calls": 0
+      },
+      "run_lengths": {
+        "divide_instructions": 2,
+        "abort_calls": 1,
+        "other_calls": 0
+      },
+      "runs_cursor_sum": {
+        "divide_instructions": 2,
+        "abort_calls": 0,
+        "other_calls": 0
+      },
+      "runs_indexed_sum": {
+        "divide_instructions": 6,
+        "abort_calls": 0,
+        "other_calls": 0
+      }
+    }
+  },
+  "gpu": {
+    "model": "Tesla T4",
+    "driver": "580.82.07",
+    "api": "cuda",
+    "max_core": "26.8.0",
+    "program": "segments_gpu",
+    "protocol": "Seven source O3 runs per run width with 1048576 implicit inputs starting at offset 17. Adjacent and sparse keyed sum/count in one synchronized launch. Mapping includes four Int32 planes and guard space, excluding value checks.",
+    "columns": [
+      "kernel",
+      "map"
+    ],
+    "rounds_ns": {
+      "1": [
+        [
+          91189,
+          1299334
+        ],
+        [
+          127870,
+          1301890
+        ],
+        [
+          90889,
+          1299481
+        ],
+        [
+          118381,
+          1302944
+        ],
+        [
+          88113,
+          1301949
+        ],
+        [
+          113802,
+          1303791
+        ],
+        [
+          91636,
+          1331486
+        ]
+      ],
+      "7": [
+        [
+          116349,
+          1295178
+        ],
+        [
+          250976,
+          1300027
+        ],
+        [
+          154394,
+          1304978
+        ],
+        [
+          250487,
+          1300418
+        ],
+        [
+          169711,
+          1298851
+        ],
+        [
+          242108,
+          1304276
+        ],
+        [
+          161103,
+          1303087
+        ]
+      ],
+      "257": [
+        [
+          480208,
+          1294898
+        ],
+        [
+          1091761,
+          1299231
+        ],
+        [
+          648562,
+          1292764
+        ],
+        [
+          1097381,
+          1315479
+        ],
+        [
+          711304,
+          1302925
+        ],
+        [
+          1066356,
+          1303532
+        ],
+        [
+          690021,
+          1299318
+        ]
+      ]
+    },
+    "median_ns": {
+      "1": [
+        91636,
+        1301949
+      ],
+      "7": [
+        169711,
+        1300418
+      ],
+      "257": [
+        711304,
+        1299318
+      ]
+    },
+    "builds": {
+      "gpu": {
+        "bytes": 139560,
+        "wall_seconds": 9.538
+      },
+      "gpu0": {
+        "bytes": 1253848,
+        "wall_seconds": 11.789
+      },
+      "gpu_pkg3": {
+        "bytes": 139560,
+        "wall_seconds": 8.205
+      },
+      "gpu_pkg0": {
+        "bytes": 1253848,
+        "wall_seconds": 11.402
+      }
+    },
+    "ptx": {
+      "sha256": "e6c70e2e2c3425bcedd221faf5ac139958cf6fe23f5d693b15feeb68879f4fae",
+      "target": "sm_75",
+      "registers": 34,
+      "stack_bytes": 0,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0
+    },
+    "build_names": {
+      "gpu": "source O3",
+      "gpu0": "source O0",
+      "gpu_pkg3": "package O3",
+      "gpu_pkg0": "package O0"
+    },
+    "shapes_start_size_width": [
+      [
+        0,
+        0,
+        1
+      ],
+      [
+        4,
+        1,
+        2
+      ],
+      [
+        7,
+        2,
+        8
+      ],
+      [
+        0,
+        31,
+        1
+      ],
+      [
+        3,
+        32,
+        7
+      ],
+      [
+        4,
+        33,
+        32
+      ],
+      [
+        7,
+        127,
+        8
+      ],
+      [
+        0,
+        128,
+        128
+      ],
+      [
+        5,
+        129,
+        128
+      ],
+      [
+        11,
+        4097,
+        257
+      ],
+      [
+        0,
+        4097,
+        4097
+      ],
+      [
+        17,
+        1048576,
+        1
+      ],
+      [
+        17,
+        1048576,
+        7
+      ],
+      [
+        17,
+        1048576,
+        257
+      ]
+    ],
+    "output_bytes": 16779264
+  },
+  "checks": {
+    "passed": 132,
+    "imports": [
+      "src",
+      "fp.mojoc"
+    ],
+    "optimization": [
+      0,
+      3
+    ],
+    "programs": [
+      "tests/runtime/test_iteration_segments.mojo",
+      "tests/runtime/test_iteration_scan.mojo",
+      "tests/runtime/test_iteration_scan_map.mojo",
+      "tests/runtime/test_iteration_captured_scan.mojo",
+      "tests/runtime/test_iteration_indexed.mojo",
+      "tests/runtime/test_iteration_views.mojo",
+      "tests/runtime/test_iteration_adapters.mojo",
+      "tests/runtime/test_iteration_expansion.mojo",
+      "tests/runtime/test_iteration_alignment.mojo",
+      "tests/runtime/test_iteration_branching.mojo",
+      "tests/runtime/test_repeatable_scan.mojo",
+      "tests/runtime/test_correctness_scan_initial.mojo",
+      "tests/runtime/test_control_scan_owned.mojo",
+      "tests/runtime/test_composable_monoids.mojo",
+      "tests/ownership/test_iteration_segments_owned.mojo",
+      "tests/ownership/test_iteration_adapters.mojo",
+      "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "tests/ownership/test_iteration_generic_scan.mojo",
+      "tests/ownership/test_repeatable_scan_ownership.mojo",
+      "tests/ownership/test_control_scan_owned.mojo",
+      "tests/ownership/test_scan_native_origins.mojo",
+      "tests/ownership/test_indexed_consumers.mojo",
+      "tests/integration/test_std_iterators.mojo",
+      "tests/integration/test_iteration_expansion_generic.mojo",
+      "tests/compile_fail/iteration_runs_raising.mojo",
+      "tests/compile_fail/iteration_runs_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_raising.mojo",
+      "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_output_origin.mojo",
+      "tests/compile_fail/iteration_indexed_gather_origin.mojo",
+      "docs/examples/iteration_scan_map.mojo",
+      "docs/examples/iteration_expansion.mojo",
+      "docs/examples/composable_monoids.mojo"
+    ],
+    "matrix_sha256": "1f3358c65000da016a4716b2fe4e1f033a2deb2ffafb21b62fb0e45b94c66d03"
+  }
+}

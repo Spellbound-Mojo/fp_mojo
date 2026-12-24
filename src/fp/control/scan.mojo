@@ -11,7 +11,7 @@ from fp.callables.native import _call_native_binary
 from fp.iteration._advance import _next_optional, _output_list
 from fp.iteration._terminal import _collect_list
 from fp._internal.errors import _propagate_error
-from ._loops import _indexed
+from fp._internal.loops import _indexed
 
 
 @fieldwise_init

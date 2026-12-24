@@ -40,6 +40,14 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse(reached & derived)
         self.assertFalse([m for m in reached if m.split('.')[0] in ('functions', 'effects')])
 
+    def test_ordered_iterators_do_not_depend_on_indexed_experiments(self):
+        graph = dependencies(ROOT)
+        private = {'iteration.' + name for name in
+                   ('_views', '_properties', '_view_terminals', '_segments', '_masked')}
+        self.assertTrue(private <= graph.keys())
+        self.assertIn('iteration', graph)
+        self.assertFalse(reachable(graph, 'iteration') & private)
+
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)
         for leaf in ('data._result', 'data.control', 'data.non_empty_list', 'data.ior', 'adt.data', 'callables._arguments',

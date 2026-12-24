@@ -1,0 +1,738 @@
+{
+  "date": "2026-12-24",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "base_commit": "6396c977bb16f32c7ef0e8bb3d6daed56302467c",
+  "inputs_sha256": {
+    "src/fp/iteration/_properties.mojo": "30cf582b271ee7899cdb30d4e7949e5cb0e40d409042f0f4b7125be3b46e5ea9",
+    "src/fp/iteration/_advance.mojo": "c35638186f2573e64327cfa1fd4973d4665e85bf2e2b0e4ed4e654363ae78490",
+    "src/fp/iteration/_views.mojo": "fd6ec8e79ff8a5d2f58242970b28bfe2e5d8150cb80a3a841dd5ee18f1845cc2",
+    "src/fp/iteration/terminals.mojo": "3579a6c85d47ff7cfe48fb8e37fcd46c49ea34adf7fa3ca35fea741a03d8e37e",
+    "src/fp/functions/pipeline.mojo": "30cc9868a3b0a1f3503ff59a187cc9686d28e83859f869c60bc56d9197d25b5a",
+    "experiments/iterator-fusion/bench_properties.mojo": "34e1c75b86c2c6a3058b24efbf9d10316a727473e84665500a28d821170afdc0",
+    "experiments/iterator-fusion/indexed_properties.mojo": "40f613572c2f164d55f651813e4a8874a1d52b615e26cf1b9d7c46e32f4582a5",
+    "experiments/iterator-fusion/properties_gpu.mojo": "a4f80ef6ef45d944bbb967bfc4252243a90eed03d6b5a68eca59a42e7aa298a7",
+    "experiments/iterator-fusion/indexed_pairs.mojo": "a22edc56cb7ba7f2540a55bc4b43b9f04bde9e0f0dd071b88e42ac284a964845",
+    "experiments/iterator-fusion/bench_indexed.mojo": "3ec259fac420dc628b07e86a6ca7040a5561e3dc70c20bbbbe944d12a90ed667",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/runtime/test_iteration_properties.mojo": "67b3c0603941aeeead368f36dbfc25e2bf12166dd5edc285e714ef7bd8c08cf1",
+    "tests/compile_fail/iteration_profile_origin.mojo": "e18030b7008ff12210b4fdd35337f708b44f5a985fdf8aa423c37587fc931814",
+    "tests/compile_fail/iteration_profile_alias.mojo": "89e6870b1551f68f03a3420a0da2232530e53f6c0fb5ba05022f0bc8fbc63020"
+  },
+  "package_sha256": "5a213b4d492337cfca703d879bba5345d6941f2503c70545a153a06446907d9e",
+  "flags": [
+    "--Werror",
+    "-j",
+    "2",
+    "-O3"
+  ],
+  "platform": "Linux x86-64, High RAM Colab",
+  "cpu": {
+    "model": "AMD EPYC 7B12",
+    "core": 3,
+    "program": "bench_properties",
+    "control": "bench_indexed",
+    "protocol": "Seven rounds with executable order shuffled using seed 421. Medians of nine samples per round. Rotate the three query methods. Each sample totals setup and query times before aggregation. Input generation and answer verification excluded.",
+    "inputs": 1048576,
+    "ordering": "descending with runs of eight",
+    "setup_columns": [
+      "list_copy",
+      "inspect"
+    ],
+    "batch_columns": [
+      "direct",
+      "plain",
+      "reused",
+      "inspect_and_query",
+      "copy_inspect_and_query"
+    ],
+    "median_ns": {
+      "factspkg": {
+        "setup": [
+          560220,
+          1340440
+        ],
+        "1": [
+          582941,
+          578430,
+          620,
+          1340720,
+          1907890
+        ],
+        "32": [
+          17379862,
+          17379862,
+          18049,
+          1358969,
+          1924600
+        ]
+      },
+      "facts": {
+        "setup": [
+          566450,
+          1342780
+        ],
+        "1": [
+          588560,
+          576210,
+          540,
+          1344150,
+          1916390
+        ],
+        "32": [
+          17416602,
+          17443861,
+          19440,
+          1356650,
+          1932890
+        ]
+      }
+    },
+    "rounds_ns": {
+      "factspkg": {
+        "setup": [
+          [
+            565530,
+            1344950
+          ],
+          [
+            554890,
+            1340740
+          ],
+          [
+            569530,
+            1340440
+          ],
+          [
+            556180,
+            1340090
+          ],
+          [
+            532860,
+            1334320
+          ],
+          [
+            563590,
+            1341570
+          ],
+          [
+            560220,
+            1335490
+          ]
+        ],
+        "1": [
+          [
+            582941,
+            585260,
+            740,
+            1345800,
+            1908561
+          ],
+          [
+            572040,
+            566710,
+            520,
+            1341240,
+            1893560
+          ],
+          [
+            575760,
+            569160,
+            549,
+            1340520,
+            1907890
+          ],
+          [
+            585340,
+            595910,
+            620,
+            1340720,
+            1932530
+          ],
+          [
+            585140,
+            558630,
+            800,
+            1335270,
+            1887160
+          ],
+          [
+            612140,
+            578430,
+            690,
+            1342530,
+            1910940
+          ],
+          [
+            577690,
+            584590,
+            611,
+            1335590,
+            1888910
+          ]
+        ],
+        "32": [
+          [
+            17364662,
+            17586742,
+            18049,
+            1373520,
+            1925102
+          ],
+          [
+            17749961,
+            17740791,
+            19460,
+            1353180,
+            1905500
+          ],
+          [
+            17295391,
+            17324462,
+            17250,
+            1357331,
+            1924600
+          ],
+          [
+            17414942,
+            17379862,
+            20730,
+            1366090,
+            1941220
+          ],
+          [
+            17379862,
+            17331011,
+            17380,
+            1351210,
+            1904000
+          ],
+          [
+            17353082,
+            17335641,
+            17660,
+            1363420,
+            1927790
+          ],
+          [
+            17461561,
+            17405611,
+            18580,
+            1358969,
+            1907950
+          ]
+        ]
+      },
+      "facts": {
+        "setup": [
+          [
+            560650,
+            1336930
+          ],
+          [
+            561040,
+            1347310
+          ],
+          [
+            550521,
+            1333170
+          ],
+          [
+            584560,
+            1348620
+          ],
+          [
+            566450,
+            1343630
+          ],
+          [
+            568690,
+            1342780
+          ],
+          [
+            571150,
+            1341471
+          ]
+        ],
+        "1": [
+          [
+            586120,
+            576210,
+            540,
+            1337540,
+            1926060
+          ],
+          [
+            580880,
+            550220,
+            500,
+            1347730,
+            1892010
+          ],
+          [
+            568510,
+            558890,
+            470,
+            1333640,
+            1897722
+          ],
+          [
+            636360,
+            580000,
+            680,
+            1349300,
+            1945860
+          ],
+          [
+            607580,
+            573220,
+            490,
+            1344600,
+            1916031
+          ],
+          [
+            611179,
+            585681,
+            920,
+            1344150,
+            1916390
+          ],
+          [
+            588560,
+            578420,
+            580,
+            1342151,
+            1918280
+          ]
+        ],
+        "32": [
+          [
+            17416602,
+            17443861,
+            19440,
+            1359430,
+            1933070
+          ],
+          [
+            17364601,
+            17329151,
+            19670,
+            1356650,
+            1898180
+          ],
+          [
+            17299841,
+            17321901,
+            16550,
+            1349641,
+            1912471
+          ],
+          [
+            17749751,
+            18088981,
+            26580,
+            1364330,
+            1957990
+          ],
+          [
+            17566111,
+            17526012,
+            18430,
+            1355180,
+            1932890
+          ],
+          [
+            17460201,
+            17750321,
+            19580,
+            1369600,
+            1934701
+          ],
+          [
+            17315431,
+            17351462,
+            17060,
+            1355140,
+            1926290
+          ]
+        ]
+      }
+    },
+    "small_stack": {
+      "bytes": 1048576,
+      "program": "bench_properties",
+      "passed": [
+        "facts",
+        "facts0",
+        "factspkg",
+        "factspkg0"
+      ]
+    },
+    "names": "facts runs bench_properties, host runs bench_indexed. Suffix pkg selects precompiled imports. Suffix 0 selects O0. The default is O3 with source imports.",
+    "o3_binaries": {
+      "host": {
+        "sha256": "271096bb7ef3ab4d2271cc4edf4b3a1f0fdb6e85859aaa902c6d1edd5c0aa687",
+        "size": 82288
+      },
+      "hostpkg": {
+        "sha256": "271096bb7ef3ab4d2271cc4edf4b3a1f0fdb6e85859aaa902c6d1edd5c0aa687",
+        "size": 82288
+      },
+      "facts": {
+        "sha256": "dfcc6f242eda232243712b03db2d2d43e8be5cfbfdd4e8e4c6e8b4391797b1be",
+        "size": 70168
+      },
+      "factspkg": {
+        "sha256": "dfcc6f242eda232243712b03db2d2d43e8be5cfbfdd4e8e4c6e8b4391797b1be",
+        "size": 70168
+      }
+    },
+    "builds": {
+      "host": {
+        "bytes": 82288,
+        "wall_seconds": 8.085
+      },
+      "host0": {
+        "bytes": 641768,
+        "wall_seconds": 8.134
+      },
+      "hostpkg": {
+        "bytes": 82288,
+        "wall_seconds": 5.966
+      },
+      "hostpkg0": {
+        "bytes": 641768,
+        "wall_seconds": 8.448
+      },
+      "facts": {
+        "bytes": 70168,
+        "wall_seconds": 1.479
+      },
+      "facts0": {
+        "bytes": 392952,
+        "wall_seconds": 6.26
+      },
+      "factspkg": {
+        "bytes": 70168,
+        "wall_seconds": 5.242
+      },
+      "factspkg0": {
+        "bytes": 392952,
+        "wall_seconds": 5.263
+      }
+    },
+    "fresh_cache_source_build_ms": {
+      "host": [
+        4935.9,
+        5057.4,
+        5143.3
+      ],
+      "facts": [
+        4325.8,
+        4273.5,
+        4190.4
+      ]
+    }
+  },
+  "gpu": {
+    "model": "Tesla T4",
+    "driver": "580.82.07",
+    "max_core": "26.8.0",
+    "target": "sm_75",
+    "program": "properties_gpu",
+    "protocol": "Seven source O3 runs. One lane per query. Inputs and queries generated on device. Launch and synchronization, mapping output and guard, and sum of the two. Guard fill and answer checks excluded.",
+    "inputs": 32768,
+    "queries": 1025,
+    "run_widths": [
+      4,
+      -1
+    ],
+    "output_bytes": 4612,
+    "columns": [
+      "compute",
+      "map",
+      "combined"
+    ],
+    "median_ns": {
+      "ascending_runs_plain": [
+        7083211,
+        10846,
+        7094601
+      ],
+      "ascending_runs_known": [
+        23375,
+        8973,
+        33332
+      ],
+      "descending_unique_plain": [
+        7082775,
+        10027,
+        7093022
+      ],
+      "descending_unique_known": [
+        19562,
+        9096,
+        28778
+      ]
+    },
+    "rounds_ns": {
+      "ascending_runs_plain": [
+        [
+          3935336,
+          9327,
+          3944663
+        ],
+        [
+          7083211,
+          11390,
+          7094601
+        ],
+        [
+          5428187,
+          9198,
+          5437385
+        ],
+        [
+          5429510,
+          9262,
+          5438772
+        ],
+        [
+          8900136,
+          32697,
+          8932833
+        ],
+        [
+          9283942,
+          10846,
+          9294788
+        ],
+        [
+          10192423,
+          16666,
+          10209089
+        ]
+      ],
+      "ascending_runs_known": [
+        [
+          16042,
+          8973,
+          25015
+        ],
+        [
+          23375,
+          9957,
+          33332
+        ],
+        [
+          19251,
+          8696,
+          27947
+        ],
+        [
+          19268,
+          8362,
+          27630
+        ],
+        [
+          32199,
+          10844,
+          43043
+        ],
+        [
+          27764,
+          8770,
+          36534
+        ],
+        [
+          31415,
+          9659,
+          41074
+        ]
+      ],
+      "descending_unique_plain": [
+        [
+          3933906,
+          9747,
+          3943653
+        ],
+        [
+          7082775,
+          10247,
+          7093022
+        ],
+        [
+          5428307,
+          8754,
+          5437061
+        ],
+        [
+          5428373,
+          9284,
+          5437657
+        ],
+        [
+          8890190,
+          11112,
+          8901302
+        ],
+        [
+          9283456,
+          10027,
+          9293483
+        ],
+        [
+          10189965,
+          12311,
+          10202276
+        ]
+      ],
+      "descending_unique_known": [
+        [
+          12435,
+          8036,
+          20471
+        ],
+        [
+          24135,
+          9096,
+          33231
+        ],
+        [
+          14583,
+          11585,
+          26168
+        ],
+        [
+          14470,
+          8211,
+          22681
+        ],
+        [
+          19562,
+          9953,
+          29515
+        ],
+        [
+          19747,
+          9031,
+          28778
+        ],
+        [
+          21831,
+          9307,
+          31138
+        ]
+      ]
+    },
+    "names": {
+      "gpu": "source O3",
+      "gpu0": "source O0",
+      "gpu_pkg3": "package O3",
+      "gpu_pkg0": "package O0"
+    },
+    "builds": {
+      "gpu": {
+        "bytes": 132880,
+        "wall_seconds": 8.191
+      },
+      "gpu0": {
+        "bytes": 832096,
+        "wall_seconds": 9.376
+      },
+      "gpu_pkg3": {
+        "bytes": 132880,
+        "wall_seconds": 7.55
+      },
+      "gpu_pkg0": {
+        "bytes": 832096,
+        "wall_seconds": 7.42
+      }
+    },
+    "ptx": {
+      "gpu_properties_gpu_frequencies_Bo6A6AcB6A6A_b91867b0e1e9411c": {
+        "sha256": "0c22760114aef86561964f7feee9f42d873e7b8a59f24a8accf3c6774389df89",
+        "registers": [
+          30
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "gpu_properties_gpu_frequencies_Bo6A6AcB6A6A_cd37f822ec89eeca": {
+        "sha256": "6b5886a4f57a4a80cffd1c4af59921e519232547920f493e77b0a8e1e5d0e299",
+        "registers": [
+          41
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "executable_sha256": {
+      "gpu": "7ed8739e6c88881f8125a8564920e086b3233e51861e38015cd5d7602273e4bf",
+      "gpu0": "0617e38d6ea2be1a09e5db606d056f3ee370864a0b4c5fb561583fdf5def8ebb",
+      "gpu_pkg3": "7ed8739e6c88881f8125a8564920e086b3233e51861e38015cd5d7602273e4bf",
+      "gpu_pkg0": "0617e38d6ea2be1a09e5db606d056f3ee370864a0b4c5fb561583fdf5def8ebb"
+    }
+  },
+  "checks": {
+    "passed": 148,
+    "imports": [
+      "src",
+      "fp.mojoc"
+    ],
+    "optimization": [
+      0,
+      3
+    ],
+    "programs": [
+      "tests/runtime/test_iteration_properties.mojo",
+      "tests/runtime/test_iteration_indexed.mojo",
+      "tests/runtime/test_iteration_views.mojo",
+      "tests/runtime/test_iteration_masked.mojo",
+      "tests/runtime/test_iteration_segments.mojo",
+      "tests/runtime/test_iteration_adapters.mojo",
+      "tests/runtime/test_iteration_filtering_generic.mojo",
+      "tests/runtime/test_iteration_filtering_captured.mojo",
+      "tests/runtime/test_iteration_expansion.mojo",
+      "tests/runtime/test_iteration_scan.mojo",
+      "tests/runtime/test_iteration_scan_map.mojo",
+      "tests/runtime/test_terminal_callback_views.mojo",
+      "tests/runtime/test_terminal_generic_errors.mojo",
+      "tests/runtime/test_terminal_never_predicates.mojo",
+      "tests/runtime/test_terminal_sink_views.mojo",
+      "tests/runtime/test_non_empty_reductions.mojo",
+      "tests/runtime/test_composable_monoids.mojo",
+      "tests/runtime/test_native_sums.mojo",
+      "tests/integration/test_std_iterators.mojo",
+      "tests/integration/test_iteration_expansion_generic.mojo",
+      "tests/ownership/test_iteration_terminals.mojo",
+      "tests/ownership/test_terminal_sink_views_ownership.mojo",
+      "tests/ownership/test_iteration_adapters.mojo",
+      "tests/ownership/test_indexed_consumers.mojo",
+      "tests/ownership/test_iteration_segments_owned.mojo",
+      "tests/ownership/test_terminal_generic_predicates.mojo",
+      "tests/compile_fail/iteration_profile_alias.mojo",
+      "tests/compile_fail/iteration_profile_origin.mojo",
+      "tests/compile_fail/iteration_masked_origin.mojo",
+      "tests/compile_fail/iteration_indexed_gather_origin.mojo",
+      "tests/compile_fail/iteration_indexed_array_origin.mojo",
+      "tests/compile_fail/iteration_filtering_raising.mojo",
+      "tests/compile_fail/terminal_callback_view_origin.mojo",
+      "tests/compile_fail/terminal_sink_view_origin.mojo",
+      "docs/examples/iteration_expansion.mojo",
+      "docs/examples/iteration_filtering_generic.mojo",
+      "docs/examples/composable_monoids.mojo"
+    ],
+    "matrix_sha256": "e67a521a516e7566c6b3aa9958e9e36b1363961243f2fa43ad07859cbbc23aea"
+  }
+}

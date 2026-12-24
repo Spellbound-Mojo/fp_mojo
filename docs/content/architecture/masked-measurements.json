@@ -1,0 +1,1261 @@
+{
+  "date": "2026-12-24",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "base_commit": "6396c977bb16f32c7ef0e8bb3d6daed56302467c",
+  "inputs_sha256": {
+    "src/fp/iteration/_masked.mojo": "69f3b55f04549bfd10cfbf4aa6d647427c673f64aae6ce238a9cb5742207b3b3",
+    "src/fp/iteration/_advance.mojo": "c35638186f2573e64327cfa1fd4973d4665e85bf2e2b0e4ed4e654363ae78490",
+    "src/fp/iteration/reductions.mojo": "97cde597e28d7318b6379cfddc29fff775376cb2da2dcfd6a34552456afffc11",
+    "src/fp/algebra/monoids.mojo": "c4063d6338ac067a68ab493c2364f0d97095e24e123dea4213352c6a9faf0a38",
+    "src/fp/algebra/protocols.mojo": "525c1dcdff56a6a4d47e4fbca99a93cd9c3760b7c1959d50fa9f5ea00a241350",
+    "src/fp/_internal/loops.mojo": "357854bb47c8710f01dccc1a4ffef21642c415485d32e847d368f6f087efb298",
+    "experiments/iterator-fusion/bench_masked.mojo": "2d82be12f71fdec783c3be89dab026ce1ca8ac22edbe233ed7f710a1b1500694",
+    "experiments/iterator-fusion/masked_inputs.mojo": "25ec0a3e842df20154fd6a42a742abb1986e5dc255fe2b17d33943b9bc4dedcb",
+    "experiments/iterator-fusion/masked_gpu.mojo": "0ff5a95f7b1bdc99058f875275e67573f1f223612ddf6d948a77e03016798bec",
+    "experiments/iterator-fusion/indexed_pairs.mojo": "a22edc56cb7ba7f2540a55bc4b43b9f04bde9e0f0dd071b88e42ac284a964845",
+    "experiments/iterator-fusion/bench_indexed.mojo": "3ec259fac420dc628b07e86a6ca7040a5561e3dc70c20bbbbe944d12a90ed667",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/runtime/test_iteration_masked.mojo": "e64add15826b223a8eb4623d717d4c66caabd12b6f9cc733ae9a14f09ef05a1d",
+    "tests/compile_fail/iteration_masked_origin.mojo": "620a8f9fa17f992ef562e1d66e8a53b8fbfd19cc332a555a3de1e2829168cbdc",
+    "tests/compile_fail/iteration_masked_width.mojo": "80df4e6cc3fba23ae9a95cdb73ff9ece21fdac052d5c9e99aaf5fb402e625485"
+  },
+  "package_sha256": "7c24b5ceb489643cb9cacfe8f8f0b282554b83ab44ce0b1ded84e47d9a837cd0",
+  "flags": [
+    "--Werror",
+    "-j",
+    "2",
+    "-O3"
+  ],
+  "platform": "Linux x86-64, High RAM Colab",
+  "workload": {
+    "source": "Int32",
+    "accumulator": "Int64",
+    "size": 1048576,
+    "selected_below": {
+      "-120": 32766,
+      "120": 1015808
+    }
+  },
+  "cpu": {
+    "model": "AMD EPYC 7B12",
+    "core": 3,
+    "program": "bench_masked",
+    "control": "bench_indexed",
+    "protocol": "Seven rounds on one pinned core, executable order shuffled with seed 421. Nine observations in each round rotate the first method. Timings exclude setup and verification. Every sample checks its result against a direct loop.",
+    "columns": [
+      "direct",
+      "width_1",
+      "width_4",
+      "width_8"
+    ],
+    "median_ns": {
+      "lanespkg": {
+        "dense_compact": [
+          946160,
+          698280,
+          462580,
+          341360
+        ],
+        "dense_scan": [
+          807190,
+          699400,
+          1438110,
+          767900
+        ],
+        "dense_total": [
+          680680,
+          678860,
+          327361,
+          277669
+        ],
+        "sparse_compact": [
+          742540,
+          432200,
+          416880,
+          302210
+        ],
+        "sparse_scan": [
+          810450,
+          697450,
+          1443630,
+          772139
+        ],
+        "sparse_total": [
+          672010,
+          672350,
+          317800,
+          251800
+        ]
+      },
+      "lanes": {
+        "dense_compact": [
+          949830,
+          548329,
+          455790,
+          340030
+        ],
+        "dense_scan": [
+          804310,
+          694730,
+          1441510,
+          765460
+        ],
+        "dense_total": [
+          670990,
+          673390,
+          319271,
+          269980
+        ],
+        "sparse_compact": [
+          729400,
+          437800,
+          428300,
+          337180
+        ],
+        "sparse_scan": [
+          806040,
+          700419,
+          1440670,
+          769029
+        ],
+        "sparse_total": [
+          677660,
+          670850,
+          308260,
+          256969
+        ]
+      }
+    },
+    "rounds_ns": {
+      "lanespkg": {
+        "dense_compact": [
+          [
+            944939,
+            707550,
+            458710,
+            366700
+          ],
+          [
+            944200,
+            665820,
+            462580,
+            331970
+          ],
+          [
+            947010,
+            701710,
+            466760,
+            333160
+          ],
+          [
+            946800,
+            698280,
+            472820,
+            354920
+          ],
+          [
+            943710,
+            533260,
+            430060,
+            346400
+          ],
+          [
+            953590,
+            701710,
+            472179,
+            341360
+          ],
+          [
+            946160,
+            697300,
+            424490,
+            329290
+          ]
+        ],
+        "dense_scan": [
+          [
+            815470,
+            712380,
+            1456420,
+            785420
+          ],
+          [
+            807190,
+            695650,
+            1426749,
+            759070
+          ],
+          [
+            808850,
+            705400,
+            1442199,
+            758080
+          ],
+          [
+            873021,
+            749941,
+            1454590,
+            836730
+          ],
+          [
+            799030,
+            699400,
+            1438110,
+            767900
+          ],
+          [
+            797820,
+            687740,
+            1430890,
+            759171
+          ],
+          [
+            805620,
+            698640,
+            1436619,
+            774400
+          ]
+        ],
+        "dense_total": [
+          [
+            704090,
+            766489,
+            371850,
+            277669
+          ],
+          [
+            661170,
+            671759,
+            327361,
+            268990
+          ],
+          [
+            681880,
+            678860,
+            327790,
+            286980
+          ],
+          [
+            671390,
+            694520,
+            293030,
+            261730
+          ],
+          [
+            670620,
+            668679,
+            309811,
+            245810
+          ],
+          [
+            680680,
+            673770,
+            317030,
+            279040
+          ],
+          [
+            694350,
+            710980,
+            329740,
+            297850
+          ]
+        ],
+        "sparse_compact": [
+          [
+            732000,
+            429440,
+            419950,
+            292680
+          ],
+          [
+            756170,
+            446770,
+            412090,
+            282220
+          ],
+          [
+            739780,
+            462720,
+            448000,
+            367090
+          ],
+          [
+            749620,
+            432200,
+            424130,
+            329929
+          ],
+          [
+            742540,
+            422780,
+            416880,
+            312760
+          ],
+          [
+            754341,
+            420081,
+            416719,
+            296910
+          ],
+          [
+            723639,
+            436530,
+            404810,
+            302210
+          ]
+        ],
+        "sparse_scan": [
+          [
+            807290,
+            722810,
+            1443630,
+            775140
+          ],
+          [
+            817560,
+            682190,
+            1449540,
+            781100
+          ],
+          [
+            791310,
+            693970,
+            1440940,
+            759760
+          ],
+          [
+            797330,
+            692610,
+            1436910,
+            766090
+          ],
+          [
+            821400,
+            723060,
+            1439330,
+            774540
+          ],
+          [
+            820610,
+            699200,
+            1451460,
+            765711
+          ],
+          [
+            810450,
+            697450,
+            1446210,
+            772139
+          ]
+        ],
+        "sparse_total": [
+          [
+            672010,
+            663690,
+            323501,
+            278550
+          ],
+          [
+            664450,
+            666520,
+            295811,
+            219180
+          ],
+          [
+            667761,
+            672350,
+            306240,
+            246290
+          ],
+          [
+            672600,
+            670820,
+            302850,
+            237089
+          ],
+          [
+            679180,
+            677420,
+            352950,
+            326400
+          ],
+          [
+            671409,
+            673810,
+            317800,
+            270900
+          ],
+          [
+            674260,
+            690730,
+            318540,
+            251800
+          ]
+        ]
+      },
+      "lanes": {
+        "dense_compact": [
+          [
+            949830,
+            703400,
+            457640,
+            332091
+          ],
+          [
+            945930,
+            500100,
+            455790,
+            309650
+          ],
+          [
+            941690,
+            519980,
+            430930,
+            336170
+          ],
+          [
+            954550,
+            700470,
+            468320,
+            356900
+          ],
+          [
+            951000,
+            534970,
+            449050,
+            340030
+          ],
+          [
+            947839,
+            701910,
+            459541,
+            364120
+          ],
+          [
+            953190,
+            548329,
+            429380,
+            353710
+          ]
+        ],
+        "dense_scan": [
+          [
+            791990,
+            689820,
+            1441510,
+            761720
+          ],
+          [
+            804400,
+            690430,
+            1444110,
+            766650
+          ],
+          [
+            806250,
+            702610,
+            1446750,
+            765460
+          ],
+          [
+            795560,
+            694730,
+            1435830,
+            756930
+          ],
+          [
+            827300,
+            717640,
+            1436919,
+            766701
+          ],
+          [
+            802410,
+            694290,
+            1444180,
+            763750
+          ],
+          [
+            804310,
+            701300,
+            1440460,
+            767560
+          ]
+        ],
+        "dense_total": [
+          [
+            660620,
+            667130,
+            283840,
+            225050
+          ],
+          [
+            670990,
+            685240,
+            329440,
+            312190
+          ],
+          [
+            670750,
+            665220,
+            319271,
+            269980
+          ],
+          [
+            700010,
+            699410,
+            334500,
+            296340
+          ],
+          [
+            671759,
+            671190,
+            305051,
+            238780
+          ],
+          [
+            681640,
+            674470,
+            337380,
+            274740
+          ],
+          [
+            667740,
+            673390,
+            303680,
+            223780
+          ]
+        ],
+        "sparse_compact": [
+          [
+            743430,
+            496480,
+            439830,
+            365150
+          ],
+          [
+            716870,
+            428041,
+            432160,
+            337180
+          ],
+          [
+            722760,
+            416089,
+            408270,
+            273670
+          ],
+          [
+            750310,
+            487340,
+            422310,
+            314880
+          ],
+          [
+            729400,
+            454641,
+            435860,
+            378941
+          ],
+          [
+            718710,
+            435830,
+            428300,
+            325880
+          ],
+          [
+            730539,
+            437800,
+            426350,
+            343890
+          ]
+        ],
+        "sparse_scan": [
+          [
+            821910,
+            720750,
+            1449020,
+            773540
+          ],
+          [
+            801840,
+            686060,
+            1433730,
+            758740
+          ],
+          [
+            806040,
+            700419,
+            1439480,
+            764270
+          ],
+          [
+            805560,
+            694770,
+            1433370,
+            764860
+          ],
+          [
+            813810,
+            713759,
+            1440670,
+            774690
+          ],
+          [
+            802820,
+            691930,
+            1440960,
+            769029
+          ],
+          [
+            814940,
+            700921,
+            1441330,
+            771890
+          ]
+        ],
+        "sparse_total": [
+          [
+            677660,
+            670900,
+            315280,
+            262660
+          ],
+          [
+            668310,
+            657250,
+            293000,
+            233980
+          ],
+          [
+            686101,
+            667850,
+            289230,
+            244450
+          ],
+          [
+            664450,
+            670360,
+            308260,
+            256969
+          ],
+          [
+            694530,
+            756900,
+            366650,
+            274320
+          ],
+          [
+            666430,
+            670850,
+            293330,
+            240881
+          ],
+          [
+            697980,
+            692260,
+            360380,
+            322210
+          ]
+        ]
+      }
+    },
+    "assembly_columns": [
+      "lines_with_ymm",
+      "vpaddq_instructions"
+    ],
+    "assembly": {
+      "compact_0": [
+        0,
+        0
+      ],
+      "compact_1": [
+        0,
+        0
+      ],
+      "compact_4": [
+        0,
+        0
+      ],
+      "compact_8": [
+        10,
+        0
+      ],
+      "total_0": [
+        0,
+        0
+      ],
+      "total_1": [
+        0,
+        0
+      ],
+      "total_4": [
+        3,
+        3
+      ],
+      "total_8": [
+        15,
+        5
+      ],
+      "scan_0": [
+        0,
+        0
+      ],
+      "scan_1": [
+        0,
+        0
+      ],
+      "scan_4": [
+        13,
+        5
+      ],
+      "scan_8": [
+        24,
+        8
+      ]
+    },
+    "small_stack": {
+      "bytes": 1048576,
+      "program": "bench_masked",
+      "passed": [
+        "lanes",
+        "lanes0",
+        "lanespkg",
+        "lanespkg0"
+      ]
+    },
+    "names": "lanes runs bench_masked, host runs bench_indexed. Suffix pkg selects precompiled imports. Suffix 0 selects O0. The default is O3 with source imports.",
+    "o3_binaries": {
+      "host": {
+        "sha256": "a40b4e4ed65c013b67b50653b1acc06cb359b4e415b25c90fe4a7fdf3cb7abff",
+        "size": 82288
+      },
+      "hostpkg": {
+        "sha256": "a40b4e4ed65c013b67b50653b1acc06cb359b4e415b25c90fe4a7fdf3cb7abff",
+        "size": 82288
+      },
+      "lanes": {
+        "sha256": "43ad0243c3ac5de502af37a12f9d5e17360a79c4dd5a2c88d34abd285cf36509",
+        "size": 106312
+      },
+      "lanespkg": {
+        "sha256": "43ad0243c3ac5de502af37a12f9d5e17360a79c4dd5a2c88d34abd285cf36509",
+        "size": 106312
+      }
+    },
+    "builds": {
+      "host": {
+        "bytes": 82288,
+        "wall_seconds": 8.133
+      },
+      "host0": {
+        "bytes": 641768,
+        "wall_seconds": 10.25
+      },
+      "hostpkg": {
+        "bytes": 82288,
+        "wall_seconds": 6.978
+      },
+      "hostpkg0": {
+        "bytes": 641768,
+        "wall_seconds": 8.677
+      },
+      "lanes": {
+        "bytes": 106312,
+        "wall_seconds": 8.159
+      },
+      "lanes0": {
+        "bytes": 680256,
+        "wall_seconds": 9.037
+      },
+      "lanespkg": {
+        "bytes": 106312,
+        "wall_seconds": 6.507
+      },
+      "lanespkg0": {
+        "bytes": 680256,
+        "wall_seconds": 9.288
+      }
+    },
+    "fresh_cache_source_build_ms": {
+      "host": [
+        5214.1,
+        5190.2,
+        5304.3
+      ],
+      "lanes": [
+        5113.4,
+        5086.7,
+        5089.5
+      ]
+    }
+  },
+  "gpu": {
+    "model": "Tesla T4",
+    "driver": "580.82.07",
+    "max_core": "26.8.0",
+    "target": "sm_75",
+    "program": "masked_gpu",
+    "protocol": "Seven source O3 runs. Synchronized upload from pinned host storage, all launches through synchronization, then mapping the result and output. Round trip is the sum within each run. Host staging, allocations, fills and validation are excluded.",
+    "input_bytes": 4194432,
+    "output_bytes": {
+      "total": 264,
+      "compact": 4194696,
+      "scan": 8389128
+    },
+    "columns": [
+      "upload",
+      "compute",
+      "map",
+      "round_trip"
+    ],
+    "median_ns": {
+      "sparse_compact": [
+        363120,
+        149467,
+        342681,
+        854202
+      ],
+      "sparse_total": [
+        356041,
+        72051,
+        13899,
+        445106
+      ],
+      "sparse_scan": [
+        358865,
+        161339,
+        662405,
+        1183665
+      ],
+      "dense_compact": [
+        363381,
+        165429,
+        343990,
+        873204
+      ],
+      "dense_total": [
+        358023,
+        73031,
+        14459,
+        445167
+      ],
+      "dense_scan": [
+        359458,
+        161173,
+        662062,
+        1182235
+      ]
+    },
+    "rounds_ns": {
+      "sparse_compact": [
+        [
+          366316,
+          147489,
+          340397,
+          854202
+        ],
+        [
+          357303,
+          148411,
+          340892,
+          846606
+        ],
+        [
+          357122,
+          147453,
+          341226,
+          845801
+        ],
+        [
+          359762,
+          150274,
+          342681,
+          852717
+        ],
+        [
+          363379,
+          149467,
+          356324,
+          869170
+        ],
+        [
+          370253,
+          150286,
+          362438,
+          882977
+        ],
+        [
+          363120,
+          151278,
+          343530,
+          857928
+        ]
+      ],
+      "sparse_total": [
+        [
+          362376,
+          70907,
+          13395,
+          446678
+        ],
+        [
+          355990,
+          71056,
+          13173,
+          440219
+        ],
+        [
+          355785,
+          71029,
+          18292,
+          445106
+        ],
+        [
+          356041,
+          72378,
+          14365,
+          442784
+        ],
+        [
+          357399,
+          73840,
+          13899,
+          445138
+        ],
+        [
+          361392,
+          73711,
+          14615,
+          449718
+        ],
+        [
+          355861,
+          72051,
+          13864,
+          441776
+        ]
+      ],
+      "sparse_scan": [
+        [
+          355245,
+          156223,
+          660558,
+          1172026
+        ],
+        [
+          368978,
+          161339,
+          661245,
+          1191562
+        ],
+        [
+          354979,
+          160664,
+          667525,
+          1183168
+        ],
+        [
+          360383,
+          162237,
+          667245,
+          1189865
+        ],
+        [
+          358865,
+          166110,
+          661705,
+          1186680
+        ],
+        [
+          359094,
+          161760,
+          662811,
+          1183665
+        ],
+        [
+          357855,
+          160471,
+          662405,
+          1180731
+        ]
+      ],
+      "dense_compact": [
+        [
+          364080,
+          162313,
+          341774,
+          868167
+        ],
+        [
+          361471,
+          166027,
+          341970,
+          869468
+        ],
+        [
+          359910,
+          163917,
+          378125,
+          901952
+        ],
+        [
+          360948,
+          165429,
+          346827,
+          873204
+        ],
+        [
+          367019,
+          172519,
+          344551,
+          884089
+        ],
+        [
+          363381,
+          166027,
+          343990,
+          873398
+        ],
+        [
+          363911,
+          165015,
+          343499,
+          872425
+        ]
+      ],
+      "dense_total": [
+        [
+          357538,
+          70077,
+          13212,
+          440827
+        ],
+        [
+          361242,
+          75993,
+          16113,
+          453348
+        ],
+        [
+          358190,
+          73781,
+          14888,
+          446859
+        ],
+        [
+          357122,
+          73031,
+          14718,
+          444871
+        ],
+        [
+          359519,
+          71846,
+          14459,
+          445824
+        ],
+        [
+          357874,
+          72660,
+          14073,
+          444607
+        ],
+        [
+          358023,
+          73080,
+          14064,
+          445167
+        ]
+      ],
+      "dense_scan": [
+        [
+          370419,
+          162738,
+          663686,
+          1196843
+        ],
+        [
+          355778,
+          158801,
+          661274,
+          1175853
+        ],
+        [
+          358692,
+          162255,
+          663116,
+          1184063
+        ],
+        [
+          363325,
+          161927,
+          661454,
+          1186706
+        ],
+        [
+          360390,
+          159792,
+          661314,
+          1181496
+        ],
+        [
+          357843,
+          161173,
+          662062,
+          1181078
+        ],
+        [
+          359458,
+          160077,
+          662700,
+          1182235
+        ]
+      ]
+    },
+    "names": {
+      "gpu": "source O3",
+      "gpu0": "source O0",
+      "gpu_pkg3": "package O3",
+      "gpu_pkg0": "package O0"
+    },
+    "builds": {
+      "gpu": {
+        "bytes": 163584,
+        "wall_seconds": 10.289
+      },
+      "gpu0": {
+        "bytes": 1516816,
+        "wall_seconds": 12.816
+      },
+      "gpu_pkg3": {
+        "bytes": 163584,
+        "wall_seconds": 9.059
+      },
+      "gpu_pkg0": {
+        "bytes": 1516816,
+        "wall_seconds": 9.475
+      }
+    },
+    "ptx": {
+      "gpu_masked_gpu_distribute_masked_in6A6AcB_36336dcb7df3c362": {
+        "sha256": "8fb74c2e7d175f0875ec78b8e5a78cb2f1564bc043f78d14cd8767d0d86707df",
+        "registers": [
+          12
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "gpu_masked_gpu_distribute_masked_in6A6AcB_f0481466a920cec3": {
+        "sha256": "7a5c3b05a5c64c13d0f4de8f82117c7de4e2af44cd791a758466e850f2ddb96c",
+        "registers": [
+          12
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "gpu_masked_gpu_local_totals_masked_6A6AcB_2760062f8558e930": {
+        "sha256": "45259ac04d2d2fdbde4a0036ec0b54c22f6a43ceb4289c98835a266290aeaa0a",
+        "registers": [
+          14
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "gpu_masked_gpu_local_totals_masked_6A6AcB_80243b7eccbe0b7f": {
+        "sha256": "8684f085ea3fc0fc7143e1924c8334ba6accfc50233340b3c21cdda27915d2cf",
+        "registers": [
+          16
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      },
+      "gpu_masked_gpu_local_totals_masked_6A6AcB_dd278db4aaba32cc": {
+        "sha256": "8d8ae90a67a5c7d8937090e4c147d47f09f23208b11b2eced88e2edb174c0f43",
+        "registers": [
+          14
+        ],
+        "stack_and_spill_bytes": [
+          [
+            0,
+            0,
+            0
+          ]
+        ]
+      }
+    },
+    "executable_sha256": {
+      "gpu": "df60c6f002e5efa435154ef1513b58f8efaa3cf2447c4472b02775c69e7f068c",
+      "gpu0": "4e434ba5b9722f61344ac81ac319cf1dc83c23d353bbe869c6cac83e43505c1b",
+      "gpu_pkg3": "df60c6f002e5efa435154ef1513b58f8efaa3cf2447c4472b02775c69e7f068c",
+      "gpu_pkg0": "4e434ba5b9722f61344ac81ac319cf1dc83c23d353bbe869c6cac83e43505c1b"
+    }
+  },
+  "checks": {
+    "passed": 128,
+    "imports": [
+      "src",
+      "fp.mojoc"
+    ],
+    "optimization": [
+      0,
+      3
+    ],
+    "programs": [
+      "tests/runtime/test_iteration_masked.mojo",
+      "tests/runtime/test_iteration_indexed.mojo",
+      "tests/runtime/test_iteration_views.mojo",
+      "tests/runtime/test_iteration_segments.mojo",
+      "tests/runtime/test_iteration_adapters.mojo",
+      "tests/runtime/test_iteration_filtering_generic.mojo",
+      "tests/runtime/test_iteration_filtering_captured.mojo",
+      "tests/runtime/test_iteration_scan.mojo",
+      "tests/runtime/test_iteration_scan_map.mojo",
+      "tests/runtime/test_iteration_captured_scan.mojo",
+      "tests/runtime/test_native_sums.mojo",
+      "tests/runtime/test_non_empty_reductions.mojo",
+      "tests/runtime/test_composable_monoids.mojo",
+      "tests/runtime/test_repeatable_scan.mojo",
+      "tests/runtime/test_correctness_scan_initial.mojo",
+      "tests/integration/test_std_iterators.mojo",
+      "tests/integration/test_iteration_expansion_generic.mojo",
+      "tests/ownership/test_iteration_generic_scan.mojo",
+      "tests/ownership/test_iteration_adapters.mojo",
+      "tests/ownership/test_indexed_consumers.mojo",
+      "tests/ownership/test_iteration_segments_owned.mojo",
+      "tests/ownership/test_repeatable_scan_ownership.mojo",
+      "tests/compile_fail/iteration_masked_origin.mojo",
+      "tests/compile_fail/iteration_masked_width.mojo",
+      "tests/compile_fail/iteration_indexed_gather_origin.mojo",
+      "tests/compile_fail/iteration_scan_map_raising.mojo",
+      "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "tests/compile_fail/iteration_filtering_raising.mojo",
+      "tests/compile_fail/iteration_filtering_generic_raising.mojo",
+      "docs/examples/iteration_scan_map.mojo",
+      "docs/examples/iteration_filtering_generic.mojo",
+      "docs/examples/composable_monoids.mojo"
+    ],
+    "matrix_sha256": "3b14a0279d0ad14f98502488cd0f15fe0184483637a350ebff83200b52585bb4"
+  }
+}

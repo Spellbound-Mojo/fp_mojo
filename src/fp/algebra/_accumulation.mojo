@@ -59,6 +59,23 @@ struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
         return item^
 
 
+struct _KeyedExtremum[T: Movable & Deinitable, K: Comparable & Movable & Deinitable,
+                      smallest: Bool](Semigroup):
+    """Keep the earlier payload on ties. Regroup only with totally ordered keys."""
+    comptime Value = Tuple[Self.T, Self.K]
+
+    @staticmethod
+    def combine(var left: Self.Value, var right: Self.Value) -> Self.Value:
+        # Compare cached keys strictly, without copying either payload.
+        comptime if Self.smallest:
+            if right[1] < left[1]:
+                return right^
+        else:
+            if left[1] < right[1]:
+                return right^
+        return left^
+
+
 struct _OptionalCombine[S: Semigroup](_Accumulate):
     comptime Acc = Optional[Self.S.Value]
     comptime Item = Self.S.Value

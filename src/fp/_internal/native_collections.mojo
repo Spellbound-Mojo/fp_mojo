@@ -10,10 +10,25 @@ _unsafe_drop when non-emptiness is guaranteed by construction. Keep all private
 collection field accesses here until equivalent public operations preserve
 ownership, order and cost.
 """
-from std.collections import Deque, StringDict, KeyElement
+from std.collections import Array, Deque, StringDict, KeyElement
 from std.collections.dict import DictEntry
 from std.hash import DefaultHashBuilder, DefaultComptimeHasher, HasherBuilder
 from std.memory import MaybeUninit
+from std.traits.copyable import is_trivially_copyable
+from std.traits.deinitable import is_trivially_deinitable
+
+
+# Reading a slot by value leaves the Array intact. Only admit elements for
+# which neither this copy nor the eventual destruction can be observed.
+comptime _TrivialArrayElement[T: Movable & Deinitable] = (
+    conforms_to(T, Copyable) and is_trivially_copyable[T] and is_trivially_deinitable[T]
+)
+
+
+@inline(.always)
+def _read_array[T: Copyable & Deinitable, N: Int](items: Array[T, N], index: Int) -> T:
+    comptime assert _TrivialArrayElement[T]
+    return items[index].copy()
 
 
 @always_inline

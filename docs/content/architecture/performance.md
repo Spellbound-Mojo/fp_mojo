@@ -858,8 +858,9 @@ for the release candidate separate from these focused measurements.
 
 ## How Mojo 1.3 lowers control loops
 
-Keep the native schedulers in `fp.control._loops` for
-[functional control flow](../reference/control-flow.md). In the inspected
+[Functional control flow](../reference/control-flow.md) uses native loops.
+`fp._internal.loops` owns counted traversal and `fp.control._loops`
+owns predicate-driven scheduling. In the inspected
 builds, Mojo already generated structured loops with explicit loop-carried
 values. Writing inline MLIR just to keep the loop rolled would duplicate
 that work.

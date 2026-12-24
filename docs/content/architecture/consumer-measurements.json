@@ -1,0 +1,628 @@
+{
+  "date": "2026-12-24",
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "base_commit": "6396c977bb16f32c7ef0e8bb3d6daed56302467c",
+  "inputs_sha256": {
+    "src/fp/_internal/loops.mojo": "357854bb47c8710f01dccc1a4ffef21642c415485d32e847d368f6f087efb298",
+    "src/fp/control/loops.mojo": "89c95546aee58e2acd8599d1d117b848e4710a97de191b40d3d1251d2fdee73a",
+    "src/fp/control/scan.mojo": "e0a256b9181d386207ef5022139bfb468c8f9f0db57eef0bcfb46a46b7f655fb",
+    "src/fp/control/_loops.mojo": "b34a0f63daf108ddc8da335e3b0778648d68c122e02a53e72e181eeb8de6eb58",
+    "src/fp/algebra/_accumulation.mojo": "2b97db84c94f06dcebe5a9de459d1937f4f333aaeddda9a3a2ebe4807ef4ba81",
+    "src/fp/algebra/monoids.mojo": "c4063d6338ac067a68ab493c2364f0d97095e24e123dea4213352c6a9faf0a38",
+    "src/fp/iteration/reductions.mojo": "97cde597e28d7318b6379cfddc29fff775376cb2da2dcfd6a34552456afffc11",
+    "src/fp/iteration/indexed.mojo": "3c37482c49310660cbe0ce2743d747628458433694c77f995d74e5e61885d7dd",
+    "src/fp/iteration/_advance.mojo": "c35638186f2573e64327cfa1fd4973d4665e85bf2e2b0e4ed4e654363ae78490",
+    "src/fp/iteration/_views.mojo": "d470277f3c44de991a6accf0df25c122aba548758b0125e8bde8c328554073e4",
+    "experiments/iterator-fusion/bench_consumers.mojo": "1aa3f3dc947844551ff748e6e9a8a897108ac092b9146c0cfe5e518cc54a5410",
+    "experiments/iterator-fusion/indexed_consumers.mojo": "274d00b769e6dfa242dc51d43863242f9a1c0316ac6154deed9cb7e22e93ee9e",
+    "experiments/iterator-fusion/consumers_gpu.mojo": "076e4aa4ac6cf3cdc3e40faeacf9f61422030e1386af5840aafd826d4dd0f5f3",
+    "experiments/iterator-fusion/indexed_pairs.mojo": "a22edc56cb7ba7f2540a55bc4b43b9f04bde9e0f0dd071b88e42ac284a964845",
+    "experiments/iterator-fusion/indexed_transforms.mojo": "af93f82727a26c2d4208cf7f2ff948e5c88200bc2524480ba283e6ee39f4e78c",
+    "experiments/iterator-fusion/bench_indexed.mojo": "3ec259fac420dc628b07e86a6ca7040a5561e3dc70c20bbbbe944d12a90ed667",
+    "experiments/iterator-fusion/bench_views.mojo": "ea219cd4faf1558113f763daa359c9ef406104d86b428f022261bbe31fbd2208",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5",
+    "tests/ownership/test_indexed_consumers.mojo": "93dd13b49a16427bb55b4d6ced19a1ac37d4d5f1745dbade660a954bedaf08be",
+    "tests/laws/test_stable_extrema.mojo": "860197c8e612821350b86075c7cce40d797cdf2961dd1eaaffd40bfbc08318f9"
+  },
+  "package_sha256": "d555af2d4229132e8c2d13a183081442fe1b93bbb76c50e467efac175858f3f4",
+  "flags": [
+    "--Werror",
+    "-j",
+    "2",
+    "-O3"
+  ],
+  "platform": "Linux x86-64, High RAM Colab",
+  "cpu": {
+    "model": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "core": 3,
+    "protocol": "Seven shuffled rounds, seed 421. Nine alternating pairs per round. Each time pair is [native, measured] in ns. Inputs are 1048576 pairs. The extra zip and view controls report medians only.",
+    "programs": {
+      "host": "bench_indexed",
+      "view": "bench_views",
+      "product": "bench_consumers"
+    },
+    "suffixes": "pkg uses fp.mojoc, 0 means O0. Otherwise O3 with source imports by default.",
+    "o3_binaries": {
+      "host": {
+        "sha256": "67908f8e21cf09ec3391ac7656c143b12250d3484a23fbc6cb43ec1afda24036",
+        "size": 82288
+      },
+      "hostpkg": {
+        "sha256": "67908f8e21cf09ec3391ac7656c143b12250d3484a23fbc6cb43ec1afda24036",
+        "size": 82288
+      },
+      "product": {
+        "sha256": "f963feb568933387ceba7545c87b86e9e170f7cf4a77720c838770cd415eada2",
+        "size": 132672
+      },
+      "productpkg": {
+        "sha256": "f963feb568933387ceba7545c87b86e9e170f7cf4a77720c838770cd415eada2",
+        "size": 132672
+      },
+      "view": {
+        "sha256": "8f7d7400aa3d3a8e1110c44a778aa1da52fc6aae9686cc9b5d7172a89b31000e",
+        "size": 99880
+      },
+      "viewpkg": {
+        "sha256": "8f7d7400aa3d3a8e1110c44a778aa1da52fc6aae9686cc9b5d7172a89b31000e",
+        "size": 99880
+      }
+    },
+    "builds": {
+      "host": {
+        "bytes": 82288,
+        "wall_seconds": 11.238
+      },
+      "host0": {
+        "bytes": 641696,
+        "wall_seconds": 13.131
+      },
+      "hostpkg": {
+        "bytes": 82288,
+        "wall_seconds": 10.588
+      },
+      "hostpkg0": {
+        "bytes": 641696,
+        "wall_seconds": 13.239
+      },
+      "product": {
+        "bytes": 132672,
+        "wall_seconds": 10.74
+      },
+      "product0": {
+        "bytes": 736848,
+        "wall_seconds": 13.864
+      },
+      "productpkg": {
+        "bytes": 132672,
+        "wall_seconds": 10.151
+      },
+      "productpkg0": {
+        "bytes": 736848,
+        "wall_seconds": 14.358
+      },
+      "view": {
+        "bytes": 99880,
+        "wall_seconds": 13.396
+      },
+      "view0": {
+        "bytes": 756944,
+        "wall_seconds": 15.028
+      },
+      "viewpkg": {
+        "bytes": 99880,
+        "wall_seconds": 11.509
+      },
+      "viewpkg0": {
+        "bytes": 756944,
+        "wall_seconds": 9.267
+      }
+    },
+    "fresh_cache_source_build_ms": {
+      "host": [
+        7779.5,
+        8761.9,
+        8110.7
+      ],
+      "product": [
+        8075.5,
+        8977.0,
+        8421.4
+      ]
+    },
+    "median_ns": {
+      "host": {
+        "ordered": [
+          813298,
+          3243451
+        ],
+        "counted": [
+          809253,
+          672276
+        ]
+      },
+      "productpkg": {
+        "totals_cursor": [
+          811907,
+          719208
+        ],
+        "totals_indexed": [
+          809135,
+          751907
+        ],
+        "summary_cursor": [
+          2818642,
+          2674232
+        ],
+        "summary_indexed": [
+          2854690,
+          3179518
+        ]
+      },
+      "hostpkg": {
+        "ordered": [
+          808941,
+          3212810
+        ],
+        "counted": [
+          812433,
+          669700
+        ]
+      },
+      "product": {
+        "totals_cursor": [
+          825251,
+          724846
+        ],
+        "totals_indexed": [
+          820175,
+          760559
+        ],
+        "summary_cursor": [
+          2879754,
+          2615125
+        ],
+        "summary_indexed": [
+          2835051,
+          3169791
+        ]
+      },
+      "view": {
+        "stride": [
+          491769,
+          486117
+        ],
+        "stride_cursor": [
+          493432,
+          487836
+        ],
+        "repeat": [
+          5403521,
+          4927835
+        ],
+        "gather": [
+          13626001,
+          15204927
+        ]
+      },
+      "viewpkg": {
+        "stride": [
+          492661,
+          485307
+        ],
+        "stride_cursor": [
+          492889,
+          485298
+        ],
+        "repeat": [
+          5312524,
+          4961497
+        ],
+        "gather": [
+          13396727,
+          15044302
+        ]
+      }
+    },
+    "product_rounds_ns": {
+      "product": {
+        "totals_cursor": [
+          [
+            819266,
+            719309
+          ],
+          [
+            825251,
+            724846
+          ],
+          [
+            817067,
+            723749
+          ],
+          [
+            835152,
+            731182
+          ],
+          [
+            829433,
+            732928
+          ],
+          [
+            801566,
+            717690
+          ],
+          [
+            883308,
+            790713
+          ]
+        ],
+        "totals_indexed": [
+          [
+            820175,
+            760559
+          ],
+          [
+            805709,
+            757522
+          ],
+          [
+            845636,
+            769415
+          ],
+          [
+            908034,
+            832690
+          ],
+          [
+            820170,
+            760359
+          ],
+          [
+            817419,
+            754051
+          ],
+          [
+            865386,
+            768406
+          ]
+        ],
+        "summary_cursor": [
+          [
+            2879754,
+            2649661
+          ],
+          [
+            2891407,
+            2628384
+          ],
+          [
+            2819884,
+            2573500
+          ],
+          [
+            2881294,
+            2590166
+          ],
+          [
+            2807091,
+            2652531
+          ],
+          [
+            2843522,
+            2594196
+          ],
+          [
+            2922615,
+            2615125
+          ]
+        ],
+        "summary_indexed": [
+          [
+            2788997,
+            3169791
+          ],
+          [
+            2835051,
+            3132356
+          ],
+          [
+            2847286,
+            3195964
+          ],
+          [
+            2793030,
+            3098163
+          ],
+          [
+            2875581,
+            3184514
+          ],
+          [
+            2782258,
+            3168638
+          ],
+          [
+            3048429,
+            3222857
+          ]
+        ]
+      },
+      "productpkg": {
+        "totals_cursor": [
+          [
+            839205,
+            733697
+          ],
+          [
+            800972,
+            714939
+          ],
+          [
+            885940,
+            740386
+          ],
+          [
+            813413,
+            714972
+          ],
+          [
+            811907,
+            723766
+          ],
+          [
+            804672,
+            719208
+          ],
+          [
+            810683,
+            719202
+          ]
+        ],
+        "totals_indexed": [
+          [
+            800442,
+            751907
+          ],
+          [
+            792021,
+            749168
+          ],
+          [
+            825996,
+            841935
+          ],
+          [
+            805089,
+            750844
+          ],
+          [
+            822186,
+            756247
+          ],
+          [
+            809135,
+            754580
+          ],
+          [
+            810827,
+            751183
+          ]
+        ],
+        "summary_cursor": [
+          [
+            2818642,
+            2674232
+          ],
+          [
+            2824214,
+            2718748
+          ],
+          [
+            2935205,
+            2828740
+          ],
+          [
+            2838179,
+            2697637
+          ],
+          [
+            2805288,
+            2620247
+          ],
+          [
+            2767249,
+            2558756
+          ],
+          [
+            2777947,
+            2572628
+          ]
+        ],
+        "summary_indexed": [
+          [
+            2822178,
+            3216274
+          ],
+          [
+            2952381,
+            3350373
+          ],
+          [
+            2854690,
+            3179518
+          ],
+          [
+            3292814,
+            3306966
+          ],
+          [
+            2967571,
+            3111659
+          ],
+          [
+            2817530,
+            3065356
+          ],
+          [
+            2794099,
+            3097830
+          ]
+        ]
+      }
+    },
+    "small_stack": {
+      "bytes": 1048576,
+      "client": "bench_consumers",
+      "size_argument": 4096,
+      "passed": [
+        "product",
+        "product0",
+        "productpkg",
+        "productpkg0"
+      ]
+    },
+    "assembly": "No calls in the six measured O3 functions. The native and cursor totals loops use six instructions. The indexed loop has a seventh instruction to increment count."
+  },
+  "gpu": {
+    "model": "Tesla T4",
+    "driver": "580.82.07",
+    "api": "cuda",
+    "max_core": "26.8.0",
+    "program": "consumers_gpu",
+    "protocol": "Seven O3 source runs. Timings for 1048576 implicit inputs, four ordered reduction launches with synchronization. Map covers 6 Int64 fields plus a guard row and excludes validation.",
+    "columns": [
+      "mixed_reduce",
+      "mixed_map",
+      "all_tied_reduce",
+      "all_tied_map"
+    ],
+    "rounds_ns": [
+      [
+        110430,
+        9037,
+        110626,
+        7906
+      ],
+      [
+        189838,
+        12076,
+        192845,
+        12647
+      ],
+      [
+        243292,
+        10956,
+        237329,
+        11128
+      ],
+      [
+        262796,
+        10243,
+        263217,
+        9770
+      ],
+      [
+        188676,
+        9302,
+        189574,
+        10835
+      ],
+      [
+        178291,
+        10383,
+        177767,
+        10705
+      ],
+      [
+        172733,
+        9881,
+        174999,
+        13806
+      ]
+    ],
+    "median_ns": [
+      188676,
+      10243,
+      189574,
+      10835
+    ],
+    "builds": {
+      "gpu": {
+        "bytes": 174160,
+        "wall_seconds": 9.601
+      },
+      "gpu0": {
+        "bytes": 2746728,
+        "wall_seconds": 36.826
+      },
+      "gpu_pkg3": {
+        "bytes": 174160,
+        "wall_seconds": 8.444
+      },
+      "gpu_pkg0": {
+        "bytes": 2746728,
+        "wall_seconds": 14.989
+      }
+    },
+    "ptx": {
+      "sha256": "dddaeb3daee210074654645cc13bb2ea4696912193b671c0e59e526d6a4d79a8",
+      "target": "sm_75",
+      "registers": 36,
+      "stack_bytes": 0,
+      "spill_store_bytes": 0,
+      "spill_load_bytes": 0
+    }
+  },
+  "checks": {
+    "passed": 148,
+    "imports": [
+      "src",
+      "fp.mojoc"
+    ],
+    "optimization": [
+      0,
+      3
+    ],
+    "programs": [
+      "tests/ownership/test_indexed_consumers.mojo",
+      "tests/ownership/test_composable_monoids_owned.mojo",
+      "tests/ownership/test_mutable_projections_ownership.mojo",
+      "tests/ownership/test_terminal_callback_views_ownership.mojo",
+      "tests/ownership/test_fori_loop_owned.mojo",
+      "tests/ownership/test_control_scan_owned.mojo",
+      "tests/ownership/test_scan_native_origins.mojo",
+      "tests/laws/test_stable_extrema.mojo",
+      "tests/laws/test_composable_monoid_laws.mojo",
+      "tests/runtime/test_composable_monoids.mojo",
+      "tests/runtime/test_mutable_projections.mojo",
+      "tests/runtime/test_mutable_projections_contract.mojo",
+      "tests/runtime/test_terminal_callback_views.mojo",
+      "tests/runtime/test_non_empty_reductions.mojo",
+      "tests/runtime/test_context_reductions_behavior.mojo",
+      "tests/runtime/test_context_reductions_errors.mojo",
+      "tests/runtime/test_context_reductions_native.mojo",
+      "tests/runtime/test_canonical_monoids.mojo",
+      "tests/runtime/test_iteration_indexed.mojo",
+      "tests/runtime/test_iteration_views.mojo",
+      "tests/runtime/test_fori_loop_owned.mojo",
+      "tests/runtime/test_fori_loop_mut.mojo",
+      "tests/runtime/test_control_scan_owned.mojo",
+      "tests/runtime/test_control_flow.mojo",
+      "tests/integration/test_control_flow.mojo",
+      "tests/integration/test_combinator_expansion_generic.mojo",
+      "tests/compile_fail/monoid_product_unlike_errors.mojo",
+      "tests/compile_fail/context_reductions_fold_map_error.mojo",
+      "tests/compile_fail/context_reductions_monoid_error.mojo",
+      "tests/compile_fail/context_reductions_min_by_error.mojo",
+      "tests/compile_fail/mutable_projection_min_by_once.mojo",
+      "tests/compile_fail/terminal_callback_view_key_convention.mojo",
+      "tests/compile_fail/inferred_monoid_origin.mojo",
+      "tests/compile_fail/iteration_indexed_gather_origin.mojo",
+      "docs/examples/composable_monoids.mojo",
+      "docs/examples/control_flow.mojo",
+      "docs/examples/iteration_chaining.mojo"
+    ],
+    "matrix_sha256": "24b54986e876367568dbbf142dc02174336788d24d1cba278cae42e1f52d3932"
+  }
+}

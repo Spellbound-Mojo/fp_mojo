@@ -6,7 +6,8 @@ from fp.callables.invoke import RepeatableBorrow, RepeatableBinary, RepeatableUn
 from fp.callables._receiver import _SharedBorrowRef, _binary_repeated_as, _unary_repeated_as
 from fp.iteration._callbacks import _predicate_repeated, _predicate_plain, _predicate_raising, _predicate_callable, _binary_plain, _binary_raising
 from fp.callables.native import NativeBorrow
-from ._loops import _while, _indexed, _for_step
+from fp._internal.loops import _indexed
+from ._loops import _while, _for_step
 
 
 def _unary_plain[A: Movable & Deinitable, F: def(var A) -> A](function: F, var value: A) -> A:

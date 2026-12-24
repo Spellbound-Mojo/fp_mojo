@@ -59,6 +59,14 @@ def _selected_count[I: Iterator](source: I, done: Bool, selecting: Bool = True) 
     return count
 
 
+def _shorter(left: Optional[Int], right: Optional[Int]) -> Optional[Int]:
+    if left == Optional(0) or right == Optional(0):
+        return Optional(0)
+    if left and right:
+        return Optional(min(left.value(), right.value()))
+    return None
+
+
 def _output_list[T: Movable & Deinitable, U: Movable & Deinitable, E: AnyType,
                  S: Movable & Deinitable](source: S, *, count: Optional[Int] = None) -> List[U]:
     # An indexed scan knows its validated count even without an input.

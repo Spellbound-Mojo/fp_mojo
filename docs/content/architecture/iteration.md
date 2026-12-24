@@ -804,8 +804,8 @@ construction pulls nothing, the initial snapshot invokes no callback, and
 each yielded snapshot copies the accumulator exactly once. An explicit move
 still transfers the callback through owned admission.
 
-`fori_loop_mut` shares `control._loops._indexed` with `fori_loop` and control
-scan scheduling. A thin step boundary retains a `Pointer[F, MutOrigin]` to the
+`fori_loop_mut` shares `fp._internal.loops._indexed` with `fori_loop`,
+control scans and indexed monoid reductions. A thin step boundary retains a `Pointer[F, MutOrigin]` to the
 caller's body and delegates to `_binary_repeated_as`. That existing receiver
 policy chooses mutable invocation before shared invocation. Bounds, unrolling,
 error propagation and carry ownership remain with the indexed kernel.
@@ -913,6 +913,11 @@ candidate that is about to move or be destroyed. Adjacent deduplication needs
 only one retained key and is a different operation. Global `group_by` needs
 finite materialization; consecutive grouping may encounter an unbounded run.
 These operations should state storage growth explicitly before entering the API.
+
+The private [adjacent pair and run experiments](array-fusion.md#adjacent-pairs-and-consecutive-runs)
+lend two neighbors to a projection or retain one key and accumulator
+for a consecutive reduction. A paused reduction owns the first item of
+the next run. Neither operation needs to buffer a whole group.
 
 The branching engine makes lazy `span` and `tee` follow-up candidates with the
 same explicit buffering policies. Span changes routing after the first rejected
