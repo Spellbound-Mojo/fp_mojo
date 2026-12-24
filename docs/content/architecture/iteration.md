@@ -28,6 +28,48 @@ implements `IterableOwned`. Other collections supply their owning iterator.
 to store a movable cursor. A terminal can also use an owning Array cursor
 in place for the duration of a call.
 
+## Lookahead and independent reads
+
+A run ends at the first different value or at exhaustion. For a stream
+of readings `[2, 2, 1, 2]`, there is no way to return the exact first
+count after reading only the two 2s. The next reading might be another 2.
+[`run_lengths`](../reference/iteration.md#count-consecutive-runs) takes
+the 1 and saves it. That extra read is observable on a live source.
+
+| Capability | What the consumer may do | What the source may do |
+|---|---|---|
+| Native `Iterator` | Take the next owned item once. The consumer may retain it. | Read a stream, mutate a capture or wait for input. |
+| Native `peekable` adapter | Inspect the next item repeatedly, then take it. | The first peek can pull upstream. Subsequent peeks reuse the buffered item. |
+| Independent indexed view | Read a valid position without advancing a cursor. | Recompute a value only when repeated reads preserve semantics and origins. |
+
+Keep `Iterator` as the baseline. A separate `Stream` trait would add
+no operation. A `peek` method alone cannot authorize speculative work.
+For example, applying a stateful mapper to an array makes repeated
+evaluations observable. A filtered cursor might need many upstream
+pulls to obtain a single additional value. An exact remaining count
+also gives no permission to read ahead.
+
+For a future fast path, require a positive guarantee on the **current
+cursor**. A useful candidate is a stable, borrowed contiguous suffix
+with an explicit operation for advancing over an already inspected
+prefix. It could support a block search for the next change in integer
+data. An adapter would have to preserve the guarantee explicitly.
+Measure it against the scalar cursor on short and long runs before
+adding a trait. Keep moves, comparisons, destruction and observable
+pulls in order. Arbitrary equality can have side effects, so even a
+contiguous source alone cannot justify comparing extra keys.
+
+### Ownership at a run boundary
+
+The [shared transition](array-fusion.md#adjacent-pairs-and-consecutive-runs)
+keeps the first key of a run and an `Int` count. It saves the first item
+of the next run before delivering a pair. Resuming after a stop or error
+uses that saved item. Exhaustion retires the final run before delivery,
+so the last pair cannot be emitted twice. The cursor uses constant
+additional storage beyond its source and the retained key. The existing
+[Array storage rules](array-fusion.md#first-end-to-end-experiment)
+still apply when converting an owned source to a movable iterator.
+
 ## Method chains
 
 `iterated(source)` applies the same source rule and stores the resulting native
@@ -914,10 +956,10 @@ only one retained key and is a different operation. Global `group_by` needs
 finite materialization; consecutive grouping may encounter an unbounded run.
 These operations should state storage growth explicitly before entering the API.
 
-The private [adjacent pair and run experiments](array-fusion.md#adjacent-pairs-and-consecutive-runs)
-lend two neighbors to a projection or retain one key and accumulator
-for a consecutive reduction. A paused reduction owns the first item of
-the next run. Neither operation needs to buffer a whole group.
+The private [adjacent projections and general run reductions](array-fusion.md#adjacent-pairs-and-consecutive-runs)
+share the traversal used by [run lengths](#ownership-at-a-run-boundary).
+The projection borrows two neighbors. The reduction retains one key and
+accumulator. Neither operation buffers a whole group.
 
 The branching engine makes lazy `span` and `tee` follow-up candidates with the
 same explicit buffering policies. Span changes routing after the first rejected

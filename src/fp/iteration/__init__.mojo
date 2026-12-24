@@ -20,14 +20,15 @@ keeps the accumulator inside the chain, while `Iter.fold_left` returns the
 accumulator directly.
 
 **Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,
-`scan_left`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)
+`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)
 are native iterators whose advancement raises only
 `StopIteration`:
 
 - Construction is inert: nothing is pulled and no callback runs until the first
   `next`.
 - They are fused: after a source reports exhaustion it is never pulled again.
-- There is no lookahead: each output pulls only what it needs.
+- Only `run_lengths` looks ahead across a run boundary. It retains the first
+  item of the next run. Other adapters pull only what each output needs.
 - Abandoning one destroys its owned state without evaluating the rest.
 
 Lazy callbacks do not raise, because a native iterator can raise only
@@ -119,6 +120,7 @@ from .reductions import find_map, fold_map, combine_all, sum, sum_by, min_by, ma
 
 from fp.iteration.effectful import fold_effect, any_effect, all_effect, find_effect, find_map_effect, fold_map_effect
 
+from .runs import run_lengths
 from .prefixes import TakeWhileIterator, DropWhileIterator, take_while, drop_while
 from .indexed import ZipWithIterator, IndexedMapIterator, zip_with, map_with_index
 from .terminals import first, last, is_empty, count, count_where, contains, for_each, to_non_empty_list, combine_all_optional, collect_fold

@@ -4,8 +4,9 @@ from std.iter import next
 from std.testing import assert_equal
 from algebra_support.result_ownership import Token, trace
 from fp.algebra._accumulation import _KeyedExtremum
-from fp.iteration import collect_list
-from fp.iteration._segments import _adjacent, _reduce_runs
+from fp.iteration import collect_list, iterated, run_lengths
+from fp.iteration.runs import _reduce_runs
+from fp.iteration._segments import _adjacent
 
 
 def observe(a: Token, b: Token) -> Token:
@@ -60,7 +61,26 @@ def groups(stop: Bool) raises:
     assert_equal(state[].drops, [1, 1, 1, 1, 1, 1, 1, 1])
 
 
+def lengths[chain: Bool]() raises:
+    var state = trace()
+    var items = List[Key]()
+    for i in range(4):
+        items.append(Key(Token(i, state.copy())))
+    var runs = iterated(items^).run_lengths() if chain else iterated(run_lengths(items^))
+    var first = next(runs)
+    assert_equal(first[0].tag.id, 0)
+    assert_equal(first[1], 2)
+    # The duplicate is gone, and the cursor still owns the next run's key.
+    assert_equal(state[].drops, [0, 1, 0, 0, 0, 0, 0, 0])
+    _ = runs^
+    assert_equal(state[].drops, [0, 1, 1, 1, 0, 0, 0, 0])
+    _ = first^
+    assert_equal(state[].drops, [1, 1, 1, 1, 0, 0, 0, 0])
+
+
 def main() raises:
+    lengths[False]()
+    lengths[True]()
     overlap()
     groups(True)
     groups(False)

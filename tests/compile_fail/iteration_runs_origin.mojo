@@ -1,6 +1,6 @@
 # error: origin_of(local)
 from fp.algebra._accumulation import _KeyedExtremum
-from fp.iteration._segments import _reduce_runs
+from fp.iteration.runs import _reduce_runs
 
 
 def check(anchor: Int):

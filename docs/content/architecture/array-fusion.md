@@ -28,30 +28,27 @@ dependencies do not import the experimental modules. The module layer test check
 |---|---|---|
 | Exact remaining counts, counted loops and trivial Array reads | Share the implementation internally. | Existing native types already express the required ownership and effects. |
 | Multiple summaries and stable extrema | Use `fold_map` with `ProductMonoid` and the shared keyed comparison. | One traversal suffices when both summaries consume the same inputs. Keep partial orders on the ordered path. |
-| [Run lengths](#adjacent-pairs-and-consecutive-runs) | Review for public use first. | The cursor needs one pending item and no user callback. Its lookahead must be explicit. |
+| [Run lengths](#adjacent-pairs-and-consecutive-runs) | Expose `run_lengths` and `Iter.run_lengths`. | A single pending entry handles consecutive groups on a stream. The contract specifies the extra read. |
 | Adjacent projections and run reduction | Keep private. | The projection borrows two overlapping inputs. A public design still needs to specify callback receivers, inference and error handling. |
 | Independent views, inline Array cursors and integer profiles | Keep private. | Purity, stack cost, aliasing and the cost of inspection depend on the source and workload. |
 | Sparse run heads, masked SIMD and GPU launches | Keep explicit in experiments. | Density, longest run, arithmetic guarantees and transfer costs can change which implementation wins. |
 
-### First candidate for a public API
+### From an experiment to a public adapter
 
-A proposed `run_lengths(source)` would consume an ordered source and
-yield owned pairs of the first key in each consecutive run and its
-`Int` count. An `Iter` method would delegate to the same operation.
-Keys need equivalence under equality. Each run must fit in `Int`.
-An empty source yields nothing and an infinite run never completes.
-No public entry point has been added.
+[`run_lengths(source)`](../reference/iteration.md#count-consecutive-runs)
+and `Iter.run_lengths()` share the ordered reduction. For input
+`[2, 2, 1, 2]`, requesting the first pair `(2, 2)` consumes the first
+`1`. The cursor owns that key until it resumes or is dropped. A caller
+can stop early without asking the source for another item.
 
-This operation needs a documented exception to the iterator guide's
-no-lookahead rule. For input `[2, 2, 1, 2]`, requesting the first
-pair `(2, 2)` consumes the first `1`. The cursor owns that key until
-it resumes or is dropped. Construction pulls nothing. The implementation
-must leave existing adapters' pull order unchanged.
+The [lookahead decision](iteration.md#lookahead-and-independent-reads)
+explains why this works with a forward-only stream. The ordered cursor
+has no dependency on the indexed experiments.
 
 ### Checks across the seven phases
 
 The [combined check record](array-review-checks.json) lists the inputs,
-programs and results for the consolidated implementation. The phase
+programs and results before the public run adapter was added. The phase
 measurements below describe their respective snapshots. Repeat the
 commands in each section with source and precompiled imports, at O0
 and O3. Use stable Mojo 1.3.0 (`421b1046`) with `--Werror -j 2` on
@@ -703,7 +700,7 @@ the earlier 2s.
 
 ### What the cursor keeps
 
-`_Neighbors` in `fp.iteration._segments` uses the existing iterator
+`_Neighbors` in `fp.iteration.runs` uses the existing iterator
 driver and an initially empty scan carry. Construction pulls nothing.
 Each step takes the pending item and the next input, saves one item
 and optionally emits a result.
@@ -716,7 +713,7 @@ and optionally emits a result.
   keep the first key and combine the values from left to right with a
   non-raising `Semigroup`. A different key starts the next run and
   releases the finished one. Exhaustion emits the final run once.
-- `_run_lengths` attaches an `Int` of one to each key with `tuple_right`
+- `run_lengths` attaches an `Int` of one to each key with `tuple_right`
   and passes the result to `_reduce_runs` with `IntSumMonoid`. Each
   count must fit in `Int`.
 

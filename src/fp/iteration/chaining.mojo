@@ -1,6 +1,7 @@
 """Consuming method chains over native iterators."""
 from .alignment import AlignIterator, AlignWithIterator, PadZipIterator, align as _align, align_with as _align_with, pad_zip as _pad_zip
 from fp.data.ior import Ior
+from .runs import _RunKey, _RunLengths, run_lengths as _run_lengths
 from .scans import ScanMapIterator, scan_map as _scan_map, _map_accumulate_owned
 from ._callbacks import _LazyScanStep
 from std.builtin.variadics import TypeList
@@ -1533,6 +1534,23 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """Sequence a zero-argument factory and retain each original value."""
         return Iter(_bind_iterator(_EffectRetain[downcast[Self.I.Element, Movable & Deinitable], _IteratorMap, _NativeBorrowMut[downcast[Self.I.Element, Movable & Deinitable], R, C, True]](_NativeBorrowMut[downcast[Self.I.Element, Movable & Deinitable], R, C, True](function^)), self._iterator^))
     # --- end sequencing conveniences ---
+
+    def run_lengths[K: Equatable & Movable & Deinitable = Self.I.Element](
+        deinit self
+    ) -> Iter[_RunLengths[K, Self.I]] where _RunKey[Self.I.Element, K]:
+        """Count consecutive equal items in the remaining stream.
+
+        Each pair owns its first item. As with the free `run_lengths`
+        function, the iterator saves the first item of the next run.
+        Counts must fit in Int and an infinite run never completes.
+
+        Parameters:
+            K: The inferred element type with equivalence under equality.
+
+        Returns:
+            An `Iter` of (K, Int) pairs in encounter order.
+        """
+        return Iter(_run_lengths[K=K](self._iterator^))
 
     def flatten[S: Movable & Deinitable](deinit self
     ) -> Iter[_Flatten[Self.I, S]] where Self.I.Element == S:

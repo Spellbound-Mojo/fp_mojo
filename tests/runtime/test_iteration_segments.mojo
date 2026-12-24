@@ -1,15 +1,14 @@
 """Neighboring pairs, sparse heads, boundaries and resumable final emission."""
 
-from std.iter import iter, next
+from std.iter import iter, next, peekable
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from algebra_support.alignment import I4Source, i4_done
 from fp.algebra import IntSumMonoid, StringMonoid
-from fp.iteration import collect_list, iterated
+from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration._advance import _remaining_count
-from fp.iteration._segments import (
-    _AdjacentView, _RunHeads, _adjacent, _reduce_runs, _run_lengths,
-)
+from fp.iteration.runs import _reduce_runs
+from fp.iteration._segments import _AdjacentView, _RunHeads, _adjacent
 from fp.iteration._views import _IntSpan, _MapView
 from fp.iteration._terminal import _drive
 
@@ -48,14 +47,15 @@ def check(items: List[Int]) raises:
     var units = _MapView[type_of(keys), Tuple[Int, Int], counted](keys^)
     var heads = _RunHeads[Int, IntSumMonoid, type_of(units)](units^)
     assert_equal(collect_list(heads^._cursor()), sparse)
-    assert_equal(collect_list(_run_lengths[Int](items.copy())), groups)
+    assert_equal(collect_list(run_lengths(items.copy())), groups)
+    assert_equal(iterated(items.copy()).run_lengths().to_list(), groups)
     var pairs = _adjacent[Int, Int, edge](items.copy())
     assert_equal(_remaining_count(pairs), Optional(len(edges)))
     for j in range(len(edges)):
         assert_equal(next(pairs), edges[j])
         assert_equal(_remaining_count(pairs), Optional(len(edges) - 1 - j))
     i4_done(pairs)
-    var runs = _run_lengths[Int](items.copy())
+    var runs = run_lengths(items.copy())
     if n < 2:
         assert_equal(_remaining_count(runs), Optional(n))
     else:
@@ -74,7 +74,7 @@ def resume() raises:
     var pulls = ArcPointer(List[Int]())
     var drops = ArcPointer(0)
     var input = I4Source(1, 6, 0, pulls.copy(), drops.copy())
-    var runs = _run_lengths[Int](iterated(input^).map(halves))
+    var runs = run_lengths(iterated(input^).map(halves))
     assert_equal(len(pulls[]), 0)
     assert_equal(next(runs), (0, 1))
     assert_equal(pulls[], [1, 2])
@@ -101,7 +101,7 @@ def resume() raises:
     assert_equal(drops[], 1)
 
     # On normal exhaustion the final item is retired before calling emit.
-    var last = _run_lengths[Int](range(1))
+    var last = run_lengths(range(1))
     caught = False
     try:
         _ = _drive[Tuple[Int, Int], type_of(last), Int, type_of(stop), True](last, stop)
@@ -120,7 +120,39 @@ def resume() raises:
     assert_equal(collect_list(pairs^), [45, 56])
 
 
+def boundaries() raises:
+    var pulls = ArcPointer(List[Int]())
+    var drops = ArcPointer(0)
+    var source = I4Source(2, 9, 0, pulls.copy(), drops.copy())
+    # The native wrapper has already fetched 2. Peek again without consuming it.
+    var stream = peekable(iterated(source^))
+    assert_equal(stream.peek().value()[], 2)
+    assert_equal(stream.peek().value()[], 2)
+    assert_equal(pulls[], [2])
+    var counts = iterated(stream^).map(halves).run_lengths()
+    assert_equal(pulls[], [2])
+    assert_equal(next(counts), (1, 2))
+    assert_equal(pulls[], [2, 3, 4])
+    assert_equal(counts^.take(1).to_list(), [(2, 2)])
+    assert_equal(pulls[], [2, 3, 4, 5, 6])
+    assert_equal(drops[], 1)
+
+    # A filter can consume several upstream candidates for one boundary item.
+    var input = I4Source(1, 10, 0, pulls.copy(), drops.copy())
+    pulls[].clear()
+    var filtered = iterated(input^).filter(lambda x: x % 3 == 0)
+    var one = filtered^.run_lengths().take(1).to_list()
+    assert_equal(one, [(3, 1)])
+    assert_equal(pulls[], [1, 2, 3, 4, 5, 6])
+    assert_equal(drops[], 2)
+
+    var raw = iter(List[Int]([4, 4, 4, 2]))
+    assert_equal(next(raw), 4)
+    assert_equal(collect_list(run_lengths(raw^)), [(4, 2), (2, 1)])
+
+
 def main() raises:
+    boundaries()
     for n in range(8):
         for bits in range(1 << n):
             var keys = List[Int]()
@@ -134,4 +166,4 @@ def main() raises:
     def before_three(x: Int) -> Bool:
         return x < 3
     var prefix = iterated(range(20)).map(halves).take_while(before_three)
-    assert_equal(collect_list(_run_lengths[Int](prefix^)), [(0, 2), (1, 2), (2, 2)])
+    assert_equal(collect_list(run_lengths(prefix^)), [(0, 2), (1, 2), (2, 2)])

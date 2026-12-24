@@ -4,9 +4,9 @@ from std.iter import next
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from fp.algebra.monoids import IntSumMonoid
+from fp.iteration import run_lengths
 from fp.iteration._advance import _remaining_count
 from fp.iteration._properties import _HasIntFacts, _IntFacts, _Order
-from fp.iteration._segments import _run_lengths
 from fp.iteration._view_terminals import _count_equal, _indexed_combine
 from fp.iteration._views import (
     _IndexedView, _facts, _int_at,
@@ -192,7 +192,7 @@ def composed_suffix() raises:
     var tail = _remaining_view(cursor^)
     assert_equal(_count_equal(tail, 20), 4)
     assert_equal(_indexed_combine[IntSumMonoid](tail), 130)
-    var runs = _run_lengths[Int](tail^._cursor())
+    var runs = run_lengths(tail^._cursor())
     assert_equal(next(runs), (30, 1))
     assert_equal(next(runs), (20, 4))
     assert_equal(next(runs), (10, 2))

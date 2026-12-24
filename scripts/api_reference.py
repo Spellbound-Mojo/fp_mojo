@@ -50,6 +50,7 @@ _PRIVATE_REPLACEMENTS = (
     (re.compile(r'_Args[A-Z]+\b'), 'CaptureArgs'),
     (re.compile(r'_Source\[[^\]]*\]'), 'Iterable'),
     (re.compile(r'_FoldSource\[[^\]]*\]'), 'Iterable'),
+    (re.compile(r'_RunLengths\[(\w+), [^\]]+\]'), r'Iterator[Tuple[\1, Int]]'),
     (re.compile(r'_SourceFamily\[[^\]]*\]'), 'Family'),
     (re.compile(r'_InferredApplicative\[[^\]]*\]'), 'Target'),
     (re.compile(r'_InferredParallel\[[^\]]*\]'), 'ParallelFamily'),
@@ -226,7 +227,7 @@ PACKAGE_LAYOUT = {
                 'partition', 'partition_map', 'unzip', 'zip_with', 'pad_zip', 'align', 'align_with',
             ]),
             ('Folding, scanning & reducing', [
-                'scan_left', 'scan_map', 'collect_fold', 'fold_map', 'combine_all',
+                'scan_left', 'scan_map', 'run_lengths', 'collect_fold', 'fold_map', 'combine_all',
                 'combine_all_optional', 'combine_non_empty', 'reduce_optional',
                 'reduce_map', 'reduce_non_empty', 'sum', 'sum_by',
             ]),
@@ -507,7 +508,7 @@ METHOD_GROUPS = {
             'chain', 'zip', 'zip_with', 'pad_zip', 'align', 'align_with',
             'partition', 'partition_map', 'unzip',
         ]),
-        ('Sequencing & scanning', ['scan_left', 'scan_map', 'flat_tap', 'flat_pair_with', 'before', 'followed_by']),
+        ('Sequencing & scanning', ['scan_left', 'scan_map', 'run_lengths', 'flat_tap', 'flat_pair_with', 'before', 'followed_by']),
         ('Folding & reducing', [
             'fold_left', 'fold_until', 'collect_fold', 'map_accumulate',
             'fold_map', 'combine_all', 'combine_all_optional', 'combine_non_empty',

@@ -1,7 +1,7 @@
 # error: lazy runs require a non-raising semigroup
 from fp.algebra import Semigroup
 from fp.iteration import collect_list
-from fp.iteration._segments import _reduce_runs
+from fp.iteration.runs import _reduce_runs
 
 
 struct Raising(Semigroup):

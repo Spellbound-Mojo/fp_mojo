@@ -1,10 +1,9 @@
 """One bounded input and independent oracle for ordered, indexed and device clients."""
 
 from std.testing import assert_equal, assert_true
-from fp.iteration import collect_list
-from fp.iteration._segments import (
-    _AdjacentView, _RunHeads, _adjacent, _reduce_runs, _run_lengths,
-)
+from fp.iteration import collect_list, run_lengths
+from fp.iteration.runs import _reduce_runs
+from fp.iteration._segments import _AdjacentView, _RunHeads, _adjacent
 from fp.iteration._views import _IndexedView, _Stride, _ZipView
 from indexed_consumers import Totals, contribution
 from indexed_pairs import Limit
@@ -74,7 +73,7 @@ def check(keys: Keys) raises:
     assert_true(0 <= keys.start <= Limit and 0 <= len(keys) <= Limit)
     assert_true(1 <= keys.width <= Limit)
     var pairs = collect_list(_adjacent[Int, Int, edge](keys.copy()._cursor()))
-    var counts = collect_list(_run_lengths[Int](keys.copy()._cursor()))
+    var counts = collect_list(run_lengths(keys.copy()._cursor()))
     var runs = collect_list(_reduce_runs[Int, Totals](records(keys)._cursor()))
     var edges = Edges(keys.copy())
     var heads = Heads(records(keys))

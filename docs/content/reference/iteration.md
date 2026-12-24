@@ -8,7 +8,7 @@ iterators and owned collections (`List`, `Array`, `Deque`, `range`, and custom
 ```text
 from fp.iteration import (
     iterated, Iter, fold_left, fold_until, reduce, reduce_optional,
-    sum, sum_by, find, find_map, any, all, collect_list,
+    sum, sum_by, find, find_map, any, all, collect_list, run_lengths,
     Unbounded, BoundedFail,
 )
 ```
@@ -25,6 +25,7 @@ for borrowing vs. moving callbacks.
 | Transform or flatten lazily (`map`, `flat_map`, `map_with_index`, `pair_with`) | [Transforming & mapping](#api-transforming-mapping) |
 | Filter or slice lazily (`filter`, `filter_map`, `take_while`, `drop_while`) | [Filtering & slicing](#api-filtering-slicing) |
 | Split, zip, or align multiple streams (`partition`, `unzip`, `zip_with`, `align`, `pad_zip`) | [Splitting, zipping & aligning](#api-splitting-zipping-aligning) |
+| Count consecutive equal values | [Count consecutive runs](#count-consecutive-runs) with [`run_lengths`](#run_lengths) |
 | Fold, reduce, scan, or sum (`fold_left`, `fold_until`, `reduce`, `scan_map`, `map_accumulate`, `sum_by`) | [Folding, scanning & reducing](#api-folding-scanning-reducing) |
 | Search, count, or find extrema (`find`, `find_map`, `any`, `all`, `min_by`, `max_by`, `first`, `last`) | [Searching & querying](#api-searching-querying) |
 | Traverse or query into `Optional`, `Result`, `List`, `Reader`, `State`, or `IO` | [Effectful traversals & queries](#api-effectful-traversals-queries) |
@@ -66,6 +67,26 @@ with `first`, `last`, `is_empty`, `count`, `count_where`, `contains`, `for_each`
 `to_non_empty_list`, `combine_all_optional`, or `collect_fold`:
 
 <!-- example: docs/examples/iteration_expansion.mojo -->
+
+## Count consecutive runs
+
+Use `run_lengths(source)` or `iterated(source).run_lengths()` to get
+one pair per run. For `[2, 2, 1, 2]`, the final `2` starts a new run.
+Each pair owns the first value in its run and an `Int` count. The
+values can be move-only. Equality must be an equivalence relation.
+
+<!-- example: docs/examples/iteration_run_lengths.mojo -->
+
+**Lookahead matters for streams.** The first `next` reads both 2s
+and the following 1. The iterator saves that 1 for the next run.
+Stopping after one pair can therefore trigger an extra read. A filter
+upstream may examine several candidates to supply that item. Dropping
+the iterator releases the saved value without pulling again.
+
+An empty input yields no pairs. A run finishes only when a different
+value arrives or the source ends. A live stream of identical readings
+can therefore block the first pull indefinitely. Every completed count
+must fit in `Int`.
 
 ## Reuse projections in reductions { #reuse-projections-in-reductions }
 

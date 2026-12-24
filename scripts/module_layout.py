@@ -45,6 +45,7 @@ SOURCE_MODULES = (
     ('iteration', 'iteration/branching'),
     ('iteration', 'iteration/alignment'),
     ('iteration', 'iteration/scans'),
+    ('iteration', 'iteration/runs'),
     ('control', 'control/loops'),
     ('control', 'control/scan'),
     *(( 'algebra', 'algebra/' + name) for name in ('protocols', 'operations', 'filtering', 'conditional', 'errors', 'error_mapping', 'instances', 'collections', '_primitive_contracts', '_contracts', 'sequencing', '_outcomes', '_derived', '_traversal', 'monoids', 'validation', 'accumulate', 'non_empty', 'ior', 'absence', 'looping', 'parallel')),

@@ -3,8 +3,9 @@
 from std.sys import argv
 from std.testing import assert_true
 from bench_algebra import paired
-from fp.iteration import sum as total_of, sum_by
-from fp.iteration._segments import _adjacent, _reduce_runs, _run_lengths
+from fp.iteration import run_lengths, sum as total_of, sum_by
+from fp.iteration.runs import _reduce_runs
+from fp.iteration._segments import _adjacent
 from fp.iteration._views import _MapView
 from indexed_consumers import Totals
 from indexed_pairs import Limit, indexed_sum
@@ -71,7 +72,7 @@ def native[width: Int, counts: Bool = False](n: Int, seed: Int) -> Int:
 
 @no_inline
 def lengths(n: Int, seed: Int) -> Int:
-    return sum_by(_run_lengths[Int](Keys(seed, n, 7)._cursor()), weight)
+    return sum_by(run_lengths(Keys(seed, n, 7)._cursor()), weight)
 
 
 @no_inline

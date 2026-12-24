@@ -228018,6 +228018,30 @@
       "summary": "Replace equal payloads, moving unmatched values unchanged. Evaluation is lazy."
      }
     ],
+    "run_lengths": [
+     {
+      "args": [],
+      "description": "Each pair owns its first item. As with the free `run_lengths`\nfunction, the iterator saves the first item of the next run.\nCounts must fit in Int and an infinite run never completes.",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The inferred element type with equivalence under equality.",
+        "inferred": false,
+        "name": "K",
+        "type": "Equatable & Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An `Iter` of (K, Int) pairs in encounter order.",
+       "type": "Iter[_RunLengths[K, Self.I]]"
+      },
+      "signature": "def run_lengths[K: Equatable & Movable & Deinitable = Self.I.Element](deinit self) -> Iter[_RunLengths[K, Self.I]] where _RunKey[Self.I.Element, K]",
+      "summary": "Count consecutive equal items in the remaining stream."
+     }
+    ],
     "scan_left": [
      {
       "args": [
@@ -246313,6 +246337,51 @@
     }
    ],
    "provider": "iteration/derived",
+   "summary": ""
+  },
+  "iteration.run_lengths": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The source to consume from its current position.",
+       "name": "source",
+       "type": "V",
+       "variadic": false
+      }
+     ],
+     "description": "For example, [2, 2, 1, 2] yields (2, 2), (1, 1) and (2, 1).\nConstruction pulls nothing. To finish a run, the iterator reads the\nfirst item of the next run or reaches the end. It saves that item\nfor the next pull. Dropping the iterator releases the saved item.\n\nEquality must be an equivalence relation. Each count must fit in Int.\nAn empty source yields nothing. An infinite run never produces a pair.",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The native iterator or owned collection type.",
+       "inferred": true,
+       "name": "V",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The inferred element type, which may be move-only.",
+       "inferred": false,
+       "name": "K",
+       "type": "Equatable & Movable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A lazy iterator of owned (K, Int) pairs in encounter order.",
+      "type": "_RunLengths[K, _Source[V]]"
+     },
+     "signature": "def run_lengths[V: Movable & Deinitable, //, K: Equatable & Movable & Deinitable = _Source[V].Element](var source: V) -> _RunLengths[K, _Source[V]] where _RunKey[_Source[V].Element, K]",
+     "summary": "Yield the first item and count of each consecutive run of equal items."
+    }
+   ],
+   "provider": "iteration/runs",
    "summary": ""
   },
   "iteration.scan_left": {
@@ -276596,7 +276665,7 @@
    "summary": "Pipelines, compositions, argument flipping and partial application."
   },
   "iteration": {
-   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` and `collect_list()` are alias methods for the free `collect_list`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- There is no lookahead: each output pulls only what it needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
+   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` and `collect_list()` are alias methods for the free `collect_list`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- Only `run_lengths` looks ahead across a run boundary. It retains the first\n  item of the next run. Other adapters pull only what each output needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
    "summary": "Lazy adapters, folds, reductions and terminal operations over native iterators."
   },
   "matching": {

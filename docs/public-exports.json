@@ -21609,6 +21609,12 @@
       "signature": "def replace[T: Copyable & Equatable & Deinitable](deinit self, var old: T, var new: T ) -> Iter[_Map[T, T, Self.I, _Replace[T]]] where Self.I.Element == T:"
      }
     ],
+    "run_lengths": [
+     {
+      "sha256": "3deb5833d83440aba6885452cb0985dd8fe92685d3a5ee4d4a77216fb75aa386",
+      "signature": "def run_lengths[K: Equatable & Movable & Deinitable = Self.I.Element]( deinit self ) -> Iter[_RunLengths[K, Self.I]] where _RunKey[Self.I.Element, K]:"
+     }
+    ],
     "scan_left": [
      {
       "sha256": "ab5fc10de062f766e34a61426c3e6f1e5801bdd62455da7262177c83fe40945a",
@@ -23263,6 +23269,16 @@
     }
    ],
    "provider": "iteration/derived"
+  },
+  "iteration.run_lengths": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "9ac31a7a1d703367ad0e7e45c9482ba3d634d404dc8c8f08f9fb96143053b1c8",
+     "signature": "def run_lengths[V: Movable & Deinitable, //, K: Equatable & Movable & Deinitable = _Source[V].Element]( var source: V ) -> _RunLengths[K, _Source[V]] where _RunKey[_Source[V].Element, K]:"
+    }
+   ],
+   "provider": "iteration/runs"
   },
   "iteration.scan_left": {
    "kind": "function",

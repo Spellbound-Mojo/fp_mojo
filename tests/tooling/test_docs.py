@@ -21,9 +21,9 @@ class DocumentationContractTests(unittest.TestCase):
 
     def test_complete_reviewed_inventory(self):
         result = docs_contract.audit_docs()
-        self.assertEqual(result['exports'], 532)
+        self.assertEqual(result['exports'], 533)
         self.assertEqual(result['modules'], 12)
-        self.assertEqual(result['examples'], 141)
+        self.assertEqual(result['examples'], 142)
 
     def test_relocated_identity_keeps_its_public_reference(self):
         rendered = docs_contract.package_page('functions', 'reference/functions.md')
