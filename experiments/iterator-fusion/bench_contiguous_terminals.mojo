@@ -4,7 +4,8 @@ from std.sys import argv, simd_width_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration import all as all_of, any as any_of, count_where, find, sum_by
-from fp.iteration._contiguous import _SpanCursor, _below
+from fp.iteration._sources import _SpanCursor
+from fp.iteration._masked import _below
 from indexed_pairs import Limit
 from masked_inputs import Sample
 

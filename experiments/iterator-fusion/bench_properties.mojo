@@ -4,7 +4,7 @@ from std.sys import argv
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._view_terminals import _count_equal
-from fp.iteration._views import _IndexedView, _IntSpan, _ProfiledInts
+from fp.iteration._views import _IndexedView, _SpanView, _ProfiledInts
 from indexed_pairs import Limit
 from indexed_properties import cases, expected, key, pattern, query
 
@@ -37,7 +37,7 @@ def measure(data: List[Int], seed: Int) raises:
     var profile = _ProfiledInts(copy^)
     var prepared = perf_counter_ns()
     print("setup", copied - before, prepared - copied)
-    var plain = _IntSpan(Span(data))
+    var plain = _SpanView(Span(data))
     comptime for q in range(2):
         comptime queries = (1, 32)[q]
         var want = 0

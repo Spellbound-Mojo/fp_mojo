@@ -1,8 +1,8 @@
 """Widths, signed contributions, exact tails and output ownership."""
 
 from std.testing import assert_equal, assert_true
-from fp.iteration._contiguous import _SpanCursor, _below
-from fp.iteration._masked import _masked, _term
+from fp.iteration._sources import _SpanCursor
+from fp.iteration._masked import _below, _masked
 
 
 def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
@@ -14,6 +14,7 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
     var n = 0
     var first = Optional[Int32]()
     var total = Int64(0)
+    ref rule = selected.positions.operands
     for i in range(len(items)):
         var x = items[i]
         if x < upper:
@@ -23,7 +24,7 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
             n += 1
             total += Int64(x)
         assert_equal(prefix[i], total)
-        assert_equal(_term[True](x, upper), Int64(x < upper))
+        assert_equal(rule.contribution[True](x, rule.matches(x)), Int64(x < upper))
     assert_equal(k, n)
     assert_equal(last, total)
     assert_equal(selected.total(), total)
@@ -37,9 +38,10 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
         assert_equal(values[i], Int32(91))
     for i in range(len(items), len(prefix)):
         assert_equal(prefix[i], Int64(92))
-    assert_true(not selected.at(-1) and not selected.at(len(selected)))
+    var weights = selected._weights[False]()
+    assert_true(not weights.at(-1) and not weights.at(len(selected)))
     if len(items) % w:
-        var tail = selected[len(selected) - 1]
+        var tail = weights[len(selected) - 1]
         for lane in range(len(items) % w, w):
             assert_equal(tail[lane], Int64(0))
 

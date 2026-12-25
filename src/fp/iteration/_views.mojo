@@ -1,74 +1,19 @@
 """Composition of finite, independently readable domains.
 
-Only explicitly independent thin functions belong here. Their types enforce
+Only explicitly independent operations belong here. Their types enforce
 ownership and effects, but cannot establish purity. Ordinary lazy pipelines
 continue to use the ordered callback and traversal drivers.
 """
-from std.builtin.rebind import downcast
-from std.iter import Iterator, iter
+from std.builtin.rebind import downcast, rebind_var
+from std.iter import iter
 from std.math import ceildiv
 from std.os import abort
 from std.collections import Array
 from fp._internal.native_collections import _TrivialArrayElement, _read_array
-from ._advance import _Remaining, _remaining_count, _shorter
+from ._advance import _remaining_count, _shorter
+from ._selection import _SelectionRule
+from ._sources import _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain
 from ._properties import _HasIntFacts, _IntFacts, _inspect_ints, _stride_facts
-
-
-@inline(.always)
-def _in_domain(index: Int, length: Int) -> Bool:
-    return 0 <= index and index < length
-
-
-trait _IndexedView(Sized, Movable, Deinitable):
-    """A stable finite domain with independent, repeatable reads.
-
-    Each valid position produces a fresh owned value. Implementations retain
-    the storage and origins they read. A read may neither mutate the source
-    nor rely on evaluation order. Device compilation is a separate property.
-    """
-    comptime Element: Movable & Deinitable
-
-    def _read(self, index: Int) -> Self.Element:
-        """Read a position already checked against this view's domain."""
-        ...
-
-    @inline(.always)
-    def __getitem__(self, index: Int) -> Self.Element:
-        debug_assert(_in_domain(index, len(self)))
-        return self._read(index)
-
-    def at(self, index: Int) -> Optional[Self.Element]:
-        if not _in_domain(index, len(self)):
-            return None
-        return Optional(self._read(index))
-
-    def _cursor(var self) -> _IndexedCursor[Self]:
-        return _IndexedCursor[Self](self^)
-
-
-struct _IndexedCursor[V: _IndexedView](Iterator, _Remaining):
-    """Consume a fixed-domain view without borrowing a field across moves."""
-    comptime Element = Self.V.Element
-    var owner: Self.V
-    var position: Int
-
-    def __init__(out self, var owner: Self.V):
-        self.owner = owner^
-        self.position = 0
-
-    def _into_owner(deinit self) -> Self.V:
-        return self.owner^
-
-    def _remaining_count(self) -> Optional[Int]:
-        return Optional(len(self.owner) - self.position)
-
-    @inline(.always)
-    def __next__(mut self) raises StopIteration -> Self.Element:
-        if self.position == len(self.owner):
-            raise StopIteration()
-        var index = self.position
-        self.position += 1
-        return self.owner._read(index)
 
 
 @fieldwise_init
@@ -109,17 +54,67 @@ def _facts[V: _IndexedView](view: V) -> _IntFacts:
 
 
 @fieldwise_init
-struct _MapView[V: _IndexedView, T: Movable & Deinitable,
-                project: def(var V.Element) thin -> T](_IndexedView):
+struct _Pointwise[
+    V: _IndexedView, T: Movable & Deinitable, S: Movable & Deinitable,
+    apply: def(S, var V.Element) thin -> T,
+](_IndexedView, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable)):
+    """Transform one source value at the same position, borrowing the operands."""
     comptime Element = Self.T
     var source: Self.V
+    var operands: Self.S
+
+    def __init__(out self, var source: Self.V) where Self.S == type_of(None):
+        self.source = source^
+        self.operands = rebind_var[Self.S](None)
 
     def __len__(self) -> Int:
         return len(self.source)
 
+    def at(self, index: Int) -> Optional[Self.Element]:
+        # A gather can become invalid even inside its original domain.
+        # Preserve its absence separately from an absent transformed value.
+        var item = self.source.at(index)
+        if not item:
+            return None
+        return Optional(Self.apply(self.operands, item.unsafe_take()))
+
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
-        return Self.project(self.source._read(index))
+        return Self.apply(self.operands, self.source._read(index))
+
+
+@inline(.always)
+def _map_one[A: Movable & Deinitable, T: Movable & Deinitable,
+             project: def(var A) thin -> T](_operands: type_of(None), var x: A) -> T:
+    # Plain thin functions carry no runtime operands.
+    return project(x^)
+
+
+comptime _MapView[V: _IndexedView, T: Movable & Deinitable, project: def(var V.Element) thin -> T] = (
+    _Pointwise[V, T, type_of(None), _map_one[V.Element, T, project]]
+)
+
+
+@inline(.always)
+def _select_one[A: Movable & Deinitable, R: _SelectionRule](
+    rule: R, var x: A
+) -> Optional[A]:
+    # Keep the source's native argument type in the thin function signature.
+    # The checked constructor proves equality with the rule's scalar type.
+    var value = rebind_var[Scalar[R.dtype]](x^)
+    return rebind_var[Optional[A]](rule.selected(value))
+
+
+comptime _Selection[V: _IndexedView, R: _SelectionRule] = (
+    _Pointwise[V, Optional[V.Element], R, _select_one[V.Element, R]]
+)
+
+
+def _select[V: _IndexedView, R: _SelectionRule](
+    var source: V, var rule: R
+) -> _Selection[V, R] where V.Element == Scalar[R.dtype]:
+    """One optional result per input position. Only compact discards positions."""
+    return _Selection[V, R](source^, rule^)
 
 
 @fieldwise_init
@@ -131,6 +126,17 @@ struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
 
     def __len__(self) -> Int:
         return min(len(self.left), len(self.right))
+
+    def at(self, index: Int) -> Optional[Self.Element]:
+        if not _in_domain(index, len(self)):
+            return None
+        var left = self.left.at(index)
+        if not left:
+            return None
+        var right = self.right.at(index)
+        if not right:
+            return None
+        return Optional(Self.project(left.unsafe_take(), right.unsafe_take()))
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
@@ -152,9 +158,11 @@ struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](_Inde
         return _facts(self.source).reindexed(_facts(self.positions))
 
     def at(self, index: Int) -> Optional[Self.Element]:
-        if not _in_domain(index, len(self)):
+        # A gather can itself supply another gather's positions.
+        var position = self.positions.at(index)
+        if not position:
             return None
-        return self.source.at(_int_at(self.positions, index))
+        return self.source.at(rebind_var[Int](position.unsafe_take()))
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
@@ -212,6 +220,13 @@ def _range_pairs[T: Movable & Deinitable, project: def(var Int, var Int) thin ->
     return _pair_window[T, project](left + consumed, right + consumed, length.value() - consumed)
 
 
+def _remaining_view[T: Copyable & Deinitable, o: ImmOrigin](
+    var cursor: _SpanCursor[T, o]
+) -> _SpanView[T, o] where _TrivialArrayElement[T]:
+    """A span cursor already holds exactly the unread domain."""
+    return cursor^._into_view()
+
+
 def _remaining_view[V: _IndexedView](var cursor: _IndexedCursor[V]) -> _Reindexed[V, _Stride]:
     """Transfer the owner and restrict subsequent transformations to unread positions."""
     var unread = _Stride(cursor.position, cursor._remaining_count().value(), 1)
@@ -223,12 +238,6 @@ def _slice_unchecked[V: _IndexedView](
 ) -> _Reindexed[V, _Stride]:
     var count = ceildiv(stop - start, step)
     return _Reindexed(source^, _Stride(start, count, step))
-
-
-def _check_slice(length: Int, start: Int, stop: Int, step: Int) raises:
-    # Strict half-open bounds. Every valid index * step is below stop - start.
-    if start < 0 or stop < start or stop > length or step <= 0:
-        raise Error("invalid indexed slice")
 
 
 def _slice[V: _IndexedView](
@@ -287,19 +296,6 @@ def _repeat[each: Bool, V: _IndexedView](
     return _repeat_unchecked[each](source^, times)
 
 
-@fieldwise_init
-struct _IntSpan[o: ImmOrigin](_IndexedView):
-    comptime Element = Int
-    var items: Span[Int, Self.o]
-
-    def __len__(self) -> Int:
-        return len(self.items)
-
-    @inline(.always)
-    def _read(self, index: Int) -> Int:
-        return self.items[index]
-
-
 struct _ProfiledInts(_IndexedView, _HasIntFacts):
     """Own the inspected values for repeated queries without a mutable alias."""
     comptime Element = Int
@@ -338,5 +334,5 @@ def _gather_view[V: _IndexedView, I: _IndexedView](
 
 def _gather[V: _IndexedView, o: ImmOrigin](
     var source: V, indices: Span[Int, o]
-) raises -> _Reindexed[V, _IntSpan[o], True]:
-    return _gather_view(source^, _IntSpan(indices))
+) raises -> _Reindexed[V, _SpanView[Int, o], True]:
+    return _gather_view(source^, _SpanView(indices))

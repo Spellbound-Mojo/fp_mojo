@@ -43,7 +43,8 @@ class ModuleLayerTests(unittest.TestCase):
     def test_ordered_iterators_do_not_depend_on_indexed_experiments(self):
         graph = dependencies(ROOT)
         private = {'iteration.' + name for name in
-                   ('_views', '_properties', '_view_terminals', '_segments', '_masked', '_contiguous')}
+                   ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
+                    '_masked', '_contiguous')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)

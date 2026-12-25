@@ -10,7 +10,7 @@ from fp.iteration._properties import _HasIntFacts, _IntFacts, _Order
 from fp.iteration._view_terminals import _count_equal, _indexed_combine
 from fp.iteration._views import (
     _IndexedView, _facts, _int_at,
-    _IntSpan, _MapView, _ProfiledInts, _Stride, _ZipView, _gather, _gather_view,
+    _SpanView, _MapView, _ProfiledInts, _Stride, _ZipView, _gather, _gather_view,
     _remaining_view, _repeat, _reverse, _slice,
 )
 
@@ -45,7 +45,7 @@ struct Measured[V: _IndexedView](_IndexedView, _HasIntFacts):
 
 
 def verify(items: List[Int]) raises:
-    var plain = _IntSpan(Span(items))
+    var plain = _SpanView(Span(items))
     var reads = ArcPointer(0)
     var observed = Measured(_ProfiledInts(items.copy()), reads.copy(), True, True, True)
     var proof = _facts(observed)
@@ -180,7 +180,7 @@ def storage() raises:
     items[1] = 0
     assert_equal(_count_equal(profile, 0), 0)
     assert_equal(_count_equal(profile, 2), 1)
-    assert_equal(_count_equal(_IntSpan(Span(items)), 0), 1)
+    assert_equal(_count_equal(_SpanView(Span(items)), 0), 1)
 
 
 def composed_suffix() raises:

@@ -7,7 +7,7 @@ from bench_algebra import mix
 from bench_segments import native_score, weight
 from fp.iteration import run_lengths, sum_by
 from fp.iteration._contiguous import _SpanCursor, _contiguous_runs
-from fp.iteration._views import _IntSpan
+from fp.iteration._views import _SpanView
 from indexed_pairs import Limit
 from indexed_segments import Keys
 
@@ -15,7 +15,7 @@ from indexed_segments import Keys
 @no_inline
 def consume[width: Int](items: Span[Int, _]) -> Int:
     comptime if width == -1:
-        return native_score[True](_IntSpan(items), 0)
+        return native_score[True](_SpanView(items), 0)
     elif width == 0:
         return sum_by(run_lengths(_SpanCursor(items)), weight)
     elif width < -1:

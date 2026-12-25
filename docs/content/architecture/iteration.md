@@ -69,9 +69,12 @@ still apply when converting an owned source to a movable iterator.
 
 ### Borrowed contiguous windows
 
-The private `_SpanCursor` in `fp.iteration._contiguous` accepts a
+The private `_SpanView` in `fp.iteration._sources` accepts a
 borrowed `List`, `Array` or `Span` through Mojo's native conversion to
-`Span[T, o]`. The cursor keeps the original element origin `o`.
+`Span[T, o]`. It supports indexed reads and implements `IterableOwned`.
+Both `iter(view^)` and the generic `view^._cursor()` move that view
+into a `_SpanCursor`. The cursor shortens the view as it advances,
+so there is only one unread interval and it keeps the element origin `o`.
 The caller must keep both the storage and the values stable throughout
 traversal. A read-only span alone cannot prevent writes through the
 owner. Borrowing an array this way leaves its inline storage with the
@@ -88,6 +91,9 @@ For example, start with `var cursor = _SpanCursor(data)` for the array
 `[9, 8, 7, 2, 3, 5, 6]` and pull the first item. The expression
 `cursor^._drop(1)._take(4)._slice(1, 3)` borrows the two slots containing
 `[2, 3]`. No intermediate list or chain of index calculations is needed.
+Store that cursor in `part`. Moving it into `_remaining_view(part^)`
+returns a view of those same two slots. Its first indexed read gives
+`2`, and consuming the view with `iter` resumes at that same `2`.
 
 | Operation | Interval retained within the unread suffix of length `n` |
 |---|---|
@@ -100,10 +106,10 @@ remaining count. Inspect the span before calling `_advance(n)`, which
 consumes exactly `n` items. Zero and the whole remaining length are
 valid. An invalid count returns `False` and leaves the cursor unchanged.
 
-Only a forward slice with unit stride preserves this layout. A reversed
-or strided view supports indexed reads. A filter may leave gaps, and a
-map may execute user code. The public `Iter` methods continue to use
-their native ordered adapters.
+Only a forward slice with unit stride preserves this layout. A reversed,
+gathered or strided view keeps indexed reads and loses the contiguous
+guarantee. A filter may leave gaps, and a map may execute user code.
+The public `Iter` methods continue to use their native ordered adapters.
 
 The run benchmarks below predate the generic element type. On the same
 High-RAM AMD EPYC host, the integer loops compiled with Mojo 1.3.0
@@ -113,11 +119,16 @@ error reporting. This comparison covers integer traversal only.
 
 ### Queries on a borrowed window
 
-The private expression `_below[8](cursor^, upper)` consumes a borrowed
-`Int32` cursor and builds a [masked view](array-fusion.md#choosing-an-execution-path)
-of the unread window. It retains the original storage origin and checks
-the same input limit of 2³² elements. It stores just the span and bound.
+The private expression `_select(_remaining_view(cursor^), rule^)` in
+`fp.iteration._views` builds a [selection](array-fusion.md#selection-by-input-position)
+over the unread positions. Call `compact(positions^._cursor())` to
+consume the matches in order. For [repeated queries](array-fusion.md#choosing-what-to-compute),
+pass the selection to `_scalar(positions^)` or `_packed[8](positions^)`
+in `fp.iteration._masked`. Both retain the original storage origin.
+Only `total` and `scan` check the [exact addition limit](array-fusion.md#why-these-operations-can-run-in-parallel).
 Each query reads the window anew and allocates no output buffer.
+The private `_below[8](cursor^, upper)` uses the strict upper bound
+and identity projection on `Int32` inputs.
 
 For the window `[2, 3]` above and an exclusive upper bound of `3`,
 `find()` returns `Optional(Int32(2))`, `any()` returns `True` and
@@ -125,20 +136,26 @@ For the window `[2, 3]` above and an exclusive upper bound of `3`,
 `total()` gives the widened sum `Int64(2)`. The ordinary iterator
 `count` would consume both inputs and return two.
 
-All three searches use the same first-position test. For `find` and
-`any`, look for the first lane below the bound. For `all`, invert
-the comparison mask to locate the first rejection. No search loads
-the next pack after a decision. A short final pack fills missing lanes
-with the bound itself. When every real lane passes, the first padding
-lane has index `len(items)`, exactly the sentinel for no rejection.
+All three searches use the same first-position test. Both `find` and
+`any` look for the first accepted lane. A successful `find` projects
+the value already loaded for the test exactly once. Membership queries
+skip projection entirely. For `all`, invert the mask to locate the
+first rejection. No search loads the next pack after a decision.
+Missing lanes in a short final pack always fail. When every real lane
+passes, the first padding lane has index `len(items)`, exactly the
+sentinel for no rejection.
 The empty window yields `None`, `False` and `True` respectively.
 
-Only the built-in comparison can inspect several values together.
+The independent predicate must also accept padding. A projection that
+requires a match can run on a full pack when every lane passes.
 Passing a predicate to the ordinary iterator still visits values in
 order. It can update captures, stop early or raise a typed error.
 Even `StopIteration` raised by the predicate propagates to the caller.
 
 ### When a wider comparison helps
+
+These measurements predate the switch to composable operations and
+explicit tail validity. They describe the original upper-bound search.
 
 On one Intel Xeon core, a 16-lane search took 0.168 ms to rule out
 a match in 1,048,576 values. The native loop took 0.402 ms. The same
@@ -189,10 +206,9 @@ validation of the result and printing.
 ### Searching a contiguous suffix
 
 The run search accepts only `Int` and binds its reader where the span
-origin is known. A window of `Int32` can instead pass its suffix to the
-[masked operations](array-fusion.md#choosing-an-execution-path) under their own arithmetic
-and storage requirements. Storage alone cannot authorize a comparison
-or a change in reduction order.
+origin is known. The [masked operations](array-fusion.md#choosing-an-execution-path)
+have their own arithmetic and storage requirements. Storage alone
+cannot authorize a comparison or a change in reduction order.
 
 The experiment feeds weighted keys into the same run reducer as
 `run_lengths`. For input `[4, 4, 4, 9, 9]`, the fixed search sends

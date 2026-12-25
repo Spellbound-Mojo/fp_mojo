@@ -1,6 +1,7 @@
 # error: origin_of(local)
 from std.collections import Array
-from fp.iteration._contiguous import _SpanCursor, _below
+from fp.iteration._sources import _SpanCursor
+from fp.iteration._masked import _below
 
 
 def check(anchor: Array[Int32, 3]) raises:

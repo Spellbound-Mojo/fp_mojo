@@ -1,0 +1,17 @@
+# error: origin_of(local["element"])
+from fp.iteration._selection import _Keep, _Less, _Rule
+from fp.iteration._sources import _SpanView
+from fp.iteration._views import _gather, _reverse, _select
+
+
+def check(data: List[Int32], anchor: List[Int]) raises:
+    var local: List[Int] = [0, 0]
+    var rule = _Rule(_Less(Int32(3)), _Keep[.int32]())
+    var outer = _select(_reverse(_gather(_SpanView(data), Span(anchor))), rule.copy())
+    var inner = _select(_reverse(_gather(_SpanView(data), Span(local))), rule^)
+    outer = inner^
+    _ = outer[0]
+
+
+def main() raises:
+    check([1, 2], [1, 0])

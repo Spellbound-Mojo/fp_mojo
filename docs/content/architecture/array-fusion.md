@@ -2,7 +2,8 @@
 
 **December 24, 2026.** The seven experiments are complete.
 [Review the decisions](#decisions-after-the-seven-experiments) before
-choosing an implementation. Public iterators retain their ordered behavior.
+choosing an implementation. The [refactoring plan](array-fusion-refactor.md)
+tracks the next seven phases. Public iterators retain their ordered behavior.
 
 The target is to write an element operation once and use it in an
 ordered iterator, a counted CPU loop or an explicit GPU kernel when
@@ -408,14 +409,17 @@ zero each produce a fresh value. No stage needs to store the six values.
 
 ### Which operations qualify
 
-`iteration._views._IndexedView` provides a stable length, an element
+`iteration._sources._IndexedView` provides a stable length, an element
 type and a read within that length. Use `at(i)` for a dynamic index that
 might be invalid. It returns an empty `Optional` without reading the
 source. Subscripting requires a valid index. The internal `_read` path
 relies on the enclosing loop or view to establish that precondition.
 
 The private `_MapView` and `_ZipView` accept compile-time, non-raising
-thin functions that take ownership of their inputs. The caller must also
+thin functions that take ownership of their inputs. A map and a
+[selection](#selection-by-input-position) use the same `_Pointwise` view.
+It moves the input into the operation and lends it the stored operands.
+A plain map carries no operands. The caller must also
 know that reads are independent and repeatable. Mojo cannot establish
 that from the signature. A function may create a fresh move-only result
 for each read. Reusing a stored move-only element would consume it twice.
@@ -447,16 +451,20 @@ facts across queries.
 
 For example, the index list `[1]` is valid for a two-element source.
 If its owner replaces 1 with 4, a subsequent `gather.at(0)` returns
-an empty `Optional` before reading the source. Checked reads through a
-reversal or slice propagate that result. Subscripting and cursor pulls
-require stable indices. They abort on an invalid gather position before
+an empty `Optional` before reading the source. Checked reads through
+reindexing, map, zip and selection propagate that result. Subscripting
+and cursor pulls require stable indices. They abort on an invalid gather position before
 passing it to an unchecked source read. This check cannot detect a
 change to a different valid position or keep invalidated storage alive.
 Generated strides and repetitions need no extra per-read check.
 
-A consuming cursor moves the whole view and tracks a position. Moving it back through `_remaining_view`
-makes position zero refer to the next unread item, even after earlier
-slices or pulls. Dropping the cursor releases the owner once.
+The default `_IndexedCursor` owns the whole view and tracks a position.
+Moving it into `_remaining_view` returns a reindexed suffix. A view
+that implements `IterableOwned` can supply its own consuming iterator.
+The [borrowed span](iteration.md#borrowed-contiguous-windows) uses this
+to keep a contiguous suffix. In both cases position zero of the suffix
+names the next unread item, even after earlier slices or pulls.
+Dropping the cursor releases the owner once.
 
 The device experiment validates indices on the host and copies them
 into a separate device buffer. A read-only MAX tensor supplies positions
@@ -850,36 +858,141 @@ repeats the previous sum. An empty input writes nothing and returns
 zero. If only the sum matters, reduce contributions directly and avoid
 allocating a packed copy or a prefix array.
 
+### Comparing and projecting in one pass
+
+Suppose you want the nonnegative readings from `[-2, 0, 3, 12, -1]`,
+capped at seven. The private rule `_Rule(_AtLeast(Int32(0)), _Minimum(Int32(7)))`
+compares each original reading with zero and computes its minimum
+with seven. Stable compaction gives `[0, 3, 7]`, the inclusive scan
+gives `[0, 0, 3, 10, 10]` and the sum is ten. The first match is
+`Optional(Int32(0))`. The match count is three, including that zero.
+
+The rule in `fp.iteration._selection` keeps a separate Boolean mask
+and projected values. A projection can turn a match into zero or
+move it across the comparison bound without changing its membership.
+For example, selecting values above seven and then capping at five
+keeps the original eights. Each becomes five in the output.
+
+| Choice | Supported values |
+|---|---|
+| Input and projected element | Signed and unsigned 8-, 16- and 32-bit integers |
+| Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `_AtLeast`, `_Greater` |
+| Built-in projections | `_Keep` returns the input, `_Minimum` caps, `_Maximum` sets a floor and `_BitAnd` keeps the specified bits |
+
+Use `_Then(_Minimum(Int32(7)), _BitAnd(Int32(5)))` to cap a reading
+before keeping the specified bits. For 12 the result is 5. Applying
+the mask first would give 4. A rule tests and projects the original
+reading separately. To compare a transformed reading instead, compose
+the transformation into the predicate.
+
+Each private `_LaneOp` declares input and output element types and owns
+its runtime operands. `_Then` requires the first output type to match
+the second input. A `_Rule` requires a Boolean predicate result and a
+projection that preserves the input type. Width belongs to each call.
+An active GPU thread uses one lane. A CPU query can test a pack and
+project a single value with the same stored operations. Neither path
+builds an intermediate list.
+
+### Selection by input position
+
+The private `_select(view^, rule^)` in `fp.iteration._views` accepts
+any independently readable view whose element type matches the rule.
+It keeps the source and the rule together. Construction reads nothing.
+Each scalar read tests one input and projects it only if it matches.
+The same code works on a borrowed window, a generated sequence, a
+reversed gather with duplicate indices or a mapped zip.
+
+For the five readings above, the selection has length five. Reading
+the positions in order gives `[None, 0, 3, 7, None]`. Checked access
+adds an outer `Optional` that describes whether the position itself
+was readable.
+
+| Read | Outer result | Payload |
+|---|---|---|
+| `positions.at(-1)` or a stale, out-of-bounds gather index | Absent | No source value |
+| `positions.at(0)` | Present | Absent because −2 was rejected |
+| `positions.at(1)` | Present | The selected zero |
+
+Use `compact(positions^._cursor())` to pull just the matches. This
+ordered iterator yields `[0, 3, 7]` without an intermediate list.
+The position cursor knows its exact remaining input length. The compact
+iterator cannot infer how many of those inputs will pass.
+Taking two **inputs** before compaction gives `[0]`. Taking two
+**matches** after compaction gives `[0, 3]`. To pair matches by
+rank, compact each selection before zipping. Intersecting masks pairs
+only values that passed at the same original position.
+
+### Choosing what to compute
+
+Use `_scalar(positions^)` to query any compatible indexed source one
+position at a time. For a span-backed selection, `_packed[4](positions^)`
+groups the five positions into two physical packs. Both use the same
+consumers. A reversed or gathered view retains the scalar option.
+Each query starts at the beginning of the selection. Move the source
+back into ordered iteration with `query^._into_positions()._cursor()`.
+
+| Query | Result for the five readings | Projection work |
+|---|---|---|
+| `count()` | `3` | None |
+| `any()` | `True` | None |
+| `all()` | `False` | None |
+| `find()` | `Optional(Int32(0))` | Project the first matching input once, without reading it again. |
+| `total()` | `10` | Add the widened value of each match. |
+| `scan(prefix)` | Writes `[0, 0, 3, 10, 10]` and returns `10`. | Carry the sum across rejected positions. |
+| `compact(output)` | Writes `[0, 3, 7]` and returns `3`. | Write each match in input order. |
+
+A projection can have a precondition. For example, test `x > 0` before
+computing `60 // x`. In a mixed pack the default path projects individual
+matches, so neither rejected zeroes nor padding reach the division.
+When every lane passes, the projection can process the entire pack.
+The built-in projections declare `Total = True` because they accept
+every input. That permits evaluating a full pack before masking its
+result. A composition keeps this permission only if both stages have it.
+
 ### Why these operations can run in parallel
 
-The private `fp.iteration._masked` module borrows an immutable
-`Span[Int32]` and stores one exclusive upper bound. The comparison and
-conversion have no observable side effects. Each accepted value widens
-to `Int64` before addition. At most 2³² inputs are allowed. Even 2³²
-copies of −2³¹ sum to exactly −2⁶³. Every intermediate sum of a subset
-therefore fits, regardless of grouping. Counts obey the same bound on
-the number of inputs.
+The selection owns its source, which must keep values and storage stable.
+Each comparison and projection is independent and has no observable side
+effects. Projection preserves the input type. An accepted value widens
+to `Int64` before addition.
+
+Only `total` and `scan` check the exact addition limit before reading.
+A count fits in the input length, and search and compaction need no
+sum of projected values. For `UInt32`
+the limit is 2³¹ inputs because 2³¹ copies of 2³² − 1 sum to
+2⁶³ − 2³¹. For every other supported type the limit is 2³² inputs.
+Even 2³² copies of −2³¹ sum to exactly −2⁶³. Every subset sum
+therefore fits, including partial results after regrouping.
 
 Keep arbitrary predicates, typed errors, floating-point sums and general
 carry scans on their existing ordered paths. Neither an exact length
 nor a non-raising callback gives permission to change evaluation order.
-The specialization accepts no user callback and makes no automatic
-device or vector-width choice.
+The predicate must accept every lane, including padding. The type
+checks cannot prove independence or totality. The caller chooses the
+device and width explicitly.
 
 ### CPU storage and lane order
 
-The scalar and SIMD implementations use the same indexed view. A
-position denotes a pack of 1, 2, 4, 8 or 16 inputs. The last pack fills
-missing lanes with the upper bound, which fails the strict comparison
-even at the limits of `Int32`. The number of packs says nothing about
-the number of selected items.
+The pack adapter groups the logical selection into batches of 1, 2, 4,
+8 or 16 inputs. A short final pack
+initializes missing lanes to zero. The comparison result is intersected
+with a validity mask, so a predicate that accepts zero never selects
+padding. The pack count is independent of how many items match.
+
+Load the full pack or its checked tail before comparing. In Mojo 1.3
+on x86-64, comparing separately on the two paths made the compiler
+pack and unpack the Boolean mask in the full-pack loop. Comparing
+once after the load removed those conversions from the eight-lane
+`Int32` sum.
 
 - The [contiguous queries](iteration.md#queries-on-a-borrowed-window)
-  stop at the first pack that decides the answer. Only the comparison
-  inside that pack can look past the decisive lane.
+  stop at the first pack that decides the answer. The rule can inspect
+  later lanes within that pack.
 - The sum and match count delegate to `_indexed_combine` and
-  `SIMDSumMonoid` and reduce the lanes once at the end. Counting uses
-  the unit contributions that also give selected items their ranks.
+  `SIMDSumMonoid` and reduce the lanes once at the end. A temporary
+  `_Weights` view borrows the query, so even a move-only source can
+  supply the contributions. Counting uses the unit contributions
+  that also give selected items their ranks.
   An accepted zero contributes one to the count and zero to the sum.
 - The scan doubles the distance between lanes at each step. Each lane
   reads the previous step's sums. Adding the preceding pack's total
@@ -889,7 +1002,8 @@ the number of selected items.
   the written prefix.
 
 The caller supplies distinct, initialized output storage for at least
-one element per input. The functions reject short buffers before writing.
+one element per input. The functions reject short buffers before reading
+the first input or writing any output.
 An unaligned full-vector load requires a complete pack inside the borrowed
 span. A full scan store covers those same positions. For compaction the
 write position cannot exceed the first input position of the current
@@ -933,7 +1047,13 @@ For each program, source and package imports gave identical O3 binaries.
 
 ### How the T4 preserves positions
 
-The device client uses the same comparison and widening as the CPU.
+The device client uses `Int32` storage. It checks the strict upper bound,
+nonnegative readings capped at seven, and the same cap followed by a bit
+mask against independent scalar results. Kernel arguments carry one
+scalar or a fixed-size `Array` of operands. The kernel specializes on
+the operation and binds those operands inside each active thread.
+The T4 timings below cover the original upper-bound experiment.
+
 Each warp receives 32 adjacent positions. Every lane participates,
 with zero contributions beyond the active tail. A sum uses
 `warp.sum` and recursively reduces one total per warp.
@@ -945,8 +1065,10 @@ global total to all positions in the next group. Each level has a
 separate scratch range. Ordered launches keep the parent complete
 before any child reads it.
 
-Compaction applies the same scan to zeroes and ones. An accepted
-item with inclusive count `k` writes to `k - 1`. Each destination
+Compaction applies the same scan to zeroes and ones. This first pass
+only tests membership. The final pass repeats the test and projects
+each match once. An accepted item with inclusive count `k` writes
+to `k - 1`. Each destination
 has one writer, so the last pass preserves input order without atomics.
 This also gives a way to align independently filtered streams by
 accepted position. Each stream would need its own compaction.

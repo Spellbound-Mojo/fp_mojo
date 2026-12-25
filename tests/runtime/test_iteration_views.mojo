@@ -7,7 +7,7 @@ from fp.iteration import collect_list
 from fp.iteration._advance import _remaining_count
 from fp.iteration._views import (
     _IndexedView,
-    _IntSpan, _MapView, _Stride, _ZipView, _gather, _remaining_view, _repeat, _reverse, _slice,
+    _SpanView, _MapView, _Stride, _ZipView, _gather, _remaining_view, _repeat, _reverse, _slice,
 )
 
 
@@ -118,7 +118,7 @@ def duplicate_reads(ids: List[Int]) raises:
     assert_equal(log[], [3, 3, 1, -1])
 
     # One immutable owner may back both the data and the indices.
-    var alias = _gather(_IntSpan(Span(ids)), Span(ids))
+    var alias = _gather(_SpanView(Span(ids)), Span(ids))
     assert_equal(collect_list(alias^._cursor()), [0, 0, 2, 3])
 
 

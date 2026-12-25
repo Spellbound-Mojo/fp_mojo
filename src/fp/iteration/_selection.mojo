@@ -1,0 +1,233 @@
+"""Pure, lane-local comparisons and projections shared by host and device."""
+
+from std.math import min, max
+
+
+trait _LaneOp(Copyable, Deinitable):
+    """Preserve width and evaluate each lane independently.
+
+    Operations must be repeatable and free of observable effects. Predicates
+    must accept every input, including padding. Projections only need to be
+    defined on matches. Opt into speculation only when safe on every input.
+    Unary fixes the argument type when it is stored. Here each caller
+    chooses a width, even within one query. Check device support separately.
+    """
+    comptime Input: DType
+    comptime Output: DType
+    comptime Total: Bool = False
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        ...
+
+
+@fieldwise_init
+struct _Then[A: _LaneOp, B: _LaneOp](_LaneOp) where A.Output == B.Input:
+    """Apply the second operation to the result of the first at any width."""
+    comptime Input = Self.A.Input
+    comptime Output = Self.B.Output
+    comptime Total = Self.A.Total and Self.B.Total
+    var first: Self.A
+    var second: Self.B
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        # Mojo 1.3 needs these equal DTypes restated at SIMD boundaries.
+        # rebind enforces exact type equality without a numeric conversion.
+        return self.second(rebind[SIMD[Self.B.Input, w]](self.first(x)))
+
+
+@fieldwise_init
+struct _Less[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.lt(self.operand)
+
+
+@fieldwise_init
+struct _AtMost[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.le(self.operand)
+
+
+@fieldwise_init
+struct _Equal[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.eq(self.operand)
+
+
+@fieldwise_init
+struct _Unequal[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.ne(self.operand)
+
+
+@fieldwise_init
+struct _AtLeast[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.ge(self.operand)
+
+
+@fieldwise_init
+struct _Greater[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = DType.bool
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.gt(self.operand)
+
+
+@fieldwise_init
+struct _Keep[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = Self.Input
+    comptime Total = True
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x
+
+
+@fieldwise_init
+struct _Minimum[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = Self.Input
+    comptime Total = True
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return min(x, SIMD[Self.Input, w](self.operand))
+
+
+@fieldwise_init
+struct _Maximum[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = Self.Input
+    comptime Total = True
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return max(x, SIMD[Self.Input, w](self.operand))
+
+
+@fieldwise_init
+struct _BitAnd[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = Self.Input
+    comptime Total = True
+    var operand: Scalar[Self.Input]
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x & self.operand
+
+
+trait _SelectionRule(Copyable, Deinitable):
+    """Test and project independently of layout, with the same laws as _LaneOp."""
+    comptime dtype: DType
+    comptime TotalProjection: Bool = False
+
+    def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
+        ...
+
+    def project[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[Self.dtype, w]:
+        ...
+
+    @inline(.always)
+    def selected(self, x: Scalar[Self.dtype]) -> Optional[Scalar[Self.dtype]]:
+        if self.matches(x):
+            return Optional(self.project(x))
+        return None
+
+    @inline(.always)
+    def projected[w: SIMDLength](
+        self, x: SIMD[Self.dtype, w], mask: SIMD[DType.bool, w]
+    ) -> SIMD[Self.dtype, w]:
+        """Project a known mask. Give rejected and missing lanes zero weight."""
+        comptime if Self.TotalProjection and w > 1:
+            return mask.select(self.project(x), 0)
+        else:
+            if mask.reduce_and():
+                return self.project(x)
+            var result = SIMD[Self.dtype, w]()
+            comptime for lane in range(w):
+                if mask[lane]:
+                    result[lane] = self.project(x[lane])
+            return result
+
+    @inline(.always)
+    def contribution[rank: Bool, w: SIMDLength](
+        self, x: SIMD[Self.dtype, w], mask: SIMD[DType.bool, w]
+    ) -> SIMD[DType.int64, w]:
+        # A selected zero counts as one. Counting never invokes the projection.
+        comptime if rank:
+            return mask.cast[DType.int64]()
+        else:
+            return self.projected(x, mask).cast[DType.int64]()
+
+
+@inline(.always)
+def _check_selection_type[dtype: DType]():
+    comptime assert (
+        dtype == .int8 or dtype == .int16 or dtype == .int32
+        or dtype == .uint8 or dtype == .uint16 or dtype == .uint32
+    ), "selection requires 8-, 16- or 32-bit integers"
+
+
+struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
+    P.Output == DType.bool and P.Input == F.Input and P.Input == F.Output
+):
+    """Test and project the original input separately at the caller's width."""
+    comptime dtype = Self.P.Input
+    comptime TotalProjection = Self.F.Total
+    var predicate: Self.P
+    var projection: Self.F
+
+    def __init__(out self, var predicate: Self.P, var projection: Self.F):
+        _check_selection_type[Self.dtype]()
+        self.predicate = predicate^
+        self.projection = projection^
+
+    @inline(.always)
+    def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
+        return rebind[SIMD[DType.bool, w]](self.predicate(x))
+
+    @inline(.always)
+    def project[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[Self.dtype, w]:
+        var arg = rebind[SIMD[Self.F.Input, w]](x)
+        return rebind[SIMD[Self.dtype, w]](self.projection(arg))
+
+
+comptime _Below = _Rule[_Less[.int32], _Keep[.int32]]
+
+
+@inline(.always)
+def _below_rule(upper: Int32) -> _Below:
+    return _Below(_Less(upper), _Keep[.int32]())

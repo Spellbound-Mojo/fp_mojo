@@ -9,7 +9,7 @@ from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration._advance import _remaining_count
 from fp.iteration.runs import _reduce_runs
 from fp.iteration._segments import _AdjacentView, _RunHeads, _adjacent
-from fp.iteration._views import _IntSpan, _MapView
+from fp.iteration._views import _SpanView, _MapView
 from fp.iteration._terminal import _drive
 
 
@@ -38,12 +38,12 @@ def check(items: List[Int]) raises:
             sparse.append(None)
     for j in range(1, n):
         edges.append(edge(items[j - 1], items[j]))
-    var source = _IntSpan(Span(items))
+    var source = _SpanView(Span(items))
     var view = _AdjacentView[type_of(source), Int, edge](source^)
     assert_equal(len(view), len(edges))
     assert_true(not view.at(-1) and not view.at(len(view)))
     assert_equal(collect_list(view^._cursor()), edges)
-    var keys = _IntSpan(Span(items))
+    var keys = _SpanView(Span(items))
     var units = _MapView[type_of(keys), Tuple[Int, Int], counted](keys^)
     var heads = _RunHeads[Int, IntSumMonoid, type_of(units)](units^)
     assert_equal(collect_list(heads^._cursor()), sparse)

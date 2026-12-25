@@ -4,11 +4,16 @@ from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceContext
 from max.gpu.primitives import warp
 from layout import TileTensor, MutTileTensor, row_major
+from std.builtin.device_passable import DevicePassable
+from std.collections import Array
 from std.math import ceildiv
 from std.sys.info import is_gpu
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
-from fp.iteration._masked import _selected, _term
+from fp.iteration._masked import _check_length
+from fp.iteration._selection import (
+    _AtLeast, _Below, _BitAnd, _Minimum, _Rule, _SelectionRule, _Then, _below_rule,
+)
 from indexed_pairs import Limit
 from masked_inputs import Guard, Operation, Sample, Sentinel, shapes
 
@@ -24,16 +29,40 @@ comptime Work = MutTileTensor[DType.int64, type_of(Space), MutAnyOrigin]
 comptime Final = MutTileTensor[DType.int64, type_of(Result), MutAnyOrigin]
 
 
-def local_totals[op: Operation](
+# Kernel arguments retain their native device representation. Bind the
+# runtime operands to the shared operations inside the active thread.
+comptime Limits = Array[Int32, 2]
+comptime Settings = Array[Int32, 3]
+comptime Capped = _Rule[_AtLeast[.int32], _Minimum[.int32]]
+comptime CappedBits = _Rule[_AtLeast[.int32], _Then[_Minimum[.int32], _BitAnd[.int32]]]
+
+
+@inline(.always)
+def capped(limits: Limits) -> Capped:
+    return _Rule(_AtLeast(limits[0]), _Minimum(limits[1]))
+
+
+@inline(.always)
+def capped_bits(settings: Settings) -> CappedBits:
+    var project = _Then(_Minimum(settings[1]), _BitAnd(settings[2]))
+    return _Rule(_AtLeast(settings[0]), project^)
+
+
+def local_totals[
+    op: Operation, A: DevicePassable & Copyable & Deinitable,
+    R: _SelectionRule, bind: def(A) thin -> R,
+](
     inputs: Values, scratch: Work, answer: Final,
-    upper: Int32, count: Int32, source: Int32, previous: Int32, target: Int32,
+    args: A, count: Int32, source: Int32, previous: Int32, target: Int32,
 ):
     comptime assert is_gpu() and WARP_SIZE == 32
     var i = global_idx.x
     var x = Int64(0)
     if i < Int(count):
         if source < 0:
-            x = _term[op == .compact](inputs[i], upper)
+            var rule = bind(args)
+            var item = rebind[Scalar[R.dtype]](inputs[i])
+            x = rule.contribution[op == .compact](item, rule.matches(item))
         else:
             comptime if op == .total:
                 x = scratch[Int(source) + i]
@@ -61,9 +90,12 @@ def local_totals[op: Operation](
             answer[0] = x
 
 
-def distribute[op: Operation](
+def distribute[
+    op: Operation, A: DevicePassable & Copyable & Deinitable,
+    R: _SelectionRule, bind: def(A) thin -> R,
+](
     inputs: Values, scratch: Work, packed: Values, prefix: Prefixes,
-    upper: Int32, count: Int32, start: Int32,
+    args: A, count: Int32, start: Int32,
 ):
     comptime assert is_gpu() and op != .total
     var i = global_idx.x
@@ -78,15 +110,24 @@ def distribute[op: Operation](
             scratch[at] = value
         else:
             comptime if op == .compact:
-                var x = inputs[i]
-                if _selected(x, upper):
-                    packed[Int(value) - 1] = x
+                var item = rebind[Scalar[R.dtype]](inputs[i])
+                var result = bind(args).selected(item)
+                if result:
+                    packed[Int(value) - 1] = rebind[Int32](result.value())
             else:
                 prefix[i] = value
 
 
-def run[op: Operation](ctx: DeviceContext, data: Sample, name: String) raises:
+def run[
+    op: Operation, A: DevicePassable & Copyable & Deinitable,
+    R: _SelectionRule, bind: def(A) thin -> R,
+](
+    ctx: DeviceContext, data: Sample, name: String, args: A
+) raises:
+    comptime assert R.dtype == DType.int32
     var n = len(data.values)
+    comptime if op != .compact:
+        _check_length[R.dtype](Int64(n))
     if n == 0:
         assert_equal(data.count, 0)
         assert_equal(data.total, Int64(0))
@@ -120,9 +161,9 @@ def run[op: Operation](ctx: DeviceContext, data: Sample, name: String) raises:
         var groups = ceildiv(count, WARP_SIZE)
         var used = groups if op == .total else count
         assert_true(target + used <= Slots - Guard)
-        ctx.enqueue_function[local_totals[op]](
+        ctx.enqueue_function[local_totals[op, A, R, bind]](
             TileTensor(input, Data), TileTensor(scratch, Space), TileTensor(sum_out, Result),
-            data.upper, Int32(count), Int32(source), Int32(previous), Int32(target),
+            args, Int32(count), Int32(source), Int32(previous), Int32(target),
             grid_dim=groups, block_dim=WARP_SIZE,
         )
         comptime if op != .total:
@@ -137,9 +178,9 @@ def run[op: Operation](ctx: DeviceContext, data: Sample, name: String) raises:
     comptime if op != .total:
         while len(levels):
             var (start, length) = levels.pop()
-            ctx.enqueue_function[distribute[op]](
+            ctx.enqueue_function[distribute[op, A, R, bind]](
                 TileTensor(input, Data), TileTensor(scratch, Space), TileTensor(compact_out, Data),
-                TileTensor(scan_out, Data), data.upper, Int32(length), Int32(start),
+                TileTensor(scan_out, Data), args, Int32(length), Int32(start),
                 grid_dim=ceildiv(length, 128), block_dim=128,
             )
     ctx.synchronize()
@@ -174,10 +215,35 @@ def run[op: Operation](ctx: DeviceContext, data: Sample, name: String) raises:
         print(name, data.upper, data.count, copied - begin, end - copied, readable - end)
 
 
-def check(ctx: DeviceContext, data: Sample) raises:
-    run[.compact](ctx, data, "compact")
-    run[.total](ctx, data, "total")
-    run[.scan](ctx, data, "scan")
+def check[
+    A: DevicePassable & Copyable & Deinitable, R: _SelectionRule, bind: def(A) thin -> R,
+](ctx: DeviceContext, data: Sample, args: A) raises:
+    run[.compact, A, R, bind](ctx, data, "compact", args)
+    run[.total, A, R, bind](ctx, data, "total", args)
+    run[.scan, A, R, bind](ctx, data, "scan", args)
+
+
+def projected(ctx: DeviceContext, n: Int, bits: Bool) raises:
+    # Start with empty outputs and guards. Include accepted zeros, clipped
+    # maxima and rejections on both sides of warp boundaries.
+    var data = Sample(n, -128)
+    data.upper = 0
+    var inputs: List[Int32] = [-2147483648, 0, 3, 2147483647, -1]
+    for i in range(n):
+        var x = inputs[i % len(inputs)]
+        data.values[i] = x
+        if x >= 0:
+            var y = min(x, Int32(7))
+            if bits:
+                y &= Int32(5)
+            data.packed[data.count] = y
+            data.count += 1
+            data.total += Int64(y)
+        data.prefix[i] = data.total
+    if bits:
+        check[Settings, CappedBits, capped_bits](ctx, data, [data.upper, 7, 5])
+    else:
+        check[Limits, Capped, capped](ctx, data, [data.upper, 7])
 
 
 def main() raises:
@@ -186,7 +252,11 @@ def main() raises:
         raise Error("the masked experiment requires a GPU")
     print(ctx.device().get_name(), ctx.api())
     for spec in shapes():
-        check(ctx, Sample(spec[0], spec[1]))
+        var data = Sample(spec[0], spec[1])
+        check[Int32, _Below, _below_rule](ctx, data, data.upper)
+    for n in [0, 1, 2, 31, 32, 33, 1025, 32769, Limit - 1]:
+        projected(ctx, n, False)
+        projected(ctx, n, True)
     # Cross two warp boundaries with totals outside the signed 32-bit range.
     # A constant sequence gives an independent closed form for every prefix.
     var extremes: List[Int32] = [-2147483648, 2147483646]
@@ -198,5 +268,5 @@ def main() raises:
             data.packed[i] = value
             data.prefix[i] = Int64(value) * Int64(i + 1)
         data.total = Int64(value) * Int64(len(data.values))
-        check(ctx, data)
+        check[Int32, _Below, _below_rule](ctx, data, data.upper)
     print("masked device: ok")
