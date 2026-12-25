@@ -67,22 +67,135 @@ additional storage beyond its source and the retained key. The existing
 [Array storage rules](array-fusion.md#first-end-to-end-experiment)
 still apply when converting an owned source to a movable iterator.
 
-### Searching a contiguous suffix
+### Borrowed contiguous windows
 
-The private `_SpanCursor` in `fp.iteration._contiguous` borrows a
-`Span[Int, o]`. Its suffix retains the original element origin `o`.
+The private `_SpanCursor` in `fp.iteration._contiguous` accepts a
+borrowed `List`, `Array` or `Span` through Mojo's native conversion to
+`Span[T, o]`. The cursor keeps the original element origin `o`.
 The caller must keep both the storage and the values stable throughout
 traversal. A read-only span alone cannot prevent writes through the
-owner. The reader binds the origin where the span type is known.
-This avoids converting an element borrow to a borrow of the cursor.
+owner. Borrowing an array this way leaves its inline storage with the
+caller, even when the cursor moves.
+
+The [indexed Array reader](array-fusion.md#first-end-to-end-experiment)
+and the span cursor use the same element constraint. Copying an element
+and destroying the copy must both be trivial. A pointer retains its
+pointee origin. A `String` fails the constraint. The ordinary ordered
+path remains available for owned and move-only values.
+
+Each adapter consumes the current cursor and returns the same type.
+For example, start with `var cursor = _SpanCursor(data)` for the array
+`[9, 8, 7, 2, 3, 5, 6]` and pull the first item. The expression
+`cursor^._drop(1)._take(4)._slice(1, 3)` borrows the two slots containing
+`[2, 3]`. No intermediate list or chain of index calculations is needed.
+
+| Operation | Interval retained within the unread suffix of length `n` |
+|---|---|
+| `_take(k)` | The first `k` items, clamping the count to `0…n`. |
+| `_drop(k)` | Everything after the first `k` items, with the same clamping. |
+| `_slice(start, stop)` | The half-open interval `[start, stop)`. The shared indexed check requires `0 ≤ start ≤ stop ≤ n`. |
 
 `_suffix()` gives the entire unread span. Its length is the exact
 remaining count. Inspect the span before calling `_advance(n)`, which
 consumes exactly `n` items. Zero and the whole remaining length are
 valid. An invalid count returns `False` and leaves the cursor unchanged.
 
+Only a forward slice with unit stride preserves this layout. A reversed
+or strided view supports indexed reads. A filter may leave gaps, and a
+map may execute user code. The public `Iter` methods continue to use
+their native ordered adapters.
+
+The run benchmarks below predate the generic element type. On the same
+High-RAM AMD EPYC host, the integer loops compiled with Mojo 1.3.0
+at `-O3` retained the same instructions across all seven benchmark
+paths. The differences in the assembly were source locations used by
+error reporting. This comparison covers integer traversal only.
+
+### Queries on a borrowed window
+
+The private expression `_below[8](cursor^, upper)` consumes a borrowed
+`Int32` cursor and builds a [masked view](array-fusion.md#choosing-an-execution-path)
+of the unread window. It retains the original storage origin and checks
+the same input limit of 2³² elements. It stores just the span and bound.
+Each query reads the window anew and allocates no output buffer.
+
+For the window `[2, 3]` above and an exclusive upper bound of `3`,
+`find()` returns `Optional(Int32(2))`, `any()` returns `True` and
+`all()` returns `False`. The view's `count()` gives one match and
+`total()` gives the widened sum `Int64(2)`. The ordinary iterator
+`count` would consume both inputs and return two.
+
+All three searches use the same first-position test. For `find` and
+`any`, look for the first lane below the bound. For `all`, invert
+the comparison mask to locate the first rejection. No search loads
+the next pack after a decision. A short final pack fills missing lanes
+with the bound itself. When every real lane passes, the first padding
+lane has index `len(items)`, exactly the sentinel for no rejection.
+The empty window yields `None`, `False` and `True` respectively.
+
+Only the built-in comparison can inspect several values together.
+Passing a predicate to the ordinary iterator still visits values in
+order. It can update captures, stop early or raise a typed error.
+Even `StopIteration` raised by the predicate propagates to the caller.
+
+### When a wider comparison helps
+
+On one Intel Xeon core, a 16-lane search took 0.168 ms to rule out
+a match in 1,048,576 values. The native loop took 0.402 ms. The same
+comparison at width four took 0.595 ms. If the first value matched,
+the native loop took 35 ns and the 16-lane search took 64 ns. At that
+scale the timer and call overhead matter. Keep the choice explicit
+when the first match can be near the start.
+
+The table gives source medians in milliseconds over 36 trials per
+cell at `-O3`. The ordered column uses the public terminal with a
+captured bound on the same span cursor. The other columns compare a
+direct Mojo loop and the private view at three pack widths. The mixed
+input selects the 524,282 negative values.
+
+| Query and input | Native | Ordered | 4 lanes | 8 lanes | 16 lanes |
+|---|---:|---:|---:|---:|---:|
+| `find`, no match | 0.402 | 1.019 | 0.595 | 0.234 | 0.168 |
+| `find`, last item matches | 0.400 | 1.022 | 0.596 | 0.238 | 0.170 |
+| `any`, no match | 0.555 | 0.977 | 0.352 | 0.278 | 0.168 |
+| `all`, every item matches | 0.554 | 0.972 | 0.346 | 0.283 | 0.169 |
+| `all`, last item fails | 0.549 | 0.976 | 0.352 | 0.279 | 0.179 |
+| Match count, mixed | 0.797 | 0.769 | 0.627 | 0.257 | 0.252 |
+| Widened sum, mixed | 0.848 | 0.864 | 0.412 | 0.351 | 0.222 |
+
+The [individual trials](terminal-measurements.json) include width one,
+early exits and package results. Source and package produced identical
+assembly. Mojo reported eight native `Int32` lanes on this host. A pack
+width describes how many inputs the algorithm groups together, without
+requiring a single instruction of that width.
+
+To reproduce the source run on High-RAM Linux x86-64 Colab, use
+the locked Mojo 1.3.0 environment.
+
+```sh
+pixi run --locked mojo build --Werror -j 2 -O3 -I src \
+  -I tests/benchmarks -I experiments/iterator-fusion \
+  experiments/iterator-fusion/bench_contiguous_terminals.mojo -o /tmp/queries
+pixi run --locked taskset -c 3 /tmp/queries 1048576 12
+```
+
+For the package run, replace `-I src` with the directory containing
+`fp.mojoc` via `-I`. Run three pairs of processes, starting with the
+package in the second pair. Each process rotates the six implementations
+over 12 rounds and checks each result against the direct loop. The
+timed region includes view construction and excludes input generation,
+validation of the result and printing.
+
+### Searching a contiguous suffix
+
+The run search accepts only `Int` and binds its reader where the span
+origin is known. A window of `Int32` can instead pass its suffix to the
+[masked operations](array-fusion.md#choosing-an-execution-path) under their own arithmetic
+and storage requirements. Storage alone cannot authorize a comparison
+or a change in reduction order.
+
 The experiment feeds weighted keys into the same run reducer as
-`run_lengths`. For input `[4, 4, 4, 9, 9]`, the reducer sees
+`run_lengths`. For input `[4, 4, 4, 9, 9]`, the fixed search sends
 `(4, 1)`, `(4, 2)` and `(9, 1)` before it emits `(4, 3)`. Only
 continuations can be batched. Consuming both 9s at once would advance
 too far if the consumer stopped or raised after the first output.
@@ -96,7 +209,8 @@ before a consumer can do this safely.
 
 ### When batching helps
 
-Keep the contiguous search private. On the measured CPU, the eight-lane
+The initial experiment at `4638396` used a fixed search on every run.
+On the measured CPU, the eight-lane
 search took about half a millisecond for runs of 4,096 integers, a
 3.73× speedup over ordered traversal. For pairs it took 1.97× as long.
 The four-lane search won at length 16. Contiguous storage makes these
@@ -127,22 +241,98 @@ eight-lane search was 3.00× as fast as the stream with a precompiled
 package and 3.12× with source imports. Both builds used two 256-bit
 loads and one combined test for each complete eight-integer pack.
 
-The [measurements](contiguous-measurements.json) include the samples,
-checksums and input hashes for source and precompiled imports. On a
-High-RAM Linux x86-64 Colab CPU, use the locked Mojo 1.3.0 environment
-and run the source comparison with the following commands.
+The [original measurements](contiguous-measurements.json) include the samples,
+checksums and input hashes for source and precompiled imports.
+
+### Adaptive run search
+
+The private driver starts by taking one key. It checks the unread
+suffix for a continuation of that key. Only a matching first integer
+allows the SIMD search to begin. The driver then schedules the next
+check based on how many additional keys matched.
+
+| Continuation length | Scalar pulls before the next check |
+|---|---|
+| At least one vector width | One, to get the next run's first key. |
+| Fewer than one vector width, including zero | Four vector widths plus one, or 17 pulls for four lanes and 33 for eight. |
+
+The longer interval spreads the cost of a failed check over several
+pulls. Its odd length changes the check position within repeated
+power-of-two runs. For example, a check every 32 items could land
+between runs of length 16 indefinitely. A stride of 33 moves it one
+position farther into the run on each miss. The interval is a tuning
+choice. Correctness depends only on consuming a verified prefix.
+
+Both policies use the same prefix search and run reducer. The fixed
+policy always schedules one scalar pull. The driver records the key
+and number of pulls left before calling the consumer, so a stop or
+typed error can leave a check due immediately. Resuming performs that
+check even when the countdown is zero.
+
+### Choosing a search policy
+
+Keep the adaptive policy private. On pairs, the adaptive eight-lane
+search beat the native loop but took 13% longer than the stream.
+For runs of 4,096 it matched fixed SIMD closely. Its clearest benefit
+came when the input changed character. Switching between pairs and
+long runs every 1,024 items took 0.600 ms with adaptive eight-lane
+search, 0.742 ms with fixed eight-lane search and 0.921 ms with the stream.
+
+The table gives source medians in milliseconds for 1,048,576 integers
+on one AMD EPYC 7B12 core. Each median covers 35 trials. The two
+half-and-half inputs switch once between pairs and runs of 257.
+The alternating input switches every 1,024 items, starting with pairs.
+All seven consumers use the same input and checksum.
+
+| Run length or pattern | Native | Stream | Fixed 4 | Adaptive 4 | Fixed 8 | Adaptive 8 |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 | 1.190 | 0.977 | 1.344 | 1.160 | 1.330 | 1.145 |
+| 2 | 1.183 | 0.824 | 1.322 | 0.978 | 1.319 | 0.934 |
+| 7 | 1.189 | 0.941 | 0.524 | 0.709 | 0.737 | 0.790 |
+| 9 | 1.182 | 0.951 | 0.517 | 0.661 | 0.682 | 0.849 |
+| 16 | 1.183 | 1.028 | 0.306 | 0.412 | 0.399 | 0.495 |
+| 33 | 1.184 | 1.006 | 0.242 | 0.264 | 0.264 | 0.288 |
+| 64 | 1.191 | 1.088 | 0.203 | 0.218 | 0.210 | 0.208 |
+| 257 | 1.181 | 1.010 | 0.215 | 0.228 | 0.180 | 0.193 |
+| 4,096 | 1.180 | 0.986 | 0.189 | 0.187 | 0.183 | 0.177 |
+| Irregular | 1.186 | 1.168 | 0.476 | 0.549 | 0.499 | 0.607 |
+| Pairs then 257 | 1.180 | 0.916 | 0.766 | 0.599 | 0.759 | 0.606 |
+| 257 then pairs | 1.184 | 0.915 | 0.768 | 0.600 | 0.751 | 0.569 |
+| Alternating blocks | 1.183 | 0.921 | 0.769 | 0.627 | 0.742 | 0.600 |
+
+The [adaptive measurements](adaptive-measurements.json) include raw
+times, package results, the scalar batching control and a rerun of
+`4638396` on the same CPU. Use the columns within the table to compare
+policies. The fixed and adaptive searches share a new resumable driver.
+For pairs, the original fixed eight-lane implementation took 2.488 ms.
+The new fixed driver took 1.319 ms before adaptation reduced that to
+0.934 ms.
+
+Absolute times can also change with the benchmark executable. For
+runs of 4,096 the original stream control took 0.661 ms on this host,
+compared with 0.986 ms in the expanded benchmark. Its optimized loop
+had the same instructions in both builds. These measurements support
+explicit selection for a known workload. They do not establish a
+portable threshold for automatic dispatch.
+
+### Reproducing the run benchmarks
+
+On a High-RAM Linux x86-64 Colab CPU, use the locked Mojo 1.3.0
+environment and run the source comparison with the following commands.
 
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src \
   -I tests/benchmarks -I experiments/iterator-fusion \
   experiments/iterator-fusion/bench_contiguous.mojo -o /tmp/bench_contiguous
-pixi run --locked taskset -c 3 /tmp/bench_contiguous 1048576 5
+pixi run --locked taskset -c 3 /tmp/bench_contiguous 1048576 7
 ```
 
 For the package comparison, replace `-I src` with the include directory
 containing `fp.mojoc`. Run each executable five times, alternating
-which runs first. Each process rotates the five consumers and checks
-every result against the native loop.
+which runs first. Each process rotates seven consumers and checks
+every result against the native loop. Widths `-4` and `-8` select
+adaptive search. To repeat the original five-consumer comparison,
+use the source and benchmark at `4638396` with five rounds per process.
 
 ## Method chains
 

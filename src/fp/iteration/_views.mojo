@@ -225,12 +225,16 @@ def _slice_unchecked[V: _IndexedView](
     return _Reindexed(source^, _Stride(start, count, step))
 
 
+def _check_slice(length: Int, start: Int, stop: Int, step: Int) raises:
+    # Strict half-open bounds. Every valid index * step is below stop - start.
+    if start < 0 or stop < start or stop > length or step <= 0:
+        raise Error("invalid indexed slice")
+
+
 def _slice[V: _IndexedView](
     var source: V, start: Int, stop: Int, step: Int = 1
 ) raises -> _Reindexed[V, _Stride]:
-    # Strict half-open bounds. Every valid index * step is below stop - start.
-    if start < 0 or stop < start or stop > len(source) or step <= 0:
-        raise Error("invalid indexed slice")
+    _check_slice(len(source), start, stop, step)
     return _slice_unchecked(source^, start, stop, step)
 
 

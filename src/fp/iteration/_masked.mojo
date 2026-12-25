@@ -38,7 +38,13 @@ def _prefix[gap: Int, w: SIMDLength](
         return x
 
 
-struct _Masked[w: SIMDLength, o: ImmOrigin](_IndexedView):
+def _lane_sum[w: SIMDLength, V: _IndexedView](
+    view: V
+) -> Int64 where V.Element == SIMD[DType.int64, w]:
+    return _indexed_combine[SIMDSumMonoid[DType.int64, w]](view).reduce_add()
+
+
+struct _Masked[w: SIMDLength, o: ImmOrigin](_IndexedView, Copyable):
     """Each position contributes one pack. The final pack may contain zero padding."""
     comptime Element = SIMD[DType.int64, Self.w]
     var items: Span[Int32, Self.o]
@@ -75,7 +81,36 @@ struct _Masked[w: SIMDLength, o: ImmOrigin](_IndexedView):
         return _term[False](self._values(index), self.upper)
 
     def total(self) -> Int64:
-        return _indexed_combine[SIMDSumMonoid[DType.int64, Self.w]](self).reduce_add()
+        return _lane_sum[Self.w](self)
+
+    def count(self) -> Int:
+        """Count selected inputs using the same unit weights as compaction ranks."""
+        return Int(_lane_sum[Self.w](_Ranks(self.copy())))
+
+    def _first[accepted: Bool](self) -> Int:
+        # A partial pack is padded with failures. If all real inputs pass,
+        # the first failing lane is exactly the end sentinel.
+        for i in range(len(self)):
+            var mask = _selected(self._values(i), self.upper)
+            comptime if not accepted:
+                mask = ~mask
+            if mask.reduce_or():
+                comptime for lane in range(Self.w):
+                    if mask[lane]:
+                        return i * Self.w + lane
+        return len(self.items)
+
+    def find(self) -> Optional[Int32]:
+        var index = self._first[True]()
+        if index == len(self.items):
+            return None
+        return Optional(self.items[index])
+
+    def any(self) -> Bool:
+        return self._first[True]() < len(self.items)
+
+    def all(self) -> Bool:
+        return self._first[False]() == len(self.items)
 
     def _require_space(self, size: Int) raises:
         if size < len(self.items):
@@ -115,6 +150,20 @@ struct _Masked[w: SIMDLength, o: ImmOrigin](_IndexedView):
                         output[count] = x[lane]
                         count += 1
         return count
+
+
+@fieldwise_init
+struct _Ranks[w: SIMDLength, o: ImmOrigin](_IndexedView):
+    """Project the same validated borrow to unit contributions for each match."""
+    comptime Element = SIMD[DType.int64, Self.w]
+    var source: _Masked[Self.w, Self.o]
+
+    def __len__(self) -> Int:
+        return len(self.source)
+
+    @inline(.always)
+    def _read(self, index: Int) -> Self.Element:
+        return _term[True](self.source._values(index), self.source.upper)
 
 
 def _masked[w: SIMDLength, o: ImmOrigin](

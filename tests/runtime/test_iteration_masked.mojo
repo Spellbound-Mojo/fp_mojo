@@ -1,6 +1,7 @@
 """Widths, signed contributions, exact tails and output ownership."""
 
 from std.testing import assert_equal, assert_true
+from fp.iteration._contiguous import _SpanCursor, _below
 from fp.iteration._masked import _masked, _term
 
 
@@ -11,10 +12,13 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
     var k = selected.compact(values)
     var last = selected.scan(prefix)
     var n = 0
+    var first = Optional[Int32]()
     var total = Int64(0)
     for i in range(len(items)):
         var x = items[i]
         if x < upper:
+            if n == 0:
+                first = Optional(x)
             assert_equal(values[n], x)
             n += 1
             total += Int64(x)
@@ -23,6 +27,12 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
     assert_equal(k, n)
     assert_equal(last, total)
     assert_equal(selected.total(), total)
+    var window = _below[w](_SpanCursor(items), upper)
+    assert_equal(window.find(), first)
+    assert_equal(window.any(), n != 0)
+    assert_equal(window.all(), n == len(items))
+    assert_equal(window.count(), n)
+    assert_equal(window.total(), total)
     for i in range(n, len(values)):
         assert_equal(values[i], Int32(91))
     for i in range(len(items), len(prefix)):

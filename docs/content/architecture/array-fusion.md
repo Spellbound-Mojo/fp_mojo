@@ -832,11 +832,15 @@ pixi run --locked -e device /tmp/segments_gpu
 
 ## Choosing an execution path
 
-Consider `[3, -2, 4, 1]` and the predicate `x < 4`. You can consume
-that selection in three ways.
+Consider `[3, -2, 4, 1]` and the predicate `x < 4`. The output you
+need determines how much of the selection you have to compute.
 
 | Operation | Result | Output storage |
 |---|---|---|
+| First match | `3` | One `Optional[Int32]` |
+| Any match | `True` | One `Bool` |
+| All match | `False` | One `Bool` |
+| Match count | `3` | One `Int` |
 | Stable compaction | `[3, -2, 1]` | The selected prefix of an `Int32` buffer, plus its length |
 | Masked sum | `2` | One `Int64` |
 | Inclusive masked scan | `[3, 1, 1, 2]` | One `Int64` per input, plus the final sum |
@@ -870,8 +874,13 @@ missing lanes with the upper bound, which fails the strict comparison
 even at the limits of `Int32`. The number of packs says nothing about
 the number of selected items.
 
-- The sum delegates to `_indexed_combine` and `SIMDSumMonoid` and
-  reduces the lanes once at the end.
+- The [contiguous queries](iteration.md#queries-on-a-borrowed-window)
+  stop at the first pack that decides the answer. Only the comparison
+  inside that pack can look past the decisive lane.
+- The sum and match count delegate to `_indexed_combine` and
+  `SIMDSumMonoid` and reduce the lanes once at the end. Counting uses
+  the unit contributions that also give selected items their ranks.
+  An accepted zero contributes one to the count and zero to the sum.
 - The scan doubles the distance between lanes at each step. Each lane
   reads the previous step's sums. Adding the preceding pack's total
   produces global prefixes. Zero padding preserves the final carry.

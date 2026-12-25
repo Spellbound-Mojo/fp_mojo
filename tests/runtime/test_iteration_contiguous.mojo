@@ -9,11 +9,11 @@ from fp.iteration._contiguous import _ContiguousCursor, _SpanCursor, _contiguous
 from fp.iteration._terminal import _drive
 
 
-def check[w: SIMDLength](items: Span[Int, _], skip: Int) raises:
+def check[w: SIMDLength, adaptive: Bool = False](items: Span[Int, _], skip: Int) raises:
     var source = _SpanCursor(items)
     assert_true(source._advance(skip))
     var baseline = run_lengths(_SpanCursor(items[skip:]))
-    var runs = _contiguous_runs[w](source^)
+    var runs = _contiguous_runs[w, adaptive=adaptive](source^)
     var advanced = skip
     while advanced < len(items):
         var expected = next(baseline)
@@ -49,12 +49,12 @@ def positions() raises:
     assert_equal(stream^.run_lengths().to_list(), [(9, 1), (5, 2), (7, 1)])
 
 
-def interrupted() raises:
+def interrupted[adaptive: Bool]() raises:
     var values = List[Int](length=33, fill=8)
     values.append(7)
     values.append(7)
     values.append(3)
-    var runs = _contiguous_runs[8](_SpanCursor(Span(values)))
+    var runs = _contiguous_runs[8, adaptive=adaptive](_SpanCursor(Span(values)))
     var seen = List[Int]()
     def stop(var pair: Tuple[Int, Int]) raises Int {ref seen} -> Bool:
         seen.append(pair[0])
@@ -74,9 +74,43 @@ def interrupted() raises:
     i4_done(runs)
 
 
+def probe_boundaries() raises:
+    # A miss after key 0 schedules the next eight-lane check after key 33.
+    var items = List[Int]()
+    for i in range(34):
+        items.append(i)
+    for _ in range(24):
+        items.append(33)
+    for _ in range(12):
+        items.append(34)
+    items.append(35)
+    var runs = _contiguous_runs[8, adaptive=True](_SpanCursor(Span(items)))
+    for i in range(33):
+        assert_equal(next(runs), (i, 1))
+    # Key 33 is already buffered. Resume directly at a scheduled check.
+    assert_equal(_remaining_count(runs.source.source), Optional(37))
+    assert_equal(collect_list(runs^), [(33, 25), (34, 12), (35, 1)])
+
+    # Check the weights as well as the final pairs. A scalar-only path
+    # produces the same pairs but never batches the two continuations.
+    var probe = _contiguous_runs[8, adaptive=True](_SpanCursor(Span(items)))
+    for i in range(34):
+        assert_equal(next(probe.source), (i, 1))
+    assert_equal(next(probe.source), (33, 24))
+    assert_equal(next(probe.source), (34, 1))
+    assert_equal(next(probe.source), (34, 11))
+    assert_equal(next(probe.source), (35, 1))
+    i4_done(probe.source)
+    for skip in range(len(items) + 1):
+        check[4, True](Span(items), skip)
+        check[8, True](Span(items), skip)
+
+
 def main() raises:
     positions()
-    interrupted()
+    interrupted[False]()
+    interrupted[True]()
+    probe_boundaries()
     for n in range(8):
         for bits in range(1 << n):
             var data = List[Int]()
@@ -86,6 +120,8 @@ def main() raises:
                 check[1](Span(data), skip)
                 check[4](Span(data), skip)
                 check[8](Span(data), skip)
+                check[4, True](Span(data), skip)
+                check[8, True](Span(data), skip)
     for n in range(1, 68):
         var extremes = List[Int](length=n, fill=Int.min)
         extremes.append(Int.max)
@@ -95,3 +131,5 @@ def main() raises:
             check[1](Span(extremes), skip)
             check[4](Span(extremes), skip)
             check[8](Span(extremes), skip)
+            check[4, True](Span(extremes), skip)
+            check[8, True](Span(extremes), skip)
