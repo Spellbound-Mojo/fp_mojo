@@ -1,6 +1,7 @@
 """Pure, lane-local comparisons and projections shared by host and device."""
 
 from std.math import min, max
+from ._properties import _FactInteger, _IntFacts, _SelectionInteger, _as_int
 
 
 trait _LaneOp(Copyable, Deinitable):
@@ -9,12 +10,22 @@ trait _LaneOp(Copyable, Deinitable):
     Operations must be repeatable and free of observable effects. Predicates
     must accept every input, including padding. Projections only need to be
     defined on matches. Opt into speculation only when safe on every input.
+    Totality alone proves no order or bounds. Transfer methods must cover
+    every possible input in the supplied interval, even for loose bounds.
     Unary fixes the argument type when it is stored. Here each caller
     chooses a width, even within one query. Check device support separately.
     """
     comptime Input: DType
     comptime Output: DType
     comptime Total: Bool = False
+
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        """Enclose every integer result without calling the operation."""
+        return _IntFacts.unknown()
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        """Prove the predicate always passes or always fails, or decline."""
+        return None
 
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         ...
@@ -29,6 +40,22 @@ struct _Then[A: _LaneOp, B: _LaneOp](_LaneOp) where A.Output == B.Input:
     var first: Self.A
     var second: Self.B
 
+    # A composed operation may pass through a noninteger type. Stop the
+    # proof there without constraining execution of the actual operation.
+    comptime _IntegerLink = _FactInteger[Scalar[Self.A.Output]]
+
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        comptime if Self._IntegerLink:
+            return self.second._transfer(self.first._transfer(source))
+        else:
+            return _IntFacts.unknown()
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        comptime if Self._IntegerLink:
+            return self.second._uniform(self.first._transfer(source))
+        else:
+            return None
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         # Mojo 1.3 needs these equal DTypes restated at SIMD boundaries.
@@ -36,11 +63,22 @@ struct _Then[A: _LaneOp, B: _LaneOp](_LaneOp) where A.Output == B.Input:
         return self.second(rebind[SIMD[Self.B.Input, w]](self.first(x)))
 
 
+def _agree(left: Bool, right: Bool) -> Optional[Bool]:
+    # Only monotone comparisons are determined by their two endpoints.
+    if left == right:
+        return Optional(left)
+    return None
+
+
 @fieldwise_init
 struct _Less[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        var key = _as_int(self.operand)
+        return _agree(source.lower < key, source.upper < key)
 
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
@@ -53,6 +91,10 @@ struct _AtMost[dtype: DType](_LaneOp):
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
 
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        var key = _as_int(self.operand)
+        return _agree(source.lower <= key, source.upper <= key)
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x.le(self.operand)
@@ -63,6 +105,9 @@ struct _Equal[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        return source.equal_to(_as_int(self.operand))
 
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
@@ -75,6 +120,12 @@ struct _Unequal[dtype: DType](_LaneOp):
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
 
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        var equal = source.equal_to(_as_int(self.operand))
+        if equal:
+            return Optional(not equal.value())
+        return None
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x.ne(self.operand)
@@ -85,6 +136,10 @@ struct _AtLeast[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        var key = _as_int(self.operand)
+        return _agree(source.lower >= key, source.upper >= key)
 
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
@@ -97,6 +152,10 @@ struct _Greater[dtype: DType](_LaneOp):
     comptime Output = DType.bool
     var operand: Scalar[Self.Input]
 
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        var key = _as_int(self.operand)
+        return _agree(source.lower > key, source.upper > key)
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x.gt(self.operand)
@@ -107,6 +166,9 @@ struct _Keep[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = Self.Input
     comptime Total = True
+
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return source.copy()
 
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
@@ -120,6 +182,9 @@ struct _Minimum[dtype: DType](_LaneOp):
     comptime Total = True
     var operand: Scalar[Self.Input]
 
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return source.clamped(Int.min, _as_int(self.operand))
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return min(x, SIMD[Self.Input, w](self.operand))
@@ -131,6 +196,9 @@ struct _Maximum[dtype: DType](_LaneOp):
     comptime Output = Self.Input
     comptime Total = True
     var operand: Scalar[Self.Input]
+
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return source.clamped(_as_int(self.operand), Int.max)
 
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
@@ -144,6 +212,14 @@ struct _BitAnd[dtype: DType](_LaneOp):
     comptime Total = True
     var operand: Scalar[Self.Input]
 
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        # Clearing bits can reverse order and merge values. A mask with
+        # a clear sign bit still proves a nonnegative upper bound.
+        var mask = _as_int(self.operand)
+        if mask >= 0:
+            return _IntFacts(.unknown, False, 0, mask)
+        return _IntFacts.unknown()
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x & self.operand
@@ -153,6 +229,9 @@ trait _SelectionRule(Copyable, Deinitable):
     """Test and project independently of layout, with the same laws as _LaneOp."""
     comptime dtype: DType
     comptime TotalProjection: Bool = False
+
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        return None
 
     def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
         ...
@@ -182,23 +261,10 @@ trait _SelectionRule(Copyable, Deinitable):
                     result[lane] = self.project(x[lane])
             return result
 
-    @inline(.always)
-    def contribution[rank: Bool, w: SIMDLength](
-        self, x: SIMD[Self.dtype, w], mask: SIMD[DType.bool, w]
-    ) -> SIMD[DType.int64, w]:
-        # A selected zero counts as one. Counting never invokes the projection.
-        comptime if rank:
-            return mask.cast[DType.int64]()
-        else:
-            return self.projected(x, mask).cast[DType.int64]()
-
 
 @inline(.always)
 def _check_selection_type[dtype: DType]():
-    comptime assert (
-        dtype == .int8 or dtype == .int16 or dtype == .int32
-        or dtype == .uint8 or dtype == .uint16 or dtype == .uint32
-    ), "selection requires 8-, 16- or 32-bit integers"
+    comptime assert _SelectionInteger[Scalar[dtype]], "selection requires 8-, 16- or 32-bit integers"
 
 
 struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
@@ -215,6 +281,11 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
         self.predicate = predicate^
         self.projection = projection^
 
+    def _uniform(self, source: _IntFacts) -> Optional[Bool]:
+        # Only the predicate determines membership, even when the
+        # projection would move a value across the comparison threshold.
+        return self.predicate._uniform(source)
+
     @inline(.always)
     def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
         return rebind[SIMD[DType.bool, w]](self.predicate(x))
@@ -225,9 +296,9 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
         return rebind[SIMD[Self.dtype, w]](self.projection(arg))
 
 
-comptime _Below = _Rule[_Less[.int32], _Keep[.int32]]
-
-
 @inline(.always)
-def _below_rule(upper: Int32) -> _Below:
-    return _Below(_Less(upper), _Keep[.int32]())
+def _matching[P: _LaneOp](var predicate: P) -> _Rule[P, _Keep[P.Input]] where (
+    P.Output == DType.bool
+):
+    """Keep matching values in the predicate's original input type."""
+    return _Rule(predicate^, _Keep[P.Input]())

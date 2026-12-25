@@ -8,7 +8,8 @@ from std.math import ceildiv
 from std.sys.info import is_gpu
 from std.testing import assert_equal
 from std.time import perf_counter_ns
-from fp.iteration._views import _IndexedView, _Reindexed
+from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed
 from indexed_transforms import check_pattern, pattern, picks
 from indexed_pairs import window, Limit, cases, check_host, indexed_sum
 

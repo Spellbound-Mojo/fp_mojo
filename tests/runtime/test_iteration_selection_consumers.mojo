@@ -3,9 +3,10 @@
 from std.memory import ArcPointer
 from std.os import abort
 from std.testing import assert_equal, assert_true
-from fp.iteration._masked import _Masked, _packed, _scalar
-from fp.iteration._selection import _Greater, _Keep, _LaneOp, _Minimum, _Rule, _Then
 from fp.iteration._sources import _IndexedView, _SpanView
+from fp.iteration._masked import _packed, _scalar
+from fp.iteration._queries import _Query, _SelectionStrategy
+from fp.iteration._selection import _Greater, _Keep, _LaneOp, _Minimum, _Rule, _Then
 from fp.iteration._views import _select
 
 
@@ -54,10 +55,12 @@ def expect(trace: Trace, expected: List[Int]) raises:
 comptime Rule = _Rule[_Greater[.int32], _Then[Divide, _Minimum[.int32]]]
 
 
-def check(query: _Masked[_, _, Rule, _], calls: Trace, reads: Trace) raises:
+def check[S: _SelectionStrategy](query: _Query[S], calls: Trace, reads: Trace) raises:
+    comptime assert S.Rule == Rule and S.Rule.dtype == DType.int32
+    comptime Item = Scalar[S.Rule.dtype]
     # Only the scalar source records individual reads. The packed source
     # reads a span, but both must obey the same projection contract.
-    comptime observed = type_of(query).V == Readings
+    comptime observed = S.Source == Readings
     var full: List[Int] = [0, 1, 2, 3, 4, 5, 6, 7, 8]
     assert_equal(query.count(), 7)
     comptime if observed:
@@ -69,7 +72,7 @@ def check(query: _Masked[_, _, Rule, _], calls: Trace, reads: Trace) raises:
     comptime if observed:
         expect(reads, [0])
     expect(calls, [])
-    assert_equal(query.find(), Optional(Int32(30)))
+    assert_equal(query.find(), Optional(Item(30)))
     comptime if observed:
         expect(reads, [0, 1, 2])
     expect(calls, [2])
@@ -84,7 +87,7 @@ def check(query: _Masked[_, _, Rule, _], calls: Trace, reads: Trace) raises:
     expect(calls, accepted)
     comptime if observed:
         expect(reads, full)
-    var output = List[Int32](length=10, fill=92)
+    var output = List[Item](length=10, fill=92)
     assert_equal(query.compact(output), 7)
     assert_equal(output, [30, 20, 60, 30, 20, 15, 12, 92, 92, 92])
     expect(calls, accepted)

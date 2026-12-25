@@ -3,8 +3,9 @@
 from std.builtin.rebind import rebind_var
 from fp._internal.loops import _indexed
 from fp.algebra.protocols import Monoid
-from ._properties import _Order
-from ._views import _IndexedView, _facts, _int_at
+from ._sources import _IndexedView
+from ._properties import _FactInteger, _Order
+from ._views import _facts, _int_at
 from .terminals import _CountAccepted
 
 
@@ -27,7 +28,7 @@ def _indexed_combine[M: Monoid, V: _IndexedView](
 
 def _edge[after: Bool, V: _IndexedView](
     view: V, key: Int, descending: Bool, var low: Int
-) -> Int where V.Element == Int:
+) -> Int where _FactInteger[V.Element]:
     # Find either edge of a contiguous equal range. Do not negate keys or
     # form key + 1, which would lose one of the native Int endpoints.
     var high = len(view)
@@ -42,13 +43,14 @@ def _edge[after: Bool, V: _IndexedView](
     return low
 
 
-def _count_equal[V: _IndexedView](view: V, key: Int) -> Int where V.Element == Int:
-    """Count a native integer in a stable view without invoking a user predicate."""
-    var proof = _facts(view)
-    if len(view) == 0 or key < proof.lower or key > proof.upper:
+def _count_equal[V: _IndexedView](view: V, key: Int) -> Int where _FactInteger[V.Element]:
+    """Count an integer in a stable view without invoking a user predicate."""
+    if len(view) == 0:
         return 0
-    if proof.lower == proof.upper:
-        return len(view)
+    var proof = _facts(view)
+    var uniform = proof.equal_to(key)
+    if uniform:
+        return len(view) if uniform.value() else 0
     if proof.order != .unknown:
         var descending = proof.order == .descending
         var first = _edge[False](view, key, descending, 0)

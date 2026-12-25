@@ -1,12 +1,15 @@
 """Widths, signed contributions, exact tails and output ownership."""
 
 from std.testing import assert_equal, assert_true
-from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _below, _masked
+from fp.iteration._sources import _SpanCursor, _SpanView
+from fp.iteration._masked import _packed
+from fp.iteration._queries import _contribution
+from fp.iteration._selection import _Less, _matching
+from fp.iteration._views import _remaining_view, _select
 
 
 def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
-    var selected = _masked[w](items, upper)
+    var selected = _packed[w](_select(_SpanView(items), _matching(_Less(upper))))
     var values = List[Int32](length=len(items) + 3, fill=91)
     var prefix = List[Int64](length=len(items) + 3, fill=92)
     var k = selected.compact(values)
@@ -24,11 +27,11 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
             n += 1
             total += Int64(x)
         assert_equal(prefix[i], total)
-        assert_equal(rule.contribution[True](x, rule.matches(x)), Int64(x < upper))
+        assert_equal(_contribution[True](rule, x, rule.matches(x)), Int64(x < upper))
     assert_equal(k, n)
     assert_equal(last, total)
     assert_equal(selected.total(), total)
-    var window = _below[w](_SpanCursor(items), upper)
+    var window = _packed[w](_select(_remaining_view(_SpanCursor(items)), rule.copy()))
     assert_equal(window.find(), first)
     assert_equal(window.any(), n != 0)
     assert_equal(window.all(), n == len(items))
@@ -38,17 +41,23 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
         assert_equal(values[i], Int32(91))
     for i in range(len(items), len(prefix)):
         assert_equal(prefix[i], Int64(92))
-    var weights = selected._weights[False]()
-    assert_true(not weights.at(-1) and not weights.at(len(selected)))
+    var weights = type_of(selected).S.weights[False](selected.positions)
+    assert_equal(len(weights), (len(items) + w - 1) // w)
+    assert_true(not weights.at(-1) and not weights.at(len(weights)))
+    var full = type_of(selected).S.weights[False, True](selected.positions)
+    assert_equal(len(full), len(items) // w)
+    assert_true(not full.at(-1) and not full.at(len(full)))
+    for i in range(len(full)):
+        assert_equal(full[i], weights[i])
     if len(items) % w:
-        var tail = weights[len(selected) - 1]
+        var tail = weights[len(weights) - 1]
         for lane in range(len(items) % w, w):
             assert_equal(tail[lane], Int64(0))
 
 
 def short_output() raises:
     var items: List[Int32] = [-4, 2, 3, 4]
-    var selected = _masked[4](Span(items), 9)
+    var selected = _packed[4](_select(_SpanView(Span(items)), _matching(_Less(Int32(9)))))
     var prefix: List[Int64] = [8, 7, 6]
     var packed: List[Int32] = [5, 4, 3]
     var original_prefix = prefix.copy()

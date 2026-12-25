@@ -4,10 +4,10 @@ from std.iter import next
 from std.memory import ArcPointer, OwnedPointer
 from std.testing import assert_equal, assert_true
 from fp.iteration import collect_list
+from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration._views import (
-    _IndexedView,
-    _SpanView, _MapView, _Stride, _ZipView, _gather, _remaining_view, _repeat, _reverse, _slice,
+    _MapView, _Stride, _ZipView, _gather, _remaining_view, _repeat, _reverse, _slice,
 )
 
 

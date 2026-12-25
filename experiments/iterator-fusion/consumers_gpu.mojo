@@ -5,19 +5,21 @@ from max.gpu.host import DeviceContext
 from max.gpu.primitives import warp
 from layout import TileTensor, MutTileTensor, row_major
 from std.collections import Array
-from std.math import ceildiv
 from std.sys.info import is_gpu
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from indexed_consumers import Summary, check, observe, workloads
 from indexed_pairs import Limit, window
+from fp.iteration._warp_plan import WarpPlan
 
 
 # Device transport only. Count zero identifies the empty product, so no key
 # or position needs to be reserved as a sentinel.
 comptime Width = 6
 comptime Words = Array[Int64, Width]
-comptime Rows = 2 * (Limit // WARP_SIZE) + 1
+comptime Plan = WarpPlan[WARP_SIZE, Limit, False]
+# Include the final answer in the capacity check and one more guard row.
+comptime Rows = Plan(Limit).rows + 2
 comptime Layout = row_major[Rows * Width]()
 comptime Output = row_major[2 * Width]()
 
@@ -93,24 +95,17 @@ def main() raises:
         storage.enqueue_fill(sentinel)
         final_rows.enqueue_fill(sentinel)
         ctx.synchronize()
-        var source = -1
-        var target = 0
-        var count = n
+        assert_true(0 < n <= Limit)
+        var plan = Plan(n)
         var begin = perf_counter_ns()
-        while True:
-            # One stream orders launches. Each level writes fresh rows after
-            # its entire input region, leaving the final guard row untouched.
-            var blocks = ceildiv(count, WARP_SIZE)
-            assert_true(target + blocks < Rows)
+        for i in range(len(plan)):
+            ref level = plan.levels[i]
+            assert_true(level.target + level.groups < Rows)
             ctx.enqueue_function[reduce_groups](
-                scratch, answer, Int64(values.left.start), Int64(values.right.start), Int32(count),
-                Int32(source), Int32(target), grid_dim=blocks, block_dim=WARP_SIZE,
+                scratch, answer, Int64(values.left.start), Int64(values.right.start),
+                Int32(level.count), Int32(level.source), Int32(level.target),
+                grid_dim=level.groups, block_dim=WARP_SIZE,
             )
-            source = target
-            target += blocks
-            count = blocks
-            if count == 1:
-                break
         ctx.synchronize()
         var end = perf_counter_ns()
         # Read back only the final row and its guard, independent of input size.
@@ -121,10 +116,10 @@ def main() raises:
             for k in range(Width):
                 assert_equal(result[k], wanted[k])
                 assert_equal(result[Width + k], sentinel)
-            print("items", n, "rows", target, "reduce_ns", end - begin, "map_ns", readable - end)
+            print("items", n, "rows", plan.rows + 1, "reduce_ns", end - begin, "map_ns", readable - end)
         # Validate the scratch boundary separately from result readback.
         with storage.map_to_host() as mapped:
             var partials = TileTensor(mapped, Layout)
             for k in range(Width):
-                assert_equal(partials[source * Width + k], sentinel)
+                assert_equal(partials[plan.rows * Width + k], sentinel)
     print("product device: ok")

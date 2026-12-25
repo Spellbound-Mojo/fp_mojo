@@ -1,4 +1,23 @@
-"""Conservative facts for independently readable native Int values."""
+"""Conservative order, uniqueness and lossless integer bounds for indexed views."""
+
+from std.builtin.rebind import downcast, rebind_var
+from std.sys.info import size_of
+
+
+comptime _SelectionInteger[T: AnyType] = (
+    T == Int8 or T == UInt8 or T == Int16 or T == UInt16 or T == Int32 or T == UInt32
+)
+
+# Bounds use native Int. Only accept element types whose entire range fits.
+comptime _FactInteger[T: AnyType] = T == Int or _SelectionInteger[T]
+
+
+@inline(.always)
+def _as_int[T: Movable & Deinitable](var x: T) -> Int:
+    # size_of is available at specialization, after Mojo checks where clauses.
+    comptime assert _FactInteger[T]
+    comptime assert T == Int or size_of[Int]() >= 8
+    return Int(rebind_var[downcast[T, Intable]](x^))
 
 
 enum _Order:
@@ -26,16 +45,51 @@ struct _IntFacts(Copyable):
             return Self(.descending, unique, last, first)
         return Self(.ascending, unique, first, last)
 
-    def reindexed(self, positions: Self) -> Self:
+    def equal_to(self, key: Int) -> Optional[Bool]:
+        """Decide a comparison only when the whole interval agrees."""
+        if key < self.lower or key > self.upper:
+            return Optional(False)
+        if self.lower == self.upper:
+            return Optional(True)
+        return None
+
+    def clamped(self, low: Int, high: Int) -> Self:
+        # A floor or cap is monotone. Only an unchanged interval proves
+        # that previously distinct values cannot collide.
+        var unchanged = low <= self.lower and self.upper <= high
+        return Self(
+            self.order, self.unique and unchanged,
+            min(high, max(low, self.lower)), min(high, max(low, self.upper)),
+        )
+
+    def reindexed(self, positions: Self, size: Int) -> Self:
         # A subsequence cannot widen the domain. Its indices must also
         # be distinct before we can transfer uniqueness.
         var order = _Order.unknown
         if self.order != .unknown and positions.order != .unknown:
             order = _Order.ascending if self.order == positions.order else _Order.descending
-        return Self(order, self.unique and positions.unique, self.lower, self.upper)
+        var lower = self.lower
+        var upper = self.upper
+        if self.unique and self.order != .unknown and size > 0:
+            # A strictly ordered integer sequence advances at least one
+            # unit per position. Skipped ends tighten even loose bounds.
+            # The full sequence fits in the old interval, so neither
+            # adjustment can overflow. Never subtract the value endpoints.
+            var first = max(0, positions.lower)
+            var last = min(size - 1, positions.upper)
+            if first <= last:
+                var trailing = size - 1 - last
+                lower += first if self.order == .ascending else trailing
+                upper -= trailing if self.order == .ascending else first
+        return Self(order, self.unique and positions.unique, lower, upper)
 
 
 trait _HasIntFacts:
+    """Provide conservative facts without reading elements or invoking callbacks.
+
+    The facts must hold for the lifetime of the current view. In particular,
+    a mutable alias cannot be the basis of a cached observation.
+    """
     def _int_facts(self) -> _IntFacts:
         ...
 
@@ -54,17 +108,18 @@ def _stride_facts(start: Int, count: Int, step: Int) -> _IntFacts:
     return _IntFacts.endpoints(start, start + delta, count == 1 or step != 0)
 
 
-def _inspect_ints(items: Span[Int, _]) -> _IntFacts:
+def _inspect_ints[dtype: DType](items: Span[Scalar[dtype], _]) -> _IntFacts:
+    comptime assert _FactInteger[Scalar[dtype]]
     if not items:
         return _IntFacts.unknown()
-    var previous = items[0]
+    var previous = _as_int(items[0])
     var lower = previous
     var upper = previous
     var rising = True
     var falling = True
     var distinct = True
     for i in range(1, len(items)):
-        var x = items[i]
+        var x = _as_int(items[i])
         rising &= previous <= x
         falling &= previous >= x
         distinct &= previous != x
@@ -73,5 +128,5 @@ def _inspect_ints(items: Span[Int, _]) -> _IntFacts:
         previous = x
     # Nonadjacent duplicates can only be ruled out this way in sorted data.
     if rising or falling:
-        return _IntFacts.endpoints(items[0], previous, distinct)
+        return _IntFacts.endpoints(_as_int(items[0]), previous, distinct)
     return _IntFacts(.unknown, False, lower, upper)

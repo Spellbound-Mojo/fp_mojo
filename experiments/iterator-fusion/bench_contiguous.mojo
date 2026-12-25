@@ -6,8 +6,8 @@ from std.time import perf_counter_ns
 from bench_algebra import mix
 from bench_segments import native_score, weight
 from fp.iteration import run_lengths, sum_by
-from fp.iteration._contiguous import _SpanCursor, _contiguous_runs
-from fp.iteration._views import _SpanView
+from fp.iteration._sources import _SpanCursor, _SpanView
+from fp.iteration._contiguous import _contiguous_runs
 from indexed_pairs import Limit
 from indexed_segments import Keys
 

@@ -5,9 +5,10 @@ from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration import all as all_of, any as any_of, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _below
+from fp.iteration._masked import _packed
+from fp.iteration._views import _remaining_view, _select
 from indexed_pairs import Limit
-from masked_inputs import Sample
+from masked_inputs import Sample, below as threshold
 
 
 enum Query:
@@ -70,7 +71,8 @@ def query[op: Query, width: Int](items: Span[Int32, _], upper: Int32) raises -> 
         else:
             return sum_by(cursor^, weight)
     else:
-        var selected = _below[width](_SpanCursor(items), upper)
+        var window = _remaining_view(_SpanCursor(items))
+        var selected = _packed[width](_select(window^, threshold(upper)))
         comptime if op == .first:
             return encode(selected.find())
         elif op == .some:

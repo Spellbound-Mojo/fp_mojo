@@ -879,6 +879,12 @@ keeps the original eights. Each becomes five in the output.
 | Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `_AtLeast`, `_Greater` |
 | Built-in projections | `_Keep` returns the input, `_Minimum` caps, `_Maximum` sets a floor and `_BitAnd` keeps the specified bits |
 
+Use `_matching(predicate^)` to keep the original values. It derives the
+identity projection from the predicate's input type. For example,
+`_matching(_Less(Int32(3)))` keeps each reading below three. The
+threshold benchmarks bind this rule in `masked_inputs.mojo`, so CPU and
+device code receive the same comparison and runtime bound.
+
 Use `_Then(_Minimum(Int32(7)), _BitAnd(Int32(5)))` to cap a reading
 before keeping the specified bits. For 12 the result is 5. Applying
 the mask first would give 4. A rule tests and projects the original
@@ -971,26 +977,58 @@ The predicate must accept every lane, including padding. The type
 checks cannot prove independence or totality. The caller chooses the
 device and width explicitly.
 
+### Selection execution strategies
+
+Choose the traversal at the call site. Keep the same predicate and
+projection when switching between the three paths.
+
+| Input and result | Execution | Who manages storage |
+|---|---|---|
+| Any eligible indexed source | `_scalar(positions^)` reads one input per step. | The selection retains the original owner. |
+| A borrowed contiguous span | `_packed[8](positions^)` reads up to eight inputs per step. | The span keeps its borrow. The caller supplies scan and compaction outputs. |
+| Device-resident `Int32` values | `Workspace[op].enqueue` launches the T4 kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
+
+On the CPU, `_Query` owns the positions and checks the result requirements
+before execution. Its four traversal operations find a decisive input,
+reduce contributions, write prefixes and compact matches. The query
+module has no dependency on CPU batching. The `_Batches` implementation
+binds either an indexed scalar read or a span load at compile time.
+Only the strategy and its temporary reduction view count physical packs.
+
+Both CPU and device traversals use `_contribution` in `fp.iteration._queries`
+to convert membership into unit weights or projected values into widened
+summands. A selected zero contributes one to a rank and zero to a sum.
+This module also checks the exact addition limit. The element rule
+only needs to know which values pass and how to project them.
+
+The device path has a separate launch interface because queued device work
+requires a context, device storage and an explicit synchronization
+point. The MAX imports stay in the experiment. The public iterator
+continues to evaluate arbitrary callbacks in order.
+
 ### CPU storage and lane order
 
-The pack adapter groups the logical selection into batches of 1, 2, 4,
-8 or 16 inputs. A short final pack
-initializes missing lanes to zero. The comparison result is intersected
-with a validity mask, so a predicate that accepts zero never selects
-padding. The pack count is independent of how many items match.
+The pack adapter groups inputs in batches of 1, 2, 4, 8 or 16.
+For 19 inputs at width eight, `_Batches._indices` gives the first
+two packs to the main loop and just the third to the tail. The pack
+count is independent of how many items match. A scalar traversal
+has one pass with no tail.
 
-Load the full pack or its checked tail before comparing. In Mojo 1.3
-on x86-64, comparing separately on the two paths made the compiler
-pack and unpack the Boolean mask in the full-pack loop. Comparing
-once after the load removed those conversions from the eight-lane
-`Int32` sum.
+Each complete pack uses a single load. For the last three inputs in
+this example, the adapter reads exactly three items and initializes the
+other five lanes to zero. It runs the same comparison, inverts the
+result for a rejection search and then clears the five missing lanes.
+This order handles predicates that either accept or reject zero.
+Separating the two ranges lets the compiler omit all padding work
+from the main loop. See the [timing comparison](array-fusion-refactor.md#timing-follow-up).
 
 - The [contiguous queries](iteration.md#queries-on-a-borrowed-window)
   stop at the first pack that decides the answer. The rule can inspect
   later lanes within that pack.
-- The sum and match count delegate to `_indexed_combine` and
-  `SIMDSumMonoid` and reduce the lanes once at the end. A temporary
-  `_Weights` view borrows the query, so even a move-only source can
+- The sum and match count fold complete packs with `_indexed_combine`
+  and add the tail, if any, with the same `SIMDSumMonoid`. They reduce
+  the lanes once at the end. A temporary
+  `_Weights` view borrows the positions, so even a move-only source can
   supply the contributions. Counting uses the unit contributions
   that also give selected items their ranks.
   An accepted zero contributes one to the count and zero to the sum.
@@ -1012,6 +1050,10 @@ justify the native pointer operations. The pointers stay inside the
 operation, and tails use checked scalar accesses.
 
 ### CPU timing by width
+
+These measurements cover the original threshold experiment. See the
+[refactoring comparison](array-fusion-refactor.md#timing-follow-up)
+for the later traversal with a separate tail.
 
 The CPU and T4 use the same 1,048,576 signed values. Cutoffs of −120
 and 120 select 32,766 items (3.1%) and 1,015,808 items (96.9%).
@@ -1054,6 +1096,11 @@ scalar or a fixed-size `Array` of operands. The kernel specializes on
 the operation and binds those operands inside each active thread.
 The T4 timings below cover the original upper-bound experiment.
 
+The client in `masked_gpu.mojo` checks the same operands on scalar CPU,
+eight-lane CPU and GPU paths against independent ordered results.
+`selection_device.mojo` owns the kernels, workspace and launch order.
+An empty input returns its identity before device allocation.
+
 Each warp receives 32 adjacent positions. Every lane participates,
 with zero contributions beyond the active tail. A sum uses
 `warp.sum` and recursively reduces one total per warp.
@@ -1072,6 +1119,37 @@ to `k - 1`. Each destination
 has one writer, so the last pass preserves input order without atomics.
 This also gives a way to align independently filtered streams by
 accepted position. Each stream would need its own compaction.
+
+### Sizing device scratch space
+
+The selection and product reductions use the same `WarpPlan`. It records
+the input count, number of groups and scratch offsets at each level in
+a fixed-size host array. A scan also uses these levels in reverse when
+distributing prefixes. Only the row contents depend on the reduction.
+
+At the experiment's capacity of 1,048,576 inputs, the first level has
+32,768 groups. The following levels have 1,024, 32 and one. A sum writes
+the final answer directly, so its scratch holds 32,768 + 1,024 + 32
+rows. Scan and compaction also keep a prefix for each original input.
+
+| Operation | Scratch rows before guards | Full-length output |
+|---|---:|---|
+| Sum | 33,824 | None |
+| Inclusive scan | 1,082,400 | One `Int64` per input |
+| Stable compaction | 1,082,400 | Space for one `Int32` per input |
+
+The fixed tensor layouts reserve these capacities even for shorter
+inputs. Each invocation checks the guard immediately after the rows
+it used. The workspace can serve another input of the same operation
+after the caller has finished reading the previous result.
+
+In generic Mojo 1.3 code, access the vector inside
+`comptime if op != .total`, as in `masked_gpu.mojo`. A concrete
+`Workspace[.compact]` can still have an unresolved conditional field
+type during method lookup. Use
+`ref output = rebind[DeviceBuffer[DType.int32]](work.output)` to
+borrow its buffer. For `Workspace[.scan]` use `DType.int64`.
+`rebind` checks type equality without copying or converting the data.
 
 ### T4 timing with transfers
 
@@ -1134,16 +1212,21 @@ the duplicates are gone, so it still searches for both edges on a hit.
 distinct and an inclusive interval enclosing all values. Unknown order
 permits any sequence. Absence of a uniqueness guarantee permits either
 distinct or repeated values. Full native integer bounds are always safe.
-Only views with native `Int` elements participate.
+On a 64-bit host or device, views of native `Int` and signed or unsigned
+8-, 16- and 32-bit integers can provide these facts. Comparisons use
+lossless `Int` values. The view keeps its original element type.
 
 | Source or transformation | Guarantees available without inspecting the result |
 |---|---|
 | Stride | The step gives direction. A nonzero step makes values unique. The endpoints bound the values. If the endpoint arithmetic could overflow, decline the shortcut. |
-| Slice or remaining suffix | Keep order, uniqueness and the source interval. The bounds can be wider than the selected subset. |
+| Slice or remaining suffix | Keep order and uniqueness. Tighten the interval when the source is strictly ordered. |
 | Reverse | Swap ascending and descending. Retain uniqueness and bounds. |
 | Repeat each item | Retain order and bounds. Repeated positions lose uniqueness. |
 | Repeat the whole sequence | Keep bounds. Multiple passes over a sequence of length greater than one lose both ordering and uniqueness. |
-| Gather | Compose the directions of data and positions. Uniqueness needs distinct values and distinct positions. Keep the data bounds. |
+| Gather | Compose the directions of data and positions. Uniqueness needs distinct values and distinct positions. Position bounds can narrow the data interval. |
+| Typed identity | Preserve all three facts. |
+| Typed floor or cap | Preserve order and clamp the interval. Retain uniqueness when the entire input interval is unchanged. |
+| Bit mask | Forget order and uniqueness. A nonnegative mask bounds every result between zero and the mask. |
 | Arbitrary map or zip | Forget all three facts, even if the callback happens to be the identity. |
 
 All position transforms use the same rule on `_Reindexed`. The rule
@@ -1151,7 +1234,23 @@ combines facts from the source and the position view. Asking for facts
 does not invoke an element callback. Ordinary borrowed spans carry no
 cached value facts.
 
-### Two consumers
+In a strictly ordered integer sequence, skipping one position advances
+the value by at least one. For example, take positions 1 and 2 of
+`[21, 12, 9, 5, 0]`. Skipping the first position lowers the upper bound
+to 20. Skipping the last two raises the lower bound to 2. The actual
+values are 12 and 9. These conservative bounds need no reads. The rule
+avoids subtracting the value endpoints, which could overflow. Repeated
+positions can still narrow the interval even when they lose uniqueness.
+
+Use `_map_lanes` for an independent integer operation that accepts every
+input. A total operation can still scramble the order or collapse two
+values. Its default rule forgets every fact. A typed composition passes
+the first stage's guarantees to the second. For example, capping
+`[1, 4, 8]` at four gives `[1, 4, 4]`. The result remains sorted, so a
+search can use both edges of the equal run. Assuming uniqueness would
+give the wrong count. A noninteger intermediate ends the integer proof.
+
+### How consumers use the evidence
 
 `_count_equal` answers a query without consuming the view. A key outside
 the known interval needs no reads. If both endpoints equal the key,
@@ -1164,17 +1263,28 @@ and can stop after one hit only when uniqueness is known.
 
 `_gather_view` can skip the initial scan of positions when the entire
 known interval lies within the source. A wider interval does not prove
-that an invalid position occurs. For example, slicing positions −1
-through 5 down to 0 through 4 is valid for five inputs even if the
-original bounds survive. The fallback checks every actual position
+that an invalid position occurs. For example, slicing `[-2, 0, 2, 4, 6]`
+down to `[0, 2, 4]` leaves bounds of −1 and 5. All three positions
+are valid for five inputs. The fallback checks every actual position
 before any source value is read. The span-based gather delegates to
 this same validation. The [read-time check](#aliasing-consumption-and-lifetime)
 protects the source independently of this construction step.
 
+For a positional selection, `count`, `any` and `all` can skip traversal
+when the predicate has a single answer for the entire interval.
+Testing `x >= 0` on values bounded by 0 and 7 proves every input passes.
+Testing `x == 3` on that interval needs a traversal, even though both
+endpoints fail. Equality can rule out a key outside the interval or
+accept every value in a matching singleton interval. The projection
+after selection plays no part in this decision. On empty inputs the
+answers remain zero, false and true respectively.
+
 ### When to inspect a list
 
-For repeated queries, `_ProfiledInts` takes ownership of a native list
-and inspects it once. The pass computes bounds, tests both orderings and
+For repeated queries, `_IntegerProfile[dtype]` takes ownership of a list
+and inspects it once. Use `_IntegerProfile[.int](items^)` for a list
+of native `Int` values.
+The pass computes bounds, tests both orderings and
 checks adjacent equality. Only a monotone sequence with no equal
 neighbors proves uniqueness this way. An unsorted list keeps its bounds
 without allocating a set. Inspection takes linear time and constant
@@ -1186,7 +1296,8 @@ before that write incorrectly ruled out 0. The profile now moves the
 list and exposes no mutating operation. Move an explicit copy if the
 original list must remain available. That choice adds linear storage.
 
-The [Phase 7 measurements](property-measurements.json) compare frequency
+The [original Phase 7 measurements](property-measurements.json) predate
+the extension to typed maps and narrower integers. They compare frequency
 queries over 1,048,576 integers in descending runs of eight. The direct
 loop and plain span read the entire input for each key. The last three
 columns query the same profile with different setup costs.
@@ -1221,6 +1332,11 @@ One thread answers one query over 32,768 generated values. Keys include
 hits, interior gaps and misses beyond both endpoints. An identity map
 drops the facts for the full-scan control. Both paths compute the same
 answers and check the 128 untouched slots following the output.
+
+The host and device clients also clamp each input to the interval
+from −2 to 2. They compare counts for seven keys against a separate
+histogram, with and without the derived facts. The timings below cover
+the original unclamped workload.
 
 | 1,025 queries | Full scan µs | With facts µs | With facts and readback µs |
 |---|---:|---:|---:|

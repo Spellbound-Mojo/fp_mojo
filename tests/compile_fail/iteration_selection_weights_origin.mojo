@@ -1,12 +1,17 @@
 # error: origin_of(inner)
-from fp.iteration._masked import _masked
+from fp.iteration._sources import _SpanView
+from fp.iteration._masked import _packed
+from fp.iteration._selection import _Less, _matching
+from fp.iteration._views import _select
 
 
 def check(items: List[Int32]):
-    var outer = _masked[4](Span(items), 3)
-    var inner = _masked[4](Span(items), 2)
-    var weights = outer._weights[False]()
-    weights = inner._weights[False]()
+    var outer = _packed[4](_select(_SpanView(Span(items)), _matching(_Less(Int32(3)))))
+    var positions = _select(_SpanView(Span(items)), _matching(_Less(Int32(2))))
+    var inner = _packed[4](positions^)._into_positions()
+    comptime Strategy = type_of(outer).S
+    var weights = Strategy.weights[False](outer.positions)
+    weights = Strategy.weights[False](inner)
     _ = weights[0]
 
 

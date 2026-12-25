@@ -5,12 +5,18 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from fp.algebra.monoids import IntSumMonoid
 from fp.iteration import run_lengths
+from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._advance import _remaining_count
-from fp.iteration._properties import _HasIntFacts, _IntFacts, _Order
+from fp.iteration._masked import _scalar
+from fp.iteration._selection import (
+    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less, _Maximum,
+    _Minimum, _Rule, _Then, _Unequal,
+)
+from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _Order
 from fp.iteration._view_terminals import _count_equal, _indexed_combine
 from fp.iteration._views import (
-    _IndexedView, _facts, _int_at,
-    _SpanView, _MapView, _ProfiledInts, _Stride, _ZipView, _gather, _gather_view,
+    _IntegerProfile, _facts, _int_at, _map_lanes, _select,
+    _MapView, _Stride, _ZipView, _gather, _gather_view,
     _remaining_view, _repeat, _reverse, _slice,
 )
 
@@ -18,7 +24,7 @@ from fp.iteration._views import (
 @fieldwise_init
 struct Measured[V: _IndexedView](_IndexedView, _HasIntFacts):
     # Only test instrumentation can erase facts independently. No new promises.
-    comptime Element = Int
+    comptime Element = Self.V.Element
     var source: Self.V
     var reads: ArcPointer[Int]
     var keep_order: Bool
@@ -39,18 +45,19 @@ struct Measured[V: _IndexedView](_IndexedView, _HasIntFacts):
             proof.upper = Int.max
         return proof^
 
-    def _read(self, i: Int) -> Int:
+    def _read(self, i: Int) -> Self.Element:
         self.reads[] += 1
-        return _int_at(self.source, i)
+        return self.source._read(i)
 
 
-def verify(items: List[Int]) raises:
+def verify_view[V: _IndexedView](var view: V, items: List[Int]) raises where _FactInteger[V.Element]:
     var plain = _SpanView(Span(items))
     var reads = ArcPointer(0)
-    var observed = Measured(_ProfiledInts(items.copy()), reads.copy(), True, True, True)
+    var observed = Measured(view^, reads.copy(), True, True, True)
     var proof = _facts(observed)
     assert_equal(reads[], 0)
     for i in range(len(items)):
+        assert_equal(_int_at(observed, i), items[i])
         assert_true(proof.lower <= items[i] <= proof.upper)
         if i:
             if proof.order == .ascending:
@@ -70,6 +77,24 @@ def verify(items: List[Int]) raises:
             observed.keep_unique = Bool(mask & 2)
             observed.keep_bounds = Bool(mask & 4)
             assert_equal(_count_equal(observed, key), expected)
+
+
+def verify(items: List[Int]) raises:
+    verify_view(_IntegerProfile[.int](items.copy()), items)
+    # An independent reference for a reversed, saturated projection and
+    # a nonmonotone one. Erase every subset of the derived facts.
+    var narrow = List[Int16]()
+    var clipped = List[Int]()
+    var bits = List[Int]()
+    for x in items:
+        narrow.append(Int16(x))
+        bits.append(x & 1)
+    for i in range(len(items)):
+        clipped.append(max(0, min(1, items[len(items) - 1 - i])))
+    var reverse = _reverse(_IntegerProfile[.int16](narrow^))
+    var clamp = _Then(_Maximum(Int16(0)), _Minimum(Int16(1)))
+    verify_view(_map_lanes(reverse^, clamp^), clipped)
+    verify_view(_map_lanes(_IntegerProfile[.int](items.copy()), _BitAnd(Int(1))), bits)
 
 
 def counters() raises:
@@ -138,7 +163,7 @@ def gathers() raises:
     var reads = ArcPointer(0)
     for keep in range(2):
         reads[] = 0
-        var positions = Measured(_ProfiledInts(ids.copy()), reads.copy(), True, True, Bool(keep))
+        var positions = Measured(_IntegerProfile[.int](ids.copy()), reads.copy(), True, True, Bool(keep))
         var v = _gather_view(_Stride(10, 5, -2), positions^)
         assert_equal(reads[], 0 if keep else len(ids))
         assert_true(_facts(v).order == .ascending and not _facts(v).unique)
@@ -147,10 +172,21 @@ def gathers() raises:
     var raw = _gather(_Stride(10, 5, -2), Span(ids))
     assert_true(_facts(raw).order == .unknown and not _facts(raw).unique)
     assert_equal(_count_equal(raw, 4), 2)
-    # A valid subview may retain wider bounds than its actual positions.
+    # Unit spacing makes the narrowed bounds exact here.
     var loose = _slice(_Stride(-1, 7, 1), 1, 6)
+    assert_equal(_facts(loose).lower, 0)
+    assert_equal(_facts(loose).upper, 4)
     var ok = _gather_view(_Stride(8, 5, 1), loose^)
     assert_equal(_count_equal(ok, 12), 1)
+    # Wider spacing can leave loose bounds. Validate the three real
+    # positions [0, 2, 4] before trusting them, even though all are valid.
+    reads[] = 0
+    var wider = _slice(_Stride(-2, 5, 2), 1, 4)
+    assert_true(_facts(wider).lower < 0 and _facts(wider).upper >= 5)
+    var observed = Measured(wider^, reads.copy(), True, True, True)
+    var checked = _gather_view(_Stride(8, 5, 1), observed^)
+    assert_equal(reads[], 3)
+    assert_equal(_count_equal(checked, 10), 1)
     for bad in range(2):
         var rejected = False
         try:
@@ -162,7 +198,7 @@ def gathers() raises:
 
 def extremes() raises:
     var edges: List[Int] = [Int.min, Int.min, -2, 0, Int.max, Int.max]
-    var down = _reverse(_ProfiledInts(edges^))
+    var down = _reverse(_IntegerProfile[.int](edges^))
     assert_equal(_count_equal(down, Int.min), 2)
     assert_equal(_count_equal(down, Int.max), 2)
     assert_equal(_count_equal(down, 1), 0)
@@ -176,7 +212,7 @@ def extremes() raises:
 
 def storage() raises:
     var items: List[Int] = [1, 2, 3]
-    var profile = _ProfiledInts(items.copy())
+    var profile = _IntegerProfile[.int](items.copy())
     items[1] = 0
     assert_equal(_count_equal(profile, 0), 0)
     assert_equal(_count_equal(profile, 2), 1)
@@ -184,7 +220,7 @@ def storage() raises:
 
 
 def composed_suffix() raises:
-    var values = _ProfiledInts([10, 20, 20, 30])
+    var values = _IntegerProfile[.int]([10, 20, 20, 30])
     var positions = _repeat[True](_Stride(0, 4, 1), 2)
     var cursor = _reverse(_gather_view(values^, positions^))._cursor()
     assert_equal(next(cursor), 30)
@@ -199,7 +235,169 @@ def composed_suffix() raises:
     assert_equal(_remaining_count(runs), Optional(0))
 
 
+def membership[P: _LaneOp](predicate: P, expected: Int) raises where (
+    P.Input == DType.int32 and P.Output == DType.bool and Scalar[P.Input] == Int32
+):
+    var reads = ArcPointer(0)
+    var rule = _Rule(predicate.copy(), _Minimum(Int32(0)))
+    comptime dtype = type_of(rule).dtype
+    var items: List[Scalar[dtype]] = [-3, 0, 4, 4, 9]
+    for keep in range(2):
+        reads[] = 0
+        var source = Measured(
+            _IntegerProfile[dtype](items.copy()), reads.copy(), True, True, Bool(keep)
+        )
+        var query = _scalar(_select(source^, rule.copy()))
+        assert_equal(query.count(), expected)
+        var decided = Bool(keep) and (expected == 0 or expected == len(items))
+        assert_equal(reads[], 0 if decided else len(items))
+        assert_equal(query.any(), expected > 0)
+        assert_equal(query.all(), expected == len(items))
+        if decided:
+            assert_equal(reads[], 0)
+
+
+@fieldwise_init
+struct ToFloat(_LaneOp):
+    comptime Input = DType.int32
+    comptime Output = DType.float32
+    comptime Total = True
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.cast[DType.float32]()
+
+
+def decisions() raises:
+    membership(_Less(Int32(-3)), 0)
+    membership(_Less(Int32(4)), 2)
+    membership(_AtMost(Int32(9)), 5)
+    membership(_Greater(Int32(9)), 0)
+    membership(_AtLeast(Int32(-3)), 5)
+    membership(_Equal(Int32(10)), 0)
+    membership(_Equal(Int32(4)), 2)
+    membership(_Unequal(Int32(10)), 5)
+    membership(_Unequal(Int32(4)), 3)
+    membership(_Then(_Maximum(Int32(1)), _Less(Int32(10))), 5)
+    # Float intermediates lose integer evidence but remain executable.
+    var floating = _Then(ToFloat(), _Less(Float32(10)))
+    var reads = ArcPointer(0)
+    var src = Measured(_IntegerProfile[.int32]([1, 2, 3]), reads.copy(), True, True, True)
+    var filtered = _scalar(_select(src^, _Rule(floating^, _Keep[.int32]())))
+    assert_equal(filtered.count(), 3)
+    assert_equal(reads[], 3)
+    var empty = _IntegerProfile[.int32]([])
+    var rule = _Rule(_Less(Int32(1)), _Keep[.int32]())
+    var query = _scalar(_select(empty^, rule^))
+    assert_equal(query.count(), 0)
+    assert_true(not query.any() and query.all() and not query.find())
+    # A proven empty selection can answer each query without touching the
+    # source. Output size and exact arithmetic checks still run first.
+    var observed_reads = ArcPointer(0)
+    var known = Measured(
+        _IntegerProfile[.int32]([2, 3, 4]), observed_reads.copy(), True, True, True
+    )
+    var empty_rule = _Rule(_Less(Int32(0)), _Keep[.int32]())
+    var known_empty = _scalar(_select(known^, empty_rule^))
+    assert_true(not known_empty.find())
+    assert_equal(known_empty.total(), Int64(0))
+    var prefixes: List[Int64] = [91, 91, 91, 91]
+    var packed: List[Int32] = [92, 92, 92, 92]
+    assert_equal(known_empty.scan(prefixes), Int64(0))
+    assert_equal(known_empty.compact(packed), 0)
+    assert_equal(prefixes, [0, 0, 0, 91])
+    assert_equal(packed, [92, 92, 92, 92])
+    assert_equal(observed_reads[], 0)
+    var short: List[Int64] = [91]
+    var rejected = False
+    try:
+        _ = known_empty.scan(short)
+    except e:
+        assert_equal(String(e), "masked output needs space for every input")
+        rejected = True
+    assert_true(rejected)
+    assert_equal(short, [91])
+    assert_equal(observed_reads[], 0)
+
+
+def tighter_bounds() raises:
+    # Unique integer values need not be consecutive. Narrow only by the
+    # minimum distance proved by the number of omitted positions.
+    var values = _IntegerProfile[.int]([0, 5, 9, 12, 21])
+    var middle = _slice(_reverse(values^), 1, 3)
+    var proof = _facts(middle)
+    assert_true(proof.order == .descending and proof.unique)
+    assert_equal(proof.lower, 2)
+    assert_equal(proof.upper, 20)
+    assert_equal(_count_equal(middle, 12), 1)
+    var ids = _IntegerProfile[.int]([3, 3, 1])
+    var selection = _gather_view(_Stride(10, 5, 1), ids^)
+    var derived = _facts(selection)
+    assert_true(derived.order == .descending and not derived.unique)
+    assert_equal(derived.lower, 11)
+    assert_equal(derived.upper, 13)
+    assert_equal(_count_equal(selection, 13), 2)
+    var repeated = _slice(_IntegerProfile[.int]([1, 1, 2, 2]), 1, 3)
+    assert_equal(_facts(repeated).lower, 1)
+    assert_equal(_facts(repeated).upper, 2)
+    var ends = _slice(_IntegerProfile[.int]([Int.min, -1, Int.max]), 1, 2)
+    assert_equal(_facts(ends).lower, Int.min + 1)
+    assert_equal(_facts(ends).upper, Int.max - 1)
+    # Tightening can reach, but must never step past, either Int endpoint.
+    var high = _slice(_Stride(Int.max - 2, 3, 1), 2, 3)
+    var low = _slice(_Stride(Int.min + 2, 3, -1), 2, 3)
+    assert_equal(_facts(high).lower, Int.max)
+    assert_equal(_facts(low).upper, Int.min)
+    assert_equal(_count_equal(high, Int.max), 1)
+    assert_equal(_count_equal(low, Int.min), 1)
+    var wrapped = _slice(_Stride(Int.max, 2, 1), 0, 1)
+    assert_true(_facts(wrapped).order == .unknown)
+    assert_equal(_facts(wrapped).lower, Int.min)
+
+
+def projected() raises:
+    var numbers: List[UInt32] = [0, 2147483648, 4294967295]
+    var base = _IntegerProfile[.uint32](numbers.copy())
+    var increasing = _map_lanes(base^, _Minimum(UInt32(4294967295)))
+    assert_true(_facts(increasing).unique)
+    assert_equal(_facts(increasing).upper, 4294967295)
+    assert_equal(_count_equal(increasing, 4294967295), 1)
+    assert_equal(_count_equal(increasing, -1), 0)
+    var collisions = _map_lanes(increasing^, _Minimum(UInt32(2147483648)))
+    assert_true(not _facts(collisions).unique)
+    assert_equal(_count_equal(collisions, 2147483648), 2)
+    var signed = _map_lanes(_IntegerProfile[.int8]([-128, 0, 127]), _Maximum(Int8(-5)))
+    assert_equal(_count_equal(signed, -5), 1)
+    var u8 = _map_lanes(_IntegerProfile[.uint8]([0, 255]), _BitAnd(UInt8(127)))
+    assert_equal(_count_equal(u8, 127), 1)
+    var u16 = _map_lanes(_IntegerProfile[.uint16]([65535, 0]), _Keep[.uint16]())
+    assert_equal(_count_equal(u16, 65535), 1)
+    assert_true(_facts(u16).order == .descending and _facts(u16).unique)
+    var reads = ArcPointer(0)
+    var source = Measured(_Stride(-100, 201, 1), reads.copy(), True, True, True)
+    var constant = _map_lanes(source^, _Then(_Minimum(Int(2)), _Maximum(Int(5))))
+    assert_equal(_count_equal(constant, 5), 201)
+    assert_equal(_count_equal(constant, 2), 0)
+    assert_equal(reads[], 0)
+
+    # Bounds of clamped indices are independent of mutable input values.
+    var ids: List[Int] = [0, 9, -3]
+    var measured = Measured(_SpanView(Span(ids)), reads.copy(), True, True, True)
+    var positions = _map_lanes(measured^, _Then(_Maximum(Int(0)), _Minimum(Int(2))))
+    var gathered = _gather_view(_Stride(5, 3, 1), positions^)
+    assert_equal(reads[], 0)
+    assert_equal(gathered[1], 7)
+    ids[1] = 1
+    assert_equal(gathered[1], 6)
+    assert_equal(_count_equal(gathered, 5), 2)
+    var mutable = _map_lanes(_SpanView(Span(ids)), _Keep[DType.int]())
+    ids[0] = Int.max
+    assert_equal(_count_equal(mutable, Int.max), 1)
+
+
 def main() raises:
+    tighter_bounds()
+    projected()
+    decisions()
     composed_suffix()
     var cases = 1
     for n in range(7):

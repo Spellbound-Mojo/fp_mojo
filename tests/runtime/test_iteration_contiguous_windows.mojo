@@ -5,9 +5,12 @@ from std.iter import next
 from std.testing import assert_equal, assert_true
 from algebra_support.alignment import i4_done
 from fp.iteration import collect_list, iterated, run_lengths
+from fp.iteration._sources import _ContiguousCursor, _SpanCursor, _SpanView
 from fp.iteration._advance import _remaining_count
-from fp.iteration._contiguous import _ContiguousCursor, _SpanCursor, _contiguous_runs
-from fp.iteration._masked import _masked
+from fp.iteration._contiguous import _contiguous_runs
+from fp.iteration._masked import _packed
+from fp.iteration._selection import _Less, _matching
+from fp.iteration._views import _select
 
 
 def middle[I: _ContiguousCursor](var cursor: I) raises -> I:
@@ -22,7 +25,8 @@ def native_inputs(anchor: Int) raises:
     comptime assert type_of(part) == type_of(_SpanCursor(data))
     assert_equal(_remaining_count(part), Optional(2))
     assert_equal(part._suffix().unsafe_ptr(), Span(data)[3:5].unsafe_ptr())
-    assert_equal(_masked[4](part._suffix(), 3).total(), Int64(2))
+    var positions = _select(_SpanView(part._suffix()), _matching(_Less(Int32(3))))
+    assert_equal(_packed[4](positions^).total(), Int64(2))
     var selected: List[Int32] = [2, 3]
     assert_equal(collect_list(part^), selected)
 

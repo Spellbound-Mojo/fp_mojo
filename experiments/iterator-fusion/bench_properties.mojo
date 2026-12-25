@@ -3,10 +3,11 @@
 from std.sys import argv
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
+from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._view_terminals import _count_equal
-from fp.iteration._views import _IndexedView, _SpanView, _ProfiledInts
+from fp.iteration._views import _IntegerProfile
 from indexed_pairs import Limit
-from indexed_properties import cases, expected, key, pattern, query
+from indexed_properties import cases, clipped_counts, expected, key, pattern, query
 
 
 comptime Width = -8
@@ -34,7 +35,7 @@ def measure(data: List[Int], seed: Int) raises:
     var before = perf_counter_ns()
     var copy = data.copy()
     var copied = perf_counter_ns()
-    var profile = _ProfiledInts(copy^)
+    var profile = _IntegerProfile[.int](copy^)
     var prepared = perf_counter_ns()
     print("setup", copied - before, prepared - copied)
     var plain = _SpanView(Span(data))
@@ -63,10 +64,13 @@ def main() raises:
     assert_true(1 <= repeats <= 9)
     for spec in cases():
         var (n, width, queries) = spec
+        var counts = clipped_counts(n, width)
         for i in range(queries):
             var want = expected(i, n, width)
             assert_equal(query[True](i, n, width), want)
             assert_equal(query[False](i, n, width), want)
+            assert_equal(query[True, True](i, n, width), counts[i % 7])
+            assert_equal(query[False, True](i, n, width), counts[i % 7])
     var view = pattern(Limit, Width)
     var data = List[Int](capacity=Limit)
     for i in range(Limit):

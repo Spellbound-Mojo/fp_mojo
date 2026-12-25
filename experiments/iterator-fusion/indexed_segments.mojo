@@ -3,8 +3,9 @@
 from std.testing import assert_equal, assert_true
 from fp.iteration import collect_list, run_lengths
 from fp.iteration.runs import _reduce_runs
+from fp.iteration._sources import _IndexedView
 from fp.iteration._segments import _AdjacentView, _RunHeads, _adjacent
-from fp.iteration._views import _IndexedView, _Stride, _ZipView
+from fp.iteration._views import _Stride, _ZipView
 from indexed_consumers import Totals, contribution
 from indexed_pairs import Limit
 

@@ -6,8 +6,9 @@ from algebra_support.result_ownership import Token, Trace, trace
 from fp.algebra import Monoid, ProductMonoid, OptionalMonoid
 from fp.algebra._accumulation import _KeyedExtremum
 from fp.iteration import fold_map
+from fp.iteration._sources import _IndexedView
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._views import _IndexedView, _MapView
+from fp.iteration._views import _MapView
 
 
 @fieldwise_init

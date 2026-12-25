@@ -2,11 +2,12 @@
 
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _packed, _check_length
+from fp.iteration._masked import _packed
+from fp.iteration._queries import _check_length
 from fp.iteration._views import _remaining_view, _select
 from fp.iteration._selection import (
-    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less,
-    _Maximum, _Minimum, _Rule, _SelectionRule, _Then, _Unequal,
+    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _LaneOp, _Less,
+    _Maximum, _Minimum, _Rule, _SelectionRule, _Then, _Unequal, _matching,
 )
 
 
@@ -93,7 +94,7 @@ def composition() raises:
     # Move the projection into the predicate. Membership now depends on
     # the transformed value, while compaction still emits original inputs.
     var over = _Then(project^, _Greater(Int32(2)))
-    check[4](_Rule(over^, _Keep[.int32]()), values,
+    check[4](_matching(over^), values,
              [False, True, False, True, False], values)
 
     # Same composition and input pattern as the device experiment.
@@ -106,7 +107,7 @@ def main() raises:
     composition()
     # Equality accepts the zero used to initialize inactive lanes. A selected
     # zero is still a match, even if its contribution to the sum vanishes.
-    check[8](_Rule(_Equal(Int8(0)), _Keep[.int8]()), [1, 0, -128, 127, 0],
+    check[8](_matching(_Equal(Int8(0))), [1, 0, -128, 127, 0],
              [False, True, False, False, True], [1, 0, -128, 127, 0])
     check[4](_Rule(_Unequal(UInt8(1)), _BitAnd(UInt8(3))), [4, 1, 255, 0, 2],
              [True, False, True, True, True], [0, 1, 3, 0, 2])
@@ -116,7 +117,7 @@ def main() raises:
              [False, True, True, False, True], [5, 5, 5, 0, 5])
     check[8](_Rule(_Less(Int32(1)), _BitAnd(Int32(7))), [-1, 0, 5, -2147483648, 1],
              [True, True, False, True, False], [7, 0, 5, 0, 1])
-    check[8](_Rule(_AtLeast(UInt32(0)), _Keep[.uint32]()), [4294967295, 2147483648, 0],
+    check[8](_matching(_AtLeast(UInt32(0))), [4294967295, 2147483648, 0],
              [True, True, True], [4294967295, 2147483648, 0])
     check[1](_Rule(_AtLeast(Int32(1)), _Minimum(Int32(0))), [1, 0, 2],
              [True, False, True], [0, 0, 0])

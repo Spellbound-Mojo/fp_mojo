@@ -3,9 +3,12 @@
 from std.sys import argv, simd_width_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
-from fp.iteration._masked import _masked
+from fp.iteration._sources import _SpanView
+from fp.iteration._masked import _packed
+from fp.iteration._views import _select
 from indexed_pairs import Limit
-from masked_inputs import Guard, Operation, Sample, Sentinel, shapes
+from masked_inputs import Guard, Operation, Sample, Sentinel, below, shapes
+from fp.iteration._warp_plan import WarpPlan
 
 
 @no_inline
@@ -26,7 +29,7 @@ def execute[op: Operation, width: Int](
                 prefix[i] = result
         return result
     else:
-        var blocks = _masked[width](input, upper)
+        var blocks = _packed[width](_select(_SpanView(input), below(upper)))
         comptime if op == .compact:
             return Int64(blocks.compact(packed))
         elif op == .scan:
@@ -67,7 +70,42 @@ def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
                         print(name, data.upper, data.count, width, ns)
 
 
+def check_levels[prefixes: Bool](n: Int) raises:
+    # Check the device-independent launch layout with integer division
+    # at each boundary, including an empty input and a single warp.
+    var plan = WarpPlan[32, Limit, prefixes](n)
+    var previous = 0
+    var source = -1
+    var count = n
+    var used = 0
+    var i = 0
+    while count:
+        assert_true(i < len(plan))
+        ref level = plan.levels[i]
+        var groups = 1 + (count - 1) // 32
+        assert_equal(level.count, count)
+        assert_equal(level.groups, groups)
+        assert_equal(level.previous, previous)
+        assert_equal(level.source, source)
+        assert_equal(level.target, used)
+        previous = count
+        source = used
+        if prefixes:
+            used += count
+        elif groups > 1:
+            used += groups
+        count = groups if groups > 1 else 0
+        i += 1
+    assert_equal(len(plan), i)
+    assert_equal(plan.rows, used)
+
+
 def main() raises:
+    for n in [0, 1, 2, 31, 32, 33, 1023, 1024, 1025, 32767, 32768, 32769, Limit - 1, Limit]:
+        check_levels[False](n)
+        check_levels[True](n)
+    assert_equal(WarpPlan[32, Limit, False](Limit).rows, 33824)
+    assert_equal(WarpPlan[32, Limit, True](Limit).rows, 1082400)
     var repeats = Int(String(argv()[1])) if len(argv()) > 1 else 1
     assert_true(1 <= repeats <= 9)
     print("Int64 lanes", simd_width_of[DType.int64]())

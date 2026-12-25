@@ -124,13 +124,16 @@ The private expression `_select(_remaining_view(cursor^), rule^)` in
 over the unread positions. Call `compact(positions^._cursor())` to
 consume the matches in order. For [repeated queries](array-fusion.md#choosing-what-to-compute),
 pass the selection to `_scalar(positions^)` or `_packed[8](positions^)`
-in `fp.iteration._masked`. Both retain the original storage origin.
+in `fp.iteration._masked`. Both retain the original storage origin and
+use the same [query interface](array-fusion.md#selection-execution-strategies).
 Only `total` and `scan` check the [exact addition limit](array-fusion.md#why-these-operations-can-run-in-parallel).
-Each query reads the window anew and allocates no output buffer.
-The private `_below[8](cursor^, upper)` uses the strict upper bound
-and identity projection on `Int32` inputs.
+Each query reads the borrowed window anew and allocates no output buffer.
+The list owner can still write through an alias, so the span never
+caches observations. On other indexed sources, [proven bounds](array-fusion.md#how-consumers-use-the-evidence)
+can answer `count`, `any` and `all` without reading a single value.
 
-For the window `[2, 3]` above and an exclusive upper bound of `3`,
+For the window `[2, 3]` above, choose `_matching(_Less(Int32(3)))`
+as the rule. This keeps the original values below three.
 `find()` returns `Optional(Int32(2))`, `any()` returns `True` and
 `all()` returns `False`. The view's `count()` gives one match and
 `total()` gives the widened sum `Int64(2)`. The ordinary iterator
@@ -139,11 +142,10 @@ For the window `[2, 3]` above and an exclusive upper bound of `3`,
 All three searches use the same first-position test. Both `find` and
 `any` look for the first accepted lane. A successful `find` projects
 the value already loaded for the test exactly once. Membership queries
-skip projection entirely. For `all`, invert the mask to locate the
-first rejection. No search loads the next pack after a decision.
-Missing lanes in a short final pack always fail. When every real lane
-passes, the first padding lane has index `len(items)`, exactly the
-sentinel for no rejection.
+skip projection entirely. For `all`, the CPU strategy inverts the
+comparison before clearing the missing lanes of a short tail. Padding can
+neither satisfy `any` nor make `all` fail. No search loads the next pack
+after a decision.
 The empty window yields `None`, `False` and `True` respectively.
 
 The independent predicate must also accept padding. A projection that
@@ -154,8 +156,9 @@ Even `StopIteration` raised by the predicate propagates to the caller.
 
 ### When a wider comparison helps
 
-These measurements predate the switch to composable operations and
-explicit tail validity. They describe the original upper-bound search.
+These measurements describe the original upper-bound search.
+See the [refactoring comparison](array-fusion-refactor.md#timing-follow-up)
+for the version with composable operations and a separate tail.
 
 On one Intel Xeon core, a 16-lane search took 0.168 ms to rule out
 a match in 1,048,576 values. The native loop took 0.402 ms. The same

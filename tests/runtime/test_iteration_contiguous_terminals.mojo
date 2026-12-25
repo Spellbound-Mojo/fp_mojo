@@ -4,7 +4,9 @@ from std.iter import next
 from std.testing import assert_equal, assert_true
 from fp.iteration import all as all_of, any as any_of, count, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _below
+from fp.iteration._masked import _packed
+from fp.iteration._selection import _Less, _matching
+from fp.iteration._views import _remaining_view, _select
 
 
 def windows(data: Span[Int32, _], upper: Int32) raises:
@@ -19,7 +21,7 @@ def windows(data: Span[Int32, _], upper: Int32) raises:
             var source = _SpanCursor(data)
             assert_equal(next(source), data[0])
             var tail = source^._drop(start - 1)._take(stop - start)
-            var selected = _below[8](tail^, upper)
+            var selected = _packed[8](_select(_remaining_view(tail^), _matching(_Less(upper))))
             var items = data[start:stop]
             assert_equal(selected.positions.source.items.unsafe_ptr(), items.unsafe_ptr())
             assert_equal(len(selected.positions), count(_SpanCursor(items)))

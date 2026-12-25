@@ -11,9 +11,9 @@ from std.os import abort
 from std.collections import Array
 from fp._internal.native_collections import _TrivialArrayElement, _read_array
 from ._advance import _remaining_count, _shorter
-from ._selection import _SelectionRule
+from ._selection import _LaneOp, _SelectionRule
 from ._sources import _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain
-from ._properties import _HasIntFacts, _IntFacts, _inspect_ints, _stride_facts
+from ._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int, _inspect_ints, _stride_facts
 
 
 @fieldwise_init
@@ -38,30 +38,37 @@ def _array_cursor[T: Copyable & Deinitable, N: Int](var items: Array[T, N]) -> (
 
 @inline(.always)
 def _int_at[V: _IndexedView](view: V, index: Int) -> Int:
-    # Generic comparison operators still see V.Element after an equality
-    # constraint. Expose the proven native type at this one read boundary.
-    comptime assert V.Element == Int
-    return rebind[Int](view._read(index))
+    # Preserve the native element at the view boundary. Only the
+    # comparisons and proofs use its lossless native Int representation.
+    return _as_int(view._read(index))
 
 
 @inline(.always)
 def _facts[V: _IndexedView](view: V) -> _IntFacts:
     # No data access or probing of arbitrary element callbacks.
-    comptime if V.Element == Int and conforms_to(V, _HasIntFacts):
+    comptime if _FactInteger[V.Element] and conforms_to(V, _HasIntFacts):
         return rebind[downcast[V, _HasIntFacts]](view)._int_facts()
     else:
         return _IntFacts.unknown()
+
+
+def _forget[V: _IndexedView, S: Movable & Deinitable](source: V, operands: S) -> _IntFacts:
+    return _IntFacts.unknown()
 
 
 @fieldwise_init
 struct _Pointwise[
     V: _IndexedView, T: Movable & Deinitable, S: Movable & Deinitable,
     apply: def(S, var V.Element) thin -> T,
-](_IndexedView, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable)):
+    derive: def(V, S) thin -> _IntFacts = _forget[V, S],
+](_IndexedView, _HasIntFacts, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable)):
     """Transform one source value at the same position, borrowing the operands."""
     comptime Element = Self.T
     var source: Self.V
     var operands: Self.S
+
+    def _int_facts(self) -> _IntFacts:
+        return Self.derive(self.source, self.operands)
 
     def __init__(out self, var source: Self.V) where Self.S == type_of(None):
         self.source = source^
@@ -93,6 +100,30 @@ def _map_one[A: Movable & Deinitable, T: Movable & Deinitable,
 comptime _MapView[V: _IndexedView, T: Movable & Deinitable, project: def(var V.Element) thin -> T] = (
     _Pointwise[V, T, type_of(None), _map_one[V.Element, T, project]]
 )
+
+
+@inline(.always)
+def _lane_one[A: Movable & Deinitable, F: _LaneOp](op: F, var x: A) -> Scalar[F.Output]:
+    return op(rebind_var[Scalar[F.Input]](x^))
+
+
+def _lane_facts[V: _IndexedView, F: _LaneOp](source: V, op: F) -> _IntFacts:
+    return op._transfer(_facts(source))
+
+
+comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _Pointwise[
+    V, Scalar[F.Output], F, _lane_one[V.Element, F], _lane_facts[V, F]
+]
+
+
+def _map_lanes[V: _IndexedView, F: _LaneOp](
+    var source: V, var op: F
+) -> _LaneMap[V, F] where (
+    F.Total and V.Element == Scalar[F.Input]
+    and _FactInteger[V.Element] and _FactInteger[Scalar[F.Output]]
+):
+    """Bind evaluation and its proof together. Arbitrary maps forget all facts."""
+    return _LaneMap[V, F](source^, op^)
 
 
 @inline(.always)
@@ -155,7 +186,7 @@ struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](_Inde
         return len(self.positions)
 
     def _int_facts(self) -> _IntFacts:
-        return _facts(self.source).reindexed(_facts(self.positions))
+        return _facts(self.source).reindexed(_facts(self.positions), len(self.source))
 
     def at(self, index: Int) -> Optional[Self.Element]:
         # A gather can itself supply another gather's positions.
@@ -166,6 +197,7 @@ struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](_Inde
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
+        comptime assert Self.I.Element == Int
         var position = _int_at(self.positions, index)
         # A read-only Span does not freeze its List owner. A stale gather
         # must never forward an invalid position to an unchecked read.
@@ -296,13 +328,13 @@ def _repeat[each: Bool, V: _IndexedView](
     return _repeat_unchecked[each](source^, times)
 
 
-struct _ProfiledInts(_IndexedView, _HasIntFacts):
+struct _IntegerProfile[dtype: DType](_IndexedView, _HasIntFacts) where _FactInteger[Scalar[dtype]]:
     """Own the inspected values for repeated queries without a mutable alias."""
-    comptime Element = Int
-    var _items: List[Int]
+    comptime Element = Scalar[Self.dtype]
+    var _items: List[Self.Element]
     var _observed: _IntFacts
 
-    def __init__(out self, var items: List[Int]):
+    def __init__(out self, var items: List[Self.Element]):
         # A read-only Span cannot prevent writes through its List owner.
         # Move the owner and never expose a mutation through this view.
         self._observed = _inspect_ints(Span(items))
@@ -311,7 +343,7 @@ struct _ProfiledInts(_IndexedView, _HasIntFacts):
     def __len__(self) -> Int:
         return len(self._items)
 
-    def _read(self, index: Int) -> Int:
+    def _read(self, index: Int) -> Self.Element:
         return self._items[index]
 
     def _int_facts(self) -> _IntFacts:

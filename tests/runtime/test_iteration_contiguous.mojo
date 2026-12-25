@@ -4,8 +4,9 @@ from std.iter import next
 from std.testing import assert_equal, assert_true
 from algebra_support.alignment import i4_done
 from fp.iteration import collect_list, iterated, run_lengths
+from fp.iteration._sources import _ContiguousCursor, _SpanCursor
 from fp.iteration._advance import _remaining_count
-from fp.iteration._contiguous import _ContiguousCursor, _SpanCursor, _contiguous_runs
+from fp.iteration._contiguous import _contiguous_runs
 from fp.iteration._terminal import _drive
 
 

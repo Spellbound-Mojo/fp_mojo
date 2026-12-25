@@ -44,10 +44,33 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         private = {'iteration.' + name for name in
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
-                    '_masked', '_contiguous')}
+                    '_queries', '_masked', '_contiguous')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
+
+    def test_selection_queries_are_independent_of_cpu_traversal(self):
+        graph = dependencies(ROOT)
+        self.assertNotIn('iteration._masked', reachable(graph, 'iteration._queries'))
+        self.assertIn('iteration._queries', graph['iteration._masked'])
+        self.assertFalse(reachable(graph, 'iteration._selection') & {
+            'iteration._queries', 'iteration._sources', 'iteration._views', 'iteration._masked'})
+
+    def test_device_launch_layout_has_no_storage_or_selection_dependency(self):
+        graph = dependencies(ROOT)
+        self.assertIn('iteration._warp_plan', graph)
+        self.assertFalse(reachable(graph, 'iteration._warp_plan') & {
+            'iteration._queries', 'iteration._sources', 'iteration._views', 'iteration._selection',
+            'iteration._masked'})
+        source = (ROOT / 'src/fp/iteration/_warp_plan.mojo').read_text()
+        self.assertNotIn('from max.', source)
+
+    def test_source_capabilities_do_not_require_selection(self):
+        graph = dependencies(ROOT)
+        self.assertFalse(reachable(graph, 'iteration._sources') & {
+            'iteration._views', 'iteration._queries', 'iteration._selection', 'iteration._masked'})
+        self.assertIn('iteration._sources', graph['iteration._segments'])
+        self.assertNotIn('iteration._views', reachable(graph, 'iteration._segments'))
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)

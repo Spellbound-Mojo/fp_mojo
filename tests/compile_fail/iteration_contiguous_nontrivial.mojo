@@ -2,7 +2,7 @@
 # error: violated constraint
 # error: __unsafe_is_trivially_copyable
 # error: __unsafe_is_trivially_deinitable
-from fp.iteration._contiguous import _SpanCursor
+from fp.iteration._sources import _SpanCursor
 
 
 def main():
