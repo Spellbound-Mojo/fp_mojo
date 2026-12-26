@@ -4,10 +4,13 @@ from std.sys import argv, simd_width_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._sources import _SpanView
+from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed
+from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._views import _select
+from fp.iteration._selection_plan import _SelectionOutput as Operation
 from indexed_pairs import Limit
-from masked_inputs import Guard, Operation, Sample, Sentinel, below, shapes
+from masked_inputs import Automatic, Guard, Sample, Sentinel, below, shapes
 from fp.iteration._warp_plan import WarpPlan
 
 
@@ -29,13 +32,23 @@ def execute[op: Operation, width: Int](
                 prefix[i] = result
         return result
     else:
-        var blocks = _packed[width](_select(_SpanView(input), below(upper)))
-        comptime if op == .compact:
-            return Int64(blocks.compact(packed))
-        elif op == .scan:
-            return blocks.scan(prefix)
+        var positions = _select(_SpanView(input), below(upper))
+        comptime if width == Automatic:
+            return answer[op](_cpu(positions^), packed, prefix)
         else:
-            return blocks.total()
+            return answer[op](_packed[width](positions^), packed, prefix)
+
+
+@inline(.always)
+def answer[op: Operation, S: _SelectionStrategy](
+    blocks: _Query[S], mut packed: List[Scalar[S.Rule.dtype]], mut prefix: List[Int64]
+) raises -> Int64:
+    comptime if op == .compact:
+        return Int64(blocks.compact(packed))
+    elif op == .scan:
+        return blocks.scan(prefix)
+    else:
+        return blocks.total()
 
 
 def measure[op: Operation, width: Int](
@@ -56,15 +69,16 @@ def measure[op: Operation, width: Int](
 
 def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
     var n = len(data.values)
+    comptime routes = (0, 1, 4, 8, Automatic)
     for round in range(repeats):
-        for code in range(4):
+        for code in range(len(routes)):
             # Cycle the first method. The native control has width zero.
-            var slot = (code + round) % 4
+            var slot = (code + round) % len(routes)
             var packed = List[Int32](length=n + Guard, fill=Sentinel)
             var prefix = List[Int64](length=n + Guard, fill=Sentinel)
-            comptime for i in range(4):
+            comptime for i in range(len(routes)):
                 if slot == i:
-                    comptime width = (0, 1, 4, 8)[i]
+                    comptime width = routes[i]
                     var ns = measure[op, width](data, packed, prefix)
                     if n == Limit:
                         print(name, data.upper, data.count, width, ns)

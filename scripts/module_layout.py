@@ -156,17 +156,22 @@ def module_name(path, root):
     return '.'.join(parts)
 
 
+def declared_imports(path):
+    """Include external imports when checking the boundary between packages."""
+    source = path.read_text()
+    return (set(re.findall(r'^\s*from ([\w.]+) import', source, re.M)) |
+            set(re.findall(r'^\s*import ([\w.]+)', source, re.M)))
+
+
 def module_imports(path, root):
     """Resolve explicit absolute/relative imports to full package module names."""
     result = set()
     parent = path.parent.relative_to(root / 'src/fp').parts
-    for name in re.findall(r'^\s*from ([\w.]+) import', path.read_text(), re.M):
+    for name in declared_imports(path):
         if name.startswith('fp.'):
             result.add(name[3:])
         elif name.startswith('.'):
             level = len(name) - len(name.lstrip('.'))
             prefix = parent[:len(parent) - level + 1]
             result.add('.'.join((*prefix, name[level:])))
-    for name in re.findall(r'^\s*import (fp(?:\.\w+)+)', path.read_text(), re.M):
-        result.add(name[3:])
     return sorted(result)

@@ -127,9 +127,30 @@ trait _ContiguousCursor(Iterator, _Remaining):
         return Optional(len(self._suffix()))
 
 
+trait _ContiguousView(_IndexedView):
+    """Read a complete pack of scalar elements in increasing index order.
+
+    The pack must agree with independent reads and require no staging.
+    A span keeps its original origin and a list borrows its owner. Return
+    values so neither borrow needs to escape through a common span type.
+    """
+    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
+        ...
+
+
+@inline(.always)
+def _load_span[w: SIMDLength, dtype: DType, T: Copyable & Deinitable, o: ImmOrigin](
+    items: Span[T, o], first: Int
+) -> SIMD[dtype, w]:
+    # Only a complete pack may load from the live span, with scalar alignment.
+    comptime assert T == Scalar[dtype]
+    debug_assert(0 <= first <= len(items) - w)
+    return rebind[Span[Scalar[dtype], o]](items).unsafe_ptr().unsafe_load[width=w](first)
+
+
 @fieldwise_init
 struct _SpanView[T: Copyable & Deinitable, o: ImmOrigin](
-    _IndexedView, IterableOwned, Copyable
+    _ContiguousView, IterableOwned, Copyable
 ) where _TrivialArrayElement[T]:
     """Borrow stable List, Array or Span storage through its native span.
 
@@ -142,6 +163,10 @@ struct _SpanView[T: Copyable & Deinitable, o: ImmOrigin](
 
     def __len__(self) -> Int:
         return len(self.items)
+
+    @inline(.always)
+    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
+        return _load_span[w, dtype](self.items, first)
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:

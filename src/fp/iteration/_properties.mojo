@@ -45,14 +45,6 @@ struct _IntFacts(Copyable):
             return Self(.descending, unique, last, first)
         return Self(.ascending, unique, first, last)
 
-    def equal_to(self, key: Int) -> Optional[Bool]:
-        """Decide a comparison only when the whole interval agrees."""
-        if key < self.lower or key > self.upper:
-            return Optional(False)
-        if self.lower == self.upper:
-            return Optional(True)
-        return None
-
     def clamped(self, low: Int, high: Int) -> Self:
         # A floor or cap is monotone. Only an unchanged interval proves
         # that previously distinct values cannot collide.
@@ -82,6 +74,44 @@ struct _IntFacts(Copyable):
                 lower += first if self.order == .ascending else trailing
                 upper -= trailing if self.order == .ascending else first
         return Self(order, self.unique and positions.unique, lower, upper)
+
+
+@fieldwise_init
+struct _IntTest(Copyable):
+    """Exact membership in a closed integer interval or its complement.
+
+    Keep strict comparisons as complements. Neither endpoint needs to
+    move by one, even when the key is Int.min or Int.max.
+    """
+    var lower: Int
+    var upper: Int
+    var negated: Bool
+
+    @staticmethod
+    def equal(key: Int, negated: Bool = False) -> Self:
+        return Self(key, key, negated)
+
+    @staticmethod
+    def constant(accepted: Bool) -> Self:
+        return Self(Int.min, Int.max, not accepted)
+
+    def uniform(self, source: _IntFacts) -> Optional[Bool]:
+        if source.upper < self.lower or source.lower > self.upper:
+            return Optional(self.negated)
+        if self.lower <= source.lower and source.upper <= self.upper:
+            return Optional(not self.negated)
+        return None
+
+    def before_clamp(self, low: Int, high: Int) -> Self:
+        """Which inputs pass this test after clamping to [low, high]?"""
+        if self.upper < low or self.lower > high:
+            return Self.constant(self.negated)
+        # Every input beyond a matching endpoint maps onto that endpoint.
+        return Self(
+            Int.min if self.lower <= low else self.lower,
+            Int.max if self.upper >= high else self.upper,
+            self.negated,
+        )
 
 
 trait _HasIntFacts:

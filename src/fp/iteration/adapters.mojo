@@ -25,8 +25,10 @@ from fp.iteration._callbacks import _predicate_callable, _predicate_repeated
 
 
 @inline(.always)
-def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
-                 E: AnyType, Forward: def(mut F, var T) raises E -> Bool, resume: Bool](
+def _drive_stage[
+    T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
+    E: AnyType, Forward: def(mut F, var T) raises E -> Bool, resume: Bool, selecting: Bool = False,
+](
     mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut forward: Forward
 ) raises E -> Bool:
     if done:
@@ -34,16 +36,20 @@ def _drive_stage[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
     # Borrow the disjoint fields separately. Capturing the whole adapter
     # would alias the mutable borrow used to advance its source.
     ref callback = function.value()
+
+    # Inlining the driver alone can leave one shared closure in the source
+    # loop. Inline this forwarding call so each loop sees its own callbacks.
+    @inline(.always)
     def step(var value: T) raises E {ref callback, ref forward} -> Bool:
         return forward(callback, value^)
-    done = _drive_source[T, I, E, type_of(step), resume](source, step)
+    done = _drive_source[T, I, E, type_of(step), resume, selecting](source, step)
     return done
 
 
 @inline(.always)
 def _drive_stateful_stage[
     T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable, S: Movable & Deinitable,
-    E: AnyType, Forward: def(mut F, mut S, var T) raises E -> Bool, resume: Bool,
+    E: AnyType, Forward: def(mut F, mut S, var T) raises E -> Bool, resume: Bool, selecting: Bool = False,
 ](
     mut function: _OptionalCell[F], mut source: I, mut done: Bool, mut state: S, mut forward: Forward
 ) raises E -> Bool:
@@ -51,7 +57,7 @@ def _drive_stateful_stage[
     # over self.carry or self.prefix would also borrow the source and callback.
     def step(mut callback: F, var value: T) raises E {ref state, ref forward} -> Bool:
         return forward(callback, state, value^)
-    return _drive_stage[T, I, F, E, type_of(step), resume](function, source, done, step)
+    return _drive_stage[T, I, F, E, type_of(step), resume, selecting](function, source, done, step)
 
 
 # Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
@@ -160,7 +166,7 @@ struct _Filter[T: Movable & Deinitable, I: Iterator,
             guard _filter_decision[Self.inverted](accepted) else:
                 return True
             return emit(value^)
-        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume, selecting=True](
             self._function, self.source, self.done, forward)
 
     @inline(.always)
@@ -275,7 +281,7 @@ struct _FilterMap[T: Movable & Deinitable, U: Movable & Deinitable,
             ) else:
                 return True
             return emit(item^)
-        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume](
+        return _drive_stage[Self.T, Self.I, Self.F, E, type_of(forward), resume, selecting=True](
             self._function, self.source, self.done, forward)
 
     @inline(.always)

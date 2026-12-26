@@ -4,6 +4,11 @@ from std.collections import Array
 from std.math import ceildiv
 
 
+# Leave room for all parent rows in signed 32-bit scratch offsets,
+# even when the reduction width is only two.
+comptime _MaxPositions = 1 << 30
+
+
 @fieldwise_init
 struct Level(Copyable):
     var count: Int
@@ -38,7 +43,7 @@ struct WarpPlan[width: Int, limit: Int, prefixes: Bool](Sized):
     var rows: Int
 
     def __init__(out self, n: Int):
-        comptime assert 0 < Self.limit <= (1 << 30)
+        comptime assert 0 < Self.limit <= _MaxPositions
         debug_assert(0 <= n <= Self.limit)
         self.levels = Array[Level, Self.Depth](fill=Level(0, 0, 0, 0, 0))
         self.depth = 0

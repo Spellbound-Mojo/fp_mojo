@@ -3,7 +3,8 @@
 **December 24, 2026.** The seven experiments are complete.
 [Review the decisions](#decisions-after-the-seven-experiments) before
 choosing an implementation. The [refactoring plan](array-fusion-refactor.md)
-tracks the next seven phases. Public iterators retain their ordered behavior.
+tracks the implementation and the subsequent architecture review.
+Public iterators retain their ordered behavior.
 
 The target is to write an element operation once and use it in an
 ordered iterator, a counted CPU loop or an explicit GPU kernel when
@@ -130,9 +131,10 @@ predicate has an exact number of **candidate** positions. Its number of
 | Invocation and effects | Keep `fp.callables` and `iteration._callbacks` responsible for native signatures, captures and typed errors. Extract a common element operation when more than one traversal needs it. |
 | Sources and storage | `iteration._advance` owns remaining counts and the shortest-input rule. `fp._internal.native_collections` owns trivial Array eligibility and reads. |
 | Ordered traversal | Keep `iteration._terminal` responsible for pulling, forwarding, resumption and stopping. Keep `iteration.chaining` a forwarding layer. |
-| Indexed traversal | `iteration._views` owns independent reads, position transforms and the cursor bridge. `iteration._view_terminals` owns indexed folding and equality counts. Counted reductions, `fori_loop` and scans share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
+| Indexed traversal | `iteration._views` owns independent reads, position transforms and the cursor bridge. `iteration._view_terminals` owns indexed folding and interval counts. Counted reductions, `fori_loop` and scans share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
+| Host strategy selection | `iteration._cpu_selection` chooses a width per consumer. `iteration._masked` owns the scalar and packed loops. Both use the guarantees of the original source. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
-| Device execution | Put MAX imports, layout adaptation, transfers, launches and synchronization in optional device clients. Keep host-only imports and precompilation independent of MAX. |
+| Device execution | The optional `_fp_gpu.selection` backend owns device layouts, scratch storage and launches. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
 
 The [existing iterator driver](iteration.md#terminal-driver) remains the
 reference for sequential behavior. A pull may pause after one output.
@@ -206,7 +208,12 @@ On `e276010`, neither pipeline reserved the result up front. With the
 change, the visible case beat the hidden case in all 14 runs. The
 updated source and package produced byte-identical executables, so their
 timing difference illustrates run variability. The large gap to the
-direct loop leaves room for the [indexed experiment](#first-end-to-end-experiment).
+direct loop motivated the [indexed experiment](#first-end-to-end-experiment).
+The [follow-up comparison](array-fusion-refactor.md#list-growth-and-callback-dispatch)
+isolates the cost of compiling both source types into one executable.
+The [ordered driver change](array-fusion-refactor.md#phase-13) removes
+the shared callback calls in this example while preserving both allocation
+counts.
 
 The [recorded measurements](remaining-measurements.json) use one pinned
 AMD EPYC 7B12 core on High RAM Colab, Linux x86-64 and Mojo 1.3.0
@@ -975,36 +982,85 @@ carry scans on their existing ordered paths. Neither an exact length
 nor a non-raising callback gives permission to change evaluation order.
 The predicate must accept every lane, including padding. The type
 checks cannot prove independence or totality. The caller chooses the
-device and width explicitly.
+device explicitly and can request a fixed CPU width.
 
 ### Selection execution strategies
 
-Choose the traversal at the call site. Keep the same predicate and
-projection when switching between the three paths.
+Keep the same predicate and projection when switching between automatic
+host execution, the explicit CPU controls and the device workspace.
 
 | Input and result | Execution | Who manages storage |
 |---|---|---|
+| Any eligible indexed source | `_cpu(positions^)` chooses a traversal for each query after simplification. | The query retains the original owner. It borrows caller outputs. |
 | Any eligible indexed source | `_scalar(positions^)` reads one input per step. | The selection retains the original owner. |
 | A borrowed contiguous span | `_packed[8](positions^)` reads up to eight inputs per step. | The span keeps its borrow. The caller supplies scan and compaction outputs. |
-| Device-resident `Int32` values | `Workspace[op].enqueue` launches the T4 kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
+| A contiguous device buffer matching the rule's integer type | `Workspace[op, dtype].enqueue` launches the kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
 
-On the CPU, `_Query` owns the positions and checks the result requirements
-before execution. Its four traversal operations find a decisive input,
-reduce contributions, write prefixes and compact matches. The query
-module has no dependency on CPU batching. The `_Batches` implementation
-binds either an indexed scalar read or a span load at compile time.
-Only the strategy and its temporary reduction view count physical packs.
+The private module `fp.iteration._selection_plan` decides what a query
+requires from its length, typed rule and current input guarantees.
+`_Membership` gives an exact count when every position passes or every
+position fails. It can also supply an [integer test](#simplifying-integer-tests)
+that the indexed count can use to locate the matching range.
+For a total, scan or compaction, `_SelectionPlan` checks arithmetic,
+reports the required output capacity and determines whether execution
+needs any input values. The plan holds no storage or execution strategy.
 
-Both CPU and device traversals use `_contribution` in `fp.iteration._queries`
+On the CPU, `_Query` owns the positions and checks borrowed outputs
+against the plan. Its four traversal operations find a decisive input,
+reduce contributions, write prefixes and compact matches. The `_Batches`
+implementation binds either an indexed scalar read or a span load at
+compile time. Only the strategy and its temporary reduction view count
+physical packs.
+
+Both CPU and device traversals use `_contribution` in `fp.iteration._selection`
 to convert membership into unit weights or projected values into widened
 summands. A selected zero contributes one to a rank and zero to a sum.
-This module also checks the exact addition limit. The element rule
-only needs to know which values pass and how to project them.
+A new predicate or projection needs no new output kind.
 
 The device path has a separate launch interface because queued device work
 requires a context, device storage and an explicit synchronization
-point. The MAX imports stay in the experiment. The public iterator
-continues to evaluate arbitrary callbacks in order.
+point. The private package `src/_fp_gpu` imports `fp` and MAX. A normal
+build of `src/fp` excludes that package. The public iterator continues
+to evaluate arbitrary callbacks in order.
+
+### Choosing a CPU traversal
+
+The private `_cpu` entry point in `fp.iteration._cpu_selection` accepts
+an indexed selection with a typed rule. It leaves validation, empty
+results and [interval counts](#how-consumers-use-the-evidence) to the
+existing query. Only a request that still needs traversal reaches
+the CPU policy. The policy borrows the same selection for each call.
+
+An indexed view can implement `_ContiguousView` when a complete pack
+can be read in order without evaluating an element callback or staging
+data. The borrowed span and the owned integer profile both implement
+this contract. Their shared loader returns values. The span retains
+its original borrow, and the profile lends its list only for the load.
+A reverse, gather or computed view uses independent scalar reads.
+Ordering and an exact length alone establish no physical layout.
+
+The first measured policy covers `Int32` inputs on hosts reporting
+eight native `Int32` lanes and four `Int64` lanes. Other element types
+and native widths stay scalar. A candidate width applies at 128 or
+more inputs if the final pack is complete, or 256 or more when the
+last pack is short. Smaller inputs use one lane. The
+[calibration](array-fusion-refactor.md#phase-11-selecting-a-cpu-traversal)
+compared both kinds of input.
+
+| Request | Candidate width | Reason |
+|---|---:|---|
+| Find, any, all | 8 | Search tests membership. Only find projects the first accepted value. |
+| Count | 8 | A rank contributes zero or one to an `Int64` sum without projecting. |
+| Total and stable compaction | 8 with a total projection, otherwise 1 | Mixed packs with partial projections need individual guarded calls. |
+| Inclusive scan | 1 | The measured scalar carry loop was faster at both tested densities. |
+
+For example, take a 513-element contiguous selection whose projection
+divides by a positive input. The count can use eight-lane comparisons.
+The total uses one lane so the division runs only for accepted inputs.
+No choice samples values to estimate
+density, consumes an iterator to inspect its length, or moves data to
+a device. An ordered stream or ordinary callback keeps the
+[iterator driver](iteration.md#terminal-driver) and its native effects.
 
 ### CPU storage and lane order
 
@@ -1092,14 +1148,28 @@ For each program, source and package imports gave identical O3 binaries.
 The device client uses `Int32` storage. It checks the strict upper bound,
 nonnegative readings capped at seven, and the same cap followed by a bit
 mask against independent scalar results. Kernel arguments carry one
-scalar or a fixed-size `Array` of operands. The kernel specializes on
-the operation and binds those operands inside each active thread.
+scalar or a fixed-size `Array` of operands. The private `bind(args)`
+function builds the same rule on the host for planning and inside the
+kernel for execution. It must be pure, available on both targets and
+independent of thread position and device contents.
 The T4 timings below cover the original upper-bound experiment.
 
 The client in `masked_gpu.mojo` checks the same operands on scalar CPU,
 eight-lane CPU and GPU paths against independent ordered results.
-`selection_device.mojo` owns the kernels, workspace and launch order.
-An empty input returns its identity before device allocation.
+`_fp_gpu.selection` owns the kernels, workspace and launch order.
+The client handles the empty identity before device allocation.
+The device entry point requires a positive length. Its read-only input
+tensor, scratch, answer and optional vector use the actual buffer lengths.
+Only the active positions participate in the result.
+
+Each submission starts with the element type's bounds and the current
+operands. The workspace can serve different buffers or a buffer changed
+by earlier queued work. A profile of a host list cannot establish what
+that buffer contains. When the rule alone excludes all matches, the
+backend skips the input and scratch passes. It queues a zero for the
+answer and, for a scan, clears the active output prefix. A whole-buffer
+fill is valid only when the active range fills the allocation. A bounded
+kernel preserves the suffix in larger allocations.
 
 Each warp receives 32 adjacent positions. Every lane participates,
 with zero contributions beyond the active tail. A sum uses
@@ -1138,17 +1208,33 @@ rows. Scan and compaction also keep a prefix for each original input.
 | Inclusive scan | 1,082,400 | One `Int64` per input |
 | Stable compaction | 1,082,400 | Space for one `Int32` per input |
 
-The fixed tensor layouts reserve these capacities even for shorter
-inputs. Each invocation checks the guard immediately after the rows
-it used. The workspace can serve another input of the same operation
-after the caller has finished reading the previous result.
+Use `Workspace[op, dtype].allocate(ctx, capacity)` to reserve a workspace
+once. The capacity and each active input length are runtime values.
+For a single-warp sum, the kernel takes a valid one-slot scratch buffer
+and leaves it untouched. Larger sums reserve only the intermediate rows.
+The scalar answer occupies one slot. A sum has no vector allocation.
+
+The client can request larger allocations using `min_scratch`,
+`min_answer` and `min_output`, in elements. The benchmark uses these
+minimums for its guard regions. Only the benchmark knows the sentinel
+or the number of guard slots. The logical capacity stays fixed even
+when the buffers have extra room.
+
+The caller can also move existing buffers into a workspace. Use distinct
+allocations from the same context. Keep them and the input alive until
+queued work completes. `Workspace.schedule(n)` describes the physical
+warp levels for a given length. Each enqueue checks the logical capacity
+and physical extents, including scratch, even when the selection plan
+can skip every level. The schedule supports up to 2³⁰ positions so
+its offsets fit in `Int32`. Reuse the workspace after consuming its
+previous results. No synchronization or host transfer occurs in enqueue.
 
 In generic Mojo 1.3 code, access the vector inside
 `comptime if op != .total`, as in `masked_gpu.mojo`. A concrete
-`Workspace[.compact]` can still have an unresolved conditional field
+`Workspace[.compact, .int32]` can still have an unresolved conditional field
 type during method lookup. Use
 `ref output = rebind[DeviceBuffer[DType.int32]](work.output)` to
-borrow its buffer. For `Workspace[.scan]` use `DType.int64`.
+borrow its buffer. For `Workspace[.scan, .int32]` use `DType.int64`.
 `rebind` checks type equality without copying or converting the data.
 
 ### T4 timing with transfers
@@ -1198,13 +1284,32 @@ pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchma
 pixi run --locked -e device /tmp/masked_gpu
 ```
 
+To check the optional backend independently, use a fresh directory
+for the two packages. The standalone workspace test needs only those
+packages and the device environment. It checks signed and unsigned
+8-, 16- and 32-bit inputs, changing cutoffs, workspace reuse and
+rejection before any writes.
+
+```sh
+mkdir -p .cache/device-check
+pixi run --locked mojo precompile --Werror -I src src/fp -o .cache/device-check/fp.mojoc
+pixi run --locked -e device mojo precompile --Werror -I .cache/device-check \
+  src/_fp_gpu -o .cache/device-check/_fp_gpu.mojoc
+pixi run --locked -e device mojo build --Werror -j 2 -O3 -I .cache/device-check \
+  tests/device/test_selection_workspace.mojo -o /tmp/selection_workspace
+pixi run --locked -e device /tmp/selection_workspace
+```
+
+Use `-I src` alone for the source test. Repeat each client at `-O0`.
+The host package can also be precompiled in the device environment.
+
 ## Ordering, uniqueness and bounds
 
 Suppose the view yields `[9, 9, 5, 5, 1, 1]`. A query for 12 can
 return zero using just the bounds. Finding both edges of the run of 5s
 gives a count of two. Taking every second position yields `[9, 5, 1]`.
 It still has descending order. The general slice rule cannot prove that
-the duplicates are gone, so it still searches for both edges on a hit.
+the duplicates are gone, so a count must allow for multiple hits.
 
 ### Which facts survive a transformation
 
@@ -1250,16 +1355,54 @@ the first stage's guarantees to the second. For example, capping
 search can use both edges of the equal run. Assuming uniqueness would
 give the wrong count. A noninteger intermediate ends the integer proof.
 
+### Simplifying integer tests
+
+An operation can supply two kinds of evidence. Its `_transfer` method
+propagates conservative bounds from inputs to outputs. Its `_preimage`
+method works backwards, giving the exact input test equivalent to a
+test on its output. A predicate describes its accepted values through
+`_test`. Each method can decline independently.
+
+For example, the predicate `min(x, 7) == k` has three cases.
+
+| Key | Equivalent test on the original value | Implication for a count |
+|---|---|---|
+| 8 | Always false | No reads |
+| 7 | `x >= 7` | A single boundary on an ordered source |
+| 4 | `x == 4` | At most one hit if the source is unique |
+
+The cap merges values at seven. Even if every original value is
+distinct, many positions can match the second case. A later projection
+still receives each original `x`. For inputs `[6, 7, 8]` and projection
+`60 // x`, the last two positions contribute eight and seven, respectively.
+The scan yields `[0, 8, 15]` and compaction writes `[8, 7]`.
+
+`_IntTest` describes a closed interval or its complement. For instance,
+`x < k` excludes `[k, Int.max]`. This representation supports all six
+comparisons without adjusting a key by one. A composition passes bounds
+forward, then carries the test back through the operations in reverse
+order. The identity, floor and cap support that step. A bit mask can
+still prove that `(x & 3) == 4` is impossible. For `(x & 3) == 2`, hits
+can be scattered throughout a sorted input, so the original predicate
+runs. A noninteger intermediate also ends the proof.
+
 ### How consumers use the evidence
 
-`_count_equal` answers a query without consuming the view. A key outside
-the known interval needs no reads. If both endpoints equal the key,
-the answer is the length. For sorted inputs, a binary search locates
-the first candidate in either direction. A unique hit needs no second
-search. For repeated values, a second search locates the end of the
-equal run. Both searches compare keys directly, including `Int.min`
-and `Int.max`. An unordered input uses the existing count accumulator
-and can stop after one hit only when uniqueness is known.
+`_count_equal` and the count of a positional selection share
+`_planned_count`. A uniform result needs no reads. For ordered inputs,
+binary searches locate the edges of the interval in either direction.
+A unique equality hit needs no second search. A complement uses the
+input length minus the interval count, even when the accepted positions
+form two separate runs.
+
+The indexed implementation uses a conservative read budget. It searches
+only when two binary searches plus one candidate check cost fewer
+worst-case reads than a linear pass. For positive length `n`, the budget
+is `2 * (floor(log2(n)) + 1) + 1`. This is a bound on reads, independent
+of timing. With only a uniqueness guarantee, the first occurrence of
+a single key settles both equality and inequality counts. Otherwise
+each consumer keeps its original traversal, including SIMD on eligible
+spans. The count shortcut never runs a projection or renumbers positions.
 
 `_gather_view` can skip the initial scan of positions when the entire
 known interval lies within the source. A wider interval does not prove
@@ -1270,14 +1413,24 @@ before any source value is read. The span-based gather delegates to
 this same validation. The [read-time check](#aliasing-consumption-and-lifetime)
 protects the source independently of this construction step.
 
-For a positional selection, `count`, `any` and `all` can skip traversal
+For a positional selection, intersect the element type's range with
+the facts guaranteed by the current view. An unprofiled `UInt32` source
+already rules out `x < 0`. A rule can narrow this range further.
+For example, `min(x, 7) > 7` always fails. Changing the cap to eight
+requires reading an unprofiled source even if it happens to contain
+only values below seven.
+
+The queries `count`, `any` and `all` can skip traversal
 when the predicate has a single answer for the entire interval.
 Testing `x >= 0` on values bounded by 0 and 7 proves every input passes.
 Testing `x == 3` on that interval needs a traversal, even though both
 endpoints fail. Equality can rule out a key outside the interval or
 accept every value in a matching singleton interval. The projection
 after selection plays no part in this decision. On empty inputs the
-answers remain zero, false and true respectively.
+answers remain zero, false and true respectively. When the CPU query
+proves that no input qualifies, find returns no value, the total and
+compaction count are zero and the scan writes a zero per input.
+Output size and arithmetic checks still run first.
 
 ### When to inspect a list
 

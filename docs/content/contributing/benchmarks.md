@@ -142,6 +142,52 @@ operating system and architecture, data sizes, warm-up policy, repetitions and
 dispersion, and compare against native code with the same order, ownership,
 copying and error behavior.
 
+### Separate List growth from callback costs
+
+Run the [remaining length experiment](../architecture/array-fusion.md#what-exact-reservation-saves)
+with both source types in one executable, then compile each by itself.
+The default is `all`. A runtime switch would leave both specializations in
+the binary and could hide the effect of sharing the traversal.
+
+```sh
+mkdir -p .cache
+for route in all exact unknown; do
+  pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+    -D FP_REMAINING_CASE="$route" experiments/iterator-fusion/bench_remaining.mojo \
+    -o ".cache/remaining-$route"
+done
+for route in all exact unknown; do
+  taskset -c 0 ".cache/remaining-$route" 1048576
+done
+```
+
+Choose an available core on Linux. Inspect each linked binary with
+`objdump -d --no-show-raw-insn`. In each `materialize` pair loop, look for
+the arithmetic and follow any calls to the stage callback. That callback
+can itself call through function pointers. Compare cursor updates in
+the isolated builds even if the shared callback disappears. The
+[ordered traversal measurements](../architecture/array-fusion-refactor.md#phase-13)
+show why both comparisons matter.
+
+To count allocations separately on Linux, preload the existing storage
+probe **only when running the executable**.
+
+```sh
+mkdir -p .cache
+gcc -O2 -shared -fPIC experiments/async-state-machines/probes/alloc_counter.c \
+  -ldl -o .cache/alloc_counter.so
+pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
+  -I experiments/async-state-machines/tests \
+  experiments/iterator-fusion/allocations.mojo -o .cache/iterator-allocations
+pixi run --locked env LD_PRELOAD="$PWD/.cache/alloc_counter.so" .cache/iterator-allocations
+```
+
+Each line gives the case, Mojo heap allocations, non-null frees,
+requested bytes and checksum for one call. The probe resolves the
+counters and constructs labels outside the measured region. Counts
+include the result buffer. Requested bytes accumulate across reallocations
+and do not measure peak memory. See the [post-refactoring review](../architecture/array-fusion-refactor.md#phase-12).
+
 ### Isolate the cost of filtered zip
 
 Use `experiments/iterator-fusion/bench_zip.mojo` to compare five ways of
@@ -229,6 +275,10 @@ loop, and `_free` passes the wrapped scan to `sum(scan^)`. Each row checks
 the sums during warmup and nine alternating samples, then reports median
 nanoseconds. Compare the [original prefix and scan measurements](../architecture/performance.md#stateful-traversal)
 with the [wrapped scan results](../architecture/performance.md#wrapped-scans).
+If unchanged scan loops move in the executable, check whether the timing
+gap survives a change in benchmark order. The
+[cursor experiment](../architecture/array-fusion-refactor.md#phase-14)
+compares function addresses and instruction bytes alongside the timings.
 
 To measure two manual loops sharing a scan type, build the same program
 with `FP_SHARED_SCANS` enabled.

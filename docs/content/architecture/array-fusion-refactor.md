@@ -3,7 +3,11 @@
 **December 25, 2026.** The goal is to define an operation once and
 compose it with different sources, consumers and execution strategies.
 Keep this work private until the same design works across several
-independent workloads. Revisit timing regressions after consolidation.
+independent workloads. All fourteen phases are complete. The
+[performance review](#phase-12) led to changes in how the ordered
+driver [passes callbacks](#phase-13) and [advances cursors](#phase-14).
+The latter records a regression when only the left zip input is
+filtered. Release qualification remains separate.
 
 Start with the readings `[-2, 0, 3, 12, -1]`. Select nonnegative values
 and cap each match at seven. The compact result is `[0, 3, 7]`, the first
@@ -131,9 +135,9 @@ produced identical precompiled packages. All 81 tooling checks passed.
 **Phase 7 complete.** The CPU and GPU benchmarks now share their signed threshold
 in `masked_inputs.mojo`. The library supplies `_matching(predicate^)`
 for any supported predicate that keeps the original values. The two
-threshold constructors are gone. The [query module](array-fusion.md#selection-execution-strategies)
-owns the exact addition check and the calculation of ranks and widened
-summands. The same code runs on a scalar, a CPU pack and a device lane.
+threshold constructors are gone. This phase consolidated the exact
+addition check and the calculation of ranks and widened summands.
+The same calculation runs on a scalar, a CPU pack and a device lane.
 
 Consumers import source types directly from `_sources`. In particular,
 adjacent projections and run heads no longer depend on the module that
@@ -168,16 +172,14 @@ own validation and result semantics. `_masked` supplies scalar and packed
 CPU traversal. The device experiment shares the rules and contribution
 calculation, then binds device arguments and schedules kernels explicitly.
 
-Three boundaries still need attention before treating the device path as a
-general implementation of the same query.
+The audit identified three gaps in how the two backends share a query.
 
-1. Device selection currently imports a benchmark's capacity, guard size
+1. Device selection imported a benchmark's capacity, guard size
    and operation enumeration. Move reusable device traversal behind a
    private, parameterized library interface. Keep sample generation,
    sentinel checks and timing in the experiment. A shared host launch
    layout belongs in the library because both product reduction and
-   selection use it. It describes scratch rows and levels, not the logical
-   result or a transfer policy.
+   selection use it. Its responsibility ends at scratch rows and levels.
 2. A query can simplify work using proven membership without reading the
    source. The first implementation used this only for count, any and all.
    Apply the same proof to find, total, scan and compaction. Retain output
@@ -191,23 +193,647 @@ general implementation of the same query.
    ranks. Add local, typed rewrites only when a consumer's laws justify
    them. Do not introduce a central operation switch or a second graph.
 
-The first slice of this follow-up places the shared warp layout in
-`iteration._warp_plan` and applies the proven empty-membership decision to
-all seven selection queries. A device traversal extracted from the
-experiment needs parameterized native storage and typed kernel arguments.
-It should reuse the existing rule and query semantics while leaving tensor
-layouts, scratch allocation and launches in its device implementation.
-Acceptance requires the same rule over scalar, packed and device inputs,
-with empty and partial cases, output guards, ownership and origin checks,
-and a host-only import graph that does not depend on MAX.
+The first change after the audit placed the shared warp layout in
+`iteration._warp_plan` and applied the proven empty-membership decision
+to all seven CPU selection queries.
 
 For this first slice, the new empty-selection test passed at `-O0` and
 `-O3` on a 51 GiB High-RAM Colab T4 runtime. The T4 selection client
 passed at both levels, and the host selection and device product clients
 passed at `-O3`. The full package precompiled, its native example ran,
 and the packaged property test passed. The strict documentation check
-and 83 Python tooling tests passed. This is focused verification of the
-new slice, not release qualification.
+passed. Of 83 Python tooling tests, 82 passed and one Linux process
+accounting test was skipped on macOS.
+
+### Phase 8. Independent GPU backend
+
+The optional `_fp_gpu.selection` package now owns the kernels and
+[workspace](array-fusion.md#sizing-device-scratch-space). It depends on
+the shared query and element rules, the warp layout and MAX. The host
+package can be built alone. The benchmark supplies its own sizes and
+guard regions and checks results against a direct loop.
+
+For a scan of 33 positions, the workspace needs 35 scratch slots, 33
+output slots and one scalar answer. A client can reserve more storage
+and reuse it for shorter inputs. The active length determines which
+positions the backend reads and writes. Each enqueue validates the
+length and every required buffer before submitting work. Only the
+caller copies inputs, chooses a device and waits for the results.
+
+**Phase 8 complete.** On High-RAM Colab with Mojo 1.3.0, the CPU and
+T4 produced byte-identical host packages. The device package compiled
+against the precompiled host package without benchmark imports. Each
+client passed with source and package imports at `-O0` and `-O3`,
+with warnings treated as errors and a 1 MiB execution stack.
+
+| Focused check | Result |
+|---|---|
+| CPU selection benchmark, consumer tests and property tests | 12 of 12 runs passed |
+| T4 selection benchmark with guarded buffers and independent references | 4 of 4 runs passed |
+| Standalone T4 workspace test with signed and unsigned 8-, 16- and 32-bit elements | 4 of 4 runs passed |
+| Linux tooling tests, including the package dependency checks | 84 of 84 passed |
+
+The standalone test reuses capacities of 1, 32, 33 and 1,025. It also
+checks that invalid lengths and short buffers leave the answer, scratch
+and output unchanged. These checks cover the backend extraction.
+Release qualification remains separate.
+
+### Phase 9. Shared logical planning
+
+The [selection plan](array-fusion.md#selection-execution-strategies)
+answers two questions before traversal. Must the consumer read any
+inputs? Which output positions must it write? A scalar query, a packed
+query and a GPU submission use the same rules. CPU loads, warp levels
+and scratch storage stay in their respective backends.
+
+For example, consider 33 inputs and the predicate `min(x, cap) > 7`.
+With a cap of seven, the predicate fails for every possible input.
+The result still depends on which operation the caller requested.
+
+| Request | Scalar answer | Vector capacity required | Vector writes |
+|---|---:|---:|---|
+| Total | 0 | 0 | None |
+| Inclusive scan | 0 | 33 | Zero the first 33 slots |
+| Stable compaction | 0 | 33 | None |
+
+With a cap of eight the rule alone leaves the answer open. A CPU query
+may have tighter bounds from an owned profile. A mutable device buffer
+can change between submissions, so the host rebuilds the rule from the
+current operands and uses only the element type's bounds. The device
+still checks the input, answer, scratch and vector extents before any
+write. The caller handles zero-length inputs outside the device launch.
+
+[Parrot's properties](https://github.com/NVlabs/parrot/blob/d2321dadaf62a24aaca3d0d20ddb1351703bb9d3/parrot.hpp#L103-L143)
+describe guarantees supplied by an expression. Its
+[sum](https://github.com/NVlabs/parrot/blob/d2321dadaf62a24aaca3d0d20ddb1351703bb9d3/parrot.hpp#L2216-L2245)
+uses a known zero domain to avoid a reduction.
+[JAX tracing](https://docs.jax.dev/en/latest/aot.html) separates static
+values from dynamic arguments described by shape and dtype. Here the
+rule type specializes the code while changing a scalar operand can
+change the plan at submission time. This keeps the decision local to
+the typed operation without building another expression graph.
+
+**Phase 9 complete.** High-RAM Colab checks used Mojo 1.3.0, source
+and package imports, `-O0` and `-O3`, warnings as errors and a 1 MiB
+execution stack. All 20 CPU and eight T4 runs passed. All 36 negative
+compilations produced the expected diagnostics. The two environments
+produced byte-identical host packages. All 85 Linux tooling tests passed,
+including the checks that keep storage and traversal out of planning.
+
+The five-element CPU test recorded zero reads when the cap proved a
+miss and five reads per reduction when the cap left the answer open.
+The T4 test reused the same workspace for a proven miss, a miss that
+required traversal, a hit and another proven miss. Only the two proven
+misses left every scratch slot intact. The test checked both exact
+and oversized buffers. These checks establish correctness. Timing
+comparisons and release qualification remain separate.
+
+### Phase 10. Simplifying typed operations
+
+A direct frequency query and a selection count now ask the same
+indexed consumer to count an [integer interval or its complement](array-fusion.md#simplifying-integer-tests).
+The logical plan carries the test and the current source guarantees.
+The indexed consumer owns the search, including its read budget.
+When it declines, each caller retains its existing linear traversal.
+
+The operation that knows a transformation's laws also knows how to
+move a test back across it. For example, counting `min(x, 7) == 7`
+means counting all original values at least seven. A unique source
+can contain many such values. Counting `min(x, 7) == 4` means counting
+one key, so the same uniqueness evidence permits stopping on a hit.
+Neither rewrite changes which values a later projection receives.
+The device workspace continues to use only facts available on the
+current submission. A mutable buffer supplies no ordering guarantee.
+
+The read-count tests compare both query forms on 1,024 inputs with
+each combination of ordering, uniqueness and bounds enabled or erased.
+
+| Available evidence | Reads to count a key |
+|---|---:|
+| Bounds exclude the key | 0 |
+| Ascending order, including runs of four duplicates | At most 23 |
+| Only uniqueness, with the hit at position 50 | 51 |
+| No usable evidence | 1,024 |
+
+The tests also cover descending runs, keys at both integer limits,
+both groupings of a three-operation composition, and a test-defined
+`Between` predicate. A partial projection checks that the scan preserves
+input positions while compaction assigns dense ranks. Neither count
+nor planning invokes that projection.
+
+**Phase 10 complete.** On High-RAM Colab with Mojo 1.3.0 all 32 CPU
+runs and 12 T4 runs passed, covering source and package imports at
+`-O0` and `-O3` with warnings as errors and a 1 MiB execution stack.
+The host packages were byte-identical. All 48 selection and profile
+rejections matched their expected diagnostics and all 85 Linux tooling
+tests passed.
+
+The Phase 5 allocation probe also counted a capped equality on an
+owned, sorted profile of 4,097 elements. It changed the cap and key
+on each of 30 rounds. The Mojo heap counter recorded zero allocations
+in the measured loop in all four configurations. The read counts and
+allocation checks establish how much work the planner can avoid.
+[Phase 12](#phase-12) compares the cost of preparing and using that evidence.
+
+### Phase 11. Selecting a CPU traversal
+
+The private [CPU policy](array-fusion.md#choosing-a-cpu-traversal) runs
+after logical simplification. The same query can use an indexed search
+for a count, a packed reduction for a total and a scalar carry for a
+scan. All three borrow the same source. The policy owns the choice.
+The existing traversal code owns the loops, padding and projection
+guards. Explicit scalar, packed and device calls remain available.
+
+The calibration used the Phase 10 package on one pinned AMD EPYC 7B12
+core at `-O3` with stable Mojo 1.3.0. These are median nanoseconds for
+`any` on an `Int32` window with no match. Each row covers 51 trials per
+width, rotating the order of the methods. Short timings are close to
+the clock's resolution.
+
+| Inputs | One lane | Four lanes | Eight lanes | Automatic choice |
+|---:|---:|---:|---:|---:|
+| 64 | 51 | 40 | 40 | 1 |
+| 128 | 70 | 50 | 40 | 8 |
+| 129 | 70 | 80 | 100 | 1 |
+| 257 | 110 | 91 | 110 | 8 |
+| 512 | 190 | 90 | 80 | 8 |
+| 513 | 200 | 140 | 130 | 8 |
+
+The extra input at 129 requires a padded pack. At 257 the eight-lane
+time was level with scalar search. A follow-up run of the integrated
+client compared a 256-input cutoff for short tails against the initial
+512-input cutoff. For 511 inputs the automatic sum fell from 351 to
+160 ns. The policy now uses eight lanes from 256 inputs, or from 128
+when there is no tail. Four lanes can still win at intermediate lengths.
+Input density and the position of a first hit remain unknown until
+execution.
+
+On 1,048,576 mixed inputs, counting took 123.3 µs with four lanes and
+146.3 µs with eight. Summing took 166.6 µs with four and 144.6 µs
+with eight. The sparse scan took 675.2 µs with one lane and 755.2 µs
+with eight. These measurements informed the initial choices. Both
+`bench_contiguous_terminals` and `bench_masked` now include width code
+`-2` for automatic execution alongside every earlier control.
+
+The count result changed in the integrated client. Over six rounds
+of 11 samples at 1,048,576 inputs, the median of the round medians was
+172.1 µs for four lanes and 148.2 µs for eight. A second build using
+eight lanes for both search and count reduced the automatic count
+from 169.5 to 149.3 µs. At 1,048,575 inputs it fell from 178.6 to
+147.4 µs. These comparisons motivate sharing the width for membership
+queries. They do not establish an optimal width for every machine.
+
+The first version of the shared loader routed one-lane compaction
+through an indexed element read. On sparse input this changed the
+one-lane time from about 0.43 to 1.35 ms. Using the same contiguous
+load for every complete pack, including width one, restored it to
+0.41 ms. Only the incomplete tail needs individual checked reads.
+
+The final package repeated the comparison on the same pinned core.
+These medians in microseconds cover six rounds of 11 samples on
+1,048,576 inputs. The first three rows require visiting the entire
+window. Searches that stop immediately have different costs.
+
+| Query | Direct loop | One lane | Eight lanes | Automatic |
+|---|---:|---:|---:|---:|
+| Find, no match | 336.8 | 341.3 | 101.1 | 101.4 |
+| Any, no match | 364.1 | 369.3 | 97.5 | 91.0 |
+| All, every item passes | 367.8 | 388.7 | 96.4 | 91.6 |
+| Count, mixed | 537.2 | 537.7 | 151.1 | 151.0 |
+| Sum, mixed | 658.1 | 662.0 | 150.4 | 152.9 |
+
+**Phase 11 complete.** On High-RAM Colab with Mojo 1.3.0, all 64 CPU
+and 12 T4 runs passed with source and package imports at `-O0` and
+`-O3`, warnings as errors and a 1 MiB execution stack. The CPU and
+device environments produced identical host packages. The two CPU
+timing clients produced identical optimized executables in both import
+modes. All 80 expected rejections and 86 Linux tooling tests passed.
+The allocation probe recorded zero allocations in the measured loop
+in all four configurations, including automatic queries over a borrowed
+window and repeated counts over an owned profile.
+
+The tests record actual load widths on both sides of the cutoffs.
+They check scalar fallback on reversed storage, partial projections
+and uncalibrated types. They also check ordered callback errors and
+reject attempts to pass a cursor directly to the selector or let a
+borrowed query outlive its storage.
+
+### Phase 12. Performance after consolidation { #phase-12 }
+
+**The largest gap in this review was in the ordered iterator driver.**
+When two source types share the same compiled callback, collecting a
+mapped scan of zipped ranges took 11.01 ms. Compiling the same pipeline
+alone took 1.67 ms. Both reserved exactly one result buffer. This
+behavior predates the planner changes in Phases 8–11.
+
+The [measurements](array-fusion-review-measurements.json) compare
+`006ce92` with the working tree after Phase 11. They include per-process
+times, build records, file hashes and controls. All timings used Mojo
+1.3.0 (`421b1046`), Linux x86-64, `--Werror -j 2 -O3` on High-RAM
+Colab. CPU processes ran one at a time on core 0 of an AMD EPYC 7B12,
+with no concurrent builds. Each of nine shuffled rounds ran 23 clients
+or build variants. Each [paired benchmark](../contributing/benchmarks.md#runtime-benchmarks)
+checked the answer at warmup and in nine alternating pairs. Tables
+report medians of process medians. The middle half runs from the third
+through the seventh sorted value. Ratios divide the library median by
+the corresponding direct loop median.
+
+#### The original four workloads
+
+Times are in microseconds. The last column uses the precompiled host
+package. The List control forces a real search over 1,048,576 values.
+
+| Workload | Direct | Source | Source middle half | Ratio | Package ratio |
+|---|---:|---:|---:|---:|---:|
+| `map_find`, range | 122.27 | 0.03 | 0.03–0.03 | Loop eliminated | Loop eliminated |
+| `map_find`, last List element | 1,651.41 | 1,974.60 | 1,970.31–1,986.18 | 1.20× | 1.20× |
+| `filtered_zip_sum` | 431.64 | 428.04 | 426.85–432.54 | 0.99× | 0.99× |
+| `array_map` | 815.84 | 916.06 | 910.59–924.09 | 1.12× | 1.19× |
+| `map_collect` | 213.62 | 254.57 | 253.08–259.53 | 1.19× | 1.18× |
+
+The linked range search has no backward jump on the library side.
+The [List control](performance.md#mapping-and-filtered-zip-on-december-23-2026)
+keeps a loop and one call to the same non-inlined predicate on both
+sides. The filtered zip has no calls in either function. This result
+depends on the inputs. In the [zip experiment](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip),
+the same dense and sparse predicates over Lists took 1,471 µs with
+`zip_with(...).sum()` and 816 µs directly. Switching to manual
+`zip_with` iteration took 2,097 µs.
+
+Both Array functions use vector multiplies on batches of 128 integers.
+The library function occupies 1,464 bytes versus 539 and contains 40
+`vmovdqu` instructions versus 16. These are static counts. The List
+collector has an extra capacity check in its append loop. Reversing
+the order of the 14 benchmark cases in a separate build left the
+Array and List ratios at 1.12× and 1.19× over ten alternating rounds.
+
+Moving an owning Array cursor is a separate cost. With 128-element
+batches in `bench_array_cursor`, asking for the first value took 549 µs
+through the buffered cursor and 58 µs through the direct terminal.
+The private indexed reader took 57 µs on the same trivial integers.
+The [Array ownership constraints](array-fusion.md#first-end-to-end-experiment)
+still apply to elements that require destruction.
+
+#### List growth and callback dispatch
+
+The [remaining length benchmark](../contributing/benchmarks.md#separate-list-growth-from-callback-costs)
+zips unequal ranges, maps each pair, takes a running XOR and collects
+the initial value and all subsequent snapshots. One source reports its
+length. The other hides that fact while preserving its pulls. Each
+measurement includes the checksum. The final experiment shuffled six
+executables per round, covering three builds in both import modes.
+Times are in milliseconds.
+
+| Length | Source types in binary | Direct | Source | Source middle half | Package |
+|---|---|---:|---:|---:|---:|
+| Exact | Both | 1.269 | 11.012 | 11.001–11.036 | 11.016 |
+| Exact | Exact only | 1.265 | 1.667 | 1.664–1.670 | 1.667 |
+| Hidden | Both | 1.351 | 14.223 | 14.079–14.441 | 14.195 |
+| Hidden | Hidden only | 1.328 | 5.304 | 5.211–5.420 | 5.232 |
+
+In the shared executable both pair loops call the same closure from
+`_drive_stage`. Disassembly shows three indirect calls inside that
+closure, for combining, mapping and updating the carry. In each
+isolated build the loop contains the arithmetic directly. The checks
+for List growth remain. The benchmark switch changes which clients
+Mojo compiles. It leaves traversal, callbacks and allocation policy
+alone. The experiment establishes sensitivity to sharing. It cannot
+assign the entire difference to the cost of three calls.
+
+The [heap probe](../contributing/benchmarks.md#separate-list-growth-from-callback-costs)
+measured one invocation per case at seed 17. All four combinations of
+optimization level and import mode gave the same counts and checksums.
+All allocations were freed within the measured call.
+
+| Workload | Mojo allocations | Bytes requested |
+|---|---:|---:|
+| Range search, filtered zip and Array map, each side | 0 | 0 |
+| Map and collect 262,144 integers, each side | 1 | 2,097,152 |
+| Collect 1,048,577 snapshots, direct or exact | 1 | 8,388,616 |
+| Collect the same snapshots with length hidden | 22 | 33,554,424 |
+
+The Phase 11 selection probe again counted zero allocations across
+30 rounds with preallocated outputs. Exact lengths are useful for
+reservation even when the driver retains indirect calls.
+
+#### Choosing the traversal
+
+The remaining comparisons give three reasons to keep planning separate
+from execution.
+
+* **Callback representation matters.** The original `filter_map_sum`
+  took 978 µs versus 489 µs for a direct predicate and projection.
+  With [the same Optional callback](performance.md#selection-callbacks),
+  both paths took 884 µs. For `scan_left`, the method and free sum took
+  647 and 651 µs, close to the direct 654 µs. Manual iteration took
+  834 µs. Taking the initial snapshot separately brought it to 649 µs.
+* **Independent reads can repeat work.** Summing paired ranges with
+  indexed reads took 489 µs versus 654 µs directly. For runs of
+  seven items the ordered reduction took 2.52 ms, the direct loop
+  3.06 ms and the indexed head calculation 7.30 ms. Each candidate
+  head checks the previous key. Each actual head also walks its run.
+  Generating these keys involves integer division. Keep the ordered
+  reduction available even for sources with independent reads.
+* **Evidence has a preparation cost.** Profiling an owned ordered List
+  took 1.35 ms, plus 0.67 ms if a copy was needed. One direct equality
+  count took 0.57 ms. For 32 queries the direct loop took 17.28 ms
+  and the profiled queries took 0.018 ms after preparation. A single
+  query gives little reason to build the profile.
+
+The private CPU selector used a borrowed window of 1,048,576 signed
+32-bit values. Seven rotating trials per process compared the same
+threshold on the same storage. Times are in microseconds.
+
+| Operation | Direct | Ordered callback | Automatic | Automatic middle half |
+|---|---:|---:|---:|---:|
+| Find, no match | 330.6 | 1,477.9 | 106.1 | 94.3–115.4 |
+| Any, no match | 332.0 | 1,581.1 | 95.1 | 93.3–98.5 |
+| All, every item passes | 340.4 | 1,582.6 | 101.5 | 94.5–107.6 |
+| Count, mixed | 536.0 | 1,310.5 | 150.2 | 147.8–150.7 |
+| Sum, mixed | 660.9 | 1,314.5 | 148.9 | 147.7–153.4 |
+
+The automatic sum compares, masks, widens and adds each complete
+eight-lane pack. Mask conversion remains in the tail. These gains
+require a typed rule and eligible storage. An arbitrary callback may
+have effects and an iterator may stop on the first match.
+
+**One explicit width regressed.** Compacting 1,015,808 matches at
+width one took 538 µs on `006ce92` and 701 µs on the current tree.
+Nine extra rounds reproduced the difference at 547 and 699 µs.
+Omitting the automatic route from the current benchmark still gave
+700 µs. Both inner loops have the same instruction sequence with
+different register assignments. The cause remains open. In that
+second comparison width eight took 285 and 283 µs respectively,
+and automatic selection took 274 µs. Keep the one-lane control for
+inputs that lack a wider implementation.
+
+#### Cost of device transfers
+
+On a High-RAM Colab Tesla T4 the optimized source and package clients
+were byte-identical. Eight rounds alternated which ran first. These
+are medians in microseconds across 16 processes. The CPU column uses
+the automatic strategy in `bench_masked` with five trials per process.
+The two machines have different hardware. The comparison describes
+the measured paths on those hosts.
+
+| Operation | Matches | CPU | Upload | Device | Map | GPU round trip |
+|---|---:|---:|---:|---:|---:|---:|
+| Sum | 32,766 | 185 | 358 | 68 | 11 | 439 |
+| Sum | 1,015,808 | 180 | 357 | 68 | 11 | 437 |
+| Compact | 32,766 | 210 | 362 | 148 | 340 | 850 |
+| Compact | 1,015,808 | 295 | 362 | 163 | 341 | 865 |
+| Scan | 32,766 | 686 | 360 | 158 | 660 | 1,178 |
+| Scan | 1,015,808 | 688 | 360 | 157 | 661 | 1,177 |
+
+The [transfer measurements](array-fusion.md#t4-timing-with-transfers)
+exclude allocation and verification. They include synchronization
+and mapping the full output buffer. Each round trip sums the three
+intervals before taking the median. Device computation won all six
+comparisons with resident data. Uploading and reading back the result
+cost more than the CPU operation in every case. Keep transfers explicit.
+
+#### Cold builds and verification
+
+Each cell for build time is the median of three serial builds with a
+fresh compiler cache. The [compilation tool](../contributing/benchmarks.md#measuring-compile-time)
+enforced a 180-second timeout and 4 GiB process-tree budget. The order
+rotated between baseline source, current source and current package.
+Package times exclude precompilation. Sizes are bytes in the linked
+ELF `.text` section, measured with `objcopy`.
+
+| Client | Baseline | Source | Package | Baseline bytes | Source bytes |
+|---|---:|---:|---:|---:|---:|
+| `bench_fusion` | 6.90 s | 6.90 s | 5.81 s | 62,341 | 62,341 |
+| `bench_contiguous_terminals` | 5.57 s | 5.92 s | 5.47 s | 53,249 | 57,857 |
+| `bench_masked` | 5.12 s | 5.36 s | 5.29 s | 59,930 | 66,080 |
+
+The last two clients gained the automatic route. These figures include
+the cost of compiling and retaining another strategy alongside the
+explicit widths. The largest native timer peak was 360.3 MiB. Of 13
+unchanged clients, 11 had byte-identical `.text` between baseline
+and current source, including `bench_fusion` and the original
+`bench_remaining`. The other two were the view and property benchmarks.
+In nine extra rounds, gather took 7.49 and 7.48 ms respectively on the
+two revisions. Profiling took 1.35 ms on each.
+
+All 27 cold builds and the 69 focused CPU checks passed, including
+source and package imports at `-O0` and `-O3`. All four T4 configurations
+passed. The new benchmark switch passed 48 more checks at lengths
+0, 1, 7 and 4,097, plus nine optimized rounds at full size. The heap
+probe passed again in all four configurations. This review leaves
+public contracts and qualification limits unchanged. Full release
+qualification remains separate.
+
+### Phase 13. Specializing ordered traversal callbacks { #phase-13 }
+
+**Compiling a second source type no longer leaves three indirect calls
+per pair in the measured collector.** Both versions of the pipeline
+now contain the arithmetic in the source loop. This helps the shared
+executable substantially. It also makes some previously efficient
+loops slower.
+
+The [ordered driver](iteration.md#resuming-prefixes-and-scans) borrows
+the callback and passes a nested function, `step`, to the source.
+Inlining `_drive_stage` alone left that function available for sharing
+between loops. Marking `step` itself with `@inline(.always)` lets each
+loop see the callbacks it forwards to. Maps, filters, prefixes and scans
+all use this boundary. User functions keep their own inlining policy.
+The [borrowed callback boundary](iteration.md#consuming-arrays-and-borrowed-callbacks)
+that protects writes to captures stays in place.
+
+#### Shared and isolated collectors
+
+The [measurements](ordered-stage-measurements.json) compare the Phase 12
+working tree with the change to `adapters.mojo` on the same High-RAM
+Colab CPU. Both builds used the same clients, Mojo 1.3.0 (`421b1046`)
+and `--Werror -O3 -j 2`. Each of nine shuffled rounds ran 24 executables
+serially on core 0 of an AMD EPYC 7B12. The
+[collector](../contributing/benchmarks.md#separate-list-growth-from-callback-costs)
+checked all 1,048,577 snapshots before timing nine alternating pairs
+with checksums. Times are medians of process medians in milliseconds.
+The middle half spans the third to seventh sorted result. Direct and
+package times come from the Phase 13 builds.
+
+| Length | Source types in binary | Before | After | After middle half | Direct | Package |
+|---|---|---:|---:|---:|---:|---:|
+| Exact | Both | 12.061 | 2.510 | 2.472–2.663 | 1.420 | 2.542 |
+| Exact | Exact only | 1.797 | 2.778 | 2.520–2.918 | 1.714 | 2.493 |
+| Hidden | Both | 17.036 | 7.606 | 7.049–8.095 | 1.889 | 7.849 |
+| Hidden | Hidden only | 6.805 | 7.344 | 6.924–7.404 | 1.858 | 6.973 |
+
+The shared loops used to call the same function at `0x9910` in the
+baseline executable. It called the combine, map and scan functions
+indirectly. In the new source and package builds neither loop calls
+that function or dispatches indirectly. The heap probe gave identical
+results throughout. Exact reservation allocated once and requested
+8,388,616 bytes. With the length hidden, List growth still required
+22 allocations and 33,554,424 bytes.
+
+**The isolated exact case regressed by 55%.** Its original loop already
+inlined the arithmetic. The new shared and isolated exact loops both
+compute two conditional increments for the source cursors. The earlier
+isolated loop could increment one cursor unconditionally and keep both
+limits in registers. The new loop reads one limit from the stack.
+These differences identify where to investigate the remaining cost.
+
+#### Other ordered pipelines
+
+The same rounds exercised prefixes, scans, filters and zip. These
+selected process medians are in microseconds. The
+[full results](ordered-stage-measurements.json) include all 21 stateful
+cases and all five traversal routes for each of 16 zip inputs.
+
+| Pipeline | Before | After | Package | Direct |
+|---|---:|---:|---:|---:|
+| Filter, take while, map and sum | 384 | 501 | 523 | 563 |
+| Dense filter, map and sum scan outputs | 853 | 934 | 934 | 805 |
+| Sparse filter, map and sum scan outputs | 787 | 845 | 849 | 981 |
+| Sparse filter, map and pull scan outputs | 735 | 574 | 573 | 988 |
+| Map and visit each scan snapshot | 792 | 655 | 656 | 710 |
+| Map, filter-map and sum scan outputs | 1,096 | 1,091 | 1,101 | 1,050 |
+
+The filtered `take_while` loop now multiplies inside the loop. Previously
+it multiplied once and advanced by addition. The last row is a separate
+control with no zip or List. Its linked `.text` was identical across
+all three builds. The source builds of `bench_fusion` and
+`bench_selection` also retained identical `.text` across the change.
+Small timing differences in these controls do not establish a speedup.
+
+#### Build cost and checks
+
+For the shared collector, linked `.text` shrank from 35,749 to 34,549
+bytes. The entire executable shrank from 103,016 to 78,512 bytes.
+Three fresh-cache builds per mode took a median of 6.02 s before,
+5.92 s after and 5.96 s with the precompiled package. The highest
+peak was 329.8 MiB under the same 4 GiB and 180-second limits.
+
+The new regression test exercises two right sources, different pair
+functions and a mutable projection. A consumer raises a typed error
+after the first updated carry. Resuming delivers the remaining snapshots
+once and keeps the unmatched final left pull out of the projection.
+All 96 positive checks and 48 expected rejections passed with source
+and package imports at `-O0` and `-O3`. The 86 tooling tests passed.
+This CPU change leaves the planner, device implementation, public
+contracts and qualification limits unchanged.
+
+### Phase 14. Advancing ordered cursors { #phase-14 }
+
+**The exact-length collector now takes 1.41 ms with both source types
+in the executable and 1.44 ms in isolation.** Each is within 6% of its
+direct loop. A filtered `take_while` pipeline also recovered its earlier
+speed. Filtering just the left side of a zip became slower.
+
+The [ordered cursor](iteration.md#advancing-an-ordered-cursor) has two
+independent questions to answer before a pull.
+
+- **Can the source prove it is empty without running user code?**
+  `_range_exhausted` recognizes the two native unit-step range cursors.
+  A length hint from an arbitrary stream cannot answer this question.
+- **Does this loop benefit from checking before it advances?**
+  A resumable request needs the cursor positioned for the next call.
+  A filter, filter-map or dropping prefix can skip candidates and continue.
+  These loops check a native range at the top. The selection flag describes
+  the stage immediately reading the cursor. It does not change how upstream
+  adapters handle a pause. A one-to-one consuming map keeps its ordinary
+  pull loop.
+
+Checking every loop in a trial prevented Mojo from eliminating the
+range search in `map_find` and slowed `map_collect`. The selected rule
+preserves that optimization. The independent last-element List search
+retained identical machine code and took 2.00 ms before and after.
+
+`_Pairs` asks `_next_owned` for each item in order. The helper recovers
+the element's `Deinitable` guarantee before the next pull can fail.
+Mojo can now drop an unmatched left value directly. This removes the
+temporary Optional and its unchecked extraction. A short right input
+still consumes the final unmatched left item. The loop never uses the
+pair count to skip an observable pull.
+
+#### Collection and allocation
+
+The [measurements](cursor-advancement-measurements.json) compare the
+Phase 13 working tree and Phase 14 on one High-RAM Colab AMD EPYC 7B12
+running Linux x86-64 and Mojo 1.3.0 (`421b1046`). Nine shuffled rounds
+each ran 27 executables on core 0 with no concurrent builds. All used
+`--Werror -O3 -j 2`. Times below are medians of process medians in
+milliseconds. The middle half spans the third through seventh sorted
+results. Direct and package columns use the Phase 14 builds.
+
+| Length | Source types in binary | Before | After | After middle half | Direct | Package |
+|---|---|---:|---:|---:|---:|---:|
+| Exact | Both | 2.404 | 1.411 | 1.393–1.417 | 1.340 | 1.435 |
+| Exact | Exact only | 2.474 | 1.445 | 1.390–1.493 | 1.391 | 1.416 |
+| Hidden | Both | 7.081 | 6.853 | 6.552–7.056 | 1.704 | 6.459 |
+| Hidden | Hidden only | 6.809 | 6.446 | 6.230–7.056 | 1.703 | 6.675 |
+
+In the shared exact loop a single increment now advances the pair
+index. The compiler derives the left value from the initial offset
+and that index. The function shrank from 529 to 421 bytes. No indirect
+callback calls returned. The [heap probe](../contributing/benchmarks.md#separate-list-growth-from-callback-costs)
+still counted one allocation for 1,048,577 snapshots with the count
+available and 22 with the count hidden.
+
+#### Distinguishing loop changes from code placement
+
+The filtered `take_while` function shrank from 101 to 80 bytes.
+It now multiplies once before the loop and increments by addition.
+Several scan functions also moved by 32 bytes without changing any of
+their instructions. To check the effect, a separate build placed the
+prefix declaration after the other kernels and its four benchmark
+calls last. All 21 cases still ran. Nine shuffled rounds compared all
+four source builds. Times are in microseconds.
+
+| Stateful case | Before | After | Before, prefixes last | After, prefixes last |
+|---|---:|---:|---:|---:|
+| Filter, take while, map and sum | 493 | 324 | 487 | 320 |
+| Sum dense scan outputs | 932 | 854 | 935 | 944 |
+| Free sum of dense scan outputs | 852 | 933 | 856 | 850 |
+| Pull unfiltered scan outputs | 493 | 657 | 493 | 491 |
+| Pull sparse scan outputs | 576 | 732 | 571 | 578 |
+
+The new order put each listed scan function at the same address in both
+revisions. For example, both sparse loops started at `0x1720` and all
+103 bytes matched. Only the prefix improvement persisted across orders.
+The original scan timing differences matter in those binaries, but the
+data do not support a change to the scan algorithm.
+
+#### Zip with uneven inputs
+
+The [zip experiment](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip)
+rotated five routes for ten trials per process. A second comparison
+compiled each listed case with only the direct loop and
+`zip_with(...).sum()`. Times are in microseconds.
+
+| Filters | Before | After | Before, isolated | After, isolated |
+|---|---:|---:|---:|---:|
+| Sparse left, unfiltered right | 467 | 1,230 | 498 | 1,249 |
+| Unfiltered left, sparse right | 438 | 464 | 523 | 493 |
+| Dense left, dense right | 2,347 | 1,831 | 2,290 | 1,995 |
+| Dense left, sparse right | 463 | 530 | 553 | 582 |
+| Sparse left, dense right | 821 | 539 | 765 | 486 |
+
+**The left-only regression persists in isolation.** Both isolated
+functions start at `0x13e0`. The older rejection loop advanced by
+addition. The new one multiplies and conditionally advances on each
+candidate. Variants that retained the Optional improved this case
+but gave up part of the collector gain or slowed other zip inputs.
+Keep the general owned pull and track this rejection loop separately.
+The manual `zip_with` route also regressed on two sparse inputs in
+isolation, from 917 to 1,127 µs.
+
+#### Verification and cost
+
+All 144 positive checks and 64 expected rejections passed at `-O0`
+and `-O3` with source and package imports. They cover move-only cleanup,
+typed failures, resumption, observable bounds queries, wide ranges and
+pulls at `Int.max`. All 86 tooling tests, 50 benchmark checks and 48
+additional collector runs at lengths 0, 1, 7 and 4,097 passed.
+
+The shared collector's linked `.text` fell from 34,549 to 34,357 bytes.
+Three cold builds per mode took a median of 5.61 s before, 5.51 s after
+and 5.33 s with the precompiled package. Peak compiler memory stayed
+below 322 MiB under the existing 4 GiB and 180-second limits. This phase
+changes only the ordered CPU path. Full release qualification remains open.
 
 ## What to preserve
 
@@ -327,6 +953,7 @@ the same captures, first error, short-circuit point and cleanup.
 | Operations | Compose map, zip, reindexing and selection as typed values. Store lengths, offsets, bounds and operands as runtime data. |
 | Preserved properties | Carry only guarantees that follow from the source and each transformation. Forget evidence that cannot be justified. |
 | Consumers | Define the result, empty case, evaluation requirements, error behavior, finalization and algebraic laws. |
+| Logical planning | Combine a consumer's requirements with current guarantees to decide which reads and writes remain necessary. |
 | Execution strategies | Implement ordered CPU, indexed scalar, CPU SIMD and explicit GPU traversal where the contracts permit. Keep MAX tensors, launches and synchronization at the device boundary. |
 
 Use native compile-time specialization. Avoid a runtime expression graph,
@@ -346,6 +973,13 @@ permission to reassociate a reduction are separate decisions.
 | 5. Separate execution strategies | Feed common operation definitions to scalar, contiguous SIMD and GPU traversal. Keep width, batching, warp layout and scratch allocation local to the strategy. | Compare with an independent scalar reference. Check tails, warp boundaries, guard regions, device compilation and allocation behavior. |
 | 6. Generalize property propagation | Extend facts only when an operation can prove them and a consumer can exploit them. | Compare the same query with and without evidence. Test aliases, empty inputs, overflow, duplicate indices and order reversal. |
 | 7. Consolidate and verify | Migrate remaining callers and remove obsolete paths once their contracts are covered. Review the public boundary separately. | Recheck composition, ownership, origins, errors, code size and compile cost. Then revisit the timing regressions. |
+| 8. Isolate the GPU backend | Move device selection out of the benchmark and parameterize storage, workspace and typed kernel operands. | Compile the host without MAX and the device package without experiment imports. Check reuse, guards, short buffers and multiple capacities. |
+| 9. Share logical planning | Decide the requested result, preconditions and work that a proof can eliminate before binding a traversal. | Compare scalar, packed and device decisions with and without evidence. Preserve required writes and validation order. |
+| 10. Simplify typed operations | Reuse evidence across equivalent expressions and simplify compositions where their laws permit. | Check equivalent results, access counts, partial projections and input positions versus match ranks. |
+| 11. Select eligible strategies | Use source capabilities, result laws and measured costs to select among eligible traversals. Keep transfers explicit. | Demonstrate conservative fallback for streams, effects and unknown properties. |
+| 12. Review performance | Compare against native loops after consolidation. | Record timing distributions, generated code, allocations and build costs before release qualification. |
+| 13. Specialize ordered callbacks | Inline the shared forwarding step at the source loop. | Compare shared and isolated clients, capture writes, typed failures, resumption, allocations and generated code. |
+| 14. Advance ordered cursors | Share the native range emptiness test and preserve direct ownership across paired pulls. | Check streams, unmatched items, range limits, isolated zip cases and loop placement alongside timing and build costs. |
 
 ## Completion criteria
 
@@ -418,7 +1052,8 @@ There are two costs worth tracking. With only 33 inputs, four-lane
 full match went from 60 to 91 ns. On a long miss the one-lane
 `any` loop gained an extra index calculation and a register move.
 That specialization lost its Phase 6 advantage over the prototype.
-These tradeoffs support keeping width selection explicit.
+These tradeoffs support keeping explicit width controls alongside
+the [automatic CPU policy](#phase-11-selecting-a-cpu-traversal).
 
 ### Build cost and code layout
 

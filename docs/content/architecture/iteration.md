@@ -123,11 +123,13 @@ The private expression `_select(_remaining_view(cursor^), rule^)` in
 `fp.iteration._views` builds a [selection](array-fusion.md#selection-by-input-position)
 over the unread positions. Call `compact(positions^._cursor())` to
 consume the matches in order. For [repeated queries](array-fusion.md#choosing-what-to-compute),
-pass the selection to `_scalar(positions^)` or `_packed[8](positions^)`
-in `fp.iteration._masked`. Both retain the original storage origin and
-use the same [query interface](array-fusion.md#selection-execution-strategies).
+pass the selection to `_cpu(positions^)` in `fp.iteration._cpu_selection`
+for [per-query traversal selection](array-fusion.md#choosing-a-cpu-traversal).
+The explicit controls `_scalar(positions^)` and `_packed[8](positions^)`
+remain in `fp.iteration._masked`. All three retain the original storage
+origin and use the same [query interface](array-fusion.md#selection-execution-strategies).
 Only `total` and `scan` check the [exact addition limit](array-fusion.md#why-these-operations-can-run-in-parallel).
-Each query reads the borrowed window anew and allocates no output buffer.
+Each query uses current operands and allocates no output buffer.
 The list owner can still write through an alias, so the span never
 caches observations. On other indexed sources, [proven bounds](array-fusion.md#how-consumers-use-the-evidence)
 can answer `count`, `any` and `all` without reading a single value.
@@ -602,6 +604,14 @@ directly to the consumer even when its source supplies only `__next__`.
 The driver borrows the stored callback once for that traversal. A search
 after a manual `next` resumes with the same callback and source position.
 
+The nested `step` in `_drive_stage` forwards one item at a time. Mojo
+can inline the enclosing driver and still share this function across
+source types. Inlining `step` lets the source loop see which functions
+it calls. The [shared and isolated benchmarks](array-fusion-refactor.md#phase-13)
+show the gains and the cost for loops that already inlined their calls.
+The [borrowed callback](#consuming-arrays-and-borrowed-callbacks) still
+has a separate boundary around the whole traversal.
+
 For `flatten` and `flat_map`, exhaustion of an inner source allows the
 outer traversal to continue. A consumer that stops while processing an
 inner item also stops the outer traversal. A partially consumed adapter
@@ -684,16 +694,30 @@ request through the same transformation used for full consumption. At
 `flatten`, the driver calls the adapter's native `__next__` so that the
 unfinished inner cursor stays in the adapter. This also covers `flat_map`.
 
-In a resumable search over `range(stop)` or `range(start, stop)`, the
-driver tests the native range for emptiness before advancing it. This
-lets Mojo simplify the cursor increment on rejected inputs. A user
-iterator can report a lower bound of zero while it still has elements,
-so the driver uses only `__next__` to advance those iterators.
+### Advancing an ordered cursor
 
-Zip still pulls from left to right. If the right input ends, zip may
-already have pulled one unmatched value from the left. See the
-[filtered zip measurements](performance.md#filtered-zip-boundaries)
-for the effects of sharing a zip iterator type across pipelines.
+For `range(stop)` and `range(start, stop)`, the native lower bound is
+zero exactly when the cursor is empty. This remains true when the
+remaining length exceeds `Int.max`. A user iterator can report a lower
+bound of zero while it still has elements. The private `_range_exhausted`
+test only queries the two native range types. Other cursors signal
+exhaustion through `__next__`.
+
+The driver checks a range before advancing it during a resumable search
+or when the stage reading it can skip inputs and continue. For example,
+in `range → filter → map → sum` the filter can reject a candidate and
+immediately request another. In `range → map → filter → sum` the map
+consumes the range directly and forwards each item. Only the need to
+resume travels through the whole chain. This distinction lets Mojo
+simplify the increment on rejection while keeping a simple counted loop
+available to one-to-one maps.
+
+`zip_with` checks each cursor in pull order. A successful left pull
+produces an owned local that stays live throughout the right search.
+If the right side ends, native cleanup drops that unmatched left value.
+Even an exact remaining count of zero cannot justify skipping the left
+pull. See the [cursor measurements](array-fusion-refactor.md#phase-14)
+and [filtered zip comparisons](performance.md#filtered-zip-boundaries).
 
 ### Resuming prefixes and scans
 

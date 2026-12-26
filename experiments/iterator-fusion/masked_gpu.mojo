@@ -1,21 +1,29 @@
 """Check the explicit T4 traversal against independent ordered results."""
 
 from max.gpu.host import DeviceContext
-from layout import TileTensor
+from layout import TileTensor, row_major
 from std.builtin.device_passable import DevicePassable
 from std.collections import Array
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._sources import _SpanView
+from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
+from fp.iteration._selection_plan import _SelectionOutput as Operation
 from fp.iteration._views import _select
 from fp.iteration._selection import (
     _AtLeast, _BitAnd, _Minimum, _Rule, _SelectionRule, _Then,
 )
 from indexed_pairs import Limit
-from masked_inputs import Below, Guard, Operation, Sample, Sentinel, below, shapes
-from selection_device import Capacity, Data, GuardRows, Result, Slots, Space, Workspace, Written
+from masked_inputs import Below, Guard, Sample, Sentinel, below, shapes
+from _fp_gpu.selection import Workspace
+
+
+# Only this client reserves and checks extra storage after each buffer.
+comptime Capacity = Limit + Guard
+comptime Data = row_major[Capacity]()
+comptime Result = row_major[1 + Guard]()
 
 
 # Kernel arguments retain their native device representation. Bind the
@@ -48,14 +56,21 @@ def run[
         assert_equal(data.count, 0)
         assert_equal(data.total, Int64(0))
         return
-    var plan = Workspace[op].plan(n)
-    assert_true(plan.rows + GuardRows[op] <= Slots[op])
+    comptime Work = Workspace[op, DType.int32]
+    # The root of a sum writes only the answer. Check its unused scratch
+    # slot in addition to the guard region after that slot.
+    comptime guard_rows = Guard + Int(op == .total)
+    comptime slots = Work.Schedule(Limit).rows + guard_rows
+    var plan = Work.schedule(n)
+    assert_true(plan.rows + guard_rows <= slots)
     for i in range(len(plan)):
         ref level = plan.levels[i]
         var used = level.groups if op == .total else level.count
-        assert_true(level.target + used <= Slots[op] - Guard)
-    var work = Workspace[op](ctx)
-    assert_equal(len(work.scratch), Slots[op])
+        assert_true(level.target + used <= slots - Guard)
+    var work = Work.allocate(
+        ctx, Limit, min_scratch=slots, min_answer=1 + Guard, min_output=Capacity,
+    )
+    assert_equal(len(work.scratch), slots)
     assert_equal(len(work.answer), 1 + Guard)
     comptime if op != .total:
         assert_equal(len(work.output), Capacity)
@@ -69,13 +84,13 @@ def run[
     work.scratch.enqueue_fill(Int64(Sentinel))
     work.answer.enqueue_fill(Int64(Sentinel))
     comptime if op != .total:
-        work.output.enqueue_fill(Scalar[Written[op]](Sentinel))
+        work.output.enqueue_fill(Scalar[Work.Written](Sentinel))
     ctx.synchronize()
     var begin = perf_counter_ns()
     ctx.enqueue_copy(input, host)
     ctx.synchronize()
     var copied = perf_counter_ns()
-    work.enqueue[A, R, bind](ctx, TileTensor(input, Data), args, plan)
+    work.enqueue[A, R, bind](ctx, input, args, n)
     ctx.synchronize()
     var end = perf_counter_ns()
     var readable: type_of(end)
@@ -97,15 +112,15 @@ def run[
         for i in range(1, 1 + Guard):
             assert_equal(answer[i], Int64(Sentinel))
     with work.scratch.map_to_host() as mapped:
-        var scratch = TileTensor(mapped, Space[op])
-        for i in range(plan.rows, plan.rows + GuardRows[op]):
+        var scratch = TileTensor(mapped, row_major[slots]())
+        for i in range(plan.rows, plan.rows + guard_rows):
             assert_equal(scratch[i], Int64(Sentinel))
     if n == Limit:
         print(name, data.upper, data.count, copied - begin, end - copied, readable - end)
 
 
 def check_host[S: _SelectionStrategy](query: _Query[S], data: Sample) raises:
-    """Use the same operands for both CPU traversals and the kernel launches."""
+    """Use the same operands for each CPU traversal and the kernel launches."""
     comptime assert S.Rule.dtype == DType.int32
     var packed = List[Scalar[S.Rule.dtype]](length=len(data.packed), fill=Sentinel)
     var prefix = List[Int64](length=len(data.prefix), fill=Sentinel)
@@ -126,6 +141,7 @@ def check[
     var inputs = rebind[Span[Scalar[R.dtype], type_of(values).origin]](values)
     var positions = _select(_SpanView(inputs), bind(args))
     check_host(_scalar(positions.copy()), data)
+    check_host(_cpu(positions.copy()), data)
     check_host(_packed[8](positions^), data)
     run[.compact, A, R, bind](ctx, data, "compact", args)
     run[.total, A, R, bind](ctx, data, "total", args)

@@ -12,7 +12,10 @@ from std.collections import Array
 from fp._internal.native_collections import _TrivialArrayElement, _read_array
 from ._advance import _remaining_count, _shorter
 from ._selection import _LaneOp, _SelectionRule
-from ._sources import _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain
+from ._sources import (
+    _ContiguousView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
+    _load_span,
+)
 from ._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int, _inspect_ints, _stride_facts
 
 
@@ -328,7 +331,7 @@ def _repeat[each: Bool, V: _IndexedView](
     return _repeat_unchecked[each](source^, times)
 
 
-struct _IntegerProfile[dtype: DType](_IndexedView, _HasIntFacts) where _FactInteger[Scalar[dtype]]:
+struct _IntegerProfile[dtype: DType](_ContiguousView, _HasIntFacts) where _FactInteger[Scalar[dtype]]:
     """Own the inspected values for repeated queries without a mutable alias."""
     comptime Element = Scalar[Self.dtype]
     var _items: List[Self.Element]
@@ -342,6 +345,10 @@ struct _IntegerProfile[dtype: DType](_IndexedView, _HasIntFacts) where _FactInte
 
     def __len__(self) -> Int:
         return len(self._items)
+
+    @inline(.always)
+    def _read_pack[w: SIMDLength, kind: DType](self, first: Int) -> SIMD[kind, w]:
+        return _load_span[w, kind](Span(self._items), first)
 
     def _read(self, index: Int) -> Self.Element:
         return self._items[index]

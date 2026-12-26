@@ -1,14 +1,17 @@
 """Compare direct loops, ordered callbacks and explicit packs on the same borrow."""
 
+from std.builtin.rebind import rebind_var
 from std.sys import argv, simd_width_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration import all as all_of, any as any_of, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
+from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed
+from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._views import _remaining_view, _select
 from indexed_pairs import Limit
-from masked_inputs import Sample, below as threshold
+from masked_inputs import Automatic, Sample, below as threshold
 
 
 enum Query:
@@ -72,24 +75,33 @@ def query[op: Query, width: Int](items: Span[Int32, _], upper: Int32) raises -> 
             return sum_by(cursor^, weight)
     else:
         var window = _remaining_view(_SpanCursor(items))
-        var selected = _packed[width](_select(window^, threshold(upper)))
-        comptime if op == .first:
-            return encode(selected.find())
-        elif op == .some:
-            return Int64(selected.any())
-        elif op == .every:
-            return Int64(selected.all())
-        elif op == .count:
-            return Int64(selected.count())
+        var positions = _select(window^, threshold(upper))
+        comptime if width == Automatic:
+            return answer[op](_cpu(positions^))
         else:
-            return selected.total()
+            return answer[op](_packed[width](positions^))
+
+
+@inline(.always)
+def answer[op: Query, S: _SelectionStrategy](selected: _Query[S]) raises -> Int64:
+    comptime assert S.Rule.dtype == DType.int32
+    comptime if op == .first:
+        return encode(rebind_var[Optional[Int32]](selected.find()))
+    elif op == .some:
+        return Int64(selected.any())
+    elif op == .every:
+        return Int64(selected.all())
+    elif op == .count:
+        return Int64(selected.count())
+    else:
+        return selected.total()
 
 
 def compare[op: Query](
     name: String, shape: String, items: Span[Int32, _], upper: Int32, rounds: Int
 ) raises:
     var expected = query[op, -1](items, upper)
-    comptime routes = (-1, 0, 1, 4, 8, 16)
+    comptime routes = (-1, 0, 1, 4, 8, 16, Automatic)
     for trial in range(rounds):
         for code in range(len(routes)):
             comptime for route in range(len(routes)):

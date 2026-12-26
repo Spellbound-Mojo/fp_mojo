@@ -50,7 +50,9 @@ struct _Prefix[T: Movable & Deinitable, I: Iterator, F: Movable & Deinitable,
                     prefix = False
             return emit(value^)
 
-        _ = _drive_stateful_stage[Self.T, Self.I, Self.F, Bool, E, type_of(forward), resume](
+        _ = _drive_stateful_stage[
+            Self.T, Self.I, Self.F, Bool, E, type_of(forward), resume, selecting=not Self.taking
+        ](
             self._function, self.source, self.done, self.prefix, forward
         )
         # A failed take stops the upstream loop and exhausts this prefix.

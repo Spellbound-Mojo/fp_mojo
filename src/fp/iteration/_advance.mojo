@@ -28,6 +28,16 @@ def _unit_range_cursor[I: AnyType]() -> Bool:
     return (I == type_of(iter(range(0)))) | (I == type_of(iter(range(0, 0))))
 
 
+@inline(.always)
+def _range_exhausted[I: Iterator](cursor: I) -> Bool:
+    # The lower bound saturates for very wide ranges but is zero exactly
+    # at exhaustion. An arbitrary iterator can report zero and still yield.
+    comptime if _unit_range_cursor[I]():
+        return cursor.bounds()[0] == 0
+    else:
+        return False
+
+
 def _exact_native_cursor[I: Iterator]() -> Bool:
     comptime if conforms_to(I.Element, Movable & Deinitable):
         comptime T = downcast[I.Element, Movable & Deinitable]
@@ -128,6 +138,16 @@ def _source[S: Movable & Deinitable](var source: S) -> _Source[S]:
         return rebind_var[_Source[S]](source^)
     else:
         return rebind_var[_Source[S]](_CollectionSource[S](source^))
+
+
+@inline(.always)
+def _next_owned[T: Movable & Deinitable, I: Iterator](mut source: I) raises StopIteration -> T:
+    # Recover the deinitializable element type before another pull can fail.
+    # Iterator.Element alone does not promise implicit destruction.
+    comptime assert I.Element == T
+    if _range_exhausted(source):
+        raise StopIteration()
+    return rebind_var[T](source.__next__())
 
 
 @inline(.always)

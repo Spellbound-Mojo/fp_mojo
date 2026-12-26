@@ -4,10 +4,11 @@ from std.memory import ArcPointer
 from std.os import abort
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _IndexedView, _SpanView
+from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._selection import _Greater, _Keep, _LaneOp, _Minimum, _Rule, _Then
-from fp.iteration._views import _select
+from fp.iteration._selection import _Equal, _Greater, _Keep, _LaneOp, _Less, _Minimum, _Rule, _Then
+from fp.iteration._views import _IntegerProfile, _select
 
 
 comptime Trace = ArcPointer[List[Int]]
@@ -147,12 +148,7 @@ struct Wide(_IndexedView):
         return UInt32(i != 0)
 
 
-def limits(reads: Trace) raises:
-    var rule = _Rule(_Greater(UInt32(0)), _Keep[.uint32]())
-    var query = _scalar(_select(Wide(reads.copy()), rule^))
-    assert_true(query.any() and not query.all())
-    assert_equal(query.find(), Optional(UInt32(1)))
-    expect(reads, [0, 1, 0, 0, 1])
+def rejects_addition[S: _SelectionStrategy](query: _Query[S], reads: Trace) raises:
     var prefix: List[Int64] = [91]
     var errors = 0
     try:
@@ -170,8 +166,133 @@ def limits(reads: Trace) raises:
     expect(reads, [])
 
 
+def limits(reads: Trace) raises:
+    var rule = _Rule(_Greater(UInt32(0)), _Keep[.uint32]())
+    var query = _scalar(_select(Wide(reads.copy()), rule^))
+    assert_true(query.any() and not query.all())
+    assert_equal(query.find(), Optional(UInt32(1)))
+    expect(reads, [0, 1, 0, 0, 1])
+    rejects_addition(query, reads)
+
+    # No UInt32 can be below zero. The proof must not bypass exact addition
+    # checks, even when the scan output is also too short.
+    var impossible = _Rule(_Less(UInt32(0)), _Keep[.uint32]())
+    var none = _scalar(_select(Wide(reads.copy()), impossible^))
+    assert_equal(none.count(), 0)
+    assert_true(not none.any() and not none.all() and not none.find())
+    rejects_addition(none, reads)
+
+
+def verify_plan[S: _SelectionStrategy](query: _Query[S], needs_input: Bool) raises:
+    # Equal answers can require different work. Both host traversals must
+    # make the same decision before touching any input or output.
+    var total = query._plan[.total]()
+    var scan = query._plan[.scan]()
+    var compact = query._plan[.compact]()
+    assert_equal(total.needs_input, needs_input)
+    assert_equal(scan.needs_input, needs_input)
+    assert_equal(compact.needs_input, needs_input)
+    assert_equal(total.required_space(), 0)
+    assert_equal(scan.required_space(), 5)
+    assert_equal(compact.required_space(), 5)
+    assert_equal(scan.zero_prefix(), 0 if needs_input else 5)
+    assert_equal(compact.zero_prefix(), 0)
+    assert_equal(total.zero_prefix(), 0)
+
+
+def planned(reads: Trace) raises:
+    # The cap proves there can be no match, even on unprofiled storage.
+    # With the cap raised, the same data still has no matches, but the
+    # evidence no longer suffices and every reduction must inspect it.
+    var calls = Trace(List[Int]())
+    for cap in [7, 8]:
+        var values: List[Int32] = [0, 7, -1, 3, 4]
+        var predicate = _Then(_Minimum(Int32(cap)), _Greater(Int32(7)))
+        var rule = _Rule(predicate^, Divide(calls.copy()))
+        var packed = _packed[4](_select(_SpanView(Span(values)), rule.copy()))
+        verify_plan(packed, cap == 8)
+        var query = _scalar(_select(Readings(values^, reads.copy()), rule^))
+        verify_plan(query, cap == 8)
+        var expected = List[Int]()
+        if cap == 8:
+            expected = [0, 1, 2, 3, 4]
+        assert_equal(query.count(), 0)
+        expect(reads, expected)
+        assert_equal(query.total(), Int64(0))
+        expect(reads, expected)
+        var prefix = List[Int64](length=6, fill=91)
+        assert_equal(query.scan(prefix), Int64(0))
+        assert_equal(prefix, [0, 0, 0, 0, 0, 91])
+        expect(reads, expected)
+        var output = List[Int32](length=6, fill=92)
+        assert_equal(query.compact(output), 0)
+        assert_equal(output, [92, 92, 92, 92, 92, 92])
+        expect(reads, expected)
+        expect(calls, [])
+        _ = query^
+        expect(reads, [-1])
+
+
+def original_positions() raises:
+    # min(x, 7) == 7 accepts the whole suffix. Only the comparison sees
+    # the capped value. Divide requires the original positive input.
+    var calls = Trace(List[Int]())
+    var items = List[Int32]()
+    for i in range(-5, 11):
+        items.append(Int32(i))
+    var predicate = _Then(_Minimum(Int32(7)), _Equal(Int32(7)))
+    var rule = _Rule(predicate^, Divide(calls.copy()))
+    var query = _scalar(_select(_IntegerProfile[.int32](items^), rule^))
+    assert_equal(query.count(), 4)
+    assert_true(query.any() and not query.all())
+    expect(calls, [])
+    assert_equal(query.find(), Optional(Int32(8)))
+    expect(calls, [7])
+    var prefix = List[Int64](length=17, fill=91)
+    assert_equal(query.scan(prefix), Int64(27))
+    assert_equal(prefix, [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 15, 21, 27, 91])
+    expect(calls, [7, 8, 9, 10])
+    var output = List[Int32](length=16, fill=92)
+    assert_equal(query.compact(output), 4)
+    assert_equal(output, [8, 7, 6, 6, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92])
+    expect(calls, [7, 8, 9, 10])
+    var positions = query^._into_positions()
+    assert_true(not positions[0] and not positions[11])
+    assert_equal(positions[13], Optional(Int32(7)))
+    expect(calls, [8])
+
+
+def partial_dispatch() raises:
+    # Only membership is independent of this projection's precondition.
+    var calls = Trace(List[Int]())
+    var items = List[Int32](length=513, fill=0)
+    items[7] = 4
+    items[8] = 5
+    items[512] = 10
+    var rule = _Rule(_Greater(Int32(0)), Divide(calls.copy()))
+    var query = _cpu(_select(_SpanView(Span(items)), rule^))
+    comptime assert type_of(query).S.Project == 1
+    assert_equal(query.count(), 3)
+    assert_true(query.any() and not query.all())
+    expect(calls, [])
+    assert_equal(query.find(), Optional(Int32(15)))
+    expect(calls, [4])
+    assert_equal(query.total(), Int64(33))
+    expect(calls, [4, 5, 10])
+    var output = List[Int32](length=len(items), fill=91)
+    assert_equal(query.compact(output), 3)
+    expect(calls, [4, 5, 10])
+    assert_equal(output[0], Int32(15))
+    assert_equal(output[1], Int32(12))
+    assert_equal(output[2], Int32(6))
+    assert_equal(output[3], Int32(91))
+
+
 def main() raises:
     var reads = Trace(List[Int]())
     queries(reads)
     expect(reads, [1, -1])
     limits(reads)
+    planned(reads)
+    original_positions()
+    partial_dispatch()

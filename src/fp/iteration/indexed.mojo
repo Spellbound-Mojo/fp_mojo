@@ -1,12 +1,12 @@
 """Binary projections through the shared lazy map driver."""
 from std.iter import Iterator, _Enumerate, enumerate as _enumerate
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import downcast
 from fp.callables.native import _Binary
 from fp.callables.protocols import BinaryContract
 from fp.callables._views import _BinaryViewable
 from fp.callables._receiver import _SharedBinaryRef
 from fp.callables.invoke import RepeatableBinary
-from ._advance import _Source, _next_optional, _source, _Remaining, _remaining_count, _shorter
+from ._advance import _Source, _next_owned, _source, _Remaining, _remaining_count, _shorter
 from ._native import _OwnedSource
 from .adapters import _Map
 from ._callbacks import _apply_lazy_pair, _IndexedBinary
@@ -28,14 +28,11 @@ struct _Pairs[I: Iterator, J: Iterator](Iterator, _Remaining):
 
     @inline(.always)
     def __next__(mut self) raises StopIteration -> Self.Element:
-        # Keep the left value owned while the right cursor searches. If the
-        # right ends, the slot drops the unmatched value before _Map stops.
-        var first = _next_optional[Self.A](self.left)
-        if not first:
-            raise StopIteration()
-        var second = self.right.__next__()
-        # SAFETY: The presence check above still holds after the disjoint pull.
-        return (first.unsafe_take(), rebind_var[Self.B](second^))
+        # The left value stays live throughout the right search. If that
+        # search ends, native cleanup drops the unmatched value here.
+        var first = _next_owned[Self.A](self.left)
+        var second = _next_owned[Self.B](self.right)
+        return (first^, second^)
 
 
 def _zip_pairs[V: Movable & Deinitable, W: Movable & Deinitable](

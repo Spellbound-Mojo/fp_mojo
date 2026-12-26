@@ -8,11 +8,12 @@ from fp.iteration import run_lengths
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration._masked import _scalar
+from fp.iteration._cpu_selection import _cpu
 from fp.iteration._selection import (
     _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less, _Maximum,
-    _Minimum, _Rule, _Then, _Unequal,
+    _Minimum, _Rule, _Then, _Unequal, _matching,
 )
-from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _Order
+from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
 from fp.iteration._view_terminals import _count_equal, _indexed_combine
 from fp.iteration._views import (
     _IntegerProfile, _facts, _int_at, _map_lanes, _select,
@@ -127,6 +128,111 @@ def counters() raises:
     assert_equal(reads[], 0)
 
 
+def equivalent_counts() raises:
+    # Erase each guarantee independently. Both spellings must use the
+    # same evidence even if the selection projects every hit to zero.
+    for copies in [1, 4]:
+        var values = List[Int32]()
+        for i in range(1024):
+            values.append(Int32(i // copies))
+        for mask in range(8):
+            var ordered = Bool(mask & 1)
+            var unique = Bool(mask & 2) and copies == 1
+            var bounded = Bool(mask & 4)
+            for key in [-1, 50, 1024]:
+                var reads = ArcPointer(0)
+                var measured = Measured(
+                    _IntegerProfile[.int32](values.copy()), reads.copy(), ordered, unique, bounded
+                )
+                var expected = copies if key == 50 else 0
+                assert_equal(_count_equal(measured, key), expected)
+                var direct = reads[]
+                if bounded and expected == 0:
+                    assert_equal(direct, 0)
+                elif ordered:
+                    assert_true(0 < direct <= 23)
+                elif unique and expected:
+                    assert_equal(direct, 51)
+                else:
+                    assert_equal(direct, len(values))
+                reads[] = 0
+                var rule = _Rule(_Equal(Int32(key)), _Minimum(Int32(0)))
+                var query = _scalar(_select(measured^, rule^))
+                assert_equal(query.count(), expected)
+                assert_equal(reads[], direct)
+                reads[] = 0
+                var automatic = _cpu(query^._into_positions())
+                assert_equal(automatic.count(), expected)
+                assert_equal(reads[], direct)
+
+
+@fieldwise_init
+struct Between(_LaneOp):
+    # A new predicate can supply both edges without changing the planner.
+    comptime Input = DType.int32
+    comptime Output = DType.bool
+    var low: Int32
+    var high: Int32
+
+    def _test(self, source: _IntFacts) -> Optional[_IntTest]:
+        return Optional(_IntTest(Int(self.low), Int(self.high), False))
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.ge(self.low) & x.le(self.high)
+
+
+def comparison[P: _LaneOp](
+    values: List[Int32], predicate: P, max_reads: Int, min_reads: Int = 0
+) raises where (
+    P.Input == DType.int32 and P.Output == DType.bool and Scalar[P.Input] == Int32
+):
+    # The reference executes the original operations on every input.
+    var expected = 0
+    for x in values:
+        expected += Int(predicate(rebind[Scalar[P.Input]](x)))
+    var rule = _matching(predicate.copy())
+    comptime dtype = type_of(rule).dtype
+    var items = rebind[List[Scalar[dtype]]](values).copy()
+    var reads = ArcPointer(0)
+    var measured = Measured(
+        _IntegerProfile[dtype](items^), reads.copy(), True, True, True
+    )
+    var query = _scalar(_select(measured^, rule^))
+    assert_equal(query.count(), expected)
+    assert_true(min_reads <= reads[] <= max_reads)
+
+
+def comparisons() raises:
+    for direction in [-1, 1]:
+        var inputs = List[Int32]()
+        for i in range(257):
+            inputs.append(Int32(direction * (i // 4 - 32)))
+        # Nine probes per edge, plus at most one equality check.
+        for key in [Int32.min, -32, -7, 0, 7, 32, Int32.max]:
+            comparison(inputs, _Less(key), 9)
+            comparison(inputs, _AtMost(key), 9)
+            comparison(inputs, _Greater(key), 9)
+            comparison(inputs, _AtLeast(key), 9)
+            comparison(inputs, _Equal(key), 19)
+            comparison(inputs, _Unequal(key), 19)
+            var floor = _Maximum(Int32(-7))
+            var cap = _Minimum(Int32(7))
+            var clamp = _Then(floor.copy(), cap.copy())
+            var left = _Then(clamp.copy(), _Equal(key))
+            var right = _Then(floor^, _Then(cap^, _Equal(key)))
+            var limit = 0 if key < -7 or key > 7 else (9 if key == -7 or key == 7 else 19)
+            comparison(inputs, left, limit)
+            comparison(inputs, right, limit)
+            comparison(inputs, _Then(clamp^, _Unequal(key)), limit)
+        comparison(inputs, Between(-2, 5), 18, 1)
+        comparison(inputs, _Then(_Minimum(Int32(5)), Between(-2, 5)), 9, 1)
+        comparison(inputs, _Then(_Maximum(Int32(6)), Between(-2, 5)), 0)
+        # The mask can prove an empty result. Its nonuniform hits need
+        # a real pass because they need not form a contiguous interval.
+        comparison(inputs, _Then(_BitAnd(Int32(3)), _Equal(Int32(4))), 0)
+        comparison(inputs, _Then(_BitAnd(Int32(3)), _Equal(Int32(2))), len(inputs), len(inputs))
+
+
 def parity(var x: Int) -> Int:
     return x & 1
 
@@ -202,6 +308,15 @@ def extremes() raises:
     assert_equal(_count_equal(down, Int.min), 2)
     assert_equal(_count_equal(down, Int.max), 2)
     assert_equal(_count_equal(down, 1), 0)
+    # Exercise both sentinel-free search directions beyond the linear cutoff.
+    for direction in [-1, 1]:
+        var endpoints = List[Int]()
+        for i in range(32):
+            var j = i if direction == 1 else 31 - i
+            endpoints.append(Int.min if j < 3 else (Int.max if j >= 27 else j))
+        var large = _IntegerProfile[.int](endpoints^)
+        assert_equal(_count_equal(large, Int.min), 3)
+        assert_equal(_count_equal(large, Int.max), 5)
     assert_equal(_count_equal(_Stride(0, 2, Int.min), Int.min), 1)
     assert_equal(_count_equal(_Stride(0, Int.max, 1), Int.max - 1), 1)
     assert_equal(_count_equal(_Stride(1, Int.max, 0), 1), Int.max)
@@ -395,6 +510,8 @@ def projected() raises:
 
 
 def main() raises:
+    equivalent_counts()
+    comparisons()
     tighter_bounds()
     projected()
     decisions()

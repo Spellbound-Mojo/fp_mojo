@@ -119,9 +119,36 @@ def composed_selection() raises:
     assert_equal(trace[], [103, 204, 304, 104, 205, 305])
 
 
+def cursor_advancement() raises:
+    def combine(var left: Int, var right: Int) -> Int:
+        return 10 * left + right
+
+    # A stream's lower bound can be zero while it still has items.
+    # Neither side may query its bounds, even at a known range limit.
+    var trace = ArcPointer(List[Int]())
+    var pairs = iterated(range(2)).zip_with(Source(0, 4, trace), combine)
+    assert_equal(next(pairs), 1)
+    assert_equal(trace[], [100])
+    assert_equal(collect_list(pairs^), [12])
+    assert_equal(trace[], [100, 101])
+
+    trace[].clear()
+    var swapped = iterated(Source(0, 4, trace)).zip_with(range(2), combine)
+    assert_equal(collect_list(swapped^), [10, 21])
+    assert_equal(trace[], [100, 101, 102])  # One unmatched left pull.
+
+    # A saturated lower bound still proves that a unit range is nonempty.
+    var wide = iterated(range(-2, Int.max)).filter(lambda x: x >= -1)
+    assert_equal(wide^.zip_with(range(3), combine).collect_list(), [-10, 1, 12])
+    var high = iterated(range(Int.max - 3, Int.max))
+    var suffix = high^.drop_while(lambda (x: Int) -> Bool: x < Int.max - 1)
+    assert_equal(suffix^.collect_list(), [Int.max - 1])
+
+
 def main() raises:
     consume_after_pull()
     composed_selection()
+    cursor_advancement()
     # This source records every bounds query as 900. A collection must never
     # invoke it, even under a transparent wrapper or after an earlier pull.
     var events = ArcPointer(List[Int]())

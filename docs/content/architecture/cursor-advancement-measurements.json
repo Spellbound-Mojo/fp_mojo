@@ -1,0 +1,1986 @@
+{
+  "date": "2026-12-25",
+  "base_commit": "006ce924b1aaa8b3d5da5778b690813d2e3860fa",
+  "modes": {
+    "old": "Phase 13 working tree including Phases 8–13",
+    "new": "Phase 14 working tree source",
+    "pkg": "Phase 14 fp.mojoc"
+  },
+  "ram_kib": 53467180,
+  "flags": "--Werror -O3 -j 2",
+  "timing": "CPU 0, 1 MiB stack. Nine shuffled rounds in array order. Each process reports the median time in ns after a warmup and nine alternating pairs. Zip rotates five routes for ten trials and reports the upper median.",
+  "shuffle": "Start each round in client order with old, new, pkg per client. Use the same Python random.Random(14006) for all nine shuffles.",
+  "clients": {
+    "all": "experiments/iterator-fusion/bench_remaining.mojo",
+    "exact": "bench_remaining -D FP_REMAINING_CASE=exact",
+    "unknown": "bench_remaining -D FP_REMAINING_CASE=unknown",
+    "stateful": "bench_stateful -D FP_SHARED_SCANS=1 -D FP_SCAN_CONTROLS=1",
+    "fusion": "tests/benchmarks/bench_fusion.mojo",
+    "selection": "bench_selection",
+    "zip": "bench_zip 1048576 23",
+    "compose": "Temporary paired control with 1048576 inputs. See composition_control.",
+    "find": "A List search with a non-inlined predicate, matching only the last of 1048576 elements."
+  },
+  "list_search_control": [
+    "from std.time import perf_counter_ns",
+    "from std.testing import assert_equal",
+    "from std.iter import iter",
+    "from fp.iteration import iterated",
+    "from bench_algebra import mix, median",
+    "",
+    "",
+    "@no_inline",
+    "def hit(value: Int) -> Bool:",
+    "    return value == mix(-1)",
+    "",
+    "",
+    "@no_inline",
+    "def search[library: Bool](data: List[Int]) -> Int:",
+    "    comptime if library:",
+    "        return iterated(iter(data)).map(mix).find(hit).or_else(-1)",
+    "    else:",
+    "        for item in data:",
+    "            var value = mix(item)",
+    "            if hit(value):",
+    "                return value",
+    "        return -1",
+    "",
+    "",
+    "def sample[library: Bool](data: List[Int]) raises -> Int:",
+    "    var start = perf_counter_ns()",
+    "    var result = search[library](data)",
+    "    var elapsed = Int(perf_counter_ns() - start)",
+    "    assert_equal(result, mix(-1))",
+    "    return elapsed",
+    "",
+    "",
+    "def main() raises:",
+    "    comptime N = 1 << 20",
+    "    var native = List[Int]()",
+    "    var library = List[Int]()",
+    "    var data = List[Int](capacity=N)",
+    "    for i in range(N-1):",
+    "        data.append(i)",
+    "    data.append(-1)",
+    "    _ = sample[False](data)",
+    "    _ = sample[True](data)",
+    "    for seed in range(9):",
+    "        data[0] = seed + 17",
+    "        if seed % 2:",
+    "            library.append(sample[True](data))",
+    "            native.append(sample[False](data))",
+    "        else:",
+    "            native.append(sample[False](data))",
+    "            library.append(sample[True](data))",
+    "    print(\"bench\", \"runtime_find\", \"native_ns=\" + String(median(native^)),",
+    "          \"library_ns=\" + String(median(library^)), \"samples=9\")"
+  ],
+  "composition_control": [
+    "\"\"\"An independent ordered chain, without pair storage or a List accumulator.\"\"\"",
+    "",
+    "from std.iter import Iterator, iter",
+    "from bench_algebra import mix, paired",
+    "from bench_fusion import selected",
+    "from bench_remaining import HiddenLength",
+    "from bench_stateful import project",
+    "from fp.iteration import iterated",
+    "",
+    "",
+    "@no_inline",
+    "def native(n: Int, seed: Int) -> Int:",
+    "    var total = 0",
+    "    var state = seed",
+    "    for i in range(n):",
+    "        if case .some(value) = selected(mix(i)):",
+    "            var (updated, output) = project[0](state, value)",
+    "            state = updated",
+    "            total += output",
+    "    return total",
+    "",
+    "",
+    "@inline(.always)",
+    "def pipeline[I: Iterator](var source: I, seed: Int) -> Int where I.Element == Int:",
+    "    return iterated(source^).map(mix).filter_map(selected).scan_map(project[0], seed).sum()",
+    "",
+    "",
+    "@no_inline",
+    "def library[hidden: Bool](n: Int, seed: Int) -> Int:",
+    "    comptime if hidden:",
+    "        return pipeline(HiddenLength(iter(range(n))), seed)",
+    "    else:",
+    "        return pipeline(iter(range(n)), seed)",
+    "",
+    "",
+    "def main() raises:",
+    "    paired[native, library[False]](\"projected_range\", 1 << 20)",
+    "    paired[native, library[True]](\"projected_hidden\", 1 << 20)"
+  ],
+  "cold_policy": "bench_remaining with both sources. Three rotating serial rounds with a fresh cache per build. 180 s, 4 GiB process tree. Package precompilation excluded.",
+  "cold": {
+    "old": {
+      "file_bytes": 78512,
+      "executable_sha256": "ee933c97e0dffc259ae7e149741c88b0e2a12523a4e06ad823d1b45f37436199",
+      "seconds": [
+        5.4773,
+        5.6358,
+        5.6127
+      ],
+      "rss_bytes": [323674112, 335826944, 337522688]
+    },
+    "new": {
+      "file_bytes": 78512,
+      "executable_sha256": "53c8211265593365939f88ee248639cef92d1c33f78e3b51c20a006dfae7ba7e",
+      "seconds": [
+        5.7631,
+        5.5113,
+        5.4935
+      ],
+      "rss_bytes": [327127040, 329289728, 319971328]
+    },
+    "pkg": {
+      "file_bytes": 78512,
+      "executable_sha256": "cb27ae714afb881544af1c2b8cb2d87e7cef802df09841aac7ba52a2f702c7ce",
+      "seconds": [
+        5.327,
+        5.3096,
+        5.4132
+      ],
+      "rss_bytes": [323837952, 323665920, 325750784]
+    }
+  },
+  "host": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7B12",
+    "target": "Effective target configuration:\n  --target-triple x86_64-unknown-linux-gnu\n  --target-cpu znver2\n  --target-features +adx,+aes,+avx,+avx2,+bmi,+bmi2,+clflushopt,+clwb,+clzero,+crc32,+cx16,+cx8,+f16c,+fma,+fsgsbase,+fxsr,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+prfchw,+rdpid,+rdrnd,+rdseed,+sahf,+sha,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+sse4a,+ssse3,+x87,+xsave,+xsavec,+xsaveopt,-mwaitx,-rdpru,-wbnoinvd,-xsaves",
+    "pixi": "pixi 0.81.0"
+  },
+  "library_sha256": {
+    "old": {
+      "fp/iteration/_advance.mojo": "f58164ba5e1e8fdbf58a0a0f84f36ba26c1f2474d018e8580a622ba53b0491d1",
+      "fp/iteration/_terminal.mojo": "2873f44dec2ee68377b7af457a3c7aa11402d080f9216d0d61c1cdfb61432817",
+      "fp/iteration/adapters.mojo": "2da02b23b5920128c93e006238afebbe2cb97a6d072a6bdbb1d0a57b58f2e63a",
+      "fp/iteration/indexed.mojo": "95c3dc7d24191efa19db2b0e41ad1a0f450ec0d7386c2efef220f0162a70fb92",
+      "fp/iteration/prefixes.mojo": "94a488460a569399d349941c4fa44757706b8a6db6d553744bb4096368927fb5"
+    },
+    "new": {
+      "fp/iteration/_advance.mojo": "f0c5a3547109a0263758d6dd76c087ec8bda58c9ba2f32224ea433fc3e6aadf5",
+      "fp/iteration/_terminal.mojo": "3a57b77ee27c7618efca3fce05b46a2132ae202ab7ce94ee3d840055a5728881",
+      "fp/iteration/adapters.mojo": "ab681d0e2c68ecefaddf9308d06f6b121af9b1bf7557791e94f5651edd091f76",
+      "fp/iteration/indexed.mojo": "7e1ac7b44f3ba89400f0ed522fdcba69d5184eb67f8f81da97287adb0fa69bc1",
+      "fp/iteration/prefixes.mojo": "5a58eb4282acbaefd89d86b0f8acd576b8e4148a3d219646ca0c1b7a8dd484ba"
+    },
+    "pkg": "09c3e7ed527d43144ed22d7d1c675baa9de75890aac924d3fe5a92b06703c759"
+  },
+  "library_hash_scope": "Source modes identify the five changed library files among 196 inputs. The package hash covers fp.mojoc.",
+  "client_sha256": {
+    "experiments/iterator-fusion/bench_remaining.mojo": "721c22e4b527d0c672b5de13011c884c110ddcd283eefe45a11d686174ef6a71",
+    "experiments/iterator-fusion/bench_stateful.mojo": "e1a900fb1cba3546e3ed34b1725efc66ffa3c2e810b54f6d222ad5d86838f792",
+    "experiments/iterator-fusion/bench_selection.mojo": "f082e577a2d5d7d435d9c4836d99a20b70783471d5bdb6c57dfb01272e49cee1",
+    "experiments/iterator-fusion/bench_zip.mojo": "61749ff2913268b832a00ba39f1542708d92da089c62c81aa015bfb3925dcdb9",
+    "experiments/iterator-fusion/allocations.mojo": "be3b52abf70895aca9405bfa902e9c58c88707f34f146280979d965391144496",
+    "tests/benchmarks/bench_fusion.mojo": "9f098f10017646249536599a2ee17ae4abb2176595a99944d249613c98ce95ed",
+    "tests/benchmarks/bench_algebra.mojo": "27218bd8bd542ae82ce9ef5bf4e9ec507f0a957f4ad6c0e8e9306339164f82b5"
+  },
+  "optimized_clients": {
+    "new-all": {
+      "executable_sha256": "53c8211265593365939f88ee248639cef92d1c33f78e3b51c20a006dfae7ba7e",
+      "text_bytes": 34357,
+      "text_sha256": "e206a12652475c670d23522877dbc241ed02a3a91ebf05a081da1c2f720b97d5",
+      "stage_calls": {
+        "exact": [],
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "new-allocations": {
+      "executable_sha256": "1a9d767873dbda37ed46bad4d82ab462a340b9fb28bb498f3730d53191e0c4f1",
+      "text_bytes": 31061,
+      "text_sha256": "e529191671e8fb93afb20c7540e77885a73e7eb60071d6bbad1f7d65014e9fea"
+    },
+    "new-compose": {
+      "executable_sha256": "a681a9d12aa4f010883ebd772bc720d1de76b6fc246323ebd8a0f1138f3cd5ef",
+      "text_bytes": 24725,
+      "text_sha256": "5ecdab4b3764cd9f9d20c98eb0a0e212e229454cc4beb9ebf6217ca7db0123dc"
+    },
+    "new-exact": {
+      "executable_sha256": "a8cda4f7a7d040b676c181bbec4d0c80ffed2e7104845d3beb26c720cd5add76",
+      "text_bytes": 29957,
+      "text_sha256": "e5f5810ad2499b81578f1ede9662e5131b3d0b897a3232268244a25ec6c66825",
+      "stage_calls": {
+        "exact": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "new-find": {
+      "executable_sha256": "4708322e826782a5ee2c4d2a754a266eb41b5529b5d9f103264374a7a0a51c93",
+      "text_bytes": 23013,
+      "text_sha256": "9252f049cbe336638fd14cda4bf035e61e946b45477d9d5e8dc9a0d939f35685"
+    },
+    "new-fusion": {
+      "executable_sha256": "7f4c2616cd69ad836c0996524873e599516a369444ec0478135d83cb9ffc2308",
+      "text_bytes": 62245,
+      "text_sha256": "9c0396c0feb6b0c3cccbcfa497c6c287b860b9f13e53f5c12c59d5204a48e7d4"
+    },
+    "new-selection": {
+      "executable_sha256": "acdc28a480e64a24fdbec8502ec0c411e187c31cbe8b7370d248b19a25e9e82d",
+      "text_bytes": 40949,
+      "text_sha256": "79734a2559537a224975f0032ae8485278fc622eea60d10b3c3e565e4bacd8da"
+    },
+    "new-stateful": {
+      "executable_sha256": "f917bf7f5de36e2147d84947537ab5bca29a57f520fed1beb8d0be22a4834923",
+      "text_bytes": 77573,
+      "text_sha256": "4b57764cb35b7d74a586f3c84f6f5b3cdbc39d639f3b828b5cbdf305f12b50ab"
+    },
+    "new-unknown": {
+      "executable_sha256": "7446dbfa5ff7cd75badd56f74b2acd79018b4f692b9140e77c4ecb640912bfd7",
+      "text_bytes": 29957,
+      "text_sha256": "4c899ec423372297374335e79f9b75fb9a7af58171a94a11542506177713b84d",
+      "stage_calls": {
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "new-zip": {
+      "executable_sha256": "d8fa5bafda3d5d27eaef28a953c91445d87e8691c9001349f2500566b05a94f3",
+      "text_bytes": 75909,
+      "text_sha256": "5543b8bb858c8a2833cfd45bfe5c059acb241b96f8672b9553005a1ac0d2fa9b"
+    },
+    "old-all": {
+      "executable_sha256": "ee933c97e0dffc259ae7e149741c88b0e2a12523a4e06ad823d1b45f37436199",
+      "text_bytes": 34549,
+      "text_sha256": "a5293696c4e3623853dae2e73f3f386e6fec12bb39a0dcb6cc6818c3d98006ad",
+      "stage_calls": {
+        "exact": [],
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "old-allocations": {
+      "executable_sha256": "36da85346f8d7b2c1aec91e370cdab3968321b71158f4f6aceee67723dcc715b",
+      "text_bytes": 31349,
+      "text_sha256": "8efdfa6f8722c32f882cc65220b946e114d0888084ea5775e13d923d697bf6f0"
+    },
+    "old-compose": {
+      "executable_sha256": "33ea37f3c9657cad4550f33e7ebe98d0998ebb77cc8d12e3e2114524a4896c0b",
+      "text_bytes": 24725,
+      "text_sha256": "5ecdab4b3764cd9f9d20c98eb0a0e212e229454cc4beb9ebf6217ca7db0123dc"
+    },
+    "old-exact": {
+      "executable_sha256": "28eb209b7abf1ce9e1649c7d15a204b8ace7613332c4ad6826973d8a55a40fab",
+      "text_bytes": 30069,
+      "text_sha256": "3076fa94e0d5d716ddeae3ba3e14f02e9155ffbfc4f43424a0b9c918b5d9cd3a",
+      "stage_calls": {
+        "exact": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "old-find": {
+      "executable_sha256": "e67aa7032c25d4eddf54b3555bfd5bbb2ff12a01fab0b85702ea615f4cbe835b",
+      "text_bytes": 23013,
+      "text_sha256": "9252f049cbe336638fd14cda4bf035e61e946b45477d9d5e8dc9a0d939f35685"
+    },
+    "old-fusion": {
+      "executable_sha256": "9a382ab37a4380111fe3bf1f20458f2803bc5acfa21699170530186263816253",
+      "text_bytes": 62341,
+      "text_sha256": "0cee4928ae67dc8fb4f8cd2e000331669bc6a6329e5a15c67116f4913a1b11df"
+    },
+    "old-selection": {
+      "executable_sha256": "9622410600b96bade7e6b0f48f23e55b60e7cd07da8697312b69151dbe1a7479",
+      "text_bytes": 40949,
+      "text_sha256": "79734a2559537a224975f0032ae8485278fc622eea60d10b3c3e565e4bacd8da"
+    },
+    "old-stateful": {
+      "executable_sha256": "977140063f57f483ebf42f83d4c451c4b34dfd3e2f2bd89cc41bcb0166f179ef",
+      "text_bytes": 77605,
+      "text_sha256": "a1848119b5f8835632dec8015194c3adf0b162ea86c6d916ccb9a1c748d8a308"
+    },
+    "old-unknown": {
+      "executable_sha256": "44df9c1f7af3f35a51ef77307cd3aa7fdd82f9a516c95455e49f9c97506c29bf",
+      "text_bytes": 30037,
+      "text_sha256": "00ee0b44da7b5ec5f9e2a4a6a5be84b1526a4e308475d44ad5e3f10c1f70ba0c",
+      "stage_calls": {
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "old-zip": {
+      "executable_sha256": "951f39565402a403aa75815b2e91de6599a285d0b5bed1052ee01c46c61987e0",
+      "text_bytes": 77157,
+      "text_sha256": "4b3d70aa19ec1f517d04de22b206b7e87316813b63b8decc965a14086dddd55a"
+    },
+    "pkg-all": {
+      "executable_sha256": "cb27ae714afb881544af1c2b8cb2d87e7cef802df09841aac7ba52a2f702c7ce",
+      "text_bytes": 34357,
+      "text_sha256": "4a587915bdcdd6f675f6936f98293b11f2e46d911dfed3c5c528a8649a47833f",
+      "stage_calls": {
+        "exact": [],
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "pkg-allocations": {
+      "executable_sha256": "16ea5e55111c39592986e9334e0e02f20d4112cfaabd96f1f0f3749be4b1cac9",
+      "text_bytes": 31061,
+      "text_sha256": "3cad8a04639a729fe4103592e456450228ba351d491cb26cfb1e818f09099daf"
+    },
+    "pkg-compose": {
+      "executable_sha256": "969064982b6c5dd8fa9a1a5cbd0829c9a45c99a25beab243264629edac882a76",
+      "text_bytes": 24725,
+      "text_sha256": "5ecdab4b3764cd9f9d20c98eb0a0e212e229454cc4beb9ebf6217ca7db0123dc"
+    },
+    "pkg-exact": {
+      "executable_sha256": "4bf92e7a447d3273dffec6e2fab46a810e7e98e24c13284d4430094dd3c27e85",
+      "text_bytes": 29957,
+      "text_sha256": "a529451119d5caba3603a9bb8ce92fa5399406cb370b0b16e67ff11593c5efa8",
+      "stage_calls": {
+        "exact": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "pkg-find": {
+      "executable_sha256": "e51fd2a3bb71bcd2297ef76088186bf33f54dd0de2e512c8fb6303aa3da16dae",
+      "text_bytes": 23013,
+      "text_sha256": "9252f049cbe336638fd14cda4bf035e61e946b45477d9d5e8dc9a0d939f35685"
+    },
+    "pkg-fusion": {
+      "executable_sha256": "ab1f3c9c0e8778f530df9682d8dcb75ede1b7af7a51c1e2dc04d689c722c8b20",
+      "text_bytes": 62245,
+      "text_sha256": "8f6d632bdf4c1ee86182021a1d6a36e84e424b8e76a1d9df20ae605ab73ce43c"
+    },
+    "pkg-selection": {
+      "executable_sha256": "6401b8c03fb80f1708237bfb76a15f84e0c41f3f0004c04470d23d2484109eae",
+      "text_bytes": 40949,
+      "text_sha256": "79734a2559537a224975f0032ae8485278fc622eea60d10b3c3e565e4bacd8da"
+    },
+    "pkg-stateful": {
+      "executable_sha256": "2aaec1a11f222b1986daa4679b87713576c87281f40facad9fdb344315e806b5",
+      "text_bytes": 77573,
+      "text_sha256": "4b57764cb35b7d74a586f3c84f6f5b3cdbc39d639f3b828b5cbdf305f12b50ab"
+    },
+    "pkg-unknown": {
+      "executable_sha256": "4fe6c0bb4c8084b4d8365f541da00cd0f7bae499d1e5db65a24f4d78b9d7cfc7",
+      "text_bytes": 29957,
+      "text_sha256": "d923354ac75780dc222fc266ae5c87c220aebf0effb58e2fd8d28d27cb5505ea",
+      "stage_calls": {
+        "unknown": []
+      },
+      "stage_indirect_calls": {}
+    },
+    "pkg-zip": {
+      "executable_sha256": "3f7f423508bb1e8a61d7f8a7fef3add5ee92cb4bc043a81e23317c50ea53fdae",
+      "text_bytes": 75909,
+      "text_sha256": "d19334262b27acf8ac3138aa740bd6d93fc7e7f2bda84e6a8d08ee1ecc1acafd"
+    }
+  },
+  "allocation_columns": [
+    "allocations",
+    "non_null_frees",
+    "requested_bytes",
+    "checksum"
+  ],
+  "allocations": {
+    "map_find_direct": [0, 0, 0, 74448896],
+    "map_find": [0, 0, 0, 74448896],
+    "filtered_zip_sum_direct": [0, 0, 0, 8587999389],
+    "filtered_zip_sum": [0, 0, 0, 8587999389],
+    "array_map_direct": [0, 0, 0, 140824309399552],
+    "array_map": [0, 0, 0, 140824309399552],
+    "map_collect_direct": [1, 1, 2097152, 35181634650112],
+    "map_collect": [1, 1, 2097152, 35181634650112],
+    "scan_direct": [1, 1, 8388616, 140737233551377],
+    "scan_exact": [1, 1, 8388616, 140737233551377],
+    "scan_unknown": [22, 22, 33554424, 140737233551377]
+  },
+  "checked_clients": [
+    "tests/runtime/test_iteration_expansion.mojo",
+    "tests/ownership/test_terminal_repeated_state.mojo",
+    "tests/ownership/test_iteration_adapters.mojo",
+    "tests/runtime/test_iteration_filtering_captured.mojo",
+    "tests/runtime/test_iteration_captured_scan.mojo",
+    "tests/runtime/test_iteration_scan.mojo",
+    "tests/runtime/test_iteration_scan_map.mojo",
+    "tests/runtime/test_iterated.mojo",
+    "tests/runtime/test_iteration_effect_search.mojo",
+    "tests/runtime/test_iteration_flat_map_captured.mojo",
+    "tests/runtime/test_terminal_generic_errors.mojo",
+    "tests/runtime/test_iteration_segments.mojo",
+    "tests/ownership/test_iteration_expansion_ownership.mojo",
+    "tests/ownership/test_iteration_captured_origins.mojo",
+    "tests/ownership/test_iteration_generic_scan.mojo",
+    "tests/ownership/test_repeatable_scan_ownership.mojo",
+    "tests/ownership/test_iteration_filtering_generic_origins.mojo",
+    "tests/ownership/test_iteration_terminals.mojo",
+    "tests/ownership/test_terminal_generic_origins.mojo",
+    "tests/integration/test_iteration_native_closure_gate.mojo",
+    "tests/integration/test_iteration_expansion_generic.mojo",
+    "tests/integration/test_iterated_errors.mojo",
+    "tests/integration/test_iteration_filtering_generic.mojo",
+    "tests/integration/test_iteration_native_quantifiers.mojo",
+    "tests/runtime/test_iteration_adapters.mojo",
+    "tests/runtime/test_iteration_alignment.mojo",
+    "tests/runtime/test_iteration_branching.mojo",
+    "tests/runtime/test_iteration_filtering_generic.mojo",
+    "tests/runtime/test_iteration_generic.mojo",
+    "tests/runtime/test_terminal_optional_elements.mojo",
+    "tests/integration/test_iteration_effect_search_generic.mojo",
+    "tests/integration/test_iteration_generic.mojo",
+    "tests/integration/test_iterated_native.mojo",
+    "tests/ownership/test_iteration_filtering_generic.mojo",
+    "tests/ownership/test_iteration_effect_search_ownership.mojo",
+    "tests/ownership/test_iteration_generic.mojo"
+  ],
+  "checked_failures": [
+    "tests/compile_fail/iteration_expansion_zip_raising.mojo",
+    "tests/compile_fail/iteration_expansion_zip_origin.mojo",
+    "tests/compile_fail/iteration_expansion_consumed.mojo",
+    "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+    "tests/compile_fail/iteration_captured_map_origin.mojo",
+    "tests/compile_fail/iteration_captured_scan_signature.mojo",
+    "tests/compile_fail/iteration_captured_raising.mojo",
+    "tests/compile_fail/iteration_filtering_generic_raising.mojo",
+    "tests/compile_fail/iteration_filtering_generic_inner_origin.mojo",
+    "tests/compile_fail/repeatable_scan_origin.mojo",
+    "tests/compile_fail/terminal_fold_until_raising_origin.mojo",
+    "tests/compile_fail/terminal_sink_view_origin.mojo",
+    "tests/compile_fail/iteration_expansion_zip_input.mojo",
+    "tests/compile_fail/iteration_expansion_index_origin.mojo",
+    "tests/compile_fail/iteration_expansion_index_raising.mojo",
+    "tests/compile_fail/iteration_filtering_optional_origin.mojo"
+  ],
+  "verification": "Each checked client and expected rejection passed in source and package builds at -O0 and -O3 with --Werror -j 2. Runtime tests used a 1 MiB stack. Positive tests used a 180 s build timeout and 60 s execution timeout. Rejections used the repository diagnostic audit.",
+  "layout": {
+    "description": "Nine shuffled rounds (Python seed 146). Moved places the prefix declaration after the other kernels and its four calls last. The same 21 checks run in both orders. Function hashes use bytes from the .text section at the addresses and sizes in nm -S.",
+    "results": {
+      "old-stateful": {
+        "library_ns": {
+          "take_while": [492570, 493000, 488701, 499930, 491560, 498800, 485700, 493391, 501960],
+          "drop_while": [953620, 952489, 957800, 952270, 957530, 974420, 958080, 953460, 955280],
+          "scan_left": [645310, 653020, 650230, 651150, 649170, 653240, 657299, 655631, 652030],
+          "scan_map": [927410, 928130, 931920, 930760, 971660, 935510, 944370, 945990, 931680],
+          "window": [654460, 682130, 653430, 654990, 659459, 650859, 662350, 654130, 654120],
+          "take_pulls": [947260, 1022971, 937750, 976610, 947300, 926710, 941810, 934830, 1015131],
+          "drop_pulls": [1166820, 1187810, 1168820, 1145070, 1139009, 1164799, 1206340, 1140150, 1151030],
+          "snapshot_pulls": [985320, 950589, 954400, 949610, 956701, 953181, 967550, 956880, 962590],
+          "output_pulls": [1032540, 1008220, 1002939, 1009160, 1007120, 1005490, 1009530, 1008890, 1027169],
+          "snapshot_free": [659610, 653321, 653390, 656380, 655520, 661021, 659510, 655360, 674910],
+          "output_free": [853330, 851839, 867170, 848220, 851449, 850600, 852910, 852351, 859390],
+          "shifted_snapshot_pulls": [867890, 757129, 811380, 790120, 802770, 778560, 823969, 737540, 779729],
+          "shifted_output_pulls": [1051279, 1013530, 991569, 1001949, 1024399, 1000310, 992999, 991759, 1071220],
+          "snapshot_first": [655010, 649360, 650270, 654230, 650319, 652530, 651920, 660980, 654220],
+          "snapshot_each": [657070, 652040, 652690, 658750, 654170, 647080, 673730, 652150, 655350],
+          "output_each": [816650, 814749, 816440, 821640, 816240, 816320, 821690, 817480, 815370],
+          "output_search": [1009959, 1010460, 1008300, 1014390, 1009060, 1006461, 1009920, 1011250, 1021600],
+          "unfiltered_pulls": [484790, 489610, 494830, 485639, 496020, 492601, 500540, 499020, 493060],
+          "sparse_pulls": [576640, 581980, 568950, 567730, 566469, 568720, 576189, 578011, 586830],
+          "sparse_search": [570950, 575020, 573480, 570900, 568710, 564490, 576040, 571749, 574300],
+          "sparse_sum": [846780, 855710, 842320, 862729, 844920, 840110, 857590, 853799, 840620]
+        },
+        "functions": {
+          "sparse_pulls": {
+            "address": "0x1ae0",
+            "bytes": 103,
+            "sha256": "8b65a42324dadd4b2536e4f6c71fb1d62554fa8b84e53a732adf51c9564e254f"
+          },
+          "unfiltered_pulls": {
+            "address": "0x1a30",
+            "bytes": 53,
+            "sha256": "b0412d42a69951fbc773d819de3864efe1873f49bcd32923b93798338a26e06e"
+          },
+          "take_while": {
+            "address": "0x16b0",
+            "bytes": 101,
+            "sha256": "b85cd88aacd8e9390bdb013bfff69314ec867a9da16141f5c323c999cef6ce42"
+          },
+          "scan_map": {
+            "address": "0x1bc0",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "sparse_sum": {
+            "address": "0x1c10",
+            "bytes": 70,
+            "sha256": "de7c05b40a38ccd3a37154012a8f90632d27dad3bd53b75ce3bab3ef1db737db"
+          },
+          "shifted_snapshot_pulls": {
+            "address": "0x17e0",
+            "bytes": 77,
+            "sha256": "33e32c02da7bc002ccbf064cd653d8a953d46d2b81b0fb8bdf5e8e557d348ed8"
+          },
+          "output_free": {
+            "address": "0x1c60",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "snapshot_each": {
+            "address": "0x18c0",
+            "bytes": 43,
+            "sha256": "f11e9f7566f3622e28ec7470cc42fafdabb7340591b9ab1170ffc3a671187602"
+          }
+        }
+      },
+      "new-stateful": {
+        "library_ns": {
+          "take_while": [312660, 324420, 351619, 350910, 321099, 328000, 319410, 321870, 327360],
+          "drop_while": [960310, 955420, 990260, 974910, 957740, 953270, 953280, 959869, 954010],
+          "scan_left": [654310, 653669, 646190, 645300, 646790, 652670, 662261, 654340, 653610],
+          "scan_map": [877720, 853100, 866460, 851250, 894540, 850419, 986090, 853560, 852100],
+          "window": [656310, 656350, 664550, 654390, 658720, 654250, 820990, 653970, 661560],
+          "take_pulls": [930250, 1028120, 943710, 925440, 939320, 929780, 1186130, 928030, 934140],
+          "drop_pulls": [1148100, 1140020, 1161250, 1167560, 1164480, 1136640, 1208510, 1175590, 1205220],
+          "snapshot_pulls": [942640, 931929, 930910, 909970, 689501, 845200, 951760, 811070, 950840],
+          "output_pulls": [994730, 1003940, 1018920, 1044610, 1040140, 994550, 1029640, 998010, 1105800],
+          "snapshot_free": [651090, 682590, 650250, 654240, 646090, 648830, 668190, 646100, 657210],
+          "output_free": [930100, 942310, 929541, 939109, 931230, 931000, 937730, 933189, 936860],
+          "shifted_snapshot_pulls": [905550, 930990, 903710, 928539, 923150, 926270, 927161, 924940, 920190],
+          "shifted_output_pulls": [1045430, 1050110, 1049150, 1051580, 1052740, 1051070, 1051731, 1095640, 1047500],
+          "snapshot_first": [661429, 651630, 650300, 656120, 651660, 653640, 652820, 650660, 649060],
+          "snapshot_each": [785540, 704060, 668919, 711910, 757421, 663240, 661750, 708810, 875520],
+          "output_each": [923840, 815960, 815320, 824940, 820000, 815780, 821450, 814990, 824690],
+          "output_search": [1004610, 992320, 992600, 1013450, 996560, 992661, 1000230, 992540, 998330],
+          "unfiltered_pulls": [658220, 655980, 650380, 657150, 661600, 654490, 660990, 655600, 660450],
+          "sparse_pulls": [733780, 719560, 731500, 733610, 723251, 723239, 733820, 730760, 745870],
+          "sparse_search": [726509, 722090, 724710, 750860, 725590, 721720, 749561, 724670, 776560],
+          "sparse_sum": [807360, 783790, 786989, 785740, 792660, 795510, 791730, 786540, 786570]
+        },
+        "functions": {
+          "sparse_pulls": {
+            "address": "0x1ac0",
+            "bytes": 103,
+            "sha256": "8b65a42324dadd4b2536e4f6c71fb1d62554fa8b84e53a732adf51c9564e254f"
+          },
+          "unfiltered_pulls": {
+            "address": "0x1a10",
+            "bytes": 53,
+            "sha256": "b0412d42a69951fbc773d819de3864efe1873f49bcd32923b93798338a26e06e"
+          },
+          "take_while": {
+            "address": "0x16b0",
+            "bytes": 80,
+            "sha256": "c564bdda90914350d482f99232733c1a83dee61043e16583efba0811e0a24273"
+          },
+          "scan_map": {
+            "address": "0x1ba0",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "sparse_sum": {
+            "address": "0x1bf0",
+            "bytes": 70,
+            "sha256": "de7c05b40a38ccd3a37154012a8f90632d27dad3bd53b75ce3bab3ef1db737db"
+          },
+          "shifted_snapshot_pulls": {
+            "address": "0x17c0",
+            "bytes": 77,
+            "sha256": "33e32c02da7bc002ccbf064cd653d8a953d46d2b81b0fb8bdf5e8e557d348ed8"
+          },
+          "output_free": {
+            "address": "0x1c40",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "snapshot_each": {
+            "address": "0x18a0",
+            "bytes": 43,
+            "sha256": "f11e9f7566f3622e28ec7470cc42fafdabb7340591b9ab1170ffc3a671187602"
+          }
+        }
+      },
+      "old-moved": {
+        "library_ns": {
+          "scan_left": [651730, 660800, 658810, 646010, 655170, 680730, 660470, 662580, 655429],
+          "scan_map": [935350, 947359, 936160, 939550, 927380, 929020, 934890, 933760, 934350],
+          "window": [653800, 655650, 656110, 670929, 653950, 652120, 657790, 661280, 655360],
+          "snapshot_pulls": [952900, 949790, 952450, 950061, 950880, 960550, 971230, 951560, 952980],
+          "output_pulls": [1008690, 1051030, 1010500, 1010239, 1005211, 1010811, 1019820, 1085620, 1007730],
+          "snapshot_free": [668070, 655150, 653940, 658489, 653900, 659880, 663779, 958030, 657070],
+          "output_free": [847990, 853960, 856460, 854750, 859060, 849920, 857250, 880680, 865030],
+          "shifted_snapshot_pulls": [802280, 782940, 732940, 830090, 822200, 754600, 758731, 813650, 848769],
+          "shifted_output_pulls": [990619, 992100, 1021260, 1014650, 992310, 1012910, 995530, 1037420, 993080],
+          "snapshot_first": [657241, 666090, 665920, 650090, 661160, 660270, 657730, 664360, 653009],
+          "snapshot_each": [651090, 655459, 653570, 650350, 655220, 656500, 655560, 665300, 657620],
+          "output_each": [824900, 818850, 815950, 815970, 819980, 822040, 818220, 869421, 817109],
+          "output_search": [1004210, 1002880, 1007400, 1006290, 1004120, 1006420, 1007070, 1020390, 1021060],
+          "unfiltered_pulls": [492670, 489190, 492390, 489180, 493410, 511250, 495460, 506560, 496980],
+          "sparse_pulls": [575731, 567960, 573390, 570020, 571200, 575550, 571320, 566180, 578560],
+          "sparse_search": [566710, 566540, 576300, 573001, 578150, 569121, 573011, 568610, 585120],
+          "sparse_sum": [840090, 839840, 849640, 842650, 843850, 845220, 846010, 843590, 840650],
+          "take_while": [490230, 485560, 489889, 485520, 480710, 487500, 486950, 487830, 485740],
+          "drop_while": [952650, 960090, 952879, 953360, 951960, 954590, 975659, 960270, 957910],
+          "take_pulls": [930200, 926330, 926470, 929230, 933750, 929350, 933729, 931020, 930721],
+          "drop_pulls": [1160960, 1167830, 1159600, 1167230, 1161640, 1153460, 1157000, 1139220, 1158010]
+        },
+        "functions": {
+          "sparse_pulls": {
+            "address": "0x1720",
+            "bytes": 103,
+            "sha256": "8b65a42324dadd4b2536e4f6c71fb1d62554fa8b84e53a732adf51c9564e254f"
+          },
+          "unfiltered_pulls": {
+            "address": "0x1670",
+            "bytes": 53,
+            "sha256": "b0412d42a69951fbc773d819de3864efe1873f49bcd32923b93798338a26e06e"
+          },
+          "take_while": {
+            "address": "0x1eb0",
+            "bytes": 101,
+            "sha256": "b85cd88aacd8e9390bdb013bfff69314ec867a9da16141f5c323c999cef6ce42"
+          },
+          "scan_map": {
+            "address": "0x1800",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "sparse_sum": {
+            "address": "0x1850",
+            "bytes": 70,
+            "sha256": "de7c05b40a38ccd3a37154012a8f90632d27dad3bd53b75ce3bab3ef1db737db"
+          },
+          "shifted_snapshot_pulls": {
+            "address": "0x1420",
+            "bytes": 77,
+            "sha256": "33e32c02da7bc002ccbf064cd653d8a953d46d2b81b0fb8bdf5e8e557d348ed8"
+          },
+          "output_free": {
+            "address": "0x18a0",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "snapshot_each": {
+            "address": "0x1500",
+            "bytes": 43,
+            "sha256": "f11e9f7566f3622e28ec7470cc42fafdabb7340591b9ab1170ffc3a671187602"
+          }
+        }
+      },
+      "new-moved": {
+        "library_ns": {
+          "scan_left": [660560, 661260, 664010, 659290, 651801, 662390, 662959, 665490, 660760],
+          "scan_map": [934180, 928250, 944150, 945799, 929270, 954150, 949900, 943910, 935760],
+          "window": [660650, 654710, 654739, 653941, 662270, 655460, 657850, 656850, 654590],
+          "snapshot_pulls": [953161, 955000, 951040, 953690, 993550, 951790, 955790, 954700, 965950],
+          "output_pulls": [1009450, 1013530, 1007050, 1006640, 1004710, 1006260, 1017140, 1011350, 1004649],
+          "snapshot_free": [667770, 654350, 651740, 654760, 667930, 654420, 661220, 650440, 674850],
+          "output_free": [850960, 849950, 850110, 850150, 859720, 847550, 854930, 847300, 851430],
+          "shifted_snapshot_pulls": [838140, 720870, 782080, 806440, 747920, 766260, 734209, 819950, 805700],
+          "shifted_output_pulls": [1008700, 990360, 995250, 991650, 991999, 999390, 1012440, 991629, 993290],
+          "snapshot_first": [651410, 645301, 653650, 648800, 654799, 651180, 657000, 656250, 654810],
+          "snapshot_each": [653970, 650780, 650659, 650220, 652580, 655681, 652850, 650680, 650290],
+          "output_each": [820150, 815110, 816590, 815910, 819769, 817260, 821550, 819660, 820190],
+          "output_search": [1016180, 1001700, 1002520, 1010510, 1005259, 1003339, 1021740, 1011599, 1012640],
+          "unfiltered_pulls": [491739, 489300, 491360, 494050, 516660, 484020, 490240, 489800, 517500],
+          "sparse_pulls": [687130, 574500, 637940, 569200, 580670, 577980, 617061, 575730, 572660],
+          "sparse_search": [583500, 567440, 583080, 569099, 577100, 570950, 569840, 571590, 574830],
+          "sparse_sum": [847170, 840220, 851030, 855580, 868470, 842990, 854590, 847300, 849280],
+          "take_while": [320861, 319730, 326140, 319970, 338670, 315970, 323031, 319550, 316251],
+          "drop_while": [959220, 984100, 968810, 961981, 988369, 957410, 961060, 958780, 952010],
+          "take_pulls": [931659, 974650, 1013549, 928869, 946600, 927850, 1041440, 1003730, 933300],
+          "drop_pulls": [1139860, 1176730, 1144400, 1147210, 1142770, 1138640, 1141119, 1155551, 1183510]
+        },
+        "functions": {
+          "sparse_pulls": {
+            "address": "0x1720",
+            "bytes": 103,
+            "sha256": "8b65a42324dadd4b2536e4f6c71fb1d62554fa8b84e53a732adf51c9564e254f"
+          },
+          "unfiltered_pulls": {
+            "address": "0x1670",
+            "bytes": 53,
+            "sha256": "b0412d42a69951fbc773d819de3864efe1873f49bcd32923b93798338a26e06e"
+          },
+          "take_while": {
+            "address": "0x1eb0",
+            "bytes": 80,
+            "sha256": "c564bdda90914350d482f99232733c1a83dee61043e16583efba0811e0a24273"
+          },
+          "scan_map": {
+            "address": "0x1800",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "sparse_sum": {
+            "address": "0x1850",
+            "bytes": 70,
+            "sha256": "de7c05b40a38ccd3a37154012a8f90632d27dad3bd53b75ce3bab3ef1db737db"
+          },
+          "shifted_snapshot_pulls": {
+            "address": "0x1420",
+            "bytes": 77,
+            "sha256": "33e32c02da7bc002ccbf064cd653d8a953d46d2b81b0fb8bdf5e8e557d348ed8"
+          },
+          "output_free": {
+            "address": "0x18a0",
+            "bytes": 77,
+            "sha256": "15baaadbee209b9f1e2ccfa8937e1599f7c53a52fc9e882b6002c671eaa35ed8"
+          },
+          "snapshot_each": {
+            "address": "0x1500",
+            "bytes": 43,
+            "sha256": "f11e9f7566f3622e28ec7470cc42fafdabb7340591b9ab1170ffc3a671187602"
+          }
+        }
+      }
+    }
+  },
+  "zip_isolated": {
+    "description": "bench_zip 1048576 23, -D FP_ZIP_CASE=<case> -D FP_ZIP_ROUTE=<route>. Route 4 sums via zip_with. Route 3 pulls zip_with manually. Nine shuffled rounds with Python seed 147.",
+    "results": {
+      "dense_dense-4": {
+        "new": {
+          "text_bytes": 29157,
+          "text_sha256": "387fa133ffb485d377f93e03ef574ec729e125e2574984a671b50a0fe492cbc5",
+          "direct_ns": [1565730, 1606570, 1569039, 1590160, 1576800, 1826010, 1566669, 1586860, 1597940],
+          "library_ns": [1963890, 1994780, 1997730, 2008820, 2006010, 2028000, 1977559, 1989560, 1973341]
+        },
+        "old": {
+          "text_bytes": 29269,
+          "text_sha256": "02e90a41a60ff256667836e9866c1face54502c282a7ae7db5b0618d64d171a1",
+          "direct_ns": [1601430, 1592859, 1597360, 1580440, 1599440, 1599600, 1593060, 1583160, 1605660],
+          "library_ns": [2289690, 2247920, 2301219, 2196020, 2325349, 2306490, 2517210, 2190790, 2230679]
+        }
+      },
+      "dense_sparse-3": {
+        "new": {
+          "text_bytes": 29317,
+          "text_sha256": "71e6527651a1b03835f0343e2aeb2ba815e25b523aeeecbde3c1d3c88027e8bd",
+          "direct_ns": [542030, 496551, 572180, 520850, 543380, 613070, 525770, 632719, 522020],
+          "library_ns": [590660, 511700, 573460, 558700, 564610, 628470, 537819, 730520, 539330]
+        },
+        "old": {
+          "text_bytes": 29317,
+          "text_sha256": "4716a0e5e78d383911170c889dd8fdbad62a9a448b43adb01e9621e81e30ac77",
+          "direct_ns": [525100, 527680, 530070, 586780, 618400, 605680, 520800, 519200, 664830],
+          "library_ns": [552750, 552650, 549440, 633400, 621230, 549840, 564940, 517340, 749370]
+        }
+      },
+      "dense_sparse-4": {
+        "new": {
+          "text_bytes": 29157,
+          "text_sha256": "64f2beb813899a7fa99428ffc4e964c0287e21f5495b10845455dee9f1f14347",
+          "direct_ns": [552260, 548210, 527800, 540220, 474700, 585030, 516980, 596390, 521910],
+          "library_ns": [582240, 693970, 559370, 711410, 504359, 579141, 533630, 600809, 639940]
+        },
+        "old": {
+          "text_bytes": 29269,
+          "text_sha256": "67108fab53045b715cfa12cac7ea36bd60c5840460667852c949c4b579a92d4e",
+          "direct_ns": [518480, 584009, 524780, 607231, 607781, 496110, 523130, 551510, 481960],
+          "library_ns": [545500, 599710, 540390, 637020, 694080, 550450, 552690, 575000, 511280]
+        }
+      },
+      "left_only-4": {
+        "new": {
+          "text_bytes": 29029,
+          "text_sha256": "7eca6e0142d8a4ea2de141b4b1de11f7434b2ee41ffdda59f8ea90d44dd96370",
+          "direct_ns": [793950, 747970, 830740, 800340, 793870, 939420, 783850, 860570, 788970],
+          "library_ns": [1241929, 1237360, 1252590, 1249520, 1238449, 1283910, 1248960, 1248149, 1280649]
+        },
+        "old": {
+          "text_bytes": 29093,
+          "text_sha256": "099e46ff577685b9ec44d8797e9dba28cae7d58c42dd3400bf7d22992f041fd1",
+          "direct_ns": [822640, 795560, 791010, 801470, 885930, 811430, 760310, 819659, 835740],
+          "library_ns": [462721, 590070, 473001, 502690, 482920, 526689, 510970, 433581, 497830]
+        }
+      },
+      "right_only-4": {
+        "new": {
+          "text_bytes": 29109,
+          "text_sha256": "775b25c17c89b39acb8be696ffaa1cdebd40afee7bd418da0e302243b1802fe2",
+          "direct_ns": [885210, 747730, 765040, 745350, 728341, 802370, 773540, 983140, 730200],
+          "library_ns": [589760, 511891, 493270, 446290, 443990, 488030, 530630, 536180, 423910]
+        },
+        "old": {
+          "text_bytes": 29157,
+          "text_sha256": "22b8361c13afc6c44454c92d21ef1cd2ff4e2f6b846c648c4c85d954bcc1c195",
+          "direct_ns": [723670, 823800, 749310, 746260, 808390, 768940, 795320, 803940, 808500],
+          "library_ns": [448550, 573150, 439280, 472780, 518020, 523491, 539440, 600850, 648611]
+        }
+      },
+      "short_left-3": {
+        "new": {
+          "text_bytes": 29317,
+          "text_sha256": "4b018f7f2a09fe2bd81c8fe6e39148bb02e2978321cb5374bfd28edd8735c95b",
+          "direct_ns": [221520, 213800, 221160, 215110, 242380, 240530, 214360, 226060, 214120],
+          "library_ns": [225770, 218550, 224250, 224230, 255091, 225140, 223160, 223830, 223510]
+        },
+        "old": {
+          "text_bytes": 29317,
+          "text_sha256": "6900ab83a3bf15dc5ea167b21ce1b4b45115c94ee512001ce1df20bb8a0fac2c",
+          "direct_ns": [228660, 222980, 233290, 209800, 212640, 216030, 249820, 180990, 214070],
+          "library_ns": [227680, 227850, 223900, 221901, 209810, 248700, 257900, 187470, 223560]
+        }
+      },
+      "sparse_dense-4": {
+        "new": {
+          "text_bytes": 29157,
+          "text_sha256": "be0de2c2a88a5986eaee5920f53fc37cd06d34f42282675c53fc42d10b617d94",
+          "direct_ns": [751430, 832730, 759570, 760630, 763650, 848950, 759270, 769660, 756790],
+          "library_ns": [448250, 563210, 465710, 582920, 462730, 501300, 485750, 483439, 486591]
+        },
+        "old": {
+          "text_bytes": 29269,
+          "text_sha256": "a2ab2a548471004f5d0d1762f1956d171ab7b67feb13d394f0d6ff8ba75d847b",
+          "direct_ns": [759290, 766640, 762470, 960741, 766170, 756470, 757300, 759410, 746729],
+          "library_ns": [739010, 742950, 765269, 1051160, 773230, 744790, 765171, 767240, 740991]
+        }
+      },
+      "sparse_sparse-3": {
+        "new": {
+          "text_bytes": 29317,
+          "text_sha256": "3deea3b5c16f3a0e3747223362260e5bb029a4a65becbc9e95f5509b7894f5c3",
+          "direct_ns": [1113340, 1104860, 1106570, 1118990, 1112410, 1127560, 1112330, 1117329, 1287610],
+          "library_ns": [1125049, 1107650, 1109920, 1126630, 1128980, 1102680, 1146619, 1137109, 1195800]
+        },
+        "old": {
+          "text_bytes": 29317,
+          "text_sha256": "5b9363925655f48f0c7e46b3d85d3e7d775a99a9e94a9e1e2193549a62adfe5c",
+          "direct_ns": [1136690, 1205280, 1273350, 1152390, 1119230, 1155280, 1115320, 1115171, 1202259],
+          "library_ns": [876080, 1007880, 930740, 875080, 859620, 903580, 917150, 1055980, 934080]
+        }
+      }
+    }
+  },
+  "paired_cursor_assembly": {
+    "old": {
+      "exact": {
+        "address": "0x1410",
+        "bytes": 529,
+        "sha256": "11e20c7a65154c2b84edd8f25666a149f43a79da36d394780cec6a7ab4a5b693"
+      },
+      "left_only_isolated": {
+        "address": "0x13e0",
+        "bytes": 196,
+        "sha256": "5548696a5f0f230b2ca368e455588cc721d5938462fe2f5f76b70ff3f79d1a3c",
+        "multiply": [
+          "0x1420"
+        ],
+        "conditional_moves": [
+          "0x13f6"
+        ],
+        "backward_branches": {
+          "0x1458": "0x1440",
+          "0x149d": "0x1420",
+          "0x149f": "0x1480"
+        }
+      }
+    },
+    "new": {
+      "exact": {
+        "address": "0x1410",
+        "bytes": 421,
+        "sha256": "a3c34b80c4bf2defbee423f398d9208146ac383923473f8e60afd9d47c66a084"
+      },
+      "left_only_isolated": {
+        "address": "0x13e0",
+        "bytes": 141,
+        "sha256": "d099e26fe0d197461ab4f460b6e2336765fca548cd30037678c800a8214d066e",
+        "multiply": [
+          "0x1435"
+        ],
+        "conditional_moves": [
+          "0x13f5",
+          "0x1416",
+          "0x1449"
+        ],
+        "backward_branches": {
+          "0x1459": "0x1420",
+          "0x1469": "0x1406"
+        }
+      }
+    },
+    "pkg": {
+      "exact": {
+        "address": "0x1410",
+        "bytes": 421,
+        "sha256": "e173593c728bb87f41b2b2af37315c27fb52a4f506295474893a5da6f6068331"
+      }
+    }
+  },
+  "test_sha256": {
+    "tests/runtime/test_iteration_filtering_captured.mojo": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df"
+  },
+  "checked_benchmark_programs": 50,
+  "checked_edge_cases": "48 executions of bench_remaining with 0, 1, 7, 4097 inputs, source and package, -O0 and -O3, with both routes or each compiled in isolation.",
+  "archives_sha256": {
+    "cold14.tgz": "e5d14d2d369aeb980213000bcdfcc04af708c63ef6e08e586d07d85955f0748d",
+    "code14.tgz": "28d516baf58bf42e015582052fd6642548cf3b3b3a9602798a9c4cce3a8ecfe3",
+    "times14.tgz": "6c86c510e5fb2ee9d8a91dad7e7a73da79e86d5b437ce4fa49d4d2a52c352a42",
+    "layout14.tgz": "e71065bbfe7c4681b99a77cdcd30de8ca527524df9171c08b54b6e75021041cb",
+    "singles14.tgz": "ef4c54f47b5a2bdd12bd311f776234d67fae0dcdc940e6953a55d7aca0f4c491",
+    "gates14.tgz": "0694e1806a093acebe9f982361fcfaafdfa430378b47bcce16c294a1fceca7d7"
+  },
+  "process_medians_ns": {
+    "all": {
+      "exact": {
+        "old": {
+          "native_ns": [1324951, 1324700, 1314180, 1378830, 1406590, 1307650, 1302340, 1330040, 2586620],
+          "library_ns": [2404199, 2400350, 2461180, 2495990, 2508530, 2364520, 2375130, 2401500, 3155451]
+        },
+        "new": {
+          "native_ns": [1339900, 1345360, 1338280, 1327390, 1382151, 1321461, 1385519, 1336490, 1340680],
+          "library_ns": [1414040, 1397120, 1390071, 1411440, 1417221, 1392909, 1427810, 1388420, 1421380]
+        },
+        "pkg": {
+          "native_ns": [1437740, 1372610, 1320670, 1312260, 1386430, 1275249, 1836140, 1293360, 1550390],
+          "library_ns": [1442710, 1434640, 1395290, 1381630, 1506340, 1364411, 1956969, 1373670, 1556570]
+        }
+      },
+      "unknown": {
+        "old": {
+          "native_ns": [1634360, 1565760, 1550680, 1944450, 1805350, 1468100, 1561150, 2010660, 1621390],
+          "library_ns": [7080580, 6622869, 6831790, 7840870, 7159730, 6377200, 6809170, 7131560, 7443200]
+        },
+        "new": {
+          "native_ns": [1760450, 1704339, 1613180, 1738379, 1680540, 1673290, 2367000, 1662720, 1737020],
+          "library_ns": [6316310, 7055890, 6552289, 7179140, 6433509, 6853269, 7203099, 6907760, 6769939]
+        },
+        "pkg": {
+          "native_ns": [1974230, 1734680, 1595200, 1829950, 2144060, 1707410, 1853829, 1545400, 1884260],
+          "library_ns": [7338999, 6447579, 6217279, 6459430, 7105649, 6394160, 6848190, 6408479, 7552990]
+        }
+      }
+    },
+    "exact": {
+      "exact": {
+        "old": {
+          "native_ns": [1420700, 1470090, 1290000, 1385410, 1379670, 1283760, 1318660, 1310630, 1817259],
+          "library_ns": [2572910, 2676890, 2401160, 2473990, 2513409, 2344260, 2394940, 2442740, 3361390]
+        },
+        "new": {
+          "native_ns": [1349970, 1390511, 1410600, 1310510, 1489090, 1287150, 1392890, 1314230, 1436949],
+          "library_ns": [1439000, 1470450, 1444780, 1390240, 1577080, 1350520, 1565230, 1386550, 1493480]
+        },
+        "pkg": {
+          "native_ns": [1295450, 1367000, 1440580, 1338970, 1529590, 1325339, 1300680, 1387150, 1351420],
+          "library_ns": [1364410, 1415760, 1480700, 1411639, 1551100, 1422060, 1376659, 1431360, 1396129]
+        }
+      }
+    },
+    "unknown": {
+      "unknown": {
+        "old": {
+          "native_ns": [1748050, 1663870, 1745219, 1719910, 1657710, 1629690, 1777520, 1521480, 1774560],
+          "library_ns": [6941850, 7031860, 6666300, 6919789, 6859059, 6586970, 6723480, 6809240, 6477809]
+        },
+        "new": {
+          "native_ns": [1611810, 2353460, 1689780, 1792250, 1568189, 1564800, 1980700, 1702920, 1756981],
+          "library_ns": [6130879, 7558319, 5950950, 7056280, 6305619, 6446130, 7369150, 6556600, 6229810]
+        },
+        "pkg": {
+          "native_ns": [1835210, 2264890, 1865200, 1764200, 1670200, 2432729, 1705850, 1693560, 1633089],
+          "library_ns": [7340389, 7525649, 6727939, 6321060, 6539790, 7893769, 6675080, 6415920, 6533779]
+        }
+      }
+    },
+    "compose": {
+      "projected_range": {
+        "old": {
+          "native_ns": [1008900, 1043100, 1036159, 1027800, 1037300, 1041610, 1038910, 1113350, 1029590],
+          "library_ns": [1132280, 1078029, 1066240, 1084999, 1101260, 1079500, 1099210, 1082200, 1086220]
+        },
+        "new": {
+          "native_ns": [1049950, 1035570, 1043140, 1033950, 1046540, 1053970, 1031550, 1069780, 1032270],
+          "library_ns": [1066240, 1095309, 1102240, 1083920, 1106540, 1081370, 1068119, 1162971, 1091600]
+        },
+        "pkg": {
+          "native_ns": [1035960, 1035910, 1040850, 1029209, 1041500, 1041051, 1026779, 1036860, 1038050],
+          "library_ns": [1082670, 1088740, 1089100, 1066350, 1099600, 1068340, 1103630, 1095700, 1093820]
+        }
+      },
+      "projected_hidden": {
+        "old": {
+          "native_ns": [1174520, 1023640, 1070399, 1023540, 1028720, 1032450, 1096780, 1019310, 1021620],
+          "library_ns": [1096010, 1032150, 1052990, 1033780, 1039881, 1028700, 1043990, 1030170, 1025940]
+        },
+        "new": {
+          "native_ns": [1024270, 1027430, 1025740, 1038320, 1043299, 1022389, 1046630, 1024910, 1029610],
+          "library_ns": [1029011, 1029140, 1024301, 1034820, 1030580, 1027949, 1026210, 1038410, 1029000]
+        },
+        "pkg": {
+          "native_ns": [1021819, 1025510, 1049060, 1023419, 1023669, 1020670, 1058830, 1027410, 1031380],
+          "library_ns": [1027400, 1026589, 1024670, 1029069, 1032540, 1028570, 1032500, 1040009, 1026200]
+        }
+      }
+    },
+    "stateful": {
+      "take_while": {
+        "old": {
+          "native_ns": [555040, 555360, 556550, 555050, 560310, 566600, 562081, 556070, 551910],
+          "library_ns": [493420, 506220, 488880, 491770, 499990, 502800, 491020, 503670, 511520]
+        },
+        "new": {
+          "native_ns": [594780, 555390, 555830, 568690, 554490, 565070, 553120, 572050, 553570],
+          "library_ns": [337650, 351600, 362549, 313290, 346580, 320600, 316260, 316730, 347410]
+        },
+        "pkg": {
+          "native_ns": [571039, 560239, 566069, 550240, 561440, 556080, 559180, 560041, 566200],
+          "library_ns": [353480, 353639, 348870, 320870, 358830, 340009, 355200, 330560, 346440]
+        }
+      },
+      "drop_while": {
+        "old": {
+          "native_ns": [1316050, 1323189, 1316120, 1312300, 1306030, 1317031, 1308970, 1310570, 1306300],
+          "library_ns": [1141870, 957660, 953700, 956150, 955870, 957390, 955939, 955029, 954430]
+        },
+        "new": {
+          "native_ns": [1532920, 1342040, 1305810, 1305410, 1304370, 1305490, 1315970, 1314150, 1314800],
+          "library_ns": [1250300, 961510, 1002840, 954030, 956420, 954760, 959339, 955070, 958060]
+        },
+        "pkg": {
+          "native_ns": [1309229, 1342919, 1334520, 1304171, 1316969, 1317310, 1311680, 1318369, 1326560],
+          "library_ns": [978860, 971039, 979859, 952710, 977070, 962920, 957460, 959510, 992950]
+        }
+      },
+      "scan_left": {
+        "old": {
+          "native_ns": [823360, 657070, 654050, 714479, 654650, 654810, 655340, 702680, 694680],
+          "library_ns": [652150, 649940, 650210, 650230, 650950, 649430, 649060, 649530, 655610]
+        },
+        "new": {
+          "native_ns": [682860, 646200, 654470, 650770, 649410, 650350, 653801, 652570, 653960],
+          "library_ns": [667000, 658730, 654490, 645330, 652630, 648860, 652290, 651120, 651929]
+        },
+        "pkg": {
+          "native_ns": [650430, 650720, 659340, 655320, 660110, 650330, 651219, 651521, 657710],
+          "library_ns": [653380, 652170, 651090, 649170, 649520, 649190, 650270, 663969, 654230]
+        }
+      },
+      "scan_map": {
+        "old": {
+          "native_ns": [801910, 806710, 798910, 800160, 800350, 800380, 799420, 807830, 801900],
+          "library_ns": [931739, 935130, 928640, 927900, 928750, 928030, 927199, 946100, 950610]
+        },
+        "new": {
+          "native_ns": [861800, 817809, 799300, 799250, 801490, 801780, 801400, 811580, 799869],
+          "library_ns": [904140, 869970, 852760, 852700, 851250, 847769, 848159, 852749, 852240]
+        },
+        "pkg": {
+          "native_ns": [802630, 804090, 802300, 800170, 799210, 801250, 799751, 799600, 801680],
+          "library_ns": [848910, 852940, 850040, 853340, 851710, 852120, 861910, 847980, 850290]
+        }
+      },
+      "window": {
+        "old": {
+          "native_ns": [990880, 995630, 989370, 990450, 996160, 987069, 990109, 992710, 1015550],
+          "library_ns": [651690, 666650, 658690, 654440, 656370, 654150, 653320, 655770, 696341]
+        },
+        "new": {
+          "native_ns": [980730, 1016589, 975890, 978990, 976230, 977400, 971960, 977110, 976491],
+          "library_ns": [655530, 672960, 654150, 658430, 650270, 653729, 654510, 657490, 655730]
+        },
+        "pkg": {
+          "native_ns": [986270, 976490, 985430, 983000, 976860, 984850, 989290, 981560, 978280],
+          "library_ns": [654060, 654440, 653930, 651930, 651969, 661530, 660220, 654790, 656240]
+        }
+      },
+      "take_pulls": {
+        "old": {
+          "native_ns": [556080, 559930, 558811, 551850, 533580, 549000, 553960, 554200, 554400],
+          "library_ns": [1014580, 949330, 928110, 1012820, 926230, 929950, 925880, 937140, 1027820]
+        },
+        "new": {
+          "native_ns": [556100, 550320, 554310, 546650, 549090, 553810, 549080, 552810, 552530],
+          "library_ns": [931110, 1028009, 1013049, 931310, 927021, 977930, 930210, 930100, 941020]
+        },
+        "pkg": {
+          "native_ns": [554260, 550240, 549020, 552401, 552790, 549119, 559080, 554170, 550190],
+          "library_ns": [1016550, 937890, 1116480, 1013350, 934340, 928200, 1016560, 999640, 1016490]
+        }
+      },
+      "drop_pulls": {
+        "old": {
+          "native_ns": [1304820, 1316851, 1303680, 1313740, 1309040, 1308200, 1307230, 1304540, 1332960],
+          "library_ns": [1165360, 1159540, 1164410, 1147409, 1137510, 1139310, 1154070, 1156900, 1162999]
+        },
+        "new": {
+          "native_ns": [1376660, 1311980, 1317430, 1315079, 1303811, 1316770, 1314370, 1332320, 1304410],
+          "library_ns": [1167130, 1164940, 1161300, 1168830, 1137141, 1149879, 1142800, 1161609, 1171510]
+        },
+        "pkg": {
+          "native_ns": [1304790, 1310100, 1311220, 1313609, 1311380, 1309390, 1308669, 1328410, 1307810],
+          "library_ns": [1166159, 1141560, 1162930, 1161800, 1183890, 1140890, 1167699, 1170790, 1157110]
+        }
+      },
+      "snapshot_pulls": {
+        "old": {
+          "native_ns": [651510, 658090, 653709, 656010, 655270, 654680, 655130, 654230, 666870],
+          "library_ns": [950240, 955930, 950960, 952920, 956830, 951719, 944210, 950620, 961420]
+        },
+        "new": {
+          "native_ns": [657850, 651520, 653500, 655020, 650780, 651420, 657290, 661299, 653780],
+          "library_ns": [895400, 951670, 884270, 902970, 829020, 835640, 789010, 917720, 920040]
+        },
+        "pkg": {
+          "native_ns": [655340, 656521, 658100, 652490, 655001, 655669, 653800, 651970, 651740],
+          "library_ns": [937720, 793660, 752210, 843260, 874560, 849810, 946700, 943480, 916910]
+        }
+      },
+      "output_pulls": {
+        "old": {
+          "native_ns": [799180, 802491, 804440, 803830, 798870, 799840, 800349, 803480, 801880],
+          "library_ns": [1002660, 1009970, 1008970, 1011530, 1008030, 1002950, 1003810, 1013699, 1027510]
+        },
+        "new": {
+          "native_ns": [803950, 800740, 799180, 799410, 798990, 802400, 804370, 806191, 799999],
+          "library_ns": [997260, 1011690, 1013670, 992810, 994270, 1000690, 994150, 1001040, 1013580]
+        },
+        "pkg": {
+          "native_ns": [802639, 801560, 810120, 802600, 800410, 820529, 799069, 799789, 800731],
+          "library_ns": [1032620, 994990, 1004320, 1013860, 996159, 1025620, 1014230, 1027269, 997740]
+        }
+      },
+      "snapshot_free": {
+        "old": {
+          "native_ns": [652941, 653910, 654620, 656359, 655710, 653910, 665639, 663290, 656840],
+          "library_ns": [654270, 656460, 658460, 656561, 664300, 653730, 657990, 659820, 673020]
+        },
+        "new": {
+          "native_ns": [657310, 650330, 652250, 663420, 651500, 656050, 651500, 655340, 654499],
+          "library_ns": [658120, 650720, 653000, 666240, 655620, 656110, 650400, 659239, 650760]
+        },
+        "pkg": {
+          "native_ns": [656740, 646090, 653510, 656290, 649630, 664230, 654370, 651140, 653670],
+          "library_ns": [646070, 648739, 652560, 651650, 653870, 666350, 651219, 653820, 656390]
+        }
+      },
+      "output_free": {
+        "old": {
+          "native_ns": [802230, 801770, 803700, 800270, 807540, 801170, 825500, 807230, 817589],
+          "library_ns": [849510, 851970, 848180, 848099, 856410, 847350, 906010, 859330, 901200]
+        },
+        "new": {
+          "native_ns": [814929, 801590, 799110, 803770, 800690, 822980, 801240, 810340, 800210],
+          "library_ns": [929880, 929550, 926950, 930020, 926390, 932530, 933630, 947140, 930569]
+        },
+        "pkg": {
+          "native_ns": [803050, 800430, 798370, 803420, 799620, 796350, 800980, 799160, 802570],
+          "library_ns": [929630, 927660, 932140, 933310, 930470, 929190, 929410, 927301, 927700]
+        }
+      },
+      "shifted_snapshot_pulls": {
+        "old": {
+          "native_ns": [653649, 655769, 668959, 650880, 659220, 654610, 693140, 656619, 707410],
+          "library_ns": [774310, 740730, 839720, 738540, 826830, 815200, 869019, 728750, 774640]
+        },
+        "new": {
+          "native_ns": [656930, 651020, 651590, 656210, 652270, 652239, 656580, 658370, 654080],
+          "library_ns": [919629, 916440, 909140, 982250, 913390, 923570, 904110, 922820, 926420]
+        },
+        "pkg": {
+          "native_ns": [651300, 657179, 657800, 657539, 655009, 656130, 653650, 650620, 654480],
+          "library_ns": [883750, 909580, 896560, 918150, 869580, 930950, 924730, 898710, 923340]
+        }
+      },
+      "shifted_output_pulls": {
+        "old": {
+          "native_ns": [838810, 841720, 836720, 836940, 836210, 838030, 841610, 835390, 838730],
+          "library_ns": [1016740, 996600, 989210, 989110, 991360, 989620, 1008460, 1004660, 995260]
+        },
+        "new": {
+          "native_ns": [982201, 976980, 976550, 983180, 986010, 977020, 978250, 982320, 981690],
+          "library_ns": [1052200, 1044900, 1052620, 1060140, 1061290, 1045390, 1045470, 1071710, 1045720]
+        },
+        "pkg": {
+          "native_ns": [977770, 979849, 986029, 978900, 990320, 982409, 1013379, 977600, 983700],
+          "library_ns": [1049069, 1060130, 1049480, 1048531, 1055500, 1050710, 1097250, 1048190, 1050580]
+        }
+      },
+      "snapshot_first": {
+        "old": {
+          "native_ns": [709290, 656770, 654610, 659890, 655059, 654270, 650879, 754670, 658260],
+          "library_ns": [657650, 659090, 649530, 650330, 655290, 655529, 652820, 654880, 656681]
+        },
+        "new": {
+          "native_ns": [656019, 653519, 653999, 671170, 655010, 650470, 653820, 657060, 650950],
+          "library_ns": [655180, 650970, 652639, 658860, 652270, 651940, 648530, 646900, 654430]
+        },
+        "pkg": {
+          "native_ns": [653120, 652161, 657070, 655710, 653450, 653870, 660510, 655360, 650450],
+          "library_ns": [654039, 653050, 652610, 656370, 653959, 655050, 664430, 661190, 649340]
+        }
+      },
+      "snapshot_each": {
+        "old": {
+          "native_ns": [650470, 686140, 730080, 654990, 654900, 651590, 697650, 656490, 704430],
+          "library_ns": [653170, 654330, 654290, 651720, 648820, 653910, 658780, 655750, 650439]
+        },
+        "new": {
+          "native_ns": [650980, 655510, 648940, 660640, 654820, 651560, 653950, 662130, 650209],
+          "library_ns": [714850, 773150, 766960, 674499, 818590, 708000, 656700, 711009, 656020]
+        },
+        "pkg": {
+          "native_ns": [649610, 651230, 651100, 653650, 650010, 654710, 657030, 654100, 650560],
+          "library_ns": [713910, 651481, 780240, 720930, 672380, 657959, 660760, 708500, 660450]
+        }
+      },
+      "output_each": {
+        "old": {
+          "native_ns": [799530, 800260, 799569, 800300, 799470, 800350, 808660, 804369, 804900],
+          "library_ns": [816180, 822080, 820460, 816040, 817729, 816390, 823240, 817830, 820320]
+        },
+        "new": {
+          "native_ns": [802380, 823510, 799071, 818320, 816571, 799660, 799970, 813140, 801080],
+          "library_ns": [815640, 825370, 816271, 849300, 820319, 823170, 818070, 837400, 818460]
+        },
+        "pkg": {
+          "native_ns": [801870, 805500, 813589, 799970, 802830, 805070, 802069, 802010, 800410],
+          "library_ns": [821170, 829410, 823210, 818440, 821840, 818820, 816590, 819040, 816130]
+        }
+      },
+      "output_search": {
+        "old": {
+          "native_ns": [775869, 716070, 825410, 767909, 738920, 749290, 769940, 777740, 765001],
+          "library_ns": [1006010, 1008240, 1011949, 1005670, 1009140, 1003150, 1009120, 1007150, 1007910]
+        },
+        "new": {
+          "native_ns": [931340, 905340, 896759, 916390, 915300, 903710, 929890, 924550, 908930],
+          "library_ns": [997390, 995380, 1017150, 996900, 1002350, 993889, 992740, 1010920, 995489]
+        },
+        "pkg": {
+          "native_ns": [912290, 925830, 915510, 892710, 905440, 888301, 905930, 905250, 944230],
+          "library_ns": [996390, 1004610, 998550, 993020, 993770, 992750, 1005500, 993000, 1028450]
+        }
+      },
+      "unfiltered_pulls": {
+        "old": {
+          "native_ns": [492631, 491849, 484030, 489760, 491660, 492910, 489120, 500360, 494970],
+          "library_ns": [496820, 491329, 493120, 488590, 491420, 484011, 490380, 507420, 493600]
+        },
+        "new": {
+          "native_ns": [655570, 657039, 662760, 664280, 715930, 653520, 651490, 666640, 655120],
+          "library_ns": [655620, 654629, 653781, 657070, 724510, 650720, 655200, 669710, 654060]
+        },
+        "pkg": {
+          "native_ns": [655340, 654050, 654501, 655770, 650380, 654720, 654150, 654010, 656459],
+          "library_ns": [657070, 654240, 651659, 656829, 650230, 651700, 650480, 653290, 660059]
+        }
+      },
+      "sparse_pulls": {
+        "old": {
+          "native_ns": [1001310, 986730, 984459, 985109, 978290, 979790, 977150, 988600, 987240],
+          "library_ns": [613370, 569250, 570200, 566170, 566810, 566220, 569640, 574370, 574940]
+        },
+        "new": {
+          "native_ns": [806060, 794740, 786440, 814670, 810480, 807390, 783560, 820391, 802169],
+          "library_ns": [724650, 727280, 718550, 727300, 736460, 722240, 724190, 732979, 721840]
+        },
+        "pkg": {
+          "native_ns": [807210, 806160, 806790, 787150, 785800, 791080, 785750, 790520, 793849],
+          "library_ns": [721880, 725000, 729490, 732470, 721500, 718199, 722450, 724481, 731430]
+        }
+      },
+      "sparse_search": {
+        "old": {
+          "native_ns": [480410, 488641, 479860, 474920, 475640, 474930, 481570, 475890, 617851],
+          "library_ns": [570260, 625270, 569850, 566529, 567280, 563680, 577800, 567020, 573480]
+        },
+        "new": {
+          "native_ns": [480610, 483470, 513820, 480390, 482650, 481360, 482031, 524940, 483070],
+          "library_ns": [727270, 727250, 787400, 722160, 723370, 723860, 726890, 760240, 720130]
+        },
+        "pkg": {
+          "native_ns": [504179, 480410, 498869, 485300, 480670, 480080, 486680, 482230, 481010],
+          "library_ns": [803530, 725870, 762800, 726110, 721170, 722030, 747500, 727609, 727120]
+        }
+      },
+      "sparse_sum": {
+        "old": {
+          "native_ns": [982740, 984990, 979130, 978250, 977890, 977439, 991800, 983319, 983980],
+          "library_ns": [853410, 845730, 843340, 840340, 842600, 843060, 875210, 883479, 844380]
+        },
+        "new": {
+          "native_ns": [808020, 789360, 794731, 816720, 822290, 790160, 790230, 816460, 787599],
+          "library_ns": [802230, 788471, 795480, 790780, 788140, 784450, 791960, 797790, 789950]
+        },
+        "pkg": {
+          "native_ns": [799560, 790120, 795290, 793800, 791800, 785100, 801370, 789671, 789980],
+          "library_ns": [788780, 787680, 794710, 786159, 784110, 783490, 783460, 782980, 787910]
+        }
+      }
+    },
+    "selection": {
+      "dense": {
+        "old": {
+          "native_ns": [898520, 894250, 908821, 894530, 903500, 897690, 919040, 896280, 879671],
+          "library_ns": [901230, 892210, 927130, 877270, 911411, 891190, 933561, 910030, 895230]
+        },
+        "new": {
+          "native_ns": [898760, 892581, 897910, 899161, 887519, 925800, 881170, 921610, 941380],
+          "library_ns": [895020, 896040, 877660, 917170, 894070, 894250, 895770, 913720, 926760]
+        },
+        "pkg": {
+          "native_ns": [891009, 882030, 893460, 905330, 891540, 889950, 903980, 897260, 926970],
+          "library_ns": [894440, 902910, 899540, 894400, 897950, 916300, 894790, 906850, 933440]
+        }
+      },
+      "sparse": {
+        "old": {
+          "native_ns": [737090, 702900, 702880, 724440, 709080, 703180, 704629, 700079, 707021],
+          "library_ns": [762290, 703430, 698930, 703200, 701040, 700120, 710090, 701830, 698140]
+        },
+        "new": {
+          "native_ns": [705730, 702090, 701810, 703080, 702230, 705730, 713330, 704130, 712490],
+          "library_ns": [702161, 705240, 701700, 719470, 701470, 705500, 704190, 702190, 706950]
+        },
+        "pkg": {
+          "native_ns": [702040, 709600, 708370, 708579, 704730, 707530, 719130, 709701, 708560],
+          "library_ns": [704290, 705530, 706500, 709670, 703160, 704280, 733360, 702969, 703920]
+        }
+      },
+      "dense_pulls": {
+        "old": {
+          "native_ns": [890540, 878000, 899860, 876850, 880970, 879130, 908110, 910900, 881251],
+          "library_ns": [1382300, 1311319, 1345940, 1303260, 1305790, 1266750, 1343490, 1323740, 1319270]
+        },
+        "new": {
+          "native_ns": [876510, 899959, 885620, 879200, 875500, 884000, 878190, 887090, 890600],
+          "library_ns": [1352240, 1370420, 1439490, 1322809, 1298220, 1334300, 1332720, 1307020, 1417419]
+        },
+        "pkg": {
+          "native_ns": [887770, 887440, 876680, 903280, 879080, 877060, 880870, 877430, 882160],
+          "library_ns": [1308850, 1333080, 1379510, 1354460, 1302500, 1239389, 1445570, 1269590, 1367510]
+        }
+      },
+      "sparse_pulls": {
+        "old": {
+          "native_ns": [701720, 702420, 716520, 718710, 707341, 704840, 735760, 726059, 702860],
+          "library_ns": [729340, 724280, 769130, 724380, 744670, 728470, 740370, 724720, 720680]
+        },
+        "new": {
+          "native_ns": [712750, 700890, 703591, 701840, 705490, 703980, 702240, 704541, 733680],
+          "library_ns": [735490, 722310, 734300, 731480, 723750, 731700, 724930, 719830, 723310]
+        },
+        "pkg": {
+          "native_ns": [700710, 709510, 707250, 710030, 704110, 702300, 708850, 704710, 738100],
+          "library_ns": [727610, 728810, 723310, 734430, 727970, 726570, 722880, 724809, 753920]
+        }
+      },
+      "filter_map_filter": {
+        "old": {
+          "native_ns": [1239280, 1242410, 1243610, 1238010, 1245110, 1238750, 1287650, 1248860, 1245220],
+          "library_ns": [945020, 1005750, 1028210, 1007350, 1017360, 1011320, 1031730, 1007170, 1026310]
+        },
+        "new": {
+          "native_ns": [1240630, 1242610, 1485920, 1239650, 1234140, 1239750, 1264980, 1241730, 1247950],
+          "library_ns": [1027620, 893900, 1043870, 922640, 1014711, 915389, 1044220, 1003579, 953310]
+        },
+        "pkg": {
+          "native_ns": [1231899, 1250460, 1244600, 1250440, 1242160, 1231490, 1233510, 1248310, 1237320],
+          "library_ns": [1036450, 920860, 888780, 948100, 1030499, 877690, 985770, 1029800, 1012049]
+        }
+      },
+      "two_filter_maps": {
+        "old": {
+          "native_ns": [1725890, 1536670, 1593350, 1588330, 1530840, 1552430, 1569070, 1584821, 1568490],
+          "library_ns": [1014710, 1020370, 1064919, 1067010, 981379, 973410, 1075930, 1068670, 1053670]
+        },
+        "new": {
+          "native_ns": [1585350, 1609200, 1531320, 1569951, 1525430, 1556520, 1553120, 1541829, 1553540],
+          "library_ns": [1007730, 1059380, 1028470, 1070480, 1052110, 969199, 976160, 1024550, 989970]
+        },
+        "pkg": {
+          "native_ns": [1529010, 1579320, 1570649, 1536039, 1536770, 1557730, 1568390, 1493370, 1584210],
+          "library_ns": [1048110, 1075100, 1059320, 1067380, 1020540, 963850, 1057610, 979600, 995410]
+        }
+      },
+      "captured": {
+        "old": {
+          "native_ns": [1009430, 1001830, 981500, 976980, 995959, 978680, 983520, 1033340, 1002920],
+          "library_ns": [912250, 880610, 881811, 878050, 887860, 883820, 888450, 921899, 881470]
+        },
+        "new": {
+          "native_ns": [977220, 983080, 983250, 977670, 987341, 985469, 979289, 978930, 980770],
+          "library_ns": [878070, 877990, 877260, 878740, 877520, 878090, 894360, 893280, 879480]
+        },
+        "pkg": {
+          "native_ns": [979760, 994730, 993970, 986080, 979480, 982460, 978470, 1004610, 994440],
+          "library_ns": [877769, 892250, 911690, 886820, 895300, 882540, 882309, 888680, 880709]
+        }
+      }
+    },
+    "fusion": {
+      "map_sum": {
+        "old": {
+          "native_ns": [675350, 669400, 722070, 674281, 691139, 746761, 671079, 684509, 665950],
+          "library_ns": [673340, 675399, 745900, 677520, 686010, 696770, 663020, 678540, 689850]
+        },
+        "new": {
+          "native_ns": [683760, 715580, 725660, 674200, 678760, 671060, 661350, 682030, 727261],
+          "library_ns": [696520, 771150, 706929, 679940, 676059, 671440, 663800, 681730, 738771]
+        },
+        "pkg": {
+          "native_ns": [721080, 722820, 673850, 672680, 661670, 673650, 665960, 696730, 916720],
+          "library_ns": [713390, 761580, 676370, 666920, 663220, 667560, 668350, 722940, 688990]
+        }
+      },
+      "sum_by": {
+        "old": {
+          "native_ns": [664550, 655290, 686519, 652560, 760560, 661790, 662400, 655820, 677560],
+          "library_ns": [678490, 656150, 670870, 654480, 745660, 654760, 660970, 657080, 680920]
+        },
+        "new": {
+          "native_ns": [745450, 654840, 656550, 668940, 654350, 657100, 839540, 664260, 672610],
+          "library_ns": [697170, 666900, 657980, 655870, 654530, 669070, 797430, 663880, 675610]
+        },
+        "pkg": {
+          "native_ns": [657910, 735610, 657490, 656470, 658259, 668690, 654240, 659170, 701100],
+          "library_ns": [656110, 738170, 656650, 656090, 651890, 659150, 653801, 654310, 669500]
+        }
+      },
+      "dense_filter_map_sum": {
+        "old": {
+          "native_ns": [489451, 488029, 492230, 489120, 490260, 488830, 492760, 492910, 490520],
+          "library_ns": [719980, 729280, 731001, 719550, 723890, 717540, 718880, 731670, 723810]
+        },
+        "new": {
+          "native_ns": [493180, 496120, 489160, 491320, 488909, 490590, 494510, 495160, 496851],
+          "library_ns": [717950, 723990, 719649, 725790, 716830, 723560, 754420, 730580, 717570]
+        },
+        "pkg": {
+          "native_ns": [491760, 495690, 490000, 489039, 492180, 492980, 491780, 493270, 496110],
+          "library_ns": [728620, 734580, 724350, 722079, 718511, 725550, 723790, 726610, 724630]
+        }
+      },
+      "sparse_filter_map_sum": {
+        "old": {
+          "native_ns": [656650, 655070, 659859, 652310, 661590, 659270, 657890, 666090, 655200],
+          "library_ns": [489640, 489609, 496630, 489090, 493160, 488470, 489900, 501260, 489450]
+        },
+        "new": {
+          "native_ns": [652210, 663830, 654050, 717140, 656629, 654500, 654440, 657250, 652800],
+          "library_ns": [490339, 494310, 490820, 515640, 489629, 494829, 493550, 496740, 489580]
+        },
+        "pkg": {
+          "native_ns": [657410, 658119, 651339, 658090, 651360, 654279, 658410, 699930, 664040],
+          "library_ns": [489770, 497930, 490109, 489360, 489759, 493940, 509940, 499260, 491650]
+        }
+      },
+      "two_filters_map_sum": {
+        "old": {
+          "native_ns": [820210, 817480, 827530, 815970, 816290, 828540, 821829, 820940, 816920],
+          "library_ns": [853130, 848570, 859199, 850350, 848000, 860710, 848310, 862030, 851080]
+        },
+        "new": {
+          "native_ns": [821180, 816390, 823220, 861780, 815999, 817080, 816950, 823830, 826680],
+          "library_ns": [850170, 850591, 848710, 932490, 849529, 850419, 849770, 857830, 855720]
+        },
+        "pkg": {
+          "native_ns": [816720, 817970, 815200, 814460, 823430, 816400, 820750, 854760, 826939],
+          "library_ns": [849350, 853480, 851570, 848940, 848150, 851250, 848649, 874280, 884590]
+        }
+      },
+      "filter_map_sum": {
+        "old": {
+          "native_ns": [493891, 488650, 500019, 489340, 489670, 502240, 490410, 503720, 489530],
+          "library_ns": [982130, 978060, 996210, 984760, 978350, 1010520, 984080, 1010870, 981310]
+        },
+        "new": {
+          "native_ns": [489900, 491880, 489560, 505010, 484020, 489460, 487470, 496820, 497020],
+          "library_ns": [982310, 994860, 980750, 1005760, 977740, 992880, 976159, 997150, 992571]
+        },
+        "pkg": {
+          "native_ns": [489390, 490860, 491701, 492590, 490190, 490410, 484780, 579500, 491660],
+          "library_ns": [976640, 981259, 977840, 987640, 981139, 977500, 980810, 1273860, 1072060]
+        }
+      },
+      "flat_map_sum": {
+        "old": {
+          "native_ns": [1499770, 1503180, 1504759, 1502660, 1501879, 1510219, 1498190, 1514640, 1509320],
+          "library_ns": [1760600, 1765400, 1535209, 1672760, 1739239, 1548390, 1601760, 1767370, 1693470]
+        },
+        "new": {
+          "native_ns": [1510300, 1500510, 1511541, 1509970, 1501779, 1526140, 1506460, 1511870, 1510569],
+          "library_ns": [1700800, 1837040, 1595090, 1749440, 1667360, 1534410, 1675600, 1804230, 1719861]
+        },
+        "pkg": {
+          "native_ns": [1505150, 1513959, 1503310, 1502450, 1499529, 1503450, 1496100, 1541110, 1544540],
+          "library_ns": [1734840, 1842500, 1589369, 1554740, 1776760, 1606171, 1634120, 1556230, 1908710]
+        }
+      },
+      "filtered_zip_sum": {
+        "old": {
+          "native_ns": [486910, 546900, 454771, 458100, 495380, 469459, 464900, 459650, 520820],
+          "library_ns": [549180, 529740, 436690, 444269, 475180, 525280, 501570, 445950, 464580]
+        },
+        "new": {
+          "native_ns": [499199, 543370, 435810, 459430, 509290, 590750, 588500, 550361, 580790],
+          "library_ns": [448550, 489020, 421540, 445770, 456979, 485040, 544580, 449980, 578430]
+        },
+        "pkg": {
+          "native_ns": [541990, 537240, 494129, 459559, 454960, 500120, 504650, 524321, 499980],
+          "library_ns": [531400, 485480, 443559, 454929, 439570, 515589, 496021, 531579, 485500]
+        }
+      },
+      "map_find": {
+        "old": {
+          "native_ns": [122270, 122290, 122270, 122270, 122270, 122300, 122270, 122270, 151550],
+          "library_ns": [30, 30, 30, 30, 29, 30, 30, 30, 30]
+        },
+        "new": {
+          "native_ns": [122270, 122300, 122270, 123090, 122310, 122270, 144500, 122270, 123270],
+          "library_ns": [30, 30, 30, 30, 30, 30, 30, 30, 30]
+        },
+        "pkg": {
+          "native_ns": [122270, 122310, 132460, 125480, 122270, 132460, 122270, 169030, 125010],
+          "library_ns": [30, 30, 30, 30, 30, 30, 30, 30, 30]
+        }
+      },
+      "map_collect": {
+        "old": {
+          "native_ns": [260480, 222760, 219620, 222130, 229271, 236770, 236811, 223210, 228200],
+          "library_ns": [303379, 265010, 256620, 260520, 255940, 264190, 279400, 259190, 255860]
+        },
+        "new": {
+          "native_ns": [288520, 306160, 259500, 257840, 255860, 259600, 259410, 258980, 269870],
+          "library_ns": [272780, 299070, 266730, 257100, 249370, 273380, 266340, 259069, 305170]
+        },
+        "pkg": {
+          "native_ns": [278280, 255180, 260470, 260650, 257110, 265150, 253920, 279789, 251550],
+          "library_ns": [278209, 264760, 287030, 284530, 284100, 259370, 262290, 267890, 256130]
+        }
+      },
+      "array_map": {
+        "old": {
+          "native_ns": [781080, 806720, 781410, 802949, 846710, 801771, 820240, 783370, 825170],
+          "library_ns": [914270, 997480, 908570, 1088650, 968300, 938510, 908620, 914320, 988870]
+        },
+        "new": {
+          "native_ns": [524800, 559259, 550820, 535200, 595510, 527790, 536650, 510510, 511890],
+          "library_ns": [649180, 862070, 649660, 642630, 657570, 652830, 833440, 654090, 655510]
+        },
+        "pkg": {
+          "native_ns": [552470, 590700, 537830, 513120, 523839, 507410, 549830, 521400, 620220],
+          "library_ns": [660480, 736750, 779280, 649730, 655370, 642330, 847040, 672990, 752780]
+        }
+      },
+      "array_sum_by": {
+        "old": {
+          "native_ns": [818350, 796480, 781490, 801320, 847790, 798510, 781790, 785660, 804969],
+          "library_ns": [839180, 833770, 815340, 835750, 878080, 836080, 815550, 819220, 841371]
+        },
+        "new": {
+          "native_ns": [826690, 952900, 818350, 828490, 841180, 818839, 836910, 822990, 824800],
+          "library_ns": [826550, 949579, 817229, 817350, 839550, 817470, 836180, 820830, 826490]
+        },
+        "pkg": {
+          "native_ns": [820850, 898989, 823370, 830460, 818550, 822891, 839970, 937430, 878210],
+          "library_ns": [821840, 941120, 828630, 816920, 817690, 832629, 835620, 873810, 866500]
+        }
+      },
+      "array_find": {
+        "old": {
+          "native_ns": [237520, 243960, 242140, 290140, 306420, 240210, 236730, 240110, 293360],
+          "library_ns": [322590, 324950, 322300, 364880, 365869, 324380, 323530, 320990, 357500]
+        },
+        "new": {
+          "native_ns": [299120, 299289, 277251, 294600, 279829, 283631, 315829, 279440, 325580],
+          "library_ns": [345590, 345310, 331260, 341160, 340510, 329370, 375350, 329750, 336739]
+        },
+        "pkg": {
+          "native_ns": [277010, 332240, 297850, 277909, 276460, 298380, 321740, 285570, 335720],
+          "library_ns": [327510, 366800, 341770, 329490, 327650, 349660, 377981, 336010, 374540]
+        }
+      },
+      "list_map": {
+        "old": {
+          "native_ns": [363570, 355979, 404540, 388440, 374260, 350809, 359810, 348110, 399390],
+          "library_ns": [463070, 469139, 484370, 465020, 470340, 469950, 465730, 465310, 478620]
+        },
+        "new": {
+          "native_ns": [359570, 351920, 350790, 354860, 431290, 347649, 369360, 349400, 361740],
+          "library_ns": [385330, 386050, 401280, 379720, 429900, 383450, 395410, 381960, 388350]
+        },
+        "pkg": {
+          "native_ns": [357330, 357220, 369890, 357550, 352320, 364130, 412620, 366830, 350870],
+          "library_ns": [406140, 377010, 414459, 375280, 379420, 401350, 428390, 412060, 381759]
+        }
+      }
+    },
+    "zip": {
+      "plain": {
+        "old": {
+          "direct_ns": [849260, 772260, 711530, 722260, 702520, 696000, 708450, 738210, 753070],
+          "pulls_ns": [675480, 662560, 656420, 671329, 656270, 656299, 656340, 662889, 662830],
+          "zip_ns": [1478030, 1414139, 1319410, 1404970, 1314270, 1316600, 1334909, 1321660, 1339810],
+          "zip_with_ns": [1354550, 1322070, 1319090, 1353700, 1322130, 1305560, 1318050, 1350560, 1319740],
+          "sum_ns": [1332940, 1341020, 1331831, 1330760, 1322250, 1306210, 1320420, 1311040, 1323580]
+        },
+        "new": {
+          "direct_ns": [709360, 722490, 705040, 805900, 719250, 743470, 701670, 706340, 711720],
+          "pulls_ns": [651200, 671850, 660520, 674761, 654789, 659290, 659060, 657690, 661930],
+          "zip_ns": [1332891, 1339240, 1310510, 1640830, 1340360, 1310720, 1354260, 1360249, 1327540],
+          "zip_with_ns": [1332270, 1341770, 1336099, 1740230, 1327160, 1326509, 1320570, 1330750, 1344960],
+          "sum_ns": [977660, 985560, 990700, 999420, 991050, 984520, 982560, 991230, 986180]
+        },
+        "pkg": {
+          "direct_ns": [744750, 691229, 712450, 716479, 708640, 676030, 724620, 672710, 729231],
+          "pulls_ns": [668150, 666399, 655270, 659060, 659170, 655680, 656459, 655040, 657530],
+          "zip_ns": [1349960, 1422480, 1308759, 1353351, 1321740, 1334090, 1342920, 1345320, 1477770],
+          "zip_with_ns": [1387590, 1396360, 1328080, 1348390, 1327340, 1319660, 1330990, 1316030, 1360660],
+          "sum_ns": [1005940, 990920, 981430, 984550, 998320, 984600, 977349, 992450, 997770]
+        }
+      },
+      "always": {
+        "old": {
+          "direct_ns": [655010, 673940, 671840, 662230, 662610, 654690, 652859, 659150, 654550],
+          "pulls_ns": [1660570, 1825200, 1634431, 1653590, 1669080, 1637850, 1647060, 1642950, 1639810],
+          "zip_ns": [10870400, 10910629, 10498009, 11086659, 10621620, 10500959, 10619040, 11025069, 10563619],
+          "zip_with_ns": [14134599, 13852680, 13170789, 14299479, 13415378, 13130230, 13596859, 14070659, 13623470],
+          "sum_ns": [1654770, 1676970, 1635259, 1643540, 1643449, 1635750, 1640660, 1647060, 1634410]
+        },
+        "new": {
+          "direct_ns": [658820, 656600, 666690, 672520, 655900, 673680, 655640, 653660, 655490],
+          "pulls_ns": [1642749, 1649780, 1641230, 1682800, 1639810, 1661010, 1638031, 1640420, 1668489],
+          "zip_ns": [10493470, 10717189, 10525410, 11068609, 10483289, 10440609, 10769169, 10444559, 10993879],
+          "zip_with_ns": [11278280, 11280209, 11268219, 11321769, 11280770, 11253659, 11565219, 11140489, 12337170],
+          "sum_ns": [1312640, 1305830, 1312130, 1330950, 1313160, 1325140, 1315040, 1305900, 1320020]
+        },
+        "pkg": {
+          "direct_ns": [672129, 658130, 655430, 654940, 663879, 658130, 655650, 656360, 688570],
+          "pulls_ns": [1681410, 1640220, 1645240, 1633700, 1645540, 1631470, 1648430, 1641260, 1765660],
+          "zip_ns": [11141360, 10512939, 10516589, 10485049, 10954700, 10427620, 10515190, 10460919, 11154239],
+          "zip_with_ns": [11590260, 11316640, 11261549, 11226909, 12168349, 11181969, 11338049, 11197350, 12676009],
+          "sum_ns": [1332270, 1309100, 1319510, 1307940, 1330200, 1304670, 1336540, 1309920, 1545110]
+        }
+      },
+      "left_only": {
+        "old": {
+          "direct_ns": [977240, 1092571, 893740, 980970, 896489, 1041720, 895070, 947320, 1042330],
+          "pulls_ns": [482531, 685490, 425560, 492540, 421320, 508390, 415699, 482150, 468870],
+          "zip_ns": [474310, 712130, 429459, 535520, 426530, 501200, 436730, 480920, 457341],
+          "zip_with_ns": [647770, 606400, 440679, 526860, 445769, 558440, 446510, 576490, 611250],
+          "sum_ns": [525770, 571600, 420350, 466700, 416960, 506259, 414320, 472369, 465430]
+        },
+        "new": {
+          "direct_ns": [902270, 995890, 998511, 936010, 906110, 947660, 1070390, 977980, 1066880],
+          "pulls_ns": [466170, 482200, 470290, 463960, 420970, 468010, 508790, 485820, 712860],
+          "zip_ns": [452360, 472150, 488670, 464740, 449660, 476481, 631600, 446830, 573580],
+          "zip_with_ns": [434110, 466150, 468940, 445780, 439300, 427641, 581230, 434550, 474860],
+          "sum_ns": [1227390, 1227050, 1238110, 1238911, 1228100, 1229040, 1233110, 1230470, 1237480]
+        },
+        "pkg": {
+          "direct_ns": [1004860, 974600, 1001430, 1002440, 978229, 1073380, 977320, 900940, 992270],
+          "pulls_ns": [458360, 453370, 488900, 479560, 459660, 622540, 459390, 421980, 675290],
+          "zip_ns": [463669, 468480, 476130, 469070, 499280, 639959, 491130, 430420, 585140],
+          "zip_with_ns": [471160, 468799, 468680, 466890, 430930, 458060, 475499, 427070, 464009],
+          "sum_ns": [1233750, 1230410, 1231610, 1229220, 1236880, 1284180, 1227730, 1235320, 1244790]
+        }
+      },
+      "right_only": {
+        "old": {
+          "direct_ns": [460350, 519920, 402580, 451010, 429020, 515420, 430390, 405910, 420209],
+          "pulls_ns": [733020, 809060, 726900, 737950, 727770, 744230, 741010, 728880, 730690],
+          "zip_ns": [733350, 769810, 728510, 728910, 727690, 743470, 729681, 729350, 733249],
+          "zip_with_ns": [455830, 597540, 440420, 491410, 453720, 507670, 483400, 441840, 439230],
+          "sum_ns": [437480, 665750, 437990, 491520, 430340, 502740, 462880, 420860, 435290]
+        },
+        "new": {
+          "direct_ns": [430030, 426220, 409580, 435101, 424550, 579200, 673270, 413730, 440320],
+          "pulls_ns": [723089, 726250, 726909, 733660, 728070, 747090, 914720, 724790, 740520],
+          "zip_ns": [728870, 724000, 731120, 734050, 728180, 758890, 919970, 727030, 739770],
+          "zip_with_ns": [439369, 422910, 427690, 436750, 467780, 512770, 571630, 426700, 495090],
+          "sum_ns": [536210, 428220, 422410, 428350, 464130, 582450, 518060, 433600, 569429]
+        },
+        "pkg": {
+          "direct_ns": [425450, 407900, 427820, 406220, 438220, 564680, 420950, 410850, 424550],
+          "pulls_ns": [725540, 721770, 726320, 725780, 732880, 851680, 727120, 727910, 730200],
+          "zip_ns": [726550, 730029, 727770, 727610, 733680, 768510, 737280, 730170, 735440],
+          "zip_with_ns": [422350, 423860, 436050, 416940, 446840, 544870, 516730, 416170, 432060],
+          "sum_ns": [427430, 412940, 466050, 416200, 436370, 570360, 515640, 415770, 417860]
+        }
+      },
+      "dense_dense": {
+        "old": {
+          "direct_ns": [1667620, 1725060, 1697929, 1641739, 1663700, 1656380, 1662900, 1660909, 1687110],
+          "pulls_ns": [2111220, 2414340, 2140631, 2089170, 2095519, 2094440, 2111969, 2091320, 2110580],
+          "zip_ns": [8653310, 9818819, 8625600, 8577839, 8559990, 8592460, 8627839, 8775929, 9412360],
+          "zip_with_ns": [11582709, 12356449, 11183359, 11095089, 11291709, 11155739, 11209959, 11194319, 12152009],
+          "sum_ns": [2343071, 2378570, 2347370, 2336260, 2341190, 2340120, 2378109, 2392290, 2350980]
+        },
+        "new": {
+          "direct_ns": [1661410, 1656029, 1659630, 1672470, 1655350, 1667650, 1670990, 1660010, 1658070],
+          "pulls_ns": [2116840, 2129510, 2108570, 2117471, 2088909, 2107220, 2215689, 2093500, 2122910],
+          "zip_ns": [9073949, 8457850, 8432589, 8443519, 8381949, 8687649, 9060850, 8399340, 8404169],
+          "zip_with_ns": [10432009, 10224089, 10270409, 10529150, 10203459, 10223029, 10752149, 10274179, 10324469],
+          "sum_ns": [1825200, 1837370, 1829740, 1830790, 1817780, 1823190, 1841249, 1840090, 1845280]
+        },
+        "pkg": {
+          "direct_ns": [1668350, 1658231, 1681980, 1652200, 1666760, 1706390, 1660390, 1657630, 1668680],
+          "pulls_ns": [2120410, 2093180, 2175110, 2122700, 2112530, 2159780, 2106110, 2098259, 2108199],
+          "zip_ns": [8443060, 8394580, 8459300, 8418139, 8487579, 8512319, 8417210, 8609259, 8446329],
+          "zip_with_ns": [10209790, 10226879, 10398820, 10231079, 10527729, 10294659, 10206569, 10711790, 10245360],
+          "sum_ns": [1856059, 1848109, 1831750, 1831880, 1847680, 1860210, 1811230, 1832500, 1808070]
+        }
+      },
+      "half_half": {
+        "old": {
+          "direct_ns": [1428540, 1465220, 1445400, 1427059, 1429079, 1424970, 1431249, 1416311, 1435160],
+          "pulls_ns": [1818640, 1878980, 1831900, 1817060, 1813640, 1807640, 1807150, 1806760, 1808620],
+          "zip_ns": [7329009, 8165279, 7212700, 7262129, 7241800, 7188750, 7378870, 7164139, 7235440],
+          "zip_with_ns": [8986989, 9557720, 8993290, 8891669, 8922269, 8860539, 8934940, 8910360, 8924499],
+          "sum_ns": [1710900, 1704410, 1680300, 1687840, 1716100, 1723300, 1688620, 1678460, 1680470]
+        },
+        "new": {
+          "direct_ns": [1414830, 1423729, 1428270, 1440510, 1425260, 1415750, 1430680, 1422710, 1434181],
+          "pulls_ns": [1833589, 1812450, 1801680, 1818069, 1807260, 1813270, 1808651, 1805560, 1825150],
+          "zip_ns": [6846579, 6955280, 6809360, 6769879, 6825309, 7062289, 6816130, 6812219, 6803960],
+          "zip_with_ns": [7968840, 8034179, 7929689, 7894709, 7909620, 8069540, 7950830, 7982850, 7936720],
+          "sum_ns": [1652330, 1619780, 1696530, 1695660, 1645870, 1616800, 1603020, 1613840, 1626879]
+        },
+        "pkg": {
+          "direct_ns": [1424700, 1430880, 1456279, 1512010, 1429640, 1450170, 1453610, 1430450, 1507020],
+          "pulls_ns": [1812270, 1812599, 1824370, 1833590, 1812170, 1832950, 1956379, 1808420, 1828370],
+          "zip_ns": [6849209, 6895660, 7095019, 7424200, 6805990, 6829999, 7437519, 6823520, 8084539],
+          "zip_with_ns": [7895949, 8273820, 8196430, 8807369, 7928889, 7934090, 8646070, 8038919, 8797070],
+          "sum_ns": [1630369, 1615240, 1640450, 1689380, 1640460, 1690140, 1626320, 1620900, 1657720]
+        }
+      },
+      "sparse_sparse": {
+        "old": {
+          "direct_ns": [1223230, 1337809, 1115910, 1106660, 1104731, 1118459, 1191330, 1233799, 1117690],
+          "pulls_ns": [1189390, 1372370, 1149080, 1152241, 1116810, 1120490, 1205110, 1193670, 1157161],
+          "zip_ns": [3924990, 3820250, 3603270, 3552540, 3557240, 3553159, 3579560, 3741280, 3582279],
+          "zip_with_ns": [3967929, 4472319, 3981260, 3936920, 3929760, 3942810, 3959610, 4091960, 4044050],
+          "sum_ns": [918190, 959701, 925749, 917550, 913150, 965270, 941010, 1015910, 1005050]
+        },
+        "new": {
+          "direct_ns": [1216330, 1211370, 1205870, 1115229, 1153560, 1115480, 1205770, 1190420, 1103240],
+          "pulls_ns": [1263329, 1210200, 1185570, 1118950, 1137870, 1117360, 1284050, 1167120, 1122290],
+          "zip_ns": [4297710, 4325620, 4259870, 4277410, 4192981, 4503849, 4331989, 4307670, 4215770],
+          "zip_with_ns": [4616969, 4582160, 4565300, 4650450, 4572539, 4559480, 4584069, 4626360, 4546859],
+          "sum_ns": [1019110, 991490, 1020891, 910530, 925530, 973850, 1033050, 990090, 917420]
+        },
+        "pkg": {
+          "direct_ns": [1212501, 1207060, 1214720, 1222960, 1109700, 1128480, 1248459, 1106120, 1222230],
+          "pulls_ns": [1265491, 1200000, 1182800, 1232280, 1118920, 1150240, 1317750, 1127560, 1187910],
+          "zip_ns": [4222410, 4357230, 4191909, 4526409, 4193910, 4265010, 4251990, 4208859, 4244800],
+          "zip_with_ns": [4576469, 4572630, 4557719, 4738279, 4570800, 4649940, 4580330, 4639739, 4640900],
+          "sum_ns": [996829, 987940, 1006510, 1028710, 924880, 1016700, 1017960, 930269, 1020730]
+        }
+      },
+      "dense_sparse": {
+        "old": {
+          "direct_ns": [441250, 491070, 417020, 415830, 423630, 411640, 431230, 436581, 415200],
+          "pulls_ns": [771471, 769530, 753700, 749380, 752140, 747081, 750149, 748350, 748550],
+          "zip_ns": [2017690, 1887590, 1830230, 1836720, 1830531, 1826630, 1837560, 1850780, 1844420],
+          "zip_with_ns": [1968280, 1948310, 1895420, 1885540, 1900680, 1880180, 1887329, 1991720, 1898320],
+          "sum_ns": [520670, 689900, 427509, 437000, 520640, 429510, 457130, 491430, 462700]
+        },
+        "new": {
+          "direct_ns": [493400, 474080, 473961, 434890, 474320, 434810, 445290, 472500, 447540],
+          "pulls_ns": [765890, 747010, 745350, 753600, 758730, 744430, 745049, 744460, 744960],
+          "zip_ns": [2372980, 2165140, 2150610, 2163159, 2150439, 2469610, 2157890, 2155789, 2152529],
+          "zip_with_ns": [2532280, 2507309, 2516020, 2531390, 2536450, 2514570, 2615589, 2509480, 2512630],
+          "sum_ns": [485569, 575690, 490409, 530149, 571240, 456900, 657609, 634120, 447490]
+        },
+        "pkg": {
+          "direct_ns": [452989, 478120, 470190, 470300, 468200, 468831, 442290, 433940, 485360],
+          "pulls_ns": [754050, 753540, 744350, 753440, 746740, 753560, 743899, 746760, 876990],
+          "zip_ns": [2166800, 2280790, 2172499, 2161480, 2149290, 2161220, 2159580, 2155640, 2358450],
+          "zip_with_ns": [2526560, 2530150, 2505030, 2520319, 2499599, 2554850, 2507600, 2509620, 2691750],
+          "sum_ns": [486790, 580110, 570890, 499759, 482871, 484720, 445400, 477200, 502090]
+        }
+      },
+      "sparse_dense": {
+        "old": {
+          "direct_ns": [756941, 776360, 777950, 746990, 747840, 751120, 752990, 750230, 757070],
+          "pulls_ns": [786540, 795451, 754440, 773480, 745320, 776430, 823720, 780730, 743339],
+          "zip_ns": [1845630, 1877720, 1822500, 1844419, 1832010, 1826919, 1827600, 1824870, 1851669],
+          "zip_with_ns": [2308860, 2537240, 3160780, 2214290, 2225249, 2195820, 2220400, 2218900, 2285939],
+          "sum_ns": [836480, 851820, 819420, 815350, 743400, 757600, 826210, 823750, 821270]
+        },
+        "new": {
+          "direct_ns": [753430, 744681, 751350, 752280, 755351, 753990, 753840, 747700, 746410],
+          "pulls_ns": [832699, 817379, 802790, 757730, 778060, 821010, 816189, 776150, 765180],
+          "zip_ns": [2171070, 2145590, 2159430, 2152620, 2224990, 2453770, 2156420, 2152740, 2145089],
+          "zip_with_ns": [2203719, 2184920, 2181050, 2206979, 2250550, 2200560, 2191570, 2187040, 2188659],
+          "sum_ns": [553240, 598210, 538640, 536329, 537570, 532979, 570660, 629370, 512070]
+        },
+        "pkg": {
+          "direct_ns": [745240, 750670, 747290, 750600, 748000, 762869, 764480, 749100, 757659],
+          "pulls_ns": [750200, 785020, 803510, 787570, 743540, 778800, 823040, 749910, 828960],
+          "zip_ns": [2138120, 2148620, 2169860, 2159800, 2166259, 2173340, 2207890, 2141039, 2281360],
+          "zip_with_ns": [2185550, 2183190, 2214939, 2188849, 2190429, 2212750, 2225210, 2178440, 2246709],
+          "sum_ns": [487390, 535120, 547060, 629900, 518080, 490070, 594070, 481150, 562070]
+        }
+      },
+      "short_left": {
+        "old": {
+          "direct_ns": [161330, 167760, 161330, 160881, 163820, 160680, 162260, 164940, 166790],
+          "pulls_ns": [290239, 288150, 281060, 287931, 284530, 282040, 285320, 282210, 281120],
+          "zip_ns": [696939, 698650, 683890, 685830, 687690, 683380, 694600, 685510, 686410],
+          "zip_with_ns": [722840, 752010, 1064020, 717110, 704611, 708550, 716310, 779160, 716430],
+          "sum_ns": [166930, 173090, 172050, 170740, 157940, 162841, 169580, 167860, 167780]
+        },
+        "new": {
+          "direct_ns": [182000, 177280, 179380, 160920, 180140, 160920, 179690, 161410, 161540],
+          "pulls_ns": [283530, 285110, 281690, 277250, 282470, 277840, 277350, 280430, 283270],
+          "zip_ns": [807920, 803000, 816280, 801830, 806300, 804300, 814500, 807160, 802700],
+          "zip_with_ns": [943930, 937990, 945230, 936810, 937540, 944020, 936940, 936330, 940200],
+          "sum_ns": [183750, 180079, 179900, 164420, 179610, 164599, 167170, 169410, 169701]
+        },
+        "pkg": {
+          "direct_ns": [160840, 175739, 179860, 193090, 169699, 175820, 171820, 171600, 189089],
+          "pulls_ns": [281340, 281090, 281910, 315440, 283960, 304620, 280790, 280010, 280940],
+          "zip_ns": [799760, 801610, 810749, 1180700, 802210, 822530, 800490, 815250, 821320],
+          "zip_with_ns": [935080, 935070, 938210, 1295690, 937450, 980860, 936090, 1302830, 957450],
+          "sum_ns": [168139, 183090, 183540, 197480, 168200, 179680, 170800, 182870, 191200]
+        }
+      },
+      "short_right": {
+        "old": {
+          "direct_ns": [53730, 58861, 58509, 55640, 54530, 54071, 54500, 53780, 58490],
+          "pulls_ns": [93340, 94580, 92459, 92899, 98640, 92520, 93920, 91930, 100660],
+          "zip_ns": [233340, 233510, 226480, 230550, 233860, 230520, 231980, 226360, 232840],
+          "zip_with_ns": [238571, 239629, 357020, 233810, 248880, 237769, 239600, 234040, 244870],
+          "sum_ns": [56030, 67279, 61010, 68200, 58860, 66700, 56470, 59481, 73460]
+        },
+        "new": {
+          "direct_ns": [59560, 59031, 58650, 53870, 58470, 58530, 58870, 53720, 53701],
+          "pulls_ns": [93930, 92500, 92480, 93380, 92320, 92600, 99920, 92890, 92469],
+          "zip_ns": [275030, 268591, 270200, 265989, 270431, 308691, 271240, 269660, 266880],
+          "zip_with_ns": [317140, 313260, 312029, 308860, 314320, 313760, 313390, 315110, 313569],
+          "sum_ns": [61130, 60070, 90740, 57320, 59810, 60980, 91041, 54230, 73741]
+        },
+        "pkg": {
+          "direct_ns": [53700, 59040, 58780, 64350, 53999, 53970, 53701, 58931, 58671],
+          "pulls_ns": [95290, 104470, 92570, 108030, 92490, 92571, 96120, 100539, 92490],
+          "zip_ns": [272120, 278480, 267711, 391820, 268890, 274350, 269300, 276340, 272270],
+          "zip_with_ns": [312950, 320160, 312380, 432039, 313219, 319000, 316150, 328350, 318730],
+          "sum_ns": [76510, 82940, 59720, 65930, 54380, 54931, 66280, 78890, 60900]
+        }
+      },
+      "captured": {
+        "old": {
+          "direct_ns": [598870, 532750, 442650, 587250, 441170, 441850, 542570, 543170, 443770],
+          "pulls_ns": [650630, 546070, 444750, 645650, 478130, 457770, 604049, 540220, 447660],
+          "zip_ns": [534660, 534340, 439190, 595729, 443740, 485160, 568159, 446390, 449920],
+          "zip_with_ns": [840859, 831590, 774071, 763580, 750740, 752470, 841270, 760780, 751250],
+          "sum_ns": [513570, 545471, 441630, 491750, 468780, 488570, 568750, 540670, 445030]
+        },
+        "new": {
+          "direct_ns": [618690, 523440, 525980, 444910, 478940, 446141, 474220, 440840, 549180],
+          "pulls_ns": [573010, 617480, 496000, 442340, 469100, 442670, 500570, 451550, 550580],
+          "zip_ns": [589000, 535640, 474290, 494180, 487180, 485591, 481060, 445620, 489450],
+          "zip_with_ns": [900180, 768871, 757780, 745380, 747710, 745230, 745630, 744170, 752890],
+          "sum_ns": [630970, 554900, 458130, 437840, 536930, 478950, 478721, 439350, 524090]
+        },
+        "pkg": {
+          "direct_ns": [475360, 479609, 682550, 451590, 439510, 474409, 558970, 436530, 662750],
+          "pulls_ns": [450470, 547790, 540680, 499059, 453600, 488080, 640460, 451150, 539820],
+          "zip_ns": [485540, 455810, 531440, 446869, 501591, 483290, 502280, 447890, 541600],
+          "zip_with_ns": [741830, 752910, 826400, 749430, 744650, 760730, 752300, 744310, 755630],
+          "sum_ns": [478051, 481500, 590380, 471520, 446880, 485469, 532510, 459030, 658949]
+        }
+      },
+      "lists": {
+        "old": {
+          "direct_ns": [987209, 1032440, 956230, 1060569, 948430, 1021999, 1191780, 985480, 985910],
+          "pulls_ns": [1489870, 1494640, 1491300, 1491790, 1477849, 1502830, 1519030, 1492979, 1487610],
+          "zip_ns": [2073430, 2060240, 2141040, 2063890, 3196430, 2189509, 2144130, 2050130, 2121770],
+          "zip_with_ns": [2140430, 2129070, 2107520, 2132930, 2119519, 2192120, 2450819, 2110180, 2128770],
+          "sum_ns": [1488670, 1492540, 1484880, 1497130, 1488280, 1517391, 1516000, 1486180, 1486960]
+        },
+        "new": {
+          "direct_ns": [1050620, 1224530, 1023190, 1006420, 1004690, 1062090, 1051519, 1037500, 1026711],
+          "pulls_ns": [1506710, 1548760, 1486801, 1492241, 1619910, 1487330, 1507490, 1487710, 1509180],
+          "zip_ns": [2614300, 2375620, 2241510, 2234890, 2462640, 2551770, 2218190, 2215500, 2238749],
+          "zip_with_ns": [2296880, 2434109, 2267170, 2306670, 2290550, 3217000, 2270950, 2947200, 2445280],
+          "sum_ns": [1498189, 1585340, 1491400, 1488170, 1493679, 1484660, 1477710, 1473750, 1499240]
+        },
+        "pkg": {
+          "direct_ns": [951640, 1022100, 976900, 1006650, 1014740, 1095710, 1066900, 936420, 1081210],
+          "pulls_ns": [1489160, 1491860, 1501499, 1498810, 1490749, 1504970, 1493950, 1489750, 1505500],
+          "zip_ns": [2238940, 2237430, 2270609, 3495360, 2247990, 2265220, 2227670, 2228889, 2240579],
+          "zip_with_ns": [2270610, 2281660, 2274579, 2302340, 2274040, 3110159, 3227760, 2278750, 2578970],
+          "sum_ns": [1472820, 1479640, 1487670, 1486740, 1485070, 1500341, 1485010, 1475641, 1494070]
+        }
+      },
+      "lists_reversed": {
+        "old": {
+          "direct_ns": [1557380, 1541460, 1549869, 1557690, 1546630, 1562989, 1557260, 1575510, 1558401],
+          "pulls_ns": [1489450, 1497090, 1485730, 1491110, 1482000, 1487910, 1498760, 1525400, 1488919],
+          "zip_ns": [3143680, 2614530, 2250100, 2225190, 2653449, 2259900, 2542490, 2235650, 2248330],
+          "zip_with_ns": [3318379, 3330100, 3560800, 3585589, 3588530, 3306700, 3287790, 3298921, 2578650],
+          "sum_ns": [1531470, 1539400, 1543020, 1532350, 1542560, 1545680, 1561130, 1540970, 1542420]
+        },
+        "new": {
+          "direct_ns": [1540650, 1580890, 1555720, 1549330, 1563520, 1560690, 1539180, 1552350, 1546179],
+          "pulls_ns": [1485900, 1529409, 1515440, 1486440, 1489200, 1488320, 1491150, 1491159, 1514150],
+          "zip_ns": [2227030, 2503890, 2236930, 2230690, 2257279, 2536540, 2236929, 2391110, 2231220],
+          "zip_with_ns": [2269380, 2317070, 2289760, 2274800, 2275130, 2314210, 2276200, 2289900, 2278789],
+          "sum_ns": [823830, 901130, 872080, 841880, 886840, 1005170, 912550, 870079, 870840]
+        },
+        "pkg": {
+          "direct_ns": [1530480, 1548830, 1546430, 1538460, 1556250, 1566020, 1549040, 1543950, 1568680],
+          "pulls_ns": [1482700, 1479970, 1478780, 1477370, 1475100, 1499079, 1479620, 1493820, 1519720],
+          "zip_ns": [2213030, 3108850, 2390860, 2229550, 2233460, 2921380, 2314740, 2224050, 2540570],
+          "zip_with_ns": [2252800, 2311709, 2283059, 2285060, 2263810, 2407890, 2290190, 2286320, 2323560],
+          "sum_ns": [829470, 853940, 926330, 806680, 817440, 868410, 824280, 804760, 871379]
+        }
+      },
+      "scrambled": {
+        "old": {
+          "direct_ns": [1091599, 1467020, 1284329, 1096280, 1033321, 1051251, 1246810, 1166960, 1145860],
+          "pulls_ns": [1573840, 1617090, 1582440, 1568940, 1559410, 1559760, 1625460, 1579579, 1595480],
+          "zip_ns": [2195180, 2422519, 2289161, 2948809, 2173580, 2197910, 2251739, 2194460, 2200250],
+          "zip_with_ns": [2267130, 2477610, 2257200, 2223770, 2215860, 2223520, 2290400, 2235270, 2255080],
+          "sum_ns": [1564170, 1716270, 1583130, 1557730, 1551820, 1552609, 1602930, 1570820, 1611430]
+        },
+        "new": {
+          "direct_ns": [1157810, 1155980, 1101610, 1034710, 1149510, 1120421, 1126910, 1089820, 1118020],
+          "pulls_ns": [1577529, 1575110, 1559600, 1563599, 1576139, 1593120, 1562810, 1571589, 1563600],
+          "zip_ns": [2558410, 2321179, 2307180, 2308469, 2366650, 2662860, 2333050, 2313870, 3252760],
+          "zip_with_ns": [2380460, 2396760, 2396460, 2405990, 2396430, 2632890, 2422570, 2420180, 2407150],
+          "sum_ns": [1588820, 1591970, 1557750, 1559820, 1596720, 1585690, 1581210, 1563140, 1596690]
+        },
+        "pkg": {
+          "direct_ns": [1061800, 1113880, 1118840, 1080730, 1071489, 1117740, 1140129, 1076870, 1201999],
+          "pulls_ns": [1568980, 1566320, 1568920, 1559470, 1579150, 1573380, 1571050, 1575170, 1594540],
+          "zip_ns": [2353140, 3566430, 2409000, 2338869, 2339360, 2350780, 2319960, 2315270, 2782639],
+          "zip_with_ns": [2393380, 2378360, 2381570, 2384459, 2378430, 2432400, 3088570, 2378570, 2942110],
+          "sum_ns": [1561730, 1566589, 1579960, 1571660, 1587090, 1583360, 1562520, 1563880, 1609230]
+        }
+      },
+      "lists_captured": {
+        "old": {
+          "direct_ns": [1182720, 1205180, 1156970, 1092180, 1016420, 965739, 1417159, 1000720, 1193069],
+          "pulls_ns": [1757410, 1763930, 1815230, 1748390, 1734749, 1742101, 1783860, 1738390, 1756450],
+          "zip_ns": [1498769, 1512920, 1532520, 1490689, 1485490, 1496179, 1549320, 1491530, 1499580],
+          "zip_with_ns": [1763120, 1751650, 1779209, 1754990, 1744110, 1747010, 1795279, 1752660, 1743050],
+          "sum_ns": [1707020, 1706440, 1729589, 1708470, 1693770, 1697270, 1847050, 1702900, 1714489]
+        },
+        "new": {
+          "direct_ns": [1032640, 1018510, 962509, 969419, 973300, 975820, 992580, 988340, 1139920],
+          "pulls_ns": [1765240, 1756480, 1736550, 1739919, 1746420, 1742980, 1736970, 1739870, 1780630],
+          "zip_ns": [1538630, 1503180, 1490359, 1476260, 1497130, 1485310, 1490160, 1481970, 1577540],
+          "zip_with_ns": [1733360, 1714150, 1688090, 1696910, 1701080, 1690021, 1687690, 1698520, 1735510],
+          "sum_ns": [1517560, 1488460, 1460450, 1468630, 1474670, 1470230, 1473110, 1472419, 1564880]
+        },
+        "pkg": {
+          "direct_ns": [1052560, 1027980, 1120879, 1064660, 988530, 1025830, 988880, 1036860, 1127410],
+          "pulls_ns": [1769390, 1747090, 1750729, 1770030, 1748300, 1748590, 1751990, 1746990, 1777910],
+          "zip_ns": [1545700, 1503000, 1519110, 1543780, 1488270, 1513330, 1540370, 1526370, 1577060],
+          "zip_with_ns": [1726159, 1694710, 1708900, 1749910, 1708100, 1706580, 1712870, 1718400, 1776590],
+          "sum_ns": [1517650, 1477880, 1487500, 1504810, 1491300, 1501210, 1500100, 1492550, 1558040]
+        }
+      }
+    },
+    "find": {
+      "runtime_find": {
+        "old": {
+          "native_ns": [1680681, 1774290, 1676880, 1656660, 1680420, 1668060, 1675129, 1684089, 1661870],
+          "library_ns": [1999670, 2425980, 1972740, 1982440, 1998020, 1999690, 1985720, 2017440, 1980680]
+        },
+        "new": {
+          "native_ns": [1671160, 1690360, 1686420, 1649290, 1668300, 1675140, 1784730, 1721870, 1660130],
+          "library_ns": [1979680, 2027940, 2009510, 1983220, 1991381, 1987770, 2009799, 2019399, 1995850]
+        },
+        "pkg": {
+          "native_ns": [1659220, 1682630, 1644940, 1665220, 1672590, 1671420, 1656760, 1662980, 1661220],
+          "library_ns": [2006870, 2038250, 1978690, 1972541, 1996320, 1997360, 1995009, 2024710, 1981300]
+        }
+      }
+    }
+  }
+}

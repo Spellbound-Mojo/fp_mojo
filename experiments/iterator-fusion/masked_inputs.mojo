@@ -14,17 +14,12 @@ comptime Sparse = -120
 
 # This workload uses a strict signed threshold on both host and device.
 comptime Below = _Rule[_Less[.int32], _Keep[.int32]]
+comptime Automatic = -2
 
 
 @inline(.always)
 def below(upper: Int32) -> Below:
     return _matching(_Less(upper))
-
-
-enum Operation:
-    case compact
-    case total
-    case scan
 
 
 def shapes() -> List[Tuple[Int, Int]]:

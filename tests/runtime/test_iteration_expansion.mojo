@@ -2,7 +2,7 @@
 from fp.iteration import iterated, zip_with, map_with_index, take_while, drop_while
 from fp.iteration import collect_list, filter, sum as total_of
 from fp.iteration._advance import _remaining_count, _output_list
-from fp.iteration._terminal import _Push, _Resumable
+from fp.iteration._terminal import _Push, _Resumable, _drive
 from std.collections import Array
 from std.testing import assert_equal
 from algebra_support.alignment import i4_done
@@ -35,6 +35,7 @@ def main() raises:
     resume_selection()
     resume_zip()
     resume_prefix_scan()
+    shared_stages()
     wrapped_traversal()
     captured()
     reductions()
@@ -181,6 +182,55 @@ def resume_prefix_scan() raises:
     i4_done(short)
     assert_equal(short^.sum(), 0)
     assert_equal(trace[], [102, 103])
+
+
+def shared_stages() raises:
+    def difference(var left: Int, var right: Int) -> Int:
+        return left - right
+
+    # Same callback signatures, different right sources and operations.
+    resume_stages(iter(range(1, 4)), pair, 12, [27, 45])
+    var trace = ArcPointer(List[Int]())
+    resume_stages(I12TraceSource(1, 4, 2, trace), difference, 10, [21, 33])
+    assert_equal(trace[], [201, 202, 203, 204])
+
+
+def resume_stages[I: Iterator, F: def(var Int, var Int) -> Int](
+    var right: I, var combine: F,
+    first_sum: Int, tail: List[Int],
+) raises where I.Element == Int:
+    var trace = ArcPointer(List[Int]())
+    var calls = 0
+    def project(var value: Int) {mut calls} -> Int:
+        calls += 1
+        return value + calls
+
+    var pairs = iterated(I12TraceSource(10, 15, 1, trace)).zip_with(right^, combine^)
+    var sums = pairs^.map(project).scan_left(pair, 0)
+    assert_equal(next(sums), 0)
+    assert_equal(len(trace[]), 0)
+
+    # A failed consumer sees the new carry. Resuming must neither replay
+    # that item nor advance past the next one.
+    var visits = 0
+    def reject(var value: Int) raises Int {ref visits} -> Bool:
+        visits += 1
+        raise value
+    var stop = reject
+    var caught = False
+    try:
+        _ = _drive[Int, type_of(sums), Int, type_of(stop), True](sums, stop)
+    except error:
+        comptime assert type_of(error) == Int
+        caught = True
+        assert_equal(error, first_sum)
+    assert_equal(caught, True)
+    assert_equal(visits, 1)
+    assert_equal(trace[], [110])
+    assert_equal(collect_list(sums^), tail)
+    assert_equal(calls, 3)
+    # The final left item is unmatched and never reaches the projection.
+    assert_equal(trace[], [110, 111, 112, 113])
 
 
 def wrapped_traversal() raises:

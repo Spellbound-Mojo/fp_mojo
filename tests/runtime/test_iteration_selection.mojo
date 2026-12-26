@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
 from fp.iteration._masked import _packed
-from fp.iteration._queries import _check_length
+from fp.iteration._selection_plan import _check_length
 from fp.iteration._views import _remaining_view, _select
 from fp.iteration._selection import (
     _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _LaneOp, _Less,

@@ -1,10 +1,10 @@
 """Scalar and contiguous CPU traversal of positional selections."""
 
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
 from fp.algebra import SIMDSumMonoid
-from ._queries import _Query, _SelectionStrategy, _contribution
-from ._selection import _SelectionRule
-from ._sources import _IndexedView, _SpanView
+from ._queries import _Query, _SelectionStrategy
+from ._selection import _SelectionRule, _contribution
+from ._sources import _ContiguousView, _IndexedView, _SpanView
 from ._views import _Selection
 from ._view_terminals import _indexed_combine
 
@@ -32,23 +32,22 @@ struct _Batch[dtype: DType, w: SIMDLength](Movable):
 
 @inline(.always)
 def _load_one[V: _IndexedView, dtype: DType](view: V, first: Int) -> Scalar[dtype]:
-    # Both constructors verify that the view produces this exact type.
+    # Each query constructor verifies the view produces this exact type.
     return rebind_var[Scalar[dtype]](view._read(first))
 
 
 @inline(.always)
-def _load_span[w: SIMDLength, dtype: DType, o: ImmOrigin](
-    view: _SpanView[Scalar[dtype], o], first: Int
+def _load[w: SIMDLength, V: _IndexedView, dtype: DType](
+    view: V, first: Int
 ) -> SIMD[dtype, w]:
-    # Only a complete pack may load from the live span, with scalar alignment.
-    debug_assert(0 <= first <= len(view) - w)
-    return view.items.unsafe_ptr().unsafe_load[width=w](first)
+    comptime if conforms_to(V, _ContiguousView):
+        return rebind[downcast[V, _ContiguousView]](view)._read_pack[w, dtype](first)
+    else:
+        comptime assert w == 1
+        return _load_one[V, dtype](view, first)
 
 
-struct _Batches[
-    w: SIMDLength, V: _IndexedView, R: _SelectionRule,
-    load: def(V, Int) thin -> SIMD[R.dtype, w],
-](_SelectionStrategy):
+struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     """Traverse scalar or contiguous inputs using one statically bound load."""
     comptime Source = Self.V
     comptime Rule = Self.R
@@ -88,7 +87,7 @@ struct _Batches[
             count = min(Self.w, len(positions) - first)
         var inputs = SIMD[Self.R.dtype, Self.w]()
         if count == Self.w:
-            inputs = Self.load(positions.source, first)
+            inputs = _load[Self.w, Self.V, Self.R.dtype](positions.source, first)
         else:
             for lane in range(count):
                 inputs[lane] = _load_one[Self.V, Self.R.dtype](positions.source, first + lane)
@@ -104,9 +103,9 @@ struct _Batches[
     def weights[rank: Bool, complete: Bool = False](
         positions: Self.Positions
     ) -> _Weights[
-        rank, complete, Self.w, Self.V, Self.R, Self.load, origin_of(positions)
+        rank, complete, Self.w, Self.V, Self.R, origin_of(positions)
     ]:
-        return _Weights[rank, complete, Self.w, Self.V, Self.R, Self.load, origin_of(positions)](
+        return _Weights[rank, complete, Self.w, Self.V, Self.R, origin_of(positions)](
             Pointer(to=positions)
         )
 
@@ -178,11 +177,11 @@ struct _Batches[
 @fieldwise_init
 struct _Weights[
     rank: Bool, complete: Bool, w: SIMDLength, V: _IndexedView, R: _SelectionRule,
-    load: def(V, Int) thin -> SIMD[R.dtype, w], o: ImmOrigin,
+    o: ImmOrigin,
 ](_IndexedView):
     """Borrow the selection for a reduction, including a move-only source."""
     comptime Element = SIMD[DType.int64, Self.w]
-    comptime Strategy = _Batches[Self.w, Self.V, Self.R, Self.load]
+    comptime Strategy = _Batches[Self.w, Self.V, Self.R]
     var positions: Pointer[Self.Strategy.Positions, Self.o]
 
     def __len__(self) -> Int:
@@ -195,7 +194,7 @@ struct _Weights[
 
 
 comptime _Scalar[V: _IndexedView, R: _SelectionRule] = (
-    _Query[_Batches[1, V, R, _load_one[V, R.dtype]]]
+    _Query[_Batches[1, V, R]]
 )
 
 
@@ -207,7 +206,7 @@ def _scalar[V: _IndexedView, R: _SelectionRule](
 
 
 comptime _Packed[w: SIMDLength, o: ImmOrigin, R: _SelectionRule] = (
-    _Query[_Batches[w, _SpanView[Scalar[R.dtype], o], R, _load_span[w, R.dtype, o]]]
+    _Query[_Batches[w, _SpanView[Scalar[R.dtype], o], R]]
 )
 
 

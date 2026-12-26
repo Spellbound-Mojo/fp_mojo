@@ -3,8 +3,7 @@
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor, _SpanView
 from fp.iteration._masked import _packed
-from fp.iteration._queries import _contribution
-from fp.iteration._selection import _Less, _matching
+from fp.iteration._selection import _Less, _contribution, _matching
 from fp.iteration._views import _remaining_view, _select
 
 

@@ -10,7 +10,7 @@ from std.iter import IterableOwned, Iterator, iter
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.data.control import Break, Continue, ControlFlow
-from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _unit_range_cursor
+from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _range_exhausted
 
 
 trait _LiveAccumulator:
@@ -67,7 +67,7 @@ def _emit[T: Movable & Deinitable, E: AnyType, Emit: def(var T) raises E -> Bool
 
 @inline(.always)
 def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
-           Emit: def(var T) raises E -> Bool, resume: Bool = False](
+           Emit: def(var T) raises E -> Bool, resume: Bool = False, selecting: Bool = False](
     mut iterator: I, mut emit: Emit
 ) raises E -> Bool:
     comptime assert I.Element == T
@@ -83,8 +83,10 @@ def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
         comptime Fn = downcast[Emit, def(var P._Output) raises E -> Bool]
         return rebind[P](iterator)._drive[E, Fn, resume](rebind[Fn](emit))
     else:
+        # Selection describes the immediate consumer of this cursor. Each
+        # upstream stage makes its own choice. Only resumption propagates.
         return _pull[_Running, T, I, E, Pointer[Emit, origin_of(emit)],
-                     _emit[T, E, Emit, origin_of(emit)], resume](Pointer(to=emit), True, iterator)
+                     _emit[T, E, Emit, origin_of(emit)], resume or selecting](Pointer(to=emit), True, iterator)
 
 
 @inline(.always)
@@ -136,17 +138,15 @@ def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitab
 @inline(.always)
 def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
           E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc,
-          resume: Bool = False](
+          precheck: Bool = False](
     context: C, var acc: K.Acc, mut iterator: I
 ) raises E -> K.Acc:
     comptime assert I.Element == T
     while K.live(acc):
-        # Only these native ranges have a pure, exact emptiness test. It
-        # lets Mojo advance unconditionally inside a resumable search.
-        # Keep the simpler loop for consuming terminals and arbitrary sources.
-        comptime if resume and _unit_range_cursor[I]():
-            if iterator.bounds()[0] == 0:
-                break
+        # Keep this exit in the loop so Mojo can advance unconditionally
+        # across rejected inputs. Unconditional maps need no extra test.
+        if precheck and _range_exhausted(iterator):
+            break
         # Pull directly into the native payload. Wrapping each pull in an
         # Optional leaves tag checks in optimized map and projection loops.
         var value: T

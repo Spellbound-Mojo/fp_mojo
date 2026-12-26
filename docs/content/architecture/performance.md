@@ -73,6 +73,11 @@ Benchmarks compare against straightforward native code with the same order,
 ownership, copying and error behavior. A parallel reduction is not a fair
 baseline for a sequential fold, nor a borrowing binder for a copying one.
 
+For the current iterator measurements, see the
+[performance review after array fusion](array-fusion-refactor.md#phase-12).
+It compares the original range and collection workloads with direct
+loops, isolates callback sharing and measures CPU and T4 execution.
+
 ## Mojo 1.3 release comparison { #mojo-13-release-comparison }
 
 The [Mojo 1.3 changes](mojo-13.md#phase-6-qualification) left executable
@@ -445,8 +450,10 @@ the sum route, and a full build contains all cases and routes.
 and for a whole terminal. Checking a native unit-step range for emptiness
 before a resumable pull removed the conditional increment in the isolated
 rejection loop. The compiler also replaced a multiply on every candidate
-with an addition. Extending the check to consuming terminals slowed
-`map_find` in a trial, so only resumable searches use it.
+with an addition. Extending the check to every consuming terminal slowed
+`map_find` in a trial. The [later cursor experiment](array-fusion-refactor.md#phase-14)
+applies it to a stage that can reject candidates while consuming a range
+and to the individual pulls of `zip_with`.
 
 **Remaining costs.** With several pipelines sharing the native zip
 iterator, its advancement still made two indirect predicate calls. The
