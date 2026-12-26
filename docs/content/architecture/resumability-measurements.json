@@ -1,0 +1,5668 @@
+{
+  "date": "2026-12-26",
+  "phase": "Architecture consolidation Phase 1",
+  "baseline_commit": "4f1324edfd65ca79eb03a0a593f1b3bee3df32db",
+  "baseline_scope": "Commit plus existing Phase 16 working tree changes, frozen before this refactor",
+  "environment": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+    "target": "Effective target configuration:\n  --target-triple x86_64-unknown-linux-gnu\n  --target-cpu broadwell\n  --target-features +adx,+avx,+avx2,+bmi,+bmi2,+cmov,+crc32,+cx16,+cx8,+f16c,+fma,+fsgsbase,+fxsr,+invpcid,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+prfchw,+rdrnd,+rdseed,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave,+xsaveopt",
+    "pixi": "pixi 0.87.0",
+    "memory_bytes": 54750392320,
+    "high_mem": true
+  },
+  "source_sha256": {
+    "src/fp/iteration/adapters.mojo": {
+      "before": "511b41f5ea1cd741b3383efc7a3c81d5f1c2a4a75cf52809f11bdbba7b0bf55e",
+      "after": "b3a21314357fc400632331f14dd867b5f766bc9832df7f06cb6e661c84e409fa"
+    },
+    "src/fp/iteration/chaining.mojo": {
+      "before": "c72c3ec916757f4ddb5de138a9df7284e2afddd0b1ac3a9558c25b6609f6d65c",
+      "after": "c72c3ec916757f4ddb5de138a9df7284e2afddd0b1ac3a9558c25b6609f6d65c"
+    },
+    "tests/runtime/test_iteration_expansion.mojo": {
+      "before": "5a390ea35688eb927fc6960a3e78ef06998f2768803c5fb16b0b12806b2e77d4",
+      "after": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d"
+    }
+  },
+  "archive": {
+    "path": ".cache/consolidation-phase1-4f1324e/evidence.tgz",
+    "sha256": "9b28dc6da531a9840cadf4c27829c34908bdf977a0a6e28c7570f47ee44df117"
+  },
+  "checks": {
+    "canonical": 108,
+    "without_inline_markers": 12,
+    "small_stack": 12,
+    "benchmark_edges": 36,
+    "baseline_package_zip": 1,
+    "module_layers": 10,
+    "strict_docs": true,
+    "docs_policy": true
+  },
+  "coverage": [
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_adapters.mojo",
+      "source_sha256": "5170f987aa7607d7f4c0103c8381da2dee3629e7a2d07a3db2af369c2d6e8bcb",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_adapters.mojo",
+      "source_sha256": "5170f987aa7607d7f4c0103c8381da2dee3629e7a2d07a3db2af369c2d6e8bcb",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_adapters.mojo",
+      "source_sha256": "5170f987aa7607d7f4c0103c8381da2dee3629e7a2d07a3db2af369c2d6e8bcb",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_adapters.mojo",
+      "source_sha256": "5170f987aa7607d7f4c0103c8381da2dee3629e7a2d07a3db2af369c2d6e8bcb",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan.mojo",
+      "source_sha256": "7cc6a6211a63ef6e8bb45af57b313986a6cc35ba5f28a3afd7941904d2b82d35",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan.mojo",
+      "source_sha256": "7cc6a6211a63ef6e8bb45af57b313986a6cc35ba5f28a3afd7941904d2b82d35",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan.mojo",
+      "source_sha256": "7cc6a6211a63ef6e8bb45af57b313986a6cc35ba5f28a3afd7941904d2b82d35",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan.mojo",
+      "source_sha256": "7cc6a6211a63ef6e8bb45af57b313986a6cc35ba5f28a3afd7941904d2b82d35",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iterated.mojo",
+      "source_sha256": "1c266d8ca4cd8dd80e4162ef932b0f75bff61bf0588b6d58d7dd440559d6ae75",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iterated.mojo",
+      "source_sha256": "1c266d8ca4cd8dd80e4162ef932b0f75bff61bf0588b6d58d7dd440559d6ae75",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iterated.mojo",
+      "source_sha256": "1c266d8ca4cd8dd80e4162ef932b0f75bff61bf0588b6d58d7dd440559d6ae75",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iterated.mojo",
+      "source_sha256": "1c266d8ca4cd8dd80e4162ef932b0f75bff61bf0588b6d58d7dd440559d6ae75",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_generic.mojo",
+      "source_sha256": "aeb87eb2218ee74ae5e55884cb8f0bcfdabd6dc69759e72bf830504b260e77e0",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_generic.mojo",
+      "source_sha256": "aeb87eb2218ee74ae5e55884cb8f0bcfdabd6dc69759e72bf830504b260e77e0",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_generic.mojo",
+      "source_sha256": "aeb87eb2218ee74ae5e55884cb8f0bcfdabd6dc69759e72bf830504b260e77e0",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_generic.mojo",
+      "source_sha256": "aeb87eb2218ee74ae5e55884cb8f0bcfdabd6dc69759e72bf830504b260e77e0",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_adapters.mojo",
+      "source_sha256": "a21b054d47e9ce930395601ea1b84c3356bc862815e663606b37ce2c3d1199f9",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_adapters.mojo",
+      "source_sha256": "a21b054d47e9ce930395601ea1b84c3356bc862815e663606b37ce2c3d1199f9",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_adapters.mojo",
+      "source_sha256": "a21b054d47e9ce930395601ea1b84c3356bc862815e663606b37ce2c3d1199f9",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_adapters.mojo",
+      "source_sha256": "a21b054d47e9ce930395601ea1b84c3356bc862815e663606b37ce2c3d1199f9",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_captured_origins.mojo",
+      "source_sha256": "5e468cb10603d345c86b2c8d28c934d5587e0cbf044f7dc0fb08695e62b4734b",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_captured_origins.mojo",
+      "source_sha256": "5e468cb10603d345c86b2c8d28c934d5587e0cbf044f7dc0fb08695e62b4734b",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_captured_origins.mojo",
+      "source_sha256": "5e468cb10603d345c86b2c8d28c934d5587e0cbf044f7dc0fb08695e62b4734b",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_captured_origins.mojo",
+      "source_sha256": "5e468cb10603d345c86b2c8d28c934d5587e0cbf044f7dc0fb08695e62b4734b",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_generic_scan.mojo",
+      "source_sha256": "01e2dbce0854d7b582b0672f9a3f65ddd695332dc9dc68fe511513595a1e9806",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_generic_scan.mojo",
+      "source_sha256": "01e2dbce0854d7b582b0672f9a3f65ddd695332dc9dc68fe511513595a1e9806",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_generic_scan.mojo",
+      "source_sha256": "01e2dbce0854d7b582b0672f9a3f65ddd695332dc9dc68fe511513595a1e9806",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_generic_scan.mojo",
+      "source_sha256": "01e2dbce0854d7b582b0672f9a3f65ddd695332dc9dc68fe511513595a1e9806",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_expansion_generic.mojo",
+      "source_sha256": "fbe2c8c517fdf89deb799b3869f9593c8fe36a26d2685a1247509e833f266575",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_expansion_generic.mojo",
+      "source_sha256": "fbe2c8c517fdf89deb799b3869f9593c8fe36a26d2685a1247509e833f266575",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_expansion_generic.mojo",
+      "source_sha256": "fbe2c8c517fdf89deb799b3869f9593c8fe36a26d2685a1247509e833f266575",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_expansion_generic.mojo",
+      "source_sha256": "fbe2c8c517fdf89deb799b3869f9593c8fe36a26d2685a1247509e833f266575",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_native_closure_gate.mojo",
+      "source_sha256": "f33a7d9179c1bb4907750dfc18ecdf7dbcf1abafc42f798d4ea95ea82af1ea67",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_native_closure_gate.mojo",
+      "source_sha256": "f33a7d9179c1bb4907750dfc18ecdf7dbcf1abafc42f798d4ea95ea82af1ea67",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_native_closure_gate.mojo",
+      "source_sha256": "f33a7d9179c1bb4907750dfc18ecdf7dbcf1abafc42f798d4ea95ea82af1ea67",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iteration_native_closure_gate.mojo",
+      "source_sha256": "f33a7d9179c1bb4907750dfc18ecdf7dbcf1abafc42f798d4ea95ea82af1ea67",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iterated_errors.mojo",
+      "source_sha256": "cb5de8e226143283f9360ac840e6c9480cfe387edbe748235b9b567188f7e89d",
+      "optimization": 0,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iterated_errors.mojo",
+      "source_sha256": "cb5de8e226143283f9360ac840e6c9480cfe387edbe748235b9b567188f7e89d",
+      "optimization": 3,
+      "include": "src",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iterated_errors.mojo",
+      "source_sha256": "cb5de8e226143283f9360ac840e6c9480cfe387edbe748235b9b567188f7e89d",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/integration/test_iterated_errors.mojo",
+      "source_sha256": "cb5de8e226143283f9360ac840e6c9480cfe387edbe748235b9b567188f7e89d",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "source_sha256": "7488eb5d758c2d21d6d2844c2a186779a1f512d29ed267e998c934cea144f482",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        ".I.origin",
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "source_sha256": "7488eb5d758c2d21d6d2844c2a186779a1f512d29ed267e998c934cea144f482",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        ".I.origin",
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "source_sha256": "7488eb5d758c2d21d6d2844c2a186779a1f512d29ed267e998c934cea144f482",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        ".I.origin",
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_map_origin.mojo",
+      "source_sha256": "7488eb5d758c2d21d6d2844c2a186779a1f512d29ed267e998c934cea144f482",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        ".I.origin",
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_scan_signature.mojo",
+      "source_sha256": "2882295eb1ceaf2b101ecea66522de4f264981e178d55072cf2a75a212bfd283",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_scan_signature.mojo",
+      "source_sha256": "2882295eb1ceaf2b101ecea66522de4f264981e178d55072cf2a75a212bfd283",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_scan_signature.mojo",
+      "source_sha256": "2882295eb1ceaf2b101ecea66522de4f264981e178d55072cf2a75a212bfd283",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_scan_signature.mojo",
+      "source_sha256": "2882295eb1ceaf2b101ecea66522de4f264981e178d55072cf2a75a212bfd283",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_raising.mojo",
+      "source_sha256": "f65af9bf85577d0280ab36a766d96a216cc762175863f129b73fffbd67773094",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "@14 no matching function in call to 'map'",
+        "@15 no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_raising.mojo",
+      "source_sha256": "f65af9bf85577d0280ab36a766d96a216cc762175863f129b73fffbd67773094",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "@14 no matching function in call to 'map'",
+        "@15 no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_raising.mojo",
+      "source_sha256": "f65af9bf85577d0280ab36a766d96a216cc762175863f129b73fffbd67773094",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "@14 no matching function in call to 'map'",
+        "@15 no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_captured_raising.mojo",
+      "source_sha256": "f65af9bf85577d0280ab36a766d96a216cc762175863f129b73fffbd67773094",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "@14 no matching function in call to 'map'",
+        "@15 no matching function in call to 'scan_left'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/repeatable_scan_origin.mojo",
+      "source_sha256": "93b5fc6128b0aa7d779c99733ce63f9b8ff73c64e2eced5a60f1843fad6cfeb7",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "cannot implicitly convert",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/repeatable_scan_origin.mojo",
+      "source_sha256": "93b5fc6128b0aa7d779c99733ce63f9b8ff73c64e2eced5a60f1843fad6cfeb7",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "cannot implicitly convert",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/repeatable_scan_origin.mojo",
+      "source_sha256": "93b5fc6128b0aa7d779c99733ce63f9b8ff73c64e2eced5a60f1843fad6cfeb7",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "cannot implicitly convert",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/repeatable_scan_origin.mojo",
+      "source_sha256": "93b5fc6128b0aa7d779c99733ce63f9b8ff73c64e2eced5a60f1843fad6cfeb7",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "cannot implicitly convert",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_consumed.mojo",
+      "source_sha256": "aea0f159b673ecdd7a552905ce9173caa3fc71fe91ecd0d2b879aa9de1caf0c4",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "use of uninitialized value 'values'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_consumed.mojo",
+      "source_sha256": "aea0f159b673ecdd7a552905ce9173caa3fc71fe91ecd0d2b879aa9de1caf0c4",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "use of uninitialized value 'values'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_consumed.mojo",
+      "source_sha256": "aea0f159b673ecdd7a552905ce9173caa3fc71fe91ecd0d2b879aa9de1caf0c4",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "use of uninitialized value 'values'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_consumed.mojo",
+      "source_sha256": "aea0f159b673ecdd7a552905ce9173caa3fc71fe91ecd0d2b879aa9de1caf0c4",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "use of uninitialized value 'values'"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "source_sha256": "2bb178220b5a36c7cdb0fbde8852861d0c3c61391fb08536bcb5bda2f02a5e08",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "source_sha256": "2bb178220b5a36c7cdb0fbde8852861d0c3c61391fb08536bcb5bda2f02a5e08",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "source_sha256": "2bb178220b5a36c7cdb0fbde8852861d0c3c61391fb08536bcb5bda2f02a5e08",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_scan_map_carry_origin.mojo",
+      "source_sha256": "2bb178220b5a36c7cdb0fbde8852861d0c3c61391fb08536bcb5bda2f02a5e08",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "source_sha256": "4ee5bbd12ee04facbcd4e0d81fe9e63ad4d9d71757b25e351944f25417c58244",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "source_sha256": "4ee5bbd12ee04facbcd4e0d81fe9e63ad4d9d71757b25e351944f25417c58244",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "source_sha256": "4ee5bbd12ee04facbcd4e0d81fe9e63ad4d9d71757b25e351944f25417c58244",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/iteration_expansion_prefix_origin.mojo",
+      "source_sha256": "4ee5bbd12ee04facbcd4e0d81fe9e63ad4d9d71757b25e351944f25417c58244",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/terminal_fold_until_raising_origin.mojo",
+      "source_sha256": "18ce8174c5aca1cabd137a04beb195b93dd98ac4a7ce4b0fe325b16820e15de8",
+      "optimization": 0,
+      "include": "src",
+      "rejection": [
+        "invalid call to 'fold_until': lacking evidence to prove correctness",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/terminal_fold_until_raising_origin.mojo",
+      "source_sha256": "18ce8174c5aca1cabd137a04beb195b93dd98ac4a7ce4b0fe325b16820e15de8",
+      "optimization": 3,
+      "include": "src",
+      "rejection": [
+        "invalid call to 'fold_until': lacking evidence to prove correctness",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/terminal_fold_until_raising_origin.mojo",
+      "source_sha256": "18ce8174c5aca1cabd137a04beb195b93dd98ac4a7ce4b0fe325b16820e15de8",
+      "optimization": 0,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "invalid call to 'fold_until': lacking evidence to prove correctness",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/compile_fail/terminal_fold_until_raising_origin.mojo",
+      "source_sha256": "18ce8174c5aca1cabd137a04beb195b93dd98ac4a7ce4b0fe325b16820e15de8",
+      "optimization": 3,
+      "include": ".cache/consolidation-package-2",
+      "rejection": [
+        "invalid call to 'fold_until': lacking evidence to prove correctness",
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_expansion.mojo",
+      "source_sha256": "57ee9d527f94df7b0628bd1a17c4965f6744f81730dd84c20d41abec9aa8793d",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_scan_map.mojo",
+      "source_sha256": "031e04c2a11c251ce08637348fa28fc4cefa5b71e69668421f4f88c1677a9440",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_captured_scan.mojo",
+      "source_sha256": "6f6a4e4462f05b31d0d1ef1ed5e9d089dbefaef124b92869048c30bfa210f9aa",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/runtime/test_iteration_filtering_captured.mojo",
+      "source_sha256": "5eb4dc44c974224abc0e4f2b1b4c925a75eec762798dca207850e42aee7306df",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_iteration_expansion_ownership.mojo",
+      "source_sha256": "9176bdc7ee4d269aa935fcfacf6f546476da6ac4991343b13e2e47d7e318c7a7",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 0,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 3,
+      "include": ".cache/unmarked",
+      "rejection": null,
+      "passed": true
+    }
+  ],
+  "code": [
+    {
+      "case": "projection",
+      "mode": "before",
+      "binary_sha256": "ae678c37f86570d4bb926d4514416717eac302fe525372abe82dc0514e1f839c",
+      "text_sha256": "02c0f2a2fb16c4a40bd076f932e6267fcce5fe2fb65683dd2949c321acb32d63",
+      "text_bytes": 39785,
+      "file_bytes": 81312
+    },
+    {
+      "case": "projection",
+      "mode": "after",
+      "binary_sha256": "ae678c37f86570d4bb926d4514416717eac302fe525372abe82dc0514e1f839c",
+      "text_sha256": "02c0f2a2fb16c4a40bd076f932e6267fcce5fe2fb65683dd2949c321acb32d63",
+      "text_bytes": 39785,
+      "file_bytes": 81312
+    },
+    {
+      "case": "projection",
+      "mode": "package",
+      "binary_sha256": "ae678c37f86570d4bb926d4514416717eac302fe525372abe82dc0514e1f839c",
+      "text_sha256": "02c0f2a2fb16c4a40bd076f932e6267fcce5fe2fb65683dd2949c321acb32d63",
+      "text_bytes": 39785,
+      "file_bytes": 81312
+    },
+    {
+      "case": "zip",
+      "mode": "before",
+      "binary_sha256": "45c5cdc1194c531ff27176eea2e8127f46c04182bfe2f9b534f67352c3fa8185",
+      "text_sha256": "51ab349c3e6c41783169c8a9df3521b33c481118be56f6708c5f6e65651e9184",
+      "text_bytes": 70393,
+      "file_bytes": 144792
+    },
+    {
+      "case": "zip",
+      "mode": "after",
+      "binary_sha256": "2c19fb2928fdd68fd1b5e6ecbc3b9123f6a57b58da6193c1077c05cd0a4d171e",
+      "text_sha256": "1840b08d691a85bf6f6f7e182f0fc32dd4a19fe9496f8916460afa0efaa3021a",
+      "text_bytes": 70393,
+      "file_bytes": 144792
+    },
+    {
+      "case": "zip",
+      "mode": "package",
+      "binary_sha256": "8cb96fdb7da8b4f735ca2e62882716df87a72d93ca172a34fd27e02f6a2528cd",
+      "text_sha256": "0bef3d8aeffb8d1a02e8954a729b9700e2e45ad85223a7864f88e81940813651",
+      "text_bytes": 70393,
+      "file_bytes": 144792
+    },
+    {
+      "case": "stateful",
+      "mode": "before",
+      "binary_sha256": "4cf1b7ee8a4dbbbd4213b673e1cba843de0d516095eb9fe9a7f4ce1907aac7be",
+      "text_sha256": "0e688ac780a5676f16ad44a822ba5f835aca71b2a5bc292fe9b3f6685658e023",
+      "text_bytes": 77385,
+      "file_bytes": 132560
+    },
+    {
+      "case": "stateful",
+      "mode": "after",
+      "binary_sha256": "4cf1b7ee8a4dbbbd4213b673e1cba843de0d516095eb9fe9a7f4ce1907aac7be",
+      "text_sha256": "0e688ac780a5676f16ad44a822ba5f835aca71b2a5bc292fe9b3f6685658e023",
+      "text_bytes": 77385,
+      "file_bytes": 132560
+    },
+    {
+      "case": "stateful",
+      "mode": "package",
+      "binary_sha256": "4cf1b7ee8a4dbbbd4213b673e1cba843de0d516095eb9fe9a7f4ce1907aac7be",
+      "text_sha256": "0e688ac780a5676f16ad44a822ba5f835aca71b2a5bc292fe9b3f6685658e023",
+      "text_bytes": 77385,
+      "file_bytes": 132560
+    }
+  ],
+  "code_comparison": {
+    "projection": {
+      "functions": 12,
+      "identical_before_after_source": true,
+      "identical_across_source_and_package": 12
+    },
+    "zip": {
+      "functions": 65,
+      "identical_before_after_source": true,
+      "identical_across_source_and_package": 63
+    },
+    "stateful": {
+      "functions": 30,
+      "identical_before_after_source": true,
+      "identical_across_source_and_package": 30
+    }
+  },
+  "zip_package_comparison": {
+    "functions": 65,
+    "all_identical": true
+  },
+  "cold_builds": [
+    {
+      "case": "projection",
+      "mode": "before",
+      "seconds": 8.337218725999946,
+      "peak_rss_bytes": 328650752
+    },
+    {
+      "case": "projection",
+      "mode": "after",
+      "seconds": 7.848524275999921,
+      "peak_rss_bytes": 306053120
+    },
+    {
+      "case": "projection",
+      "mode": "package",
+      "seconds": 7.586917324000069,
+      "peak_rss_bytes": 332976128
+    },
+    {
+      "case": "zip",
+      "mode": "before",
+      "seconds": 10.764985898999953,
+      "peak_rss_bytes": 347979776
+    },
+    {
+      "case": "zip",
+      "mode": "after",
+      "seconds": 10.369065908000039,
+      "peak_rss_bytes": 330506240
+    },
+    {
+      "case": "zip",
+      "mode": "package",
+      "seconds": 10.06248421500004,
+      "peak_rss_bytes": 344784896
+    },
+    {
+      "case": "stateful",
+      "mode": "before",
+      "seconds": 10.669646324000041,
+      "peak_rss_bytes": 329826304
+    },
+    {
+      "case": "stateful",
+      "mode": "after",
+      "seconds": 10.277663837999853,
+      "peak_rss_bytes": 327446528
+    },
+    {
+      "case": "stateful",
+      "mode": "package",
+      "seconds": 9.759677968999995,
+      "peak_rss_bytes": 333422592
+    }
+  ],
+  "timing_protocol": "Five shuffled rounds on core 0 with 1 MiB stack and 1048576 inputs. Zip uses offset 23 and ten rotated inner samples. Projection and stateful clients use nine alternating paired samples.",
+  "timings": [
+    {
+      "case": "projection",
+      "workload": "indexed_dense",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          2071028,
+          2094795,
+          2125787,
+          2465413,
+          2077303
+        ],
+        "before": [
+          2068509,
+          2238273,
+          2164609,
+          2095022,
+          2059761
+        ],
+        "package": [
+          2074038,
+          2093883,
+          2080185,
+          2079349,
+          2075342
+        ]
+      },
+      "median_ns": {
+        "after": 2094795,
+        "before": 2095022,
+        "package": 2079349
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "indexed_dense",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          1185338,
+          1194382,
+          1371105,
+          1354785,
+          1185007
+        ],
+        "before": [
+          1185093,
+          1294627,
+          1225841,
+          1203015,
+          1180547
+        ],
+        "package": [
+          1187761,
+          1192192,
+          1189567,
+          1188275,
+          1189251
+        ]
+      },
+      "median_ns": {
+        "after": 1194382,
+        "before": 1203015,
+        "package": 1189251
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "indexed_even",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          1432640,
+          1452326,
+          1557633,
+          1450126,
+          1500325
+        ],
+        "before": [
+          1426905,
+          1461817,
+          1439658,
+          1449032,
+          1439387
+        ],
+        "package": [
+          1431140,
+          1505104,
+          1542418,
+          1631968,
+          1439665
+        ]
+      },
+      "median_ns": {
+        "after": 1452326,
+        "before": 1439658,
+        "package": 1505104
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "indexed_even",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          1587924,
+          1718452,
+          1922404,
+          1599459,
+          1590512
+        ],
+        "before": [
+          1575062,
+          1615891,
+          1628724,
+          1585722,
+          1587465
+        ],
+        "package": [
+          1583308,
+          1665987,
+          1588603,
+          1751247,
+          1582337
+        ]
+      },
+      "median_ns": {
+        "after": 1599459,
+        "before": 1587465,
+        "package": 1588603
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "indexed_sparse",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          612897,
+          615525,
+          620307,
+          621522,
+          615019
+        ],
+        "before": [
+          620960,
+          617085,
+          630048,
+          620691,
+          620168
+        ],
+        "package": [
+          611896,
+          617118,
+          623375,
+          660234,
+          615398
+        ]
+      },
+      "median_ns": {
+        "after": 615525,
+        "before": 620691,
+        "package": 617118
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "indexed_sparse",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          1104103,
+          1087623,
+          1087796,
+          1094352,
+          1097344
+        ],
+        "before": [
+          1115814,
+          1121432,
+          1109120,
+          1098323,
+          1092892
+        ],
+        "package": [
+          1081624,
+          1096761,
+          1090251,
+          1116471,
+          1086543
+        ]
+      },
+      "median_ns": {
+        "after": 1094352,
+        "before": 1109120,
+        "package": 1090251
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_dense",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          1330600,
+          1342852,
+          1369616,
+          1360116,
+          1363479
+        ],
+        "before": [
+          1341498,
+          1762371,
+          1321085,
+          1352207,
+          1332452
+        ],
+        "package": [
+          1336620,
+          1368789,
+          1345404,
+          1332122,
+          1337015
+        ]
+      },
+      "median_ns": {
+        "after": 1360116,
+        "before": 1341498,
+        "package": 1337015
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_dense",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          1191750,
+          1198229,
+          1210153,
+          1213867,
+          1178502
+        ],
+        "before": [
+          1184583,
+          1608232,
+          1184585,
+          1198162,
+          1191419
+        ],
+        "package": [
+          1196904,
+          1211558,
+          1198026,
+          1195912,
+          1184696
+        ]
+      },
+      "median_ns": {
+        "after": 1198229,
+        "before": 1191419,
+        "package": 1196904
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_even",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          1015804,
+          1046897,
+          1022559,
+          1038970,
+          1027804
+        ],
+        "before": [
+          1015835,
+          1050616,
+          1047021,
+          1032465,
+          1024351
+        ],
+        "package": [
+          1029159,
+          1055860,
+          1013924,
+          1039369,
+          1034992
+        ]
+      },
+      "median_ns": {
+        "after": 1027804,
+        "before": 1032465,
+        "package": 1034992
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_even",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          787690,
+          806313,
+          792744,
+          805976,
+          822623
+        ],
+        "before": [
+          789167,
+          800916,
+          816689,
+          796145,
+          788371
+        ],
+        "package": [
+          810413,
+          837925,
+          790295,
+          809199,
+          798146
+        ]
+      },
+      "median_ns": {
+        "after": 805976,
+        "before": 796145,
+        "package": 809199
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_sparse",
+      "route": "library_ns",
+      "samples_ns": {
+        "after": [
+          880657,
+          895298,
+          874991,
+          877152,
+          924844
+        ],
+        "before": [
+          880090,
+          912299,
+          884921,
+          873894,
+          887085
+        ],
+        "package": [
+          879548,
+          883037,
+          881598,
+          984720,
+          878225
+        ]
+      },
+      "median_ns": {
+        "after": 880657,
+        "before": 884921,
+        "package": 881598
+      }
+    },
+    {
+      "case": "projection",
+      "workload": "map_sparse",
+      "route": "native_ns",
+      "samples_ns": {
+        "after": [
+          804506,
+          795816,
+          799411,
+          795019,
+          825073
+        ],
+        "before": [
+          800883,
+          795502,
+          796544,
+          798974,
+          798050
+        ],
+        "package": [
+          795038,
+          800548,
+          799834,
+          1115085,
+          790514
+        ]
+      },
+      "median_ns": {
+        "after": 799411,
+        "before": 798050,
+        "package": 799834
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "drop_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1274450,
+          1278288,
+          1323669,
+          1276051,
+          1294225
+        ],
+        "after": [
+          1289555,
+          1275429,
+          1279271,
+          1300280,
+          1483601
+        ],
+        "before": [
+          1276345,
+          1290689,
+          1306890,
+          1303178,
+          1282039
+        ]
+      },
+      "median_ns": {
+        "package": 1278288,
+        "after": 1289555,
+        "before": 1290689
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "drop_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1719900,
+          1727676,
+          1734955,
+          1720544,
+          1785702
+        ],
+        "after": [
+          1720225,
+          1722676,
+          1725568,
+          1751979,
+          1965701
+        ],
+        "before": [
+          1720103,
+          1736172,
+          1745435,
+          1751522,
+          1738219
+        ]
+      },
+      "median_ns": {
+        "package": 1727676,
+        "after": 1725568,
+        "before": 1738219
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "drop_while",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1883300,
+          1900336,
+          1865360,
+          1888624,
+          2044462
+        ],
+        "after": [
+          1887553,
+          1915510,
+          2121947,
+          1928326,
+          1921994
+        ],
+        "before": [
+          1892316,
+          2032841,
+          1896444,
+          1888188,
+          1932642
+        ]
+      },
+      "median_ns": {
+        "package": 1888624,
+        "after": 1921994,
+        "before": 1896444
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "drop_while",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1722804,
+          1772577,
+          1720884,
+          1745577,
+          1827640
+        ],
+        "after": [
+          1713878,
+          1735993,
+          1762604,
+          1796107,
+          1721242
+        ],
+        "before": [
+          1728364,
+          1823617,
+          1743870,
+          1725535,
+          1750780
+        ]
+      },
+      "median_ns": {
+        "package": 1745577,
+        "after": 1735993,
+        "before": 1743870
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_each",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1414206,
+          1389040,
+          1420636,
+          1376573,
+          1647951
+        ],
+        "after": [
+          1380069,
+          1391190,
+          1381575,
+          1385911,
+          1385996
+        ],
+        "before": [
+          1378102,
+          1390238,
+          1463320,
+          1384010,
+          1385516
+        ]
+      },
+      "median_ns": {
+        "package": 1414206,
+        "after": 1385911,
+        "before": 1385516
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_each",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1292444,
+          1293859,
+          1430592,
+          1285386,
+          1506785
+        ],
+        "after": [
+          1294036,
+          1293357,
+          1278857,
+          1278272,
+          1302709
+        ],
+        "before": [
+          1303937,
+          1291971,
+          1297513,
+          1280405,
+          1282292
+        ]
+      },
+      "median_ns": {
+        "package": 1293859,
+        "after": 1293357,
+        "before": 1291971
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_free",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1380894,
+          1410914,
+          1391862,
+          1379497,
+          1388228
+        ],
+        "after": [
+          1423706,
+          1380582,
+          1385886,
+          1380169,
+          1618247
+        ],
+        "before": [
+          1400134,
+          1376802,
+          1382264,
+          1395724,
+          1384742
+        ]
+      },
+      "median_ns": {
+        "package": 1388228,
+        "after": 1385886,
+        "before": 1384742
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_free",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1283234,
+          1290139,
+          1291091,
+          1276561,
+          1291568
+        ],
+        "after": [
+          1291890,
+          1282776,
+          1289014,
+          1292346,
+          1353053
+        ],
+        "before": [
+          1284185,
+          1281028,
+          1302894,
+          1292492,
+          1292800
+        ]
+      },
+      "median_ns": {
+        "package": 1290139,
+        "after": 1291890,
+        "before": 1292492
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1526185,
+          1515225,
+          1552673,
+          1520731,
+          1511341
+        ],
+        "after": [
+          1553662,
+          1543807,
+          1542757,
+          1517918,
+          1634690
+        ],
+        "before": [
+          1546847,
+          1568162,
+          1557146,
+          1545488,
+          1532326
+        ]
+      },
+      "median_ns": {
+        "package": 1520731,
+        "after": 1543807,
+        "before": 1546847
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1285449,
+          1284153,
+          1291304,
+          1287202,
+          1289402
+        ],
+        "after": [
+          1289078,
+          1282496,
+          1308239,
+          1289017,
+          1612137
+        ],
+        "before": [
+          1291351,
+          1293590,
+          1303058,
+          1300007,
+          1289775
+        ]
+      },
+      "median_ns": {
+        "package": 1287202,
+        "after": 1289078,
+        "before": 1293590
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_search",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1517900,
+          1527811,
+          1599303,
+          1508669,
+          2001543
+        ],
+        "after": [
+          1515585,
+          1599762,
+          1557022,
+          1562178,
+          1545142
+        ],
+        "before": [
+          1569953,
+          1563097,
+          1559946,
+          1582078,
+          1517814
+        ]
+      },
+      "median_ns": {
+        "package": 1527811,
+        "after": 1557022,
+        "before": 1563097
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "output_search",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1236102,
+          1234402,
+          1245024,
+          1227891,
+          1877913
+        ],
+        "after": [
+          1230810,
+          1303902,
+          1249609,
+          1237315,
+          1234128
+        ],
+        "before": [
+          1249375,
+          1244009,
+          1393458,
+          1287940,
+          1228135
+        ]
+      },
+      "median_ns": {
+        "package": 1236102,
+        "after": 1237315,
+        "before": 1249375
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "scan_left",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          667225,
+          722485,
+          661305,
+          668954,
+          667451
+        ],
+        "after": [
+          663193,
+          660950,
+          674907,
+          667425,
+          662418
+        ],
+        "before": [
+          659627,
+          664643,
+          673710,
+          671569,
+          662211
+        ]
+      },
+      "median_ns": {
+        "package": 667451,
+        "after": 663193,
+        "before": 664643
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "scan_left",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          667805,
+          716776,
+          660978,
+          670010,
+          664565
+        ],
+        "after": [
+          658167,
+          663293,
+          679707,
+          679622,
+          663389
+        ],
+        "before": [
+          660564,
+          669173,
+          726115,
+          663551,
+          666438
+        ]
+      },
+      "median_ns": {
+        "package": 667805,
+        "after": 663389,
+        "before": 666438
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "scan_map",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1376757,
+          1400627,
+          1378500,
+          1383484,
+          1554546
+        ],
+        "after": [
+          1495061,
+          1389810,
+          1434421,
+          1392960,
+          1374315
+        ],
+        "before": [
+          1388079,
+          1404398,
+          1411929,
+          1383102,
+          1396743
+        ]
+      },
+      "median_ns": {
+        "package": 1383484,
+        "after": 1392960,
+        "before": 1396743
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "scan_map",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1283059,
+          1309342,
+          1282707,
+          1289406,
+          1316599
+        ],
+        "after": [
+          1333467,
+          1306365,
+          1310694,
+          1299281,
+          1283475
+        ],
+        "before": [
+          1275494,
+          1383389,
+          1312655,
+          1291496,
+          1296406
+        ]
+      },
+      "median_ns": {
+        "package": 1289406,
+        "after": 1306365,
+        "before": 1296406
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "shifted_output_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1557895,
+          1583432,
+          1720482,
+          1570822,
+          1558215
+        ],
+        "after": [
+          1564038,
+          1583046,
+          1572023,
+          1554193,
+          1560153
+        ],
+        "before": [
+          1635907,
+          1605814,
+          1582449,
+          1563008,
+          1564258
+        ]
+      },
+      "median_ns": {
+        "package": 1570822,
+        "after": 1564038,
+        "before": 1582449
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "shifted_output_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1381550,
+          1389816,
+          1386005,
+          1387423,
+          1382348
+        ],
+        "after": [
+          1389793,
+          1384017,
+          1430659,
+          1382727,
+          1379959
+        ],
+        "before": [
+          1446140,
+          1538398,
+          1400219,
+          1410611,
+          1382244
+        ]
+      },
+      "median_ns": {
+        "package": 1386005,
+        "after": 1384017,
+        "before": 1410611
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "shifted_snapshot_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1387292,
+          1463510,
+          1382439,
+          1378934,
+          1384869
+        ],
+        "after": [
+          1634359,
+          1388521,
+          1392040,
+          1383327,
+          1456925
+        ],
+        "before": [
+          1407745,
+          1382732,
+          1399644,
+          1391305,
+          1375552
+        ]
+      },
+      "median_ns": {
+        "package": 1384869,
+        "after": 1392040,
+        "before": 1391305
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "shifted_snapshot_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          756128,
+          779450,
+          756459,
+          765877,
+          755933
+        ],
+        "after": [
+          765616,
+          756411,
+          756623,
+          759960,
+          770882
+        ],
+        "before": [
+          761436,
+          752843,
+          755792,
+          754582,
+          753116
+        ]
+      },
+      "median_ns": {
+        "package": 756459,
+        "after": 759960,
+        "before": 754582
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_each",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          801804,
+          793489,
+          808675,
+          792209,
+          790438
+        ],
+        "after": [
+          792235,
+          792007,
+          801055,
+          791523,
+          800049
+        ],
+        "before": [
+          796335,
+          810957,
+          889855,
+          796289,
+          794678
+        ]
+      },
+      "median_ns": {
+        "package": 793489,
+        "after": 792235,
+        "before": 796335
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_each",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          665896,
+          669341,
+          677198,
+          659846,
+          671057
+        ],
+        "after": [
+          696100,
+          657136,
+          658865,
+          660823,
+          670296
+        ],
+        "before": [
+          666418,
+          739704,
+          717115,
+          660390,
+          661699
+        ]
+      },
+      "median_ns": {
+        "package": 669341,
+        "after": 660823,
+        "before": 666418
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_first",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          661317,
+          670440,
+          664765,
+          665476,
+          683129
+        ],
+        "after": [
+          662917,
+          661232,
+          664039,
+          662630,
+          662608
+        ],
+        "before": [
+          667526,
+          667258,
+          668598,
+          663740,
+          664695
+        ]
+      },
+      "median_ns": {
+        "package": 665476,
+        "after": 662630,
+        "before": 667258
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_first",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          662909,
+          668928,
+          676146,
+          662725,
+          665792
+        ],
+        "after": [
+          660075,
+          664251,
+          676450,
+          664199,
+          665814
+        ],
+        "before": [
+          717830,
+          667588,
+          673507,
+          667577,
+          662756
+        ]
+      },
+      "median_ns": {
+        "package": 665792,
+        "after": 664251,
+        "before": 667588
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_free",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          662921,
+          663478,
+          669662,
+          657372,
+          661592
+        ],
+        "after": [
+          670745,
+          656455,
+          670576,
+          657941,
+          672603
+        ],
+        "before": [
+          669190,
+          660253,
+          678668,
+          665247,
+          657550
+        ]
+      },
+      "median_ns": {
+        "package": 662921,
+        "after": 670576,
+        "before": 665247
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_free",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          671455,
+          663767,
+          668213,
+          660241,
+          667455
+        ],
+        "after": [
+          665949,
+          659192,
+          665742,
+          656492,
+          680645
+        ],
+        "before": [
+          662838,
+          656436,
+          662975,
+          662142,
+          658232
+        ]
+      },
+      "median_ns": {
+        "package": 667455,
+        "after": 665742,
+        "before": 662142
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1583861,
+          1593007,
+          1585131,
+          1580080,
+          1596102
+        ],
+        "after": [
+          1594493,
+          1578648,
+          1633402,
+          1595078,
+          1825261
+        ],
+        "before": [
+          1580178,
+          1641923,
+          1611471,
+          1609402,
+          1589116
+        ]
+      },
+      "median_ns": {
+        "package": 1585131,
+        "after": 1595078,
+        "before": 1609402
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "snapshot_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          661987,
+          669892,
+          666763,
+          659857,
+          663625
+        ],
+        "after": [
+          661781,
+          660023,
+          672996,
+          662078,
+          676813
+        ],
+        "before": [
+          666588,
+          667310,
+          680875,
+          665962,
+          664860
+        ]
+      },
+      "median_ns": {
+        "package": 663625,
+        "after": 662078,
+        "before": 666588
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1286905,
+          1318836,
+          1292492,
+          1284380,
+          1424602
+        ],
+        "after": [
+          1292359,
+          1287356,
+          1299341,
+          1288117,
+          1298450
+        ],
+        "before": [
+          1295927,
+          1291046,
+          1282641,
+          1329334,
+          1289445
+        ]
+      },
+      "median_ns": {
+        "package": 1292492,
+        "after": 1292359,
+        "before": 1291046
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1993906,
+          2039952,
+          2035612,
+          1970598,
+          2053167
+        ],
+        "after": [
+          1982533,
+          1999864,
+          2019328,
+          1996360,
+          2109042
+        ],
+        "before": [
+          2011289,
+          1993115,
+          1988472,
+          2004779,
+          1975966
+        ]
+      },
+      "median_ns": {
+        "package": 2035612,
+        "after": 1999864,
+        "before": 1993115
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_search",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1351745,
+          1292778,
+          1289987,
+          1277905,
+          1300084
+        ],
+        "after": [
+          1298899,
+          1292837,
+          1295375,
+          1849585,
+          1303430
+        ],
+        "before": [
+          1287764,
+          1301952,
+          1301620,
+          1304470,
+          1291555
+        ]
+      },
+      "median_ns": {
+        "package": 1292778,
+        "after": 1298899,
+        "before": 1301620
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_search",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1283582,
+          1295494,
+          1294464,
+          1286465,
+          1288799
+        ],
+        "after": [
+          1298378,
+          1296145,
+          1298878,
+          2096420,
+          1330508
+        ],
+        "before": [
+          1291078,
+          1303708,
+          1307299,
+          1290462,
+          1293113
+        ]
+      },
+      "median_ns": {
+        "package": 1288799,
+        "after": 1298878,
+        "before": 1293113
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_sum",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          2017789,
+          1981180,
+          1979539,
+          1986837,
+          2061239
+        ],
+        "after": [
+          1984822,
+          2070085,
+          1990102,
+          2076301,
+          1986790
+        ],
+        "before": [
+          1982232,
+          2042595,
+          1980162,
+          2025521,
+          1973254
+        ]
+      },
+      "median_ns": {
+        "package": 1986837,
+        "after": 1990102,
+        "before": 1982232
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "sparse_sum",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          2001578,
+          1976895,
+          1978864,
+          2000050,
+          2013275
+        ],
+        "after": [
+          1996541,
+          2162103,
+          1974389,
+          2021369,
+          2014184
+        ],
+        "before": [
+          2017602,
+          2001029,
+          1997362,
+          2181737,
+          1980200
+        ]
+      },
+      "median_ns": {
+        "package": 2000050,
+        "after": 2014184,
+        "before": 2001029
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "take_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          577605,
+          571916,
+          578749,
+          575741,
+          579947
+        ],
+        "after": [
+          580077,
+          589752,
+          580050,
+          560322,
+          577512
+        ],
+        "before": [
+          569933,
+          586035,
+          587029,
+          596558,
+          571861
+        ]
+      },
+      "median_ns": {
+        "package": 577605,
+        "after": 580050,
+        "before": 586035
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "take_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          856406,
+          838708,
+          859403,
+          832560,
+          847298
+        ],
+        "after": [
+          836540,
+          805724,
+          864347,
+          829922,
+          854110
+        ],
+        "before": [
+          835135,
+          860587,
+          856022,
+          862841,
+          848044
+        ]
+      },
+      "median_ns": {
+        "package": 847298,
+        "after": 836540,
+        "before": 856022
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "take_while",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          725450,
+          737718,
+          745508,
+          737941,
+          780222
+        ],
+        "after": [
+          742711,
+          741119,
+          756226,
+          729720,
+          751058
+        ],
+        "before": [
+          730900,
+          766363,
+          771309,
+          767562,
+          749164
+        ]
+      },
+      "median_ns": {
+        "package": 737941,
+        "after": 742711,
+        "before": 766363
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "take_while",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          838204,
+          817552,
+          839120,
+          790808,
+          865478
+        ],
+        "after": [
+          843646,
+          807427,
+          860274,
+          881772,
+          848417
+        ],
+        "before": [
+          834927,
+          888225,
+          872731,
+          922958,
+          871589
+        ]
+      },
+      "median_ns": {
+        "package": 838204,
+        "after": 848417,
+        "before": 872731
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "unfiltered_pulls",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          789590,
+          797935,
+          795101,
+          792003,
+          816398
+        ],
+        "after": [
+          808054,
+          807689,
+          803079,
+          794034,
+          790750
+        ],
+        "before": [
+          841076,
+          796291,
+          806685,
+          804649,
+          799373
+        ]
+      },
+      "median_ns": {
+        "package": 795101,
+        "after": 803079,
+        "before": 804649
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "unfiltered_pulls",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1182824,
+          1192973,
+          1202185,
+          1190748,
+          1312142
+        ],
+        "after": [
+          1194398,
+          1187477,
+          1208937,
+          1178415,
+          1207578
+        ],
+        "before": [
+          1265161,
+          1255118,
+          1205383,
+          1211983,
+          1192062
+        ]
+      },
+      "median_ns": {
+        "package": 1192973,
+        "after": 1194398,
+        "before": 1211983
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "window",
+      "route": "library_ns",
+      "samples_ns": {
+        "package": [
+          1007915,
+          1040668,
+          1102958,
+          1010580,
+          1113396
+        ],
+        "after": [
+          1034838,
+          1012153,
+          1031846,
+          1012834,
+          1070126
+        ],
+        "before": [
+          1011990,
+          1013616,
+          1066999,
+          1021990,
+          1017099
+        ]
+      },
+      "median_ns": {
+        "package": 1040668,
+        "after": 1031846,
+        "before": 1017099
+      }
+    },
+    {
+      "case": "stateful",
+      "workload": "window",
+      "route": "native_ns",
+      "samples_ns": {
+        "package": [
+          1236275,
+          1247072,
+          1278719,
+          1238750,
+          1447343
+        ],
+        "after": [
+          1264410,
+          1242025,
+          1250369,
+          1281559,
+          1261249
+        ],
+        "before": [
+          1247245,
+          1243931,
+          1311926,
+          1280825,
+          1257328
+        ]
+      },
+      "median_ns": {
+        "package": 1247072,
+        "after": 1261249,
+        "before": 1257328
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "always",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          893445,
+          888610,
+          890519,
+          895479,
+          892427
+        ],
+        "after": [
+          928517,
+          888153,
+          897182,
+          896182,
+          895739
+        ],
+        "package": [
+          885273,
+          886112,
+          899559,
+          897423,
+          894851
+        ]
+      },
+      "median_ns": {
+        "before": 892427,
+        "after": 896182,
+        "package": 894851
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "always",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1236307,
+          1205628,
+          1218042,
+          1236489,
+          1195243
+        ],
+        "after": [
+          1203109,
+          1206223,
+          1205045,
+          1234024,
+          1198180
+        ],
+        "package": [
+          1195428,
+          1193754,
+          1203109,
+          1207712,
+          1200303
+        ]
+      },
+      "median_ns": {
+        "before": 1218042,
+        "after": 1205045,
+        "package": 1200303
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "always",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1197824,
+          1209046,
+          1216198,
+          1250938,
+          1195711
+        ],
+        "after": [
+          1217378,
+          1208838,
+          1262349,
+          1247096,
+          1207406
+        ],
+        "package": [
+          1205098,
+          1193016,
+          1199847,
+          1207012,
+          1196409
+        ]
+      },
+      "median_ns": {
+        "before": 1209046,
+        "after": 1217378,
+        "package": 1199847
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "always",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          12120170,
+          12169009,
+          12107130,
+          12203076,
+          11762950
+        ],
+        "after": [
+          12481145,
+          11851380,
+          11973045,
+          12552690,
+          11975861
+        ],
+        "package": [
+          11996729,
+          11660735,
+          11766129,
+          11716487,
+          11729861
+        ]
+      },
+      "median_ns": {
+        "before": 12120170,
+        "after": 11975861,
+        "package": 11729861
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "always",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1230287,
+          1208995,
+          1202815,
+          1214722,
+          1198942
+        ],
+        "after": [
+          1205822,
+          1211619,
+          1266093,
+          1206335,
+          1200603
+        ],
+        "package": [
+          1201771,
+          1204364,
+          1202702,
+          1194823,
+          1195130
+        ]
+      },
+      "median_ns": {
+        "before": 1208995,
+        "after": 1206335,
+        "package": 1201771
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "captured",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          643551,
+          648508,
+          649114,
+          714619,
+          650457
+        ],
+        "after": [
+          644329,
+          646513,
+          653785,
+          669232,
+          647594
+        ],
+        "package": [
+          651116,
+          648981,
+          658269,
+          648662,
+          652598
+        ]
+      },
+      "median_ns": {
+        "before": 649114,
+        "after": 647594,
+        "package": 651116
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "captured",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          890180,
+          893747,
+          898050,
+          930848,
+          889513
+        ],
+        "after": [
+          885929,
+          896001,
+          905678,
+          906046,
+          894497
+        ],
+        "package": [
+          898402,
+          890689,
+          898281,
+          891130,
+          908055
+        ]
+      },
+      "median_ns": {
+        "before": 893747,
+        "after": 896001,
+        "package": 898281
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "captured",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          895710,
+          903061,
+          911258,
+          936280,
+          899470
+        ],
+        "after": [
+          907552,
+          896065,
+          956867,
+          966214,
+          892305
+        ],
+        "package": [
+          919001,
+          893033,
+          905145,
+          902817,
+          903026
+        ]
+      },
+      "median_ns": {
+        "before": 903061,
+        "after": 907552,
+        "package": 903026
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "captured",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          929458,
+          936471,
+          934237,
+          981227,
+          931067
+        ],
+        "after": [
+          939988,
+          926934,
+          946517,
+          1080196,
+          928413
+        ],
+        "package": [
+          950921,
+          924287,
+          939868,
+          928298,
+          963921
+        ]
+      },
+      "median_ns": {
+        "before": 934237,
+        "after": 939988,
+        "package": 939868
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "captured",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          896087,
+          902944,
+          907426,
+          944900,
+          893892
+        ],
+        "after": [
+          900932,
+          894168,
+          917310,
+          1044444,
+          890956
+        ],
+        "package": [
+          910369,
+          897422,
+          897847,
+          898226,
+          934136
+        ]
+      },
+      "median_ns": {
+        "before": 902944,
+        "after": 900932,
+        "package": 898226
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_dense",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          2563187,
+          2643944,
+          2555985,
+          2605775,
+          2529479
+        ],
+        "after": [
+          2559244,
+          2566732,
+          2517397,
+          2605729,
+          2557080
+        ],
+        "package": [
+          2622159,
+          2596947,
+          2589355,
+          2602552,
+          2547979
+        ]
+      },
+      "median_ns": {
+        "before": 2563187,
+        "after": 2559244,
+        "package": 2596947
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_dense",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          2441194,
+          2469159,
+          2475315,
+          2514849,
+          2426515
+        ],
+        "after": [
+          2468521,
+          2598401,
+          2453078,
+          2618021,
+          2480156
+        ],
+        "package": [
+          2598091,
+          2465459,
+          2469874,
+          2505279,
+          2469005
+        ]
+      },
+      "median_ns": {
+        "before": 2469159,
+        "after": 2480156,
+        "package": 2469874
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_dense",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          2509610,
+          2502853,
+          2491976,
+          2654352,
+          2484798
+        ],
+        "after": [
+          2503055,
+          2535042,
+          2479132,
+          2682399,
+          2517979
+        ],
+        "package": [
+          2525239,
+          2512378,
+          2516313,
+          2513310,
+          2548195
+        ]
+      },
+      "median_ns": {
+        "before": 2502853,
+        "after": 2517979,
+        "package": 2516313
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_dense",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          10457676,
+          10532618,
+          10332748,
+          10682806,
+          10274230
+        ],
+        "after": [
+          10496306,
+          10622839,
+          10388120,
+          10952272,
+          10602375
+        ],
+        "package": [
+          10851350,
+          10407886,
+          10408365,
+          10426321,
+          10469453
+        ]
+      },
+      "median_ns": {
+        "before": 10457676,
+        "after": 10602375,
+        "package": 10426321
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_dense",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          2488738,
+          2510270,
+          2483215,
+          2653415,
+          2475409
+        ],
+        "after": [
+          2490159,
+          2540991,
+          2482817,
+          2529044,
+          2538760
+        ],
+        "package": [
+          2501714,
+          2479789,
+          2586981,
+          2480852,
+          2489712
+        ]
+      },
+      "median_ns": {
+        "before": 2488738,
+        "after": 2529044,
+        "package": 2489712
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_sparse",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          655025,
+          660082,
+          652467,
+          662371,
+          653298
+        ],
+        "after": [
+          656409,
+          657380,
+          677686,
+          696718,
+          665334
+        ],
+        "package": [
+          655757,
+          663192,
+          756541,
+          693246,
+          669044
+        ]
+      },
+      "median_ns": {
+        "before": 655025,
+        "after": 665334,
+        "package": 669044
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_sparse",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          894009,
+          885968,
+          899974,
+          888351,
+          886910
+        ],
+        "after": [
+          886676,
+          890981,
+          907868,
+          903568,
+          888498
+        ],
+        "package": [
+          898859,
+          896769,
+          908872,
+          906780,
+          921212
+        ]
+      },
+      "median_ns": {
+        "before": 888351,
+        "after": 890981,
+        "package": 906780
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_sparse",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          898109,
+          889051,
+          902162,
+          892872,
+          885908
+        ],
+        "after": [
+          888053,
+          892440,
+          996733,
+          1024088,
+          900667
+        ],
+        "package": [
+          900565,
+          905819,
+          921450,
+          953890,
+          908048
+        ]
+      },
+      "median_ns": {
+        "before": 892872,
+        "after": 900667,
+        "package": 908048
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_sparse",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          2252117,
+          2237724,
+          2229037,
+          2240758,
+          2228636
+        ],
+        "after": [
+          2222248,
+          2234764,
+          2321250,
+          2327292,
+          2229513
+        ],
+        "package": [
+          2302965,
+          2241333,
+          2353878,
+          2463757,
+          2442963
+        ]
+      },
+      "median_ns": {
+        "before": 2237724,
+        "after": 2234764,
+        "package": 2353878
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "dense_sparse",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          920461,
+          889694,
+          886651,
+          893504,
+          890890
+        ],
+        "after": [
+          885797,
+          886480,
+          917690,
+          1022768,
+          889702
+        ],
+        "package": [
+          897281,
+          911337,
+          998246,
+          965193,
+          909090
+        ]
+      },
+      "median_ns": {
+        "before": 890890,
+        "after": 889702,
+        "package": 911337
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "half_half",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          2497600,
+          2423688,
+          2322240,
+          2347181,
+          2340753
+        ],
+        "after": [
+          2384320,
+          2527988,
+          2346351,
+          2520432,
+          2369682
+        ],
+        "package": [
+          2433633,
+          2345541,
+          2438430,
+          2505784,
+          2348927
+        ]
+      },
+      "median_ns": {
+        "before": 2347181,
+        "after": 2384320,
+        "package": 2433633
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "half_half",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          2111914,
+          2103982,
+          2081354,
+          2103112,
+          2095523
+        ],
+        "after": [
+          2106224,
+          2229480,
+          2087318,
+          2203631,
+          2108948
+        ],
+        "package": [
+          2095497,
+          2276872,
+          2098084,
+          2574684,
+          2096689
+        ]
+      },
+      "median_ns": {
+        "before": 2103112,
+        "after": 2108948,
+        "package": 2098084
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "half_half",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          2284230,
+          2210572,
+          2213052,
+          2209480,
+          2243056
+        ],
+        "after": [
+          2212264,
+          2392502,
+          2227118,
+          2514791,
+          2206975
+        ],
+        "package": [
+          2214368,
+          2219295,
+          2259858,
+          2413317,
+          2240312
+        ]
+      },
+      "median_ns": {
+        "before": 2213052,
+        "after": 2227118,
+        "package": 2240312
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "half_half",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          8884375,
+          8540151,
+          8478337,
+          8513155,
+          8728521
+        ],
+        "after": [
+          8505940,
+          9051377,
+          8656727,
+          9482967,
+          8624795
+        ],
+        "package": [
+          8588945,
+          8804889,
+          8802953,
+          9225439,
+          8552322
+        ]
+      },
+      "median_ns": {
+        "before": 8540151,
+        "after": 8656727,
+        "package": 8802953
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "half_half",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          2302637,
+          2210228,
+          2233345,
+          2209910,
+          2217749
+        ],
+        "after": [
+          2231964,
+          2318560,
+          2232974,
+          2540924,
+          2219580
+        ],
+        "package": [
+          2260567,
+          2224121,
+          2250007,
+          2342553,
+          2214544
+        ]
+      },
+      "median_ns": {
+        "before": 2217749,
+        "after": 2232974,
+        "package": 2250007
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "left_only",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          1082082,
+          1083223,
+          1112980,
+          1200334,
+          1099168
+        ],
+        "after": [
+          1148981,
+          1085886,
+          1103436,
+          1118905,
+          1078797
+        ],
+        "package": [
+          1079160,
+          1079690,
+          1081517,
+          1078280,
+          1080292
+        ]
+      },
+      "median_ns": {
+        "before": 1099168,
+        "after": 1103436,
+        "package": 1079690
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "left_only",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          618645,
+          630903,
+          658742,
+          692925,
+          648431
+        ],
+        "after": [
+          683096,
+          615576,
+          627627,
+          633133,
+          618128
+        ],
+        "package": [
+          620248,
+          631236,
+          616394,
+          623212,
+          618636
+        ]
+      },
+      "median_ns": {
+        "before": 648431,
+        "after": 627627,
+        "package": 620248
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "left_only",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          616887,
+          621874,
+          647558,
+          636007,
+          613162
+        ],
+        "after": [
+          652301,
+          609065,
+          623705,
+          612539,
+          611420
+        ],
+        "package": [
+          608882,
+          611222,
+          606536,
+          612040,
+          618705
+        ]
+      },
+      "median_ns": {
+        "before": 621874,
+        "after": 612539,
+        "package": 611222
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "left_only",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          954789,
+          906323,
+          920115,
+          967144,
+          905110
+        ],
+        "after": [
+          919675,
+          899767,
+          900002,
+          922610,
+          913815
+        ],
+        "package": [
+          904570,
+          903930,
+          897144,
+          899888,
+          899978
+        ]
+      },
+      "median_ns": {
+        "before": 920115,
+        "after": 913815,
+        "package": 899978
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "left_only",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          619064,
+          608553,
+          668781,
+          629282,
+          612890
+        ],
+        "after": [
+          624509,
+          612224,
+          618647,
+          622470,
+          607094
+        ],
+        "package": [
+          603321,
+          608412,
+          615346,
+          612974,
+          601558
+        ]
+      },
+      "median_ns": {
+        "before": 619064,
+        "after": 618647,
+        "package": 608412
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          2031115,
+          2111620,
+          2010423,
+          2100626,
+          2080675
+        ],
+        "after": [
+          2079685,
+          2633850,
+          2218567,
+          2197111,
+          2024464
+        ],
+        "package": [
+          2561445,
+          2039359,
+          2072775,
+          2047162,
+          2037360
+        ]
+      },
+      "median_ns": {
+        "before": 2080675,
+        "after": 2197111,
+        "package": 2047162
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1656211,
+          1658515,
+          1663501,
+          1966942,
+          1702392
+        ],
+        "after": [
+          1688278,
+          2116044,
+          1908676,
+          1711685,
+          1657626
+        ],
+        "package": [
+          2171732,
+          1649399,
+          1709526,
+          1677638,
+          1699466
+        ]
+      },
+      "median_ns": {
+        "before": 1663501,
+        "after": 1711685,
+        "package": 1699466
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1674069,
+          1664564,
+          1645269,
+          1691310,
+          1707642
+        ],
+        "after": [
+          1656013,
+          2066101,
+          2036704,
+          1662694,
+          1700990
+        ],
+        "package": [
+          1850417,
+          1646587,
+          1695384,
+          1720852,
+          1690670
+        ]
+      },
+      "median_ns": {
+        "before": 1674069,
+        "after": 1700990,
+        "package": 1695384
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          2923328,
+          2905706,
+          2920256,
+          2969365,
+          2936251
+        ],
+        "after": [
+          2895987,
+          3632297,
+          3380925,
+          2983601,
+          2855874
+        ],
+        "package": [
+          3331755,
+          2883323,
+          2993067,
+          2892562,
+          2904226
+        ]
+      },
+      "median_ns": {
+        "before": 2923328,
+        "after": 2983601,
+        "package": 2904226
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1675753,
+          1691528,
+          1658113,
+          1748950,
+          1728609
+        ],
+        "after": [
+          1678869,
+          1897963,
+          1946863,
+          1664835,
+          1676523
+        ],
+        "package": [
+          1829331,
+          1693110,
+          1707648,
+          1704780,
+          1697833
+        ]
+      },
+      "median_ns": {
+        "before": 1691528,
+        "after": 1678869,
+        "package": 1704780
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_captured",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          1856580,
+          2039995,
+          1829138,
+          1963659,
+          1935555
+        ],
+        "after": [
+          1856400,
+          1886751,
+          1943723,
+          1909669,
+          1920557
+        ],
+        "package": [
+          1890990,
+          1867335,
+          1957391,
+          1936359,
+          1933153
+        ]
+      },
+      "median_ns": {
+        "before": 1935555,
+        "after": 1909669,
+        "package": 1933153
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_captured",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1610612,
+          1793271,
+          1577443,
+          1844020,
+          1662535
+        ],
+        "after": [
+          1597984,
+          1614052,
+          1733781,
+          1674222,
+          1621110
+        ],
+        "package": [
+          1642232,
+          1608548,
+          1732602,
+          1678679,
+          1647513
+        ]
+      },
+      "median_ns": {
+        "before": 1662535,
+        "after": 1621110,
+        "package": 1647513
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_captured",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1575847,
+          1785772,
+          1589492,
+          1712369,
+          1667625
+        ],
+        "after": [
+          1603936,
+          1648756,
+          1682412,
+          1660864,
+          1591518
+        ],
+        "package": [
+          1646094,
+          1557366,
+          1702081,
+          1631729,
+          1637211
+        ]
+      },
+      "median_ns": {
+        "before": 1667625,
+        "after": 1648756,
+        "package": 1637211
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_captured",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          2549680,
+          2856243,
+          2501159,
+          2557930,
+          2560286
+        ],
+        "after": [
+          2513212,
+          2527049,
+          2663896,
+          2688099,
+          2539682
+        ],
+        "package": [
+          2646789,
+          2518217,
+          2597313,
+          2567213,
+          2546329
+        ]
+      },
+      "median_ns": {
+        "before": 2557930,
+        "after": 2539682,
+        "package": 2567213
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_captured",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1636080,
+          1809910,
+          1618323,
+          1675238,
+          1657825
+        ],
+        "after": [
+          1579171,
+          1638596,
+          1753938,
+          1659109,
+          1623868
+        ],
+        "package": [
+          1627422,
+          1562279,
+          1706218,
+          1615268,
+          1638430
+        ]
+      },
+      "median_ns": {
+        "before": 1657825,
+        "after": 1638596,
+        "package": 1627422
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_reversed",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          2457513,
+          2526637,
+          2405917,
+          2595479,
+          2489790
+        ],
+        "after": [
+          2480336,
+          2433420,
+          2574259,
+          2413152,
+          2425264
+        ],
+        "package": [
+          2412611,
+          2447827,
+          2456740,
+          2548127,
+          2527786
+        ]
+      },
+      "median_ns": {
+        "before": 2489790,
+        "after": 2433420,
+        "package": 2456740
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_reversed",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1695110,
+          1760358,
+          1678330,
+          1762385,
+          1729447
+        ],
+        "after": [
+          1688536,
+          1665887,
+          1731300,
+          1679522,
+          1675411
+        ],
+        "package": [
+          1684848,
+          1723464,
+          1689783,
+          1844847,
+          1739469
+        ]
+      },
+      "median_ns": {
+        "before": 1729447,
+        "after": 1679522,
+        "package": 1723464
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_reversed",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1718957,
+          1845847,
+          1661025,
+          1822948,
+          1721716
+        ],
+        "after": [
+          1714535,
+          1703983,
+          1779340,
+          1701603,
+          1708290
+        ],
+        "package": [
+          1682288,
+          1705451,
+          1695936,
+          1915146,
+          1788586
+        ]
+      },
+      "median_ns": {
+        "before": 1721716,
+        "after": 1708290,
+        "package": 1705451
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_reversed",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          3344060,
+          3361677,
+          3295458,
+          3362518,
+          3290253
+        ],
+        "after": [
+          3304062,
+          3322049,
+          3361758,
+          3335521,
+          3274700
+        ],
+        "package": [
+          3330515,
+          3416238,
+          3335396,
+          3313135,
+          3328018
+        ]
+      },
+      "median_ns": {
+        "before": 3344060,
+        "after": 3322049,
+        "package": 3330515
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "lists_reversed",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1712136,
+          1762585,
+          1700278,
+          1775235,
+          1733984
+        ],
+        "after": [
+          1742446,
+          1723045,
+          1809265,
+          1736268,
+          1704053
+        ],
+        "package": [
+          1724450,
+          1687050,
+          1697355,
+          1727072,
+          1722868
+        ]
+      },
+      "median_ns": {
+        "before": 1733984,
+        "after": 1736268,
+        "package": 1722868
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "plain",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          897201,
+          1003703,
+          908604,
+          889224,
+          901767
+        ],
+        "after": [
+          891218,
+          890197,
+          912236,
+          901390,
+          895493
+        ],
+        "package": [
+          889530,
+          890826,
+          921281,
+          894771,
+          896385
+        ]
+      },
+      "median_ns": {
+        "before": 901767,
+        "after": 895493,
+        "package": 894771
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "plain",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1141951,
+          1260033,
+          1149596,
+          1131650,
+          1133217
+        ],
+        "after": [
+          1132336,
+          1141926,
+          1147016,
+          1136003,
+          1160354
+        ],
+        "package": [
+          1145160,
+          1130494,
+          1145560,
+          1130311,
+          1144577
+        ]
+      },
+      "median_ns": {
+        "before": 1141951,
+        "after": 1141926,
+        "package": 1144577
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "plain",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          999098,
+          1072053,
+          1025348,
+          1000168,
+          994494
+        ],
+        "after": [
+          992325,
+          988139,
+          1010914,
+          993935,
+          1006644
+        ],
+        "package": [
+          993537,
+          993898,
+          996289,
+          999462,
+          995100
+        ]
+      },
+      "median_ns": {
+        "before": 1000168,
+        "after": 993935,
+        "package": 995100
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "plain",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          2002109,
+          2139376,
+          2081860,
+          2071155,
+          1978466
+        ],
+        "after": [
+          1999440,
+          2027955,
+          2031514,
+          2114609,
+          2080335
+        ],
+        "package": [
+          1989502,
+          2008351,
+          1990140,
+          1990127,
+          1995710
+        ]
+      },
+      "median_ns": {
+        "before": 2071155,
+        "after": 2031514,
+        "package": 1990140
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "plain",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          992309,
+          1048698,
+          1006161,
+          1002209,
+          1003285
+        ],
+        "after": [
+          995194,
+          993586,
+          996236,
+          1027655,
+          1007586
+        ],
+        "package": [
+          992683,
+          992410,
+          990703,
+          999667,
+          999547
+        ]
+      },
+      "median_ns": {
+        "before": 1003285,
+        "after": 996236,
+        "package": 992683
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "right_only",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          634084,
+          624636,
+          638732,
+          677049,
+          623291
+        ],
+        "after": [
+          626527,
+          623045,
+          631433,
+          623580,
+          628396
+        ],
+        "package": [
+          632010,
+          621580,
+          631266,
+          619918,
+          625110
+        ]
+      },
+      "median_ns": {
+        "before": 634084,
+        "after": 626527,
+        "package": 625110
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "right_only",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          617717,
+          603703,
+          607882,
+          639078,
+          614225
+        ],
+        "after": [
+          607957,
+          607943,
+          614491,
+          607019,
+          610285
+        ],
+        "package": [
+          617466,
+          622089,
+          610976,
+          603108,
+          605323
+        ]
+      },
+      "median_ns": {
+        "before": 614225,
+        "after": 607957,
+        "package": 610976
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "right_only",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          887945,
+          919917,
+          948558,
+          1027325,
+          926838
+        ],
+        "after": [
+          900084,
+          875379,
+          946333,
+          893126,
+          891659
+        ],
+        "package": [
+          962660,
+          883747,
+          876802,
+          867532,
+          867712
+        ]
+      },
+      "median_ns": {
+        "before": 926838,
+        "after": 893126,
+        "package": 876802
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "right_only",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          659108,
+          652004,
+          669537,
+          686166,
+          653584
+        ],
+        "after": [
+          662259,
+          655423,
+          675368,
+          657127,
+          653487
+        ],
+        "package": [
+          661633,
+          668445,
+          656469,
+          649858,
+          649093
+        ]
+      },
+      "median_ns": {
+        "before": 659108,
+        "after": 657127,
+        "package": 656469
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "right_only",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          891156,
+          921242,
+          920411,
+          1073751,
+          927803
+        ],
+        "after": [
+          918195,
+          877414,
+          991565,
+          932692,
+          883088
+        ],
+        "package": [
+          880179,
+          893842,
+          873669,
+          869053,
+          883353
+        ]
+      },
+      "median_ns": {
+        "before": 921242,
+        "after": 918195,
+        "package": 880179
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "scrambled",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          2266500,
+          2289247,
+          2293590,
+          2223410,
+          2223914
+        ],
+        "after": [
+          2259734,
+          2544322,
+          2344312,
+          2184949,
+          2230596
+        ],
+        "package": [
+          2224121,
+          2233217,
+          2310812,
+          2247317,
+          2255186
+        ]
+      },
+      "median_ns": {
+        "before": 2266500,
+        "after": 2259734,
+        "package": 2247317
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "scrambled",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1842876,
+          1877746,
+          1926630,
+          1846378,
+          1866227
+        ],
+        "after": [
+          1848313,
+          2014120,
+          1906739,
+          1793972,
+          1862744
+        ],
+        "package": [
+          1853100,
+          1914851,
+          1889445,
+          1861675,
+          1859480
+        ]
+      },
+      "median_ns": {
+        "before": 1866227,
+        "after": 1862744,
+        "package": 1861675
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "scrambled",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1831805,
+          1863758,
+          1937754,
+          1841279,
+          1832319
+        ],
+        "after": [
+          1895751,
+          1897926,
+          1934509,
+          1781176,
+          1833550
+        ],
+        "package": [
+          1831420,
+          1836718,
+          1865880,
+          1845819,
+          1857002
+        ]
+      },
+      "median_ns": {
+        "before": 1841279,
+        "after": 1895751,
+        "package": 1845819
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "scrambled",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          3067034,
+          3111935,
+          3179807,
+          3084038,
+          3052015
+        ],
+        "after": [
+          3091870,
+          3320008,
+          3093767,
+          3013493,
+          3049091
+        ],
+        "package": [
+          3074082,
+          3119164,
+          3120129,
+          3051335,
+          3061340
+        ]
+      },
+      "median_ns": {
+        "before": 3084038,
+        "after": 3091870,
+        "package": 3074082
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "scrambled",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1831973,
+          1871422,
+          1866059,
+          1819293,
+          1858466
+        ],
+        "after": [
+          1849314,
+          1895372,
+          1898911,
+          1826716,
+          1856777
+        ],
+        "package": [
+          1844802,
+          1851665,
+          1878583,
+          1839814,
+          1862342
+        ]
+      },
+      "median_ns": {
+        "before": 1858466,
+        "after": 1856777,
+        "package": 1851665
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_left",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          270076,
+          242740,
+          280968,
+          241145,
+          243533
+        ],
+        "after": [
+          240723,
+          242469,
+          243385,
+          252795,
+          244554
+        ],
+        "package": [
+          251178,
+          243575,
+          251845,
+          244591,
+          245006
+        ]
+      },
+      "median_ns": {
+        "before": 243533,
+        "after": 243385,
+        "package": 245006
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_left",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          332716,
+          328300,
+          388033,
+          334684,
+          331066
+        ],
+        "after": [
+          337333,
+          333607,
+          345909,
+          343666,
+          338245
+        ],
+        "package": [
+          333589,
+          331136,
+          347129,
+          339570,
+          335864
+        ]
+      },
+      "median_ns": {
+        "before": 332716,
+        "after": 338245,
+        "package": 335864
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_left",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          337759,
+          341000,
+          361126,
+          327388,
+          331404
+        ],
+        "after": [
+          327919,
+          343734,
+          338060,
+          352210,
+          338681
+        ],
+        "package": [
+          333372,
+          335860,
+          341378,
+          333837,
+          337550
+        ]
+      },
+      "median_ns": {
+        "before": 337759,
+        "after": 338681,
+        "package": 335860
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_left",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          866586,
+          836840,
+          933775,
+          835431,
+          838902
+        ],
+        "after": [
+          832295,
+          908112,
+          840362,
+          939560,
+          839166
+        ],
+        "package": [
+          839141,
+          838435,
+          852758,
+          837895,
+          845070
+        ]
+      },
+      "median_ns": {
+        "before": 838902,
+        "after": 840362,
+        "package": 839141
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_left",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          330815,
+          330448,
+          346703,
+          336934,
+          328529
+        ],
+        "after": [
+          330615,
+          354750,
+          347558,
+          340165,
+          333982
+        ],
+        "package": [
+          337456,
+          335597,
+          341261,
+          335587,
+          343497
+        ]
+      },
+      "median_ns": {
+        "before": 330815,
+        "after": 340165,
+        "package": 337456
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_right",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          81907,
+          81815,
+          82526,
+          81431,
+          80209
+        ],
+        "after": [
+          79944,
+          80983,
+          84353,
+          93601,
+          82105
+        ],
+        "package": [
+          81325,
+          80183,
+          80651,
+          82330,
+          81301
+        ]
+      },
+      "median_ns": {
+        "before": 81815,
+        "after": 82105,
+        "package": 81301
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_right",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          110145,
+          111962,
+          111922,
+          109963,
+          109896
+        ],
+        "after": [
+          109523,
+          109203,
+          110507,
+          110657,
+          112732
+        ],
+        "package": [
+          109329,
+          109553,
+          110400,
+          110759,
+          109736
+        ]
+      },
+      "median_ns": {
+        "before": 110145,
+        "after": 110507,
+        "package": 109736
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_right",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          109671,
+          109708,
+          109870,
+          109887,
+          111119
+        ],
+        "after": [
+          109611,
+          110980,
+          122976,
+          116107,
+          118130
+        ],
+        "package": [
+          114053,
+          113488,
+          110213,
+          122337,
+          109739
+        ]
+      },
+      "median_ns": {
+        "before": 109870,
+        "after": 116107,
+        "package": 113488
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_right",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          277003,
+          277245,
+          280487,
+          276205,
+          276549
+        ],
+        "after": [
+          274481,
+          277368,
+          280191,
+          312730,
+          290192
+        ],
+        "package": [
+          279667,
+          277835,
+          281229,
+          277309,
+          281186
+        ]
+      },
+      "median_ns": {
+        "before": 277003,
+        "after": 280191,
+        "package": 279667
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "short_right",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          109515,
+          109941,
+          111550,
+          109586,
+          109522
+        ],
+        "after": [
+          109680,
+          109749,
+          113217,
+          121659,
+          132346
+        ],
+        "package": [
+          109532,
+          109527,
+          113584,
+          112010,
+          109534
+        ]
+      },
+      "median_ns": {
+        "before": 109586,
+        "after": 113217,
+        "package": 109534
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_dense",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          977445,
+          968949,
+          987308,
+          962055,
+          969987
+        ],
+        "after": [
+          959136,
+          1006525,
+          966569,
+          1003013,
+          971700
+        ],
+        "package": [
+          967926,
+          966048,
+          978086,
+          972252,
+          965621
+        ]
+      },
+      "median_ns": {
+        "before": 969987,
+        "after": 971700,
+        "package": 967926
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_dense",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          628905,
+          613700,
+          632304,
+          621258,
+          612310
+        ],
+        "after": [
+          610145,
+          635089,
+          611852,
+          689500,
+          618593
+        ],
+        "package": [
+          612855,
+          613748,
+          613631,
+          685841,
+          616489
+        ]
+      },
+      "median_ns": {
+        "before": 621258,
+        "after": 618593,
+        "package": 613748
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_dense",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          636954,
+          614318,
+          623392,
+          619325,
+          612388
+        ],
+        "after": [
+          610760,
+          612008,
+          614478,
+          640480,
+          615812
+        ],
+        "package": [
+          610569,
+          611776,
+          619760,
+          614887,
+          606349
+        ]
+      },
+      "median_ns": {
+        "before": 619325,
+        "after": 614478,
+        "package": 611776
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_dense",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          2271652,
+          2238517,
+          2268882,
+          2330755,
+          2237829
+        ],
+        "after": [
+          2234795,
+          2287136,
+          2254864,
+          2610155,
+          2276152
+        ],
+        "package": [
+          2258557,
+          2244069,
+          2261259,
+          2362472,
+          2246022
+        ]
+      },
+      "median_ns": {
+        "before": 2268882,
+        "after": 2276152,
+        "package": 2258557
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_dense",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          618079,
+          610691,
+          636131,
+          619574,
+          609473
+        ],
+        "after": [
+          603925,
+          631545,
+          608616,
+          665099,
+          613923
+        ],
+        "package": [
+          616190,
+          611271,
+          618098,
+          623573,
+          612321
+        ]
+      },
+      "median_ns": {
+        "before": 618079,
+        "after": 613923,
+        "package": 616190
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_sparse",
+      "route": "direct_ns",
+      "samples_ns": {
+        "before": [
+          1533991,
+          1529213,
+          1512024,
+          1530332,
+          1547433
+        ],
+        "after": [
+          1542570,
+          1535189,
+          1542194,
+          1640344,
+          1523379
+        ],
+        "package": [
+          1551824,
+          1521508,
+          1531021,
+          2047815,
+          1521371
+        ]
+      },
+      "median_ns": {
+        "before": 1530332,
+        "after": 1542194,
+        "package": 1531021
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_sparse",
+      "route": "pulls_ns",
+      "samples_ns": {
+        "before": [
+          1505000,
+          1491185,
+          1433930,
+          1427760,
+          1434945
+        ],
+        "after": [
+          1424985,
+          1469270,
+          1441092,
+          1722094,
+          1439147
+        ],
+        "package": [
+          1434383,
+          1445652,
+          1469426,
+          1890278,
+          1441914
+        ]
+      },
+      "median_ns": {
+        "before": 1434945,
+        "after": 1441092,
+        "package": 1445652
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_sparse",
+      "route": "sum_ns",
+      "samples_ns": {
+        "before": [
+          1733402,
+          1719951,
+          1692376,
+          1718377,
+          1714981
+        ],
+        "after": [
+          1724920,
+          1905974,
+          1801917,
+          1724845,
+          1782756
+        ],
+        "package": [
+          1772712,
+          1700811,
+          1701568,
+          1882462,
+          1716146
+        ]
+      },
+      "median_ns": {
+        "before": 1718377,
+        "after": 1782756,
+        "package": 1716146
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_sparse",
+      "route": "zip_ns",
+      "samples_ns": {
+        "before": [
+          4398698,
+          4289379,
+          4203184,
+          4248895,
+          4260950
+        ],
+        "after": [
+          4252299,
+          4438286,
+          4362222,
+          4674256,
+          4277196
+        ],
+        "package": [
+          4278235,
+          4232970,
+          4357100,
+          4649830,
+          4433016
+        ]
+      },
+      "median_ns": {
+        "before": 4260950,
+        "after": 4362222,
+        "package": 4357100
+      }
+    },
+    {
+      "case": "zip",
+      "workload": "sparse_sparse",
+      "route": "zip_with_ns",
+      "samples_ns": {
+        "before": [
+          1714123,
+          1716545,
+          1698251,
+          1690271,
+          1705574
+        ],
+        "after": [
+          1726227,
+          1769692,
+          1752707,
+          1765117,
+          1721245
+        ],
+        "package": [
+          1846657,
+          1714170,
+          1739326,
+          2220952,
+          1734301
+        ]
+      },
+      "median_ns": {
+        "before": 1705574,
+        "after": 1752707,
+        "package": 1739326
+      }
+    }
+  ],
+  "setup_retries": [
+    "Added the installed pixi directory to PATH for tooling metadata.",
+    "Installed GNU time for required native resource accounting.",
+    "Added tests/benchmarks to the benchmark compiler import paths."
+  ],
+  "limits": "Focused CPU verification. No GPU execution or full release qualification in this phase. No claim of a speedup. Cold builds have one observation per configuration."
+}

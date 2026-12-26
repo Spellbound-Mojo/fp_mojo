@@ -654,6 +654,11 @@ applies at the wrapper boundary, including when another adapter pulls
 a wrapped input. A callback supplied at runtime can still require an
 indirect call.
 
+The marker declares no traversal capabilities. Map, filter and scan declare
+`_Resumable` separately, so changing their inlining policy cannot remove
+resumption or push traversal. An ordinary native iterator can also request
+inlining while keeping its own exhaustion behavior.
+
 | Adapter | Operations that share the decision |
 |---|---|
 | `_Map` | `map`, `map_with_index` and `zip_with` |

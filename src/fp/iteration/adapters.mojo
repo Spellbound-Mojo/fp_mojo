@@ -60,10 +60,11 @@ def _drive_stateful_stage[
     return _drive_stage[T, I, F, E, type_of(step), resume, selecting](function, source, done, step)
 
 
-trait _InlineNext(_Resumable):
+trait _InlineNext:
     """Expose stored callbacks to the loop that pulls through Iter.
 
-    This is an inlining choice, independent of whether a stage can resume.
+    This marker supplies no traversal capabilities. Resumable stages declare
+    _Resumable separately so tuning cannot change their execution contract.
     In particular, forcing it on filter_map slows dense manual pulls.
     """
     ...
@@ -76,7 +77,7 @@ trait _InlineNext(_Resumable):
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
             apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
-    Iterator, IterableOwned, _Remaining, _InlineNext
+    Iterator, IterableOwned, _Remaining, _Resumable, _InlineNext
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
@@ -146,7 +147,7 @@ def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitabl
 
 @fieldwise_init
 struct _Filter[T: Movable & Deinitable, I: Iterator,
-               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_InlineNext, Iterator, IterableOwned, _Remaining):
+               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, _InlineNext, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -447,7 +448,7 @@ def flat_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Dein
 
 struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable,
                    I: Iterator, F: Movable & Deinitable, initial_snapshot: Bool,
-                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _Remaining, _InlineNext):
+                   apply: def(mut F, var A, var T) thin -> Tuple[A,Y]](Iterator, IterableOwned, _Remaining, _Resumable, _InlineNext):
     comptime Element = Self.Y
     comptime _Output = Self.Element
     comptime IteratorOwnedType = Self

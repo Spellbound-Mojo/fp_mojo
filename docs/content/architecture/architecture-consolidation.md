@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Implementation has not started.
+to extend independently. Phase 1 is complete. Phase 2 is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -18,7 +18,7 @@ A complete review of unrelated library subsystems remains outside this scope.
 
 | Phase | Deliverable | Depends on | Status |
 |---|---|---|---|
-| 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Planned |
+| 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Complete |
 | 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Planned |
 | 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Planned |
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Planned |
@@ -27,7 +27,7 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Begin with Phase 1. Each phase includes focused verification before moving
+Continue with Phase 2. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -104,6 +104,57 @@ regression visible as an existing baseline limitation.
 **Completion requires** unchanged public calls and observable behavior,
 explicit semantic conformance, and focused source/package checks at both
 optimization levels.
+
+### Phase 1 results
+
+`_InlineNext` now has no inherited traversal requirements. `_Map`, `_Filter`
+and `_ScanDriver` declare `_Resumable` explicitly. Their existing wrapper
+inlining choices, execution methods and fields are unchanged. The expansion
+test includes an ordinary native cursor that requests inlining and can yield
+again after `StopIteration`, without advertising push traversal. It also
+checks the resumability of wrapped map and filter adapters alongside the
+existing scan check.
+
+Verification used stable Mojo 1.3.0 (`421b1046`) on a High-RAM Colab Intel
+Xeon CPU with 50.99 GiB of memory. All 108 focused source/package checks
+passed at `-O0` and `-O3` with warnings treated as errors. They cover 19
+runtime, ownership and integration clients and eight rejection fixtures.
+Six existing clients also passed at both levels against a temporary source
+copy with all three adapter inlining markers removed. Twelve additional
+runs of the normal source builds passed with a 1 MiB stack. Full-package
+precompilation and its native core example passed.
+
+The [measurement record](resumability-measurements.json) retains the source
+hashes, coverage, code sizes, timings and evidence digest. The baseline
+includes the uncommitted Phase 16 work. All 107 inspected benchmark functions
+have identical disassembly before and after the source refactor. Projection
+and stateful benchmark executables are byte-for-byte identical across both
+source versions and the updated package. All 65 timed zip functions also
+match between separately compiled old and new packages. Two source/package
+register-allocation differences were present in both versions.
+
+Five shuffled rounds compared nine optimized executables on one CPU core
+with a 1 MiB stack. The following values are medians of process medians in
+microseconds for 1,048,576 inputs. These observations check preservation of
+the existing behavior and cost. They do not establish a speedup.
+
+| Workload | Before | After | Updated package |
+|---|---:|---:|---:|
+| Manual dense filter and map | 1,341.50 | 1,360.12 | 1,337.02 |
+| Manual dense filter and indexed map | 2,095.02 | 2,094.80 | 2,079.35 |
+| Manual zip of dense filters | 2,488.74 | 2,529.04 | 2,489.71 |
+| Native zip of captured List filters | 2,557.93 | 2,539.68 | 2,567.21 |
+| Manual scan snapshots | 1,609.40 | 1,595.08 | 1,585.13 |
+| Manual scan outputs | 1,546.85 | 1,543.81 | 1,520.73 |
+
+All 36 benchmark runs at lengths 0, 1, 7 and 4,097 passed. Code sizes are
+unchanged. The nine cold benchmark builds took 7.59–10.76 seconds each and
+used less than 332 MiB peak memory under the existing 180-second and 4 GiB
+limits. These are single cold-build observations per configuration. Ten
+module layer tests and the strict documentation and policy checks passed.
+The initial environment and benchmark-launch setup errors were corrected
+and their logs retained. No library checks failed. Full release qualification
+remains in Phase 8.
 
 ## Phase 2. Separate counting decisions and execution
 
@@ -305,4 +356,4 @@ remote `main` before an authorized push.
 
 Update each phase's status here with the affected files, exact source identity,
 verification report locations, results and remaining limits as work completes.
-The next implementation step is Phase 1.
+The next implementation step is Phase 2.

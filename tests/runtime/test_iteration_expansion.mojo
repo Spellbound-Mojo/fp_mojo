@@ -3,6 +3,7 @@ from fp.iteration import iterated, zip_with, map_with_index, take_while, drop_wh
 from fp.iteration import collect_list, filter, sum as total_of
 from fp.iteration._advance import _remaining_count, _output_list
 from fp.iteration._terminal import _Push, _Resumable, _drive
+from fp.iteration.adapters import _InlineNext
 from std.collections import Array
 from std.testing import assert_equal
 from algebra_support.alignment import i4_done
@@ -82,6 +83,16 @@ struct I12ResumingSource(Iterator):
         self.position += 1
         if result == 1: raise StopIteration()
         return result
+
+
+@fieldwise_init
+struct InlineOnlyCursor(Iterator, _InlineNext):
+    """Request wrapper inlining while preserving a native cursor's pulls."""
+    comptime Element = Int
+    var source: I12ResumingSource
+
+    def __next__(mut self) raises StopIteration -> Int:
+        return self.source.__next__()
 
 
 def selected_text(var x: Int) -> Optional[String]:
@@ -280,6 +291,22 @@ def resume_stages[I: Iterator, F: def(var Int, var Int) -> Int](
 
 
 def wrapped_traversal() raises:
+    # Inlining alone must not advertise push traversal or resumption through
+    # _drive. In particular, retain a native source that yields after a stop.
+    comptime assert not conforms_to(InlineOnlyCursor, _Push)
+    comptime assert not conforms_to(InlineOnlyCursor, _Resumable)
+    var hinted = iterated(InlineOnlyCursor(I12ResumingSource(0)))
+    comptime assert not conforms_to(type_of(hinted), _Push)
+    comptime assert not conforms_to(type_of(hinted), _Resumable)
+    assert_equal(next(hinted), 0)
+    var stopped = False
+    try:
+        _ = next(hinted)
+    except StopIteration:
+        stopped = True
+    assert_equal(stopped, True)
+    assert_equal(next(hinted), 2)
+
     var trace = ArcPointer(List[Int]())
     var source = iterated(I12TraceSource(1, 5, 1, trace))
     comptime assert not conforms_to(type_of(source), _Push)
@@ -293,6 +320,7 @@ def wrapped_traversal() raises:
     # A free adapter keeps the wrapper. Resume after a rejected snapshot,
     # then hand the remaining scan to a free terminal without restarting it.
     var selected = filter(iterated(scan^), odd)
+    comptime assert conforms_to(type_of(selected), _Resumable)
     assert_equal(next(selected), 11)
     assert_equal(trace[], [101])
     assert_equal(total_of(selected^), 13)
@@ -349,6 +377,7 @@ def traces() raises:
         calls += 1
         return value
     var mapped = iterated(I12TraceSource(1, 6, 1, trace)).map(counted)
+    comptime assert conforms_to(type_of(mapped), _Resumable)
     assert_equal(next(mapped), 1)
     assert_equal(mapped^.find(odd), Optional(3))
     assert_equal(calls, 3)
