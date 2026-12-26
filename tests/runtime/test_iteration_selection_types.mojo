@@ -9,7 +9,8 @@ from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._selection import _AtLeast, _Greater, _LaneOp, _Rule, _Then
 from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
-from fp.iteration._views import _IntegerProfile, _select
+from fp.iteration._profile import _IntegerProfile
+from fp.iteration._selection_views import _select
 
 
 @fieldwise_init

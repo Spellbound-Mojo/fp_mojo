@@ -11,7 +11,7 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 from fp.iteration._selection import (
     _AtLeast, _BitAnd, _Minimum, _Rule, _SelectionRule, _Then,
 )

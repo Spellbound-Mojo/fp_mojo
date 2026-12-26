@@ -9,10 +9,8 @@ from fp.iteration._advance import _remaining_count
 from fp.iteration._masked import _scalar
 from fp.iteration._selection import _AtLeast, _Minimum, _Rule
 from fp.iteration._sources import _ContiguousCursor, _IndexedView, _SpanCursor, _SpanView
-from fp.iteration._views import (
-    _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _reverse,
-    _select, _slice,
-)
+from fp.iteration._views import _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _reverse, _slice
+from fp.iteration._selection_views import _select
 
 
 comptime Rule = _Rule[_AtLeast[.int32], _Minimum[.int32]]

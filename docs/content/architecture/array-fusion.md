@@ -131,7 +131,7 @@ predicate has an exact number of **candidate** positions. Its number of
 | Invocation and effects | Keep `fp.callables` and `iteration._callbacks` responsible for native signatures, captures and typed errors. Extract a common element operation when more than one traversal needs it. |
 | Sources and storage | `iteration._advance` owns remaining counts and the shortest-input rule. `fp._internal.native_collections` owns trivial Array eligibility and reads. |
 | Ordered traversal | Keep `iteration._terminal` responsible for pulling, forwarding, resumption and stopping. Keep `iteration.chaining` a forwarding layer. |
-| Indexed traversal | `iteration._views` owns independent reads, position transforms and the cursor bridge. `iteration._view_terminals` owns indexed folding and interval counts. Counted reductions, `fori_loop` and scans share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
+| Indexed traversal | `iteration._sources` owns source capabilities, spans, inline arrays and native cursors. `_views` owns generic pointwise and positional composition; `_selection_views` binds typed rules to it. `_view_facts` shares conservative facts, `_profile` owns inspected storage, `_indexed_count` owns ordered searches, and `_view_terminals` owns indexed monoid folds. Counted loops share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
 | Host strategy selection | `iteration._cpu_selection` chooses a width per consumer. `iteration._masked` owns the scalar and packed loops. Both use the guarantees of the original source. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
 | Device execution | Optional `_fp_gpu` bindings construct existing independent views; the shared reducer owns row transport and reduction launches. `_fp_gpu.selection` owns its workspace and prefix execution. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
@@ -988,7 +988,7 @@ predicate would reject every input. Input type admission remains unchanged.
 
 ### Selection by input position
 
-The private `_select(view^, rule^)` in `fp.iteration._views` accepts
+The private `_select(view^, rule^)` in `fp.iteration._selection_views` accepts
 any independently readable view whose element type matches the rule.
 It keeps the source and the rule together. Construction reads nothing.
 Each scalar read tests one input and projects it only if it matches.
@@ -1535,8 +1535,10 @@ Output size and arithmetic checks still run first.
 
 ### When to inspect a list
 
-For repeated queries, `_IntegerProfile[dtype]` takes ownership of a list
-and inspects it once. Use `_IntegerProfile[.int](items^)` for a list
+For repeated queries, `_IntegerProfile[dtype]` in `iteration._profile` takes
+ownership of a list and inspects it once. Its inspection loop lives with
+the storage owner; the logical `_properties` module only describes and
+transforms facts. Use `_IntegerProfile[.int](items^)` for a list
 of native `Int` values.
 The pass computes bounds, tests both orderings and
 checks adjacent equality. Only a monotone sequence with no equal

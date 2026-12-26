@@ -2,7 +2,7 @@
 from fp.iteration._cpu_selection import _cpu
 from fp.iteration._sources import _SpanView
 from fp.iteration._selection import _Less, _matching
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 
 
 def check(anchor: List[Int32]):

@@ -3,7 +3,8 @@
 from ._selection import _SelectionRule
 from ._selection_plan import _Membership, _SelectionOutput, _SelectionPlan
 from ._sources import _IndexedView
-from ._views import _Selection, _facts
+from ._selection_views import _Selection
+from ._view_facts import _facts
 
 
 trait _SelectionStrategy:

@@ -5,7 +5,8 @@ from fp.iteration._sources import _SpanCursor, _SpanView
 from fp.iteration._masked import _packed
 from fp.iteration._selection import _Less, _matching
 from fp.iteration._exact_addition import _contribution
-from fp.iteration._views import _remaining_view, _select
+from fp.iteration._views import _remaining_view
+from fp.iteration._selection_views import _select
 
 
 def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:

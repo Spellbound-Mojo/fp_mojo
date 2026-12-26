@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1–6 are complete. Phase 7 implementation is next.
+to extend independently. Phases 1–7 are complete. Phase 8 is in progress.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -24,10 +24,10 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Complete |
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Complete |
 | 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Complete |
-| 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
-| 8 | Performance review and release qualification | Phases 1–7 | Planned |
+| 7 | Consolidate module ownership and extension checks | Phases 4–6 | Complete |
+| 8 | Performance review and release qualification | Phases 1–7 | In progress |
 
-Continue with Phase 7. Each phase includes focused verification before moving
+Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -719,6 +719,35 @@ their cases into a second suite.
 representative extension evidence and removal of obsolete parallel mechanisms.
 File size or import count alone is not an acceptance criterion.
 
+### Results
+
+The [ownership map](array-fusion.md) now separates source capabilities,
+generic composition, fact lookup, selection binding and inspected storage.
+The old owners have no forwarding declarations. The logical property rules
+no longer traverse storage. Forty consumers moved to the new owners, including
+the expected rejection cases. Only source line references moved in their
+diagnostic expectations.
+
+The module tests follow imports across both packages. They check that an
+indexed count does not depend on generic composition, that selection rules
+remain independent of executors, and that generic device bindings and
+reductions cannot pull in a selection implementation. A test-defined Boolean
+monoid binding now reduces generated positions through the same multilevel
+executor as the indexed sum and product. It checks warp boundaries, invalid
+sizes, insufficient scratch and unwritten suffixes through 32,769 positions.
+
+The [validation record](view-ownership-validation.json) binds the changes
+relative to `74bf72d` to the inputs, packages and raw archive. Stable Mojo
+1.3.0 with MAX 26.8.0 on a High-RAM T4 passed 176 host and 40 device checks
+across both import routes and optimization levels. These include 72 host
+runs with a 1 MiB stack, 32 device runs and 112 expected rejections.
+All 102 tooling tests passed, including 18 dependency checks.
+
+The original session expired before its report was retrieved. The replacement
+run initially passed 33 as a repeat count to `bench_masked`, which accepts
+1–9. All four routes correctly rejected it. All four passed with one repeat
+on the same inputs and package. The archive retains both attempts.
+
 ## Phase 8. Review performance and qualify the result
 
 Use the Phase 3 runner to compare the final tree with the recorded starting
@@ -760,4 +789,3 @@ remote `main` before an authorized push.
 
 Update each phase's status here with the affected files, exact source identity,
 verification report locations, results and remaining limits as work completes.
-The next implementation step is Phase 2.

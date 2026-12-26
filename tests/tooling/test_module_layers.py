@@ -46,6 +46,7 @@ class ModuleLayerTests(unittest.TestCase):
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
                     '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
+        private |= {'iteration.' + name for name in ('_view_facts', '_selection_views', '_profile')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -93,7 +94,8 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._accumulation', reached)
         self.assertFalse(reached & {
             'iteration.terminals', 'iteration._terminal', 'iteration._queries',
-            'iteration._masked', 'iteration._cpu_selection', 'iteration._view_terminals'})
+            'iteration._masked', 'iteration._cpu_selection', 'iteration._view_terminals',
+            'iteration._views', 'iteration._selection_views', 'iteration._profile'})
         self.assertFalse([m for m in reached if m.startswith('algebra.')])
         self.assertNotIn('iteration._indexed_count', reachable(graph, 'iteration._view_terminals'))
         # Both actual consumers use the lower owner. An unreferenced leaf
@@ -184,6 +186,52 @@ class ModuleLayerTests(unittest.TestCase):
             'iteration._views', 'iteration._queries', 'iteration._selection', 'iteration._masked'})
         self.assertIn('iteration._sources', graph['iteration._segments'])
         self.assertNotIn('iteration._views', reachable(graph, 'iteration._segments'))
+
+    def test_generic_views_and_inspected_storage_have_separate_owners(self):
+        graph = dependencies(ROOT)
+        self.assertEqual(graph['iteration._view_facts'],
+                         {'iteration._sources', 'iteration._properties'})
+        self.assertEqual(graph['iteration._profile'],
+                         {'iteration._sources', 'iteration._properties'})
+        self.assertFalse(reachable(graph, 'iteration._views') & {
+            'iteration._profile', 'iteration._selection', 'iteration._selection_views',
+            'iteration._selection_plan', 'iteration._queries', 'iteration._masked',
+            'iteration._cpu_selection'})
+        self.assertIn('iteration._views', graph['iteration._selection_views'])
+        self.assertIn('iteration._selection_views', graph['iteration._queries'])
+        sources = ROOT / 'src/fp/iteration'
+        self.assertIn('struct _ArrayView', (sources / '_sources.mojo').read_text())
+        self.assertNotIn('struct _ArrayView', (sources / '_views.mojo').read_text())
+        self.assertIn('def _inspect_ints', (sources / '_profile.mojo').read_text())
+        self.assertNotIn('def _inspect_ints', (sources / '_properties.mojo').read_text())
+
+    def test_logical_rules_and_plans_do_not_depend_on_storage_or_execution(self):
+        graph = dependencies(ROOT)
+        forbidden = {'iteration.' + name for name in (
+            '_sources', '_views', '_view_facts', '_selection_views', '_profile', '_queries',
+            '_masked', '_cpu_selection', '_indexed_count', '_view_terminals', '_warp_plan')}
+        for module in ('_properties', '_selection', '_selection_plan', '_count_plan', '_exact_addition'):
+            self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
+
+    def test_optional_backend_dependencies_are_checked_transitively(self):
+        graph = {module_name(p, ROOT, qualified=True):
+                 set(module_imports(p, ROOT, qualified=True))
+                 for p in (ROOT / 'src').rglob('*.mojo')}
+        tuple(TopologicalSorter(graph).static_order())
+        forbidden = {'fp.iteration.' + name for name in (
+            '_queries', '_masked', '_cpu_selection', '_profile')}
+        for module in ('_binding', '_indexed_reduction', '_reduction', 'selection'):
+            reached = reachable(graph, '_fp_gpu.' + module)
+            self.assertFalse(reached & forbidden, module)
+            self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
+        for module in ('_binding', '_indexed_reduction', '_reduction'):
+            self.assertFalse(reachable(graph, '_fp_gpu.' + module) & {
+                '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',
+                'fp.iteration._selection_views'})
+        # These are real qualified edges, not disconnected graphs that pass
+        # solely because names from the two packages never meet.
+        self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
+        self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)

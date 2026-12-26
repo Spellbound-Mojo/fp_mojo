@@ -7,7 +7,7 @@ from fp.iteration._sources import _SpanView
 from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from indexed_pairs import Limit
 from masked_inputs import Automatic, Guard, Sample, Sentinel, below, shapes

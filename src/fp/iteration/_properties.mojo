@@ -136,27 +136,3 @@ def _stride_facts(start: Int, count: Int, step: Int) -> _IntFacts:
     if (delta > 0 and start > Int.max - delta) or (delta < 0 and start < Int.min - delta):
         return _IntFacts.unknown()
     return _IntFacts.endpoints(start, start + delta, count == 1 or step != 0)
-
-
-def _inspect_ints[dtype: DType](items: Span[Scalar[dtype], _]) -> _IntFacts:
-    comptime assert _FactInteger[Scalar[dtype]]
-    if not items:
-        return _IntFacts.unknown()
-    var previous = _as_int(items[0])
-    var lower = previous
-    var upper = previous
-    var rising = True
-    var falling = True
-    var distinct = True
-    for i in range(1, len(items)):
-        var x = _as_int(items[i])
-        rising &= previous <= x
-        falling &= previous >= x
-        distinct &= previous != x
-        lower = min(lower, x)
-        upper = max(upper, x)
-        previous = x
-    # Nonadjacent duplicates can only be ruled out this way in sorted data.
-    if rising or falling:
-        return _IntFacts.endpoints(_as_int(items[0]), previous, distinct)
-    return _IntFacts(.unknown, False, lower, upper)

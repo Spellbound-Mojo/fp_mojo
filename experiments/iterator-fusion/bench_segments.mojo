@@ -7,7 +7,8 @@ from fp.iteration import run_lengths, sum as total_of, sum_by
 from fp.iteration.runs import _reduce_runs
 from fp.iteration._sources import _IndexedView
 from fp.iteration._segments import _adjacent
-from fp.iteration._views import _MapView, _int_at
+from fp.iteration._views import _MapView
+from fp.iteration._view_facts import _int_at
 from indexed_consumers import Totals
 from indexed_pairs import Limit, indexed_sum
 from indexed_segments import Edges, Heads, Keys, Record, amount, check, edge, inputs, records

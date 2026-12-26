@@ -2,7 +2,7 @@
 from fp.iteration._masked import _scalar
 from fp.iteration._selection import _AtLeast, _LaneOp, _Rule
 from fp.iteration._sources import _SpanView
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 
 
 @fieldwise_init

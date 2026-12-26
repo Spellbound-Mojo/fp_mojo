@@ -6,7 +6,8 @@ from fp.iteration import all as all_of, any as any_of, count, count_where, find,
 from fp.iteration._sources import _SpanCursor
 from fp.iteration._masked import _packed
 from fp.iteration._selection import _Less, _matching
-from fp.iteration._views import _remaining_view, _select
+from fp.iteration._views import _remaining_view
+from fp.iteration._selection_views import _select
 
 
 def windows(data: Span[Int32, _], upper: Int32) raises:

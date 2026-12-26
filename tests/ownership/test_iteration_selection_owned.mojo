@@ -6,7 +6,7 @@ from std.testing import assert_equal
 from fp.iteration import collect_list, compact
 from fp.iteration._selection import _AtLeast, _LaneOp, _Rule
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 
 
 @fieldwise_init

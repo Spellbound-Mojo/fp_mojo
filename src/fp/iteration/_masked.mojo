@@ -8,7 +8,7 @@ from ._selection_plan import _Membership
 from ._selection import _SelectionRule
 from ._exact_addition import _contribution
 from ._sources import _ContiguousView, _IndexedView, _SpanView
-from ._views import _Selection
+from ._selection_views import _Selection
 from ._view_terminals import _indexed_combine
 
 

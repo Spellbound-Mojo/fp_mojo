@@ -18,11 +18,10 @@ from fp.iteration._selection import (
 from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
 from fp.iteration._indexed_count import _count_equal, _indexed_count
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._views import (
-    _IntegerProfile, _facts, _int_at, _map_lanes, _select,
-    _MapView, _Stride, _ZipView, _gather, _gather_view,
-    _remaining_view, _repeat, _reverse, _slice,
-)
+from fp.iteration._profile import _IntegerProfile
+from fp.iteration._view_facts import _facts, _int_at
+from fp.iteration._selection_views import _map_lanes, _select
+from fp.iteration._views import _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _repeat, _reverse, _slice
 
 
 @fieldwise_init

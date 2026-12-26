@@ -8,7 +8,8 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._selection import _Equal, _Greater, _Keep, _LaneOp, _Less, _Minimum, _Rule, _Then
-from fp.iteration._views import _IntegerProfile, _select
+from fp.iteration._profile import _IntegerProfile
+from fp.iteration._selection_views import _select
 
 
 comptime Trace = ArcPointer[List[Int]]

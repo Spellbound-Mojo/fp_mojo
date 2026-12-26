@@ -7,7 +7,8 @@ from algebra_support.alignment import i4_done
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration import collect_list, iterated
 from fp.iteration._advance import _remaining_count
-from fp.iteration._views import _array_cursor, _range_pairs
+from fp.iteration._sources import _array_cursor
+from fp.iteration._views import _range_pairs
 
 
 def decimal(var a: Int, var b: Int) -> Int:

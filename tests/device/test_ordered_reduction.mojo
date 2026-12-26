@@ -3,10 +3,13 @@
 from max.gpu import global_idx, lane_id, WARP_SIZE
 from max.gpu.host import DeviceContext
 from layout import MutTileTensor, TileTensor, row_major
-from std.testing import assert_equal
+from std.testing import assert_equal, assert_true
 from fp.algebra import BoolAllMonoid
 from fp.algebra._parallel import _ParallelMonoid
 from _fp_gpu._reduction import _ReductionCodec, _ordered_reduce
+from _fp_gpu._binding import _DeviceBinding
+from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
+from fp.iteration._views import _Pointwise, _Stride
 
 
 struct AllExecution(_ParallelMonoid):
@@ -44,6 +47,63 @@ def reduce_groups(
         output[i // WARP_SIZE] = result[0]
 
 
+def admitted(rejected: Int32, var position: Int) -> Bool:
+    return position != Int(rejected)
+
+
+struct AllSource(_DeviceBinding):
+    comptime Args = Int32
+    comptime View = _Pointwise[_Stride, Bool, Int32, admitted]
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        # Every Int32 operand is valid; the shared executor checks active size.
+        pass
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        return Self.View(_Stride(0, Int(n), 1), args)
+
+
+def multilevel(ctx: DeviceContext) raises:
+    comptime capacity = 32769
+    var scratch = ctx.enqueue_create_buffer[.uint32](_ReductionSchedule(capacity).rows + 2)
+    var answer = ctx.enqueue_create_buffer[.uint32](2)
+    for n in [1, 31, 32, 33, 1023, 1024, 1025, capacity]:
+        for rejected in [-1, 0, n // 2, n - 1, n]:
+            scratch.enqueue_fill(UInt32(91))
+            answer.enqueue_fill(UInt32(91))
+            _enqueue_reduction[AllCodec, AllSource](ctx, Int32(rejected), scratch, answer, n)
+            ctx.synchronize()
+            with answer.map_to_host() as mapped:
+                var result = TileTensor(mapped, row_major[2]())
+                assert_equal(result[0], UInt32(not (0 <= rejected < n)))
+                assert_equal(result[1], UInt32(91))
+            with scratch.map_to_host() as mapped:
+                var rows = TileTensor(mapped, row_major(len(scratch)))
+                for i in range(_ReductionSchedule(n).rows, len(scratch)):
+                    assert_equal(rows[i], UInt32(91))
+    # Empty admission and physical capacity fail before either output changes.
+    var short = ctx.enqueue_create_buffer[.uint32](1)
+    short.enqueue_fill(UInt32(91))
+    answer.enqueue_fill(UInt32(91))
+    for n in [0, -1, (1 << 30) + 1, 33]:
+        var failed = False
+        try:
+            _enqueue_reduction[AllCodec, AllSource](ctx, Int32(-1), short, answer, n)
+        except:
+            failed = True
+        assert_true(failed)
+    ctx.synchronize()
+    with answer.map_to_host() as mapped:
+        var result = TileTensor(mapped, row_major[2]())
+        assert_equal(result[0], UInt32(91))
+        assert_equal(result[1], UInt32(91))
+    with short.map_to_host() as mapped:
+        var result = TileTensor(mapped, row_major[1]())
+        assert_equal(result[0], UInt32(91))
+
+
 def main() raises:
     assert_equal(AllCodec.decode(AllCodec.encode(BoolAllMonoid.empty())), True)
     assert_equal(AllCodec.decode(AllCodec.encode(False)), False)
@@ -67,3 +127,4 @@ def main() raises:
                     var excluded = group * 32 <= rejected < min((group + 1) * 32, count)
                     assert_equal(result[group], UInt32(not excluded))
                 assert_equal(result[4], UInt32(91))
+    multilevel(ctx)

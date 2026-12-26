@@ -8,7 +8,7 @@ from ._queries import _Query, _SelectionStrategy
 from ._selection import _SelectionRule
 from ._selection_plan import _Membership
 from ._sources import _ContiguousView, _IndexedView
-from ._views import _Selection
+from ._selection_views import _Selection
 
 
 @inline(.always)

@@ -4,55 +4,17 @@ Only explicitly independent operations belong here. Their types enforce
 ownership and effects, but cannot establish purity. Ordinary lazy pipelines
 continue to use the ordered callback and traversal drivers.
 """
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import rebind_var
 from std.iter import iter
 from std.math import ceildiv
 from std.os import abort
-from std.collections import Array
-from fp._internal.native_collections import _TrivialArrayElement, _read_array
+from fp._internal.native_collections import _TrivialArrayElement
 from ._advance import _remaining_count, _shorter
-from ._selection import _LaneOp, _SelectionRule
 from ._sources import (
-    _ContiguousView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
-    _load_span,
+    _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
 )
-from ._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int, _inspect_ints, _stride_facts
-
-
-@fieldwise_init
-struct _ArrayView[T: Copyable & Deinitable, N: Int](_IndexedView):
-    """Keep the inline owner opt-in until its stack and move costs are bounded."""
-    comptime Element = Self.T
-    var items: Array[Self.T, Self.N]
-
-    def __len__(self) -> Int:
-        return Self.N
-
-    @inline(.always)
-    def _read(self, index: Int) -> Self.Element:
-        return _read_array(self.items, index)
-
-
-def _array_cursor[T: Copyable & Deinitable, N: Int](var items: Array[T, N]) -> (
-    _IndexedCursor[_ArrayView[T, N]]
-) where _TrivialArrayElement[T]:
-    return _ArrayView(items^)._cursor()
-
-
-@inline(.always)
-def _int_at[V: _IndexedView](view: V, index: Int) -> Int:
-    # Preserve the native element at the view boundary. Only the
-    # comparisons and proofs use its lossless native Int representation.
-    return _as_int(view._read(index))
-
-
-@inline(.always)
-def _facts[V: _IndexedView](view: V) -> _IntFacts:
-    # No data access or probing of arbitrary element callbacks.
-    comptime if _FactInteger[V.Element] and conforms_to(V, _HasIntFacts):
-        return rebind[downcast[V, _HasIntFacts]](view)._int_facts()
-    else:
-        return _IntFacts.unknown()
+from ._properties import _HasIntFacts, _IntFacts, _stride_facts
+from ._view_facts import _facts, _int_at
 
 
 def _forget[V: _IndexedView, S: Movable & Deinitable](source: V, operands: S) -> _IntFacts:
@@ -103,55 +65,6 @@ def _map_one[A: Movable & Deinitable, T: Movable & Deinitable,
 comptime _MapView[V: _IndexedView, T: Movable & Deinitable, project: def(var V.Element) thin -> T] = (
     _Pointwise[V, T, type_of(None), _map_one[V.Element, T, project]]
 )
-
-
-@inline(.always)
-def _lane_one[A: Movable & Deinitable, F: _LaneOp](op: F, var x: A) -> Scalar[F.Output]:
-    return op(rebind_var[Scalar[F.Input]](x^))
-
-
-def _lane_facts[V: _IndexedView, F: _LaneOp](source: V, op: F) -> _IntFacts:
-    return op._transfer(_facts(source))
-
-
-comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _Pointwise[
-    V, Scalar[F.Output], F, _lane_one[V.Element, F], _lane_facts[V, F]
-]
-
-
-def _map_lanes[V: _IndexedView, F: _LaneOp](
-    var source: V, var op: F
-) -> _LaneMap[V, F] where (
-    F.Total and V.Element == Scalar[F.Input]
-    and _FactInteger[V.Element] and _FactInteger[Scalar[F.Output]]
-):
-    """Bind evaluation and its proof together. Arbitrary maps forget all facts."""
-    return _LaneMap[V, F](source^, op^)
-
-
-@inline(.always)
-def _select_one[A: Movable & Deinitable, B: Movable & Deinitable, R: _SelectionRule](
-    rule: R, var x: A
-) -> Optional[B]:
-    # Keep native input and output types in the thin function signature.
-    # Mojo 1.3 cannot infer R through an associated return dtype here.
-    # The checked constructor proves both exact equalities; no conversion.
-    var value = rebind_var[Scalar[R.Input]](x^)
-    return rebind_var[Optional[B]](rule.selected(value))
-
-
-comptime _Selection[
-    V: _IndexedView, R: _SelectionRule, T: Movable & Deinitable = Scalar[R.Output],
-] = (
-    _Pointwise[V, Optional[T], R, _select_one[V.Element, T, R]]
-)
-
-
-def _select[V: _IndexedView, R: _SelectionRule](
-    var source: V, var rule: R
-) -> _Selection[V, R] where V.Element == Scalar[R.Input]:
-    """One optional result per input position. Only compact discards positions."""
-    return _Selection[V, R](source^, rule^)
 
 
 @fieldwise_init
@@ -332,32 +245,6 @@ def _repeat[each: Bool, V: _IndexedView](
     if times < 0 or (times > 0 and len(source) > Int.max // times):
         raise Error("invalid indexed repetition count")
     return _repeat_unchecked[each](source^, times)
-
-
-struct _IntegerProfile[dtype: DType](_ContiguousView, _HasIntFacts) where _FactInteger[Scalar[dtype]]:
-    """Own the inspected values for repeated queries without a mutable alias."""
-    comptime Element = Scalar[Self.dtype]
-    var _items: List[Self.Element]
-    var _observed: _IntFacts
-
-    def __init__(out self, var items: List[Self.Element]):
-        # A read-only Span cannot prevent writes through its List owner.
-        # Move the owner and never expose a mutation through this view.
-        self._observed = _inspect_ints(Span(items))
-        self._items = items^
-
-    def __len__(self) -> Int:
-        return len(self._items)
-
-    @inline(.always)
-    def _read_pack[w: SIMDLength, kind: DType](self, first: Int) -> SIMD[kind, w]:
-        return _load_span[w, kind](Span(self._items), first)
-
-    def _read(self, index: Int) -> Self.Element:
-        return self._items[index]
-
-    def _int_facts(self) -> _IntFacts:
-        return self._observed.copy()
 
 
 def _gather_view[V: _IndexedView, I: _IndexedView](

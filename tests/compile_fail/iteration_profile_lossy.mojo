@@ -1,5 +1,5 @@
 # error: @7 violated constraint
-from fp.iteration._views import _IntegerProfile
+from fp.iteration._profile import _IntegerProfile
 
 
 def main():

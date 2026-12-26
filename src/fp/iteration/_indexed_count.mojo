@@ -5,7 +5,7 @@ from ._count_plan import _CountChoices, _CountMethod
 from ._sources import _IndexedView
 from ._properties import _FactInteger, _HasIntFacts, _IntTest
 from ._selection_plan import _Membership
-from ._views import _facts, _int_at
+from ._view_facts import _facts, _int_at
 
 
 def _edge[after: Bool, V: _IndexedView](

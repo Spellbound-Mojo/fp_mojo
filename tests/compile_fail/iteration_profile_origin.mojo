@@ -1,6 +1,7 @@
 # error: origin_of(local["element"])
 from fp.iteration._sources import _SpanView
-from fp.iteration._views import _IntegerProfile, _gather_view
+from fp.iteration._profile import _IntegerProfile
+from fp.iteration._views import _gather_view
 
 
 def check(anchor: List[Int]) raises:

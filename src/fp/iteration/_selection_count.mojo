@@ -5,7 +5,7 @@ from ._count_plan import _CountChoices
 from ._indexed_count import _indexed_count
 from ._properties import _FactInteger, _HasIntFacts
 from ._selection_plan import _Membership
-from ._views import _Selection
+from ._selection_views import _Selection
 
 
 @inline(.always)

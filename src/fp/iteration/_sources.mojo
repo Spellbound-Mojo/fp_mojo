@@ -2,7 +2,8 @@
 
 from std.builtin.rebind import downcast, rebind_var
 from std.iter import IterableOwned, Iterator, iter
-from fp._internal.native_collections import _TrivialArrayElement
+from std.collections import Array
+from fp._internal.native_collections import _TrivialArrayElement, _read_array
 from ._advance import _OwnedIterator, _Remaining
 
 
@@ -206,3 +207,23 @@ struct _SpanCursor[T: Copyable & Deinitable, o: ImmOrigin](
         var item = self._view._read(0)
         _ = self._advance(1)
         return item^
+
+
+@fieldwise_init
+struct _ArrayView[T: Copyable & Deinitable, N: Int](_IndexedView):
+    """Keep the inline owner opt-in until its stack and move costs are bounded."""
+    comptime Element = Self.T
+    var items: Array[Self.T, Self.N]
+
+    def __len__(self) -> Int:
+        return Self.N
+
+    @inline(.always)
+    def _read(self, index: Int) -> Self.Element:
+        return _read_array(self.items, index)
+
+
+def _array_cursor[T: Copyable & Deinitable, N: Int](var items: Array[T, N]) -> (
+    _IndexedCursor[_ArrayView[T, N]]
+) where _TrivialArrayElement[T]:
+    return _ArrayView(items^)._cursor()

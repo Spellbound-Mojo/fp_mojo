@@ -2,7 +2,7 @@
 from fp.iteration._masked import _packed
 from fp.iteration._selection import _Greater, _Rule
 from fp.iteration._sources import _SpanView
-from fp.iteration._views import _select
+from fp.iteration._selection_views import _select
 
 
 def main() raises:

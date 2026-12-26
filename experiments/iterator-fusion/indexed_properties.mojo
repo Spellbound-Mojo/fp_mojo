@@ -3,7 +3,8 @@
 from fp.functions.pipeline import identity
 from fp.iteration._sources import _IndexedView
 from fp.iteration._selection import _Maximum, _Minimum, _Then
-from fp.iteration._views import _MapView, _Stride, _map_lanes, _repeat_unchecked
+from fp.iteration._views import _MapView, _Stride, _repeat_unchecked
+from fp.iteration._selection_views import _map_lanes
 from fp.iteration._indexed_count import _count_equal
 
 

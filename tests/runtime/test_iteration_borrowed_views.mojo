@@ -11,7 +11,8 @@ from fp.iteration._masked import _packed
 from fp.iteration._selection import _AtLeast, _Minimum, _Rule
 from fp.iteration._sources import _ContiguousCursor, _Cursor, _IndexedView, _SpanCursor, _SpanView
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._views import _gather, _remaining_view, _reverse, _select, _slice
+from fp.iteration._views import _gather, _remaining_view, _reverse, _slice
+from fp.iteration._selection_views import _select
 
 
 def consume[V: _IndexedView](var view: V) -> _Cursor[V]:

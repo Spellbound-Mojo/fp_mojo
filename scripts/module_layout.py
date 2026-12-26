@@ -149,8 +149,9 @@ def reexported_names(root, packages):
     return result
 
 
-def module_name(path, root):
-    parts = path.relative_to(root / 'src/fp').with_suffix('').parts
+def module_name(path, root, *, qualified=False):
+    """Keep core-relative names by default; qualify cross-package graphs."""
+    parts = path.relative_to(root / ('src' if qualified else 'src/fp')).with_suffix('').parts
     if parts[-1] == '__init__' and len(parts) > 1:
         parts = parts[:-1]
     return '.'.join(parts)
@@ -163,15 +164,17 @@ def declared_imports(path):
             set(re.findall(r'^\s*import ([\w.]+)', source, re.M)))
 
 
-def module_imports(path, root):
-    """Resolve explicit absolute/relative imports to full package module names."""
+def module_imports(path, root, *, qualified=False):
+    """Resolve imports once, optionally retaining other package dependencies."""
     result = set()
-    parent = path.parent.relative_to(root / 'src/fp').parts
+    parent = path.parent.relative_to(root / 'src').parts
     for name in declared_imports(path):
-        if name.startswith('fp.'):
-            result.add(name[3:])
-        elif name.startswith('.'):
+        if name.startswith('.'):
             level = len(name) - len(name.lstrip('.'))
             prefix = parent[:len(parent) - level + 1]
-            result.add('.'.join((*prefix, name[level:])))
+            name = '.'.join((*prefix, *name[level:].split('.'))).rstrip('.')
+        if qualified:
+            result.add(name)
+        elif name.startswith('fp.'):
+            result.add(name[3:])
     return sorted(result)
