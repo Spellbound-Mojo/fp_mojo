@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1–3 are complete. Phase 4 implementation is next.
+to extend independently. Phases 1–4 are complete. Phase 5 implementation is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -21,13 +21,13 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Complete |
 | 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Complete |
 | 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Complete |
-| 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Planned |
+| 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Complete |
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Planned |
 | 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Planned |
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Continue with Phase 4. Each phase includes focused verification before moving
+Continue with Phase 5. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -368,8 +368,8 @@ plus native Boolean/wide-integer result checks and rejection of unsupported
 sum/scan arithmetic. Existing mismatched-input, origin and capacity tests stay.
 
 First write the complete proposed contract for source elements, projected
-values, accumulator values and supported consumers. The current integer-only,
-type-preserving selection contract is documented and has rejection tests.
+values, accumulator values and supported consumers. The initial integer-only,
+type-preserving selection contract was documented and had rejection tests.
 Identify exactly which admissions would change before implementation.
 
 Use a projection from `Int32` to `Float32` as a representative design case.
@@ -393,7 +393,89 @@ origins. Keep separate coverage for partial projections and accepted zeroes.
 representative type-changing execution, conservative proof fallback, and
 explicitly documented supported and rejected numerical combinations.
 
+### Phase 4 results
+
+Selection rules now declare input and projected output types independently.
+The positional view, query result and compaction buffer preserve the projected
+native type. Membership proofs and input loading refer only to the input.
+The shared `_ExactAddition` policy owns integer admission, widening and the
+exact addition limit; pure selection rules do not depend on this consumer
+policy. CPU and GPU consumers use it without copying its validation.
+
+`Workspace[operation, input_dtype, output_dtype=input_dtype]` separates device
+input and output buffers while keeping scratch, ranks and exact sums in
+`Int64`. Existing calls retain their behavior. The native thin-function and
+query-construction boundaries infer the output payload independently, then
+check equality with the rule's output. This avoids a Mojo 1.3 associated-type
+inference failure without converting values or weakening origins.
+
+The [validation record](selection-types-validation.json) binds the completed
+checks to their source and package identities. On High-RAM Colab with 50.99 GiB
+memory, an Intel Xeon CPU, Tesla T4, Mojo 1.3.0 (`421b1046`) and MAX 26.8.0,
+all 136 host and 24 device configurations passed their final raw-evidence audits.
+They include source and package imports at both optimization levels, eight
+Broadwell/AVX2 controls, 84 expected rejections, full host/device precompilation
+and the native core example. The 60 successful host executions used a 1 MiB
+stack. All 97 tooling tests and strict documentation checks passed.
+
+Coverage includes partial and total `Int32`-to-`Float32` projections, automatic
+and explicit packed execution, positional cursors, conservative proof fallback,
+Boolean and wide-integer outputs, mixed and full packs, selected zeroes, output
+guards and unchanged ownership checks. GPU tests reuse Float32 compaction
+buffers across warp boundaries and changed operands. UInt32 sum/scan output
+from signed inputs confirms projection precedes exact widening. Unsupported
+arithmetic and mismatched workspace output types remain compile-time errors.
+
+Initial targeted checks exposed the native inference boundary, fixture
+construction errors and a stale test import. Launcher arguments/include paths
+and the new device assertion marker also needed corrections. The archive keeps
+those failed attempts and the passing reruns. Production sources stayed
+unchanged through the broad matrix and corrective runs. No assertions or
+limits were relaxed: compilation retained 180 seconds, 4 GiB and two threads,
+and execution retained 60 seconds. This phase did not perform a timing comparison
+or replace Phase 8 release qualification.
+
 ## Phase 5. Reuse algebra in parallel reductions
+
+### Execution contract
+
+Keep the existing public calls, numerical admissions and GPU nonempty-input
+requirement unchanged. Generalization is internal. `Monoid` remains the owner
+of identity and ordered combination; conformance alone does not admit parallel
+execution. Add an explicit internal execution witness for pure, repeatable,
+non-raising combination that is associative on its admitted concrete values.
+The caller's existing domain validation must establish that every intermediate
+result is representable. Do not infer this from a fixed-width integer type.
+
+Regroup adjacent segments while preserving their left-to-right order. Do not
+require commutativity or permit permutation. This preserves first-key extrema
+on ties. The selected exact integer domains produce the same value across
+legal groupings; the witness does not authorize floating-point reassociation.
+An unsupported or raising monoid retains the existing ordered fold and native
+error type. No error is replaced with a status code.
+
+Keep device transport separate from algebra. A backend codec must encode and
+decode every admitted value, including the identity, without loss. Its fixed
+words serve shuffles and storage; they do not replace the monoid's native value
+inside combination. The existing product's optional extrema must still use its
+count to represent absence, without reserving a valid key or position.
+
+The first shared device mechanism combines adjacent lane segments using the
+existing monoid. Selection totals/counts and the ordered product delegate to
+it. Retain the shared `WarpPlan` for launch levels. Input decoding, native
+kernel operands and row storage remain backend adapters; Phase 6 generalizes
+source binding rather than inventing a dummy input buffer or a second view
+model here. CPU packed addition continues to use its existing SIMD monoid and
+exact-addition admission. The ordinary indexed fold stays the ordered reference.
+
+Identity padding covers inactive lanes, including an entirely inactive group.
+An empty host fold returns its monoid identity. Existing GPU workspaces still
+reject an empty submission, and the product experiment retains its host-side
+empty handling. Test exact sums and counts, the ordered product, equal keys
+across pack/warp/block boundaries, codec round trips and output guards. Add a
+separate eligible monoid through the same execution contract to demonstrate
+that the backend does not contain a list of recognized operations.
+
 
 Start from `Semigroup`, `Monoid`, `ProductMonoid`, existing keyed extrema,
 and the ordered product in `indexed_consumers.mojo`. Design the smallest

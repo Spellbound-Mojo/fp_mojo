@@ -45,7 +45,7 @@ class ModuleLayerTests(unittest.TestCase):
         private = {'iteration.' + name for name in
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
-                    '_warp_plan', '_count_plan', '_indexed_count', '_selection_count')}
+                    '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -67,6 +67,17 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse(reachable(graph, 'iteration._selection_plan') & {
             'iteration._sources', 'iteration._views', 'iteration._queries', 'iteration._masked',
             'iteration._contiguous', 'iteration._warp_plan', 'iteration._cpu_selection'})
+
+    def test_exact_addition_policy_is_shared_and_independent_of_execution(self):
+        graph = dependencies(ROOT)
+        policy = 'iteration._exact_addition'
+        self.assertNotIn(policy, reachable(graph, 'iteration._selection'))
+        self.assertIn(policy, graph['iteration._masked'])
+        self.assertIn(policy, graph['iteration._selection_plan'])
+        self.assertFalse(reachable(graph, policy) & {
+            'iteration._queries', 'iteration._selection_plan',
+            'iteration._sources', 'iteration._views', 'iteration._masked',
+            'iteration._cpu_selection'})
 
     def test_count_policy_uses_facts_without_reading_or_executing(self):
         graph = dependencies(ROOT)

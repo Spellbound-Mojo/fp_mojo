@@ -240,50 +240,40 @@ struct _BitAnd[dtype: DType](_LaneOp):
 
 trait _SelectionRule(Copyable, Deinitable):
     """Test and project independently of layout, with the same laws as _LaneOp."""
-    comptime dtype: DType
+    comptime Input: DType
+    comptime Output: DType
     comptime TotalProjection: Bool = False
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
         return None
 
-    def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
+    def matches[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[DType.bool, w]:
         ...
 
-    def project[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[Self.dtype, w]:
+    def project[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         ...
 
     @inline(.always)
-    def selected(self, x: Scalar[Self.dtype]) -> Optional[Scalar[Self.dtype]]:
+    def selected(self, x: Scalar[Self.Input]) -> Optional[Scalar[Self.Output]]:
         if self.matches(x):
             return Optional(self.project(x))
         return None
 
     @inline(.always)
     def projected[w: SIMDLength](
-        self, x: SIMD[Self.dtype, w], mask: SIMD[DType.bool, w]
-    ) -> SIMD[Self.dtype, w]:
+        self, x: SIMD[Self.Input, w], mask: SIMD[DType.bool, w]
+    ) -> SIMD[Self.Output, w]:
         """Project a known mask. Give rejected and missing lanes zero weight."""
         comptime if Self.TotalProjection and w > 1:
             return mask.select(self.project(x), 0)
         else:
             if mask.reduce_and():
                 return self.project(x)
-            var result = SIMD[Self.dtype, w]()
+            var result = SIMD[Self.Output, w]()
             comptime for lane in range(w):
                 if mask[lane]:
                     result[lane] = self.project(x[lane])
             return result
-
-
-@inline(.always)
-def _contribution[rank: Bool, R: _SelectionRule, w: SIMDLength](
-    rule: R, x: SIMD[R.dtype, w], mask: SIMD[DType.bool, w]
-) -> SIMD[DType.int64, w]:
-    # A selected zero counts as one. Counting never invokes the projection.
-    comptime if rank:
-        return mask.cast[DType.int64]()
-    else:
-        return rule.projected(x, mask).cast[DType.int64]()
 
 
 @inline(.always)
@@ -292,16 +282,18 @@ def _check_selection_type[dtype: DType]():
 
 
 struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
-    P.Output == DType.bool and P.Input == F.Input and P.Input == F.Output
+    P.Output == DType.bool and P.Input == F.Input
 ):
     """Test and project the original input separately at the caller's width."""
-    comptime dtype = Self.P.Input
+    comptime Input = Self.P.Input
+    comptime Output = Self.F.Output
+    comptime dtype = Self.Input
     comptime TotalProjection = Self.F.Total
     var predicate: Self.P
     var projection: Self.F
 
     def __init__(out self, var predicate: Self.P, var projection: Self.F):
-        _check_selection_type[Self.dtype]()
+        _check_selection_type[Self.Input]()
         self.predicate = predicate^
         self.projection = projection^
 
@@ -311,13 +303,13 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
         return self.predicate._test(source)
 
     @inline(.always)
-    def matches[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[DType.bool, w]:
+    def matches[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[DType.bool, w]:
         return rebind[SIMD[DType.bool, w]](self.predicate(x))
 
     @inline(.always)
-    def project[w: SIMDLength](self, x: SIMD[Self.dtype, w]) -> SIMD[Self.dtype, w]:
+    def project[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         var arg = rebind[SIMD[Self.F.Input, w]](x)
-        return rebind[SIMD[Self.dtype, w]](self.projection(arg))
+        return rebind[SIMD[Self.Output, w]](self.projection(arg))
 
 
 @inline(.always)

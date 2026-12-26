@@ -882,7 +882,9 @@ keeps the original eights. Each becomes five in the output.
 
 | Choice | Supported values |
 |---|---|
-| Input and projected element | Signed and unsigned 8-, 16- and 32-bit integers |
+| Input element | Signed and unsigned 8-, 16- and 32-bit integers |
+| Projected element | Native scalar lane types supported by the operation and execution target |
+| Exact sum and scan | Projected signed/unsigned 8-, 16- or 32-bit integers, widened to `Int64` before addition |
 | Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `_AtLeast`, `_Greater` |
 | Built-in projections | `_Keep` returns the input, `_Minimum` caps, `_Maximum` sets a floor and `_BitAnd` keeps the specified bits |
 
@@ -901,10 +903,19 @@ the transformation into the predicate.
 Each private `_LaneOp` declares input and output element types and owns
 its runtime operands. `_Then` requires the first output type to match
 the second input. A `_Rule` requires a Boolean predicate result and a
-projection that preserves the input type. Width belongs to each call.
+projection taking the same input type. Its output type is independent.
+Width belongs to each call.
 An active GPU thread uses one lane. A CPU query can test a pack and
 project a single value with the same stored operations. Neither path
 builds an intermediate list.
+
+A custom `Int32`-to-`Float32` operation can therefore be used with count,
+any, all, find, positional iteration and compaction. Membership queries do
+not invoke it. Find projects the first match once; compaction preserves order
+and keeps output guards untouched. Boolean and wide-integer projections have
+the same selection behavior. They cannot call the integer-specific `total`
+or `scan`: these reject unsupported output types at compilation, even when a
+predicate would reject every input. Input type admission remains unchanged.
 
 ### Selection by input position
 
@@ -966,14 +977,16 @@ result. A composition keeps this permission only if both stages have it.
 
 The selection owns its source, which must keep values and storage stable.
 Each comparison and projection is independent and has no observable side
-effects. Projection preserves the input type. An accepted value widens
-to `Int64` before addition.
+effects. Selection and compaction preserve the projected native type.
+Only the exact integer sum and scan consumers widen accepted values
+to `Int64` before addition. Their shared admission and widening policy is
+`_ExactAddition`; it does not own a traversal.
 
 Only `total` and `scan` check the exact addition limit before reading.
 A count fits in the input length, and search and compaction need no
-sum of projected values. For `UInt32`
+sum of projected values. For projected `UInt32` values
 the limit is 2³¹ inputs because 2³¹ copies of 2³² − 1 sum to
-2⁶³ − 2³¹. For every other supported type the limit is 2³² inputs.
+2⁶³ − 2³¹. For every other admitted integer output the limit is 2³² inputs.
 Even 2³² copies of −2³¹ sum to exactly −2⁶³. Every subset sum
 therefore fits, including partial results after regrouping.
 
@@ -994,7 +1007,7 @@ host execution, the explicit CPU controls and the device workspace.
 | Any eligible indexed source | `_cpu(positions^)` chooses a traversal for each query after simplification. | The query retains the original owner. It borrows caller outputs. |
 | Any eligible indexed source | `_scalar(positions^)` reads one input per step. | The selection retains the original owner. |
 | A borrowed contiguous span | `_packed[8](positions^)` reads up to eight inputs per step. | The span keeps its borrow. The caller supplies scan and compaction outputs. |
-| A contiguous device buffer matching the rule's integer type | `Workspace[op, dtype].enqueue` launches the kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
+| A contiguous device buffer matching the rule's integer type | `Workspace[op, input_dtype, output_dtype].enqueue` launches the kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
 
 The private module `fp.iteration._selection_plan` decides what a query
 requires from its length, typed rule and current input guarantees.
@@ -1208,8 +1221,12 @@ rows. Scan and compaction also keep a prefix for each original input.
 | Inclusive scan | 1,082,400 | One `Int64` per input |
 | Stable compaction | 1,082,400 | Space for one `Int32` per input |
 
-Use `Workspace[op, dtype].allocate(ctx, capacity)` to reserve a workspace
-once. The capacity and each active input length are runtime values.
+Use `Workspace[op, input_dtype, output_dtype].allocate(ctx, capacity)`
+to reserve a workspace once. The output parameter defaults to the input
+type, preserving `Workspace[op, dtype]` calls. Compaction owns output
+storage of the projected type; scan output, scratch and scalar answers
+remain `Int64`. For example, `Workspace[.compact, .int32, .float32]`
+selects integer inputs and writes floating-point projections. The capacity and each active input length are runtime values.
 For a single-warp sum, the kernel takes a valid one-slot scratch buffer
 and leaves it untouched. Larger sums reserve only the intermediate rows.
 The scalar answer occupies one slot. A sum has no vector allocation.

@@ -48,7 +48,7 @@ struct Linear[V: _ContiguousView, R: _SelectionRule](_SelectionStrategy):
         return Int(Self.Batch.reduce[True](positions))
 
     @staticmethod
-    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.dtype]]:
+    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.Input]]:
         return Self.Batch.first[accepted](positions)
 
     @staticmethod
@@ -60,7 +60,7 @@ struct Linear[V: _ContiguousView, R: _SelectionRule](_SelectionStrategy):
         return Self.Batch.scan(positions, output)
 
     @staticmethod
-    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.dtype]]) -> Int:
+    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
         return Self.Batch.compact(positions, output)
 
 

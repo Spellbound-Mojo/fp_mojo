@@ -1,5 +1,6 @@
 """Choose a host traversal only after a typed query needs input values."""
 
+from std.builtin.rebind import rebind_var
 from std.sys import simd_width_of
 from ._masked import _Batches
 from ._selection_count import _selection_count
@@ -29,7 +30,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     # Use the measured Int32 policy only on matching native vector widths.
     # A length or an order guarantee cannot authorize a contiguous load.
     comptime Packed = (
-        conforms_to(Self.V, _ContiguousView) and Self.R.dtype == DType.int32
+        conforms_to(Self.V, _ContiguousView) and Self.R.Input == DType.int32
         and simd_width_of[DType.int32]() == 8 and simd_width_of[DType.int64]() == 4
     )
     # Search and rank only inspect membership. A partial projection can
@@ -44,7 +45,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
 
     @staticmethod
     @inline(.always)
-    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.dtype]]:
+    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.Input]]:
         if _use_packs[Self.Membership](len(positions)):
             return _Batches[Self.Membership, Self.V, Self.R].first[accepted](positions)
         return Self.One.first[accepted](positions)
@@ -65,14 +66,17 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
 
     @staticmethod
     @inline(.always)
-    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.dtype]]) -> Int:
+    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
         if _use_packs[Self.Project](len(positions)):
             return _Batches[Self.Project, Self.V, Self.R].compact(positions, output)
         return Self.One.compact(positions, output)
 
 
-def _cpu[V: _IndexedView, R: _SelectionRule](
-    var positions: _Selection[V, R]
-) -> _Query[_CPU[V, R]] where V.Element == Scalar[R.dtype]:
+def _cpu[V: _IndexedView, T: Movable & Deinitable, R: _SelectionRule](
+    var positions: _Selection[V, R, T]
+) -> _Query[_CPU[V, R]] where V.Element == Scalar[R.Input] and T == Scalar[R.Output]:
     """Keep one owner. Logical proofs and output checks precede dispatch."""
-    return _Query[_CPU[V, R]](positions^)
+    # Infer the native payload independently before checking its equality.
+    # Mojo 1.3 cannot infer R through the Optional's associated output dtype.
+    comptime Query = _Query[_CPU[V, R]]
+    return Query(rebind_var[Query.Positions](positions^))

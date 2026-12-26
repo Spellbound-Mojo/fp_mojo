@@ -84,7 +84,7 @@ def query[op: Query, width: Int](items: Span[Int32, _], upper: Int32) raises -> 
 
 @inline(.always)
 def answer[op: Query, S: _SelectionStrategy](selected: _Query[S]) raises -> Int64:
-    comptime assert S.Rule.dtype == DType.int32
+    comptime assert S.Rule.Input == DType.int32
     comptime if op == .first:
         return encode(rebind_var[Optional[Int32]](selected.find()))
     elif op == .some:

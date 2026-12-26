@@ -5,7 +5,8 @@ from fp.algebra import SIMDSumMonoid
 from ._queries import _Query, _SelectionStrategy
 from ._selection_count import _selection_count
 from ._selection_plan import _Membership
-from ._selection import _SelectionRule, _contribution
+from ._selection import _SelectionRule
+from ._exact_addition import _contribution
 from ._sources import _ContiguousView, _IndexedView, _SpanView
 from ._views import _Selection
 from ._view_terminals import _indexed_combine
@@ -54,7 +55,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
     comptime Source = Self.V
     comptime Rule = Self.R
     comptime Positions = _Selection[Self.V, Self.R]
-    comptime Item = Scalar[Self.R.dtype]
+    comptime Item = Scalar[Self.R.Input]
 
     @staticmethod
     @inline(.always)
@@ -87,17 +88,17 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
     @inline(.always)
     def _pack[accepted: Bool, complete: Bool](
         positions: Self.Positions, index: Int
-    ) -> _Batch[Self.R.dtype, Self.w]:
+    ) -> _Batch[Self.R.Input, Self.w]:
         var first = index * Self.w
         var count = Self.w
         comptime if not complete and Self.w > 1:
             count = min(Self.w, len(positions) - first)
-        var inputs = SIMD[Self.R.dtype, Self.w]()
+        var inputs = SIMD[Self.R.Input, Self.w]()
         if count == Self.w:
-            inputs = _load[Self.w, Self.V, Self.R.dtype](positions.source, first)
+            inputs = _load[Self.w, Self.V, Self.R.Input](positions.source, first)
         else:
             for lane in range(count):
-                inputs[lane] = _load_one[Self.V, Self.R.dtype](positions.source, first + lane)
+                inputs[lane] = _load_one[Self.V, Self.R.Input](positions.source, first + lane)
         var matches = positions.operands.matches(inputs)
         comptime if not accepted:
             matches = ~matches
@@ -158,7 +159,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
         return carry
 
     @staticmethod
-    def compact(positions: Self.Positions, mut output: List[Self.Item]) -> Int:
+    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
         var count = 0
         comptime for part in range(Self._passes):
             comptime complete = part == 0
@@ -205,24 +206,27 @@ comptime _Scalar[V: _IndexedView, R: _SelectionRule] = (
 )
 
 
-def _scalar[V: _IndexedView, R: _SelectionRule](
-    var positions: _Selection[V, R]
-) -> _Scalar[V, R] where V.Element == Scalar[R.dtype]:
+def _scalar[V: _IndexedView, T: Movable & Deinitable, R: _SelectionRule](
+    var positions: _Selection[V, R, T]
+) -> _Scalar[V, R] where V.Element == Scalar[R.Input] and T == Scalar[R.Output]:
     """Read one input at a time from any compatible indexed producer."""
-    return _Scalar[V, R](positions^)
+    comptime Query = _Scalar[V, R]
+    return Query(rebind_var[Query.Positions](positions^))
 
 
 comptime _Packed[w: SIMDLength, o: ImmOrigin, R: _SelectionRule] = (
-    _Query[_Batches[w, _SpanView[Scalar[R.dtype], o], R]]
+    _Query[_Batches[w, _SpanView[Scalar[R.Input], o], R]]
 )
 
 
-def _packed[w: SIMDLength, dtype: DType, o: ImmOrigin, R: _SelectionRule](
-    var positions: _Selection[_SpanView[Scalar[dtype], o], R]
-) -> _Packed[w, o, R] where dtype == R.dtype:
+def _packed[
+    w: SIMDLength, dtype: DType, o: ImmOrigin, T: Movable & Deinitable, R: _SelectionRule,
+](
+    var positions: _Selection[_SpanView[Scalar[dtype], o], R, T]
+) -> _Packed[w, o, R] where dtype == R.Input and T == Scalar[R.Output]:
     """Only span-backed selections have the storage required for a wide load."""
-    # Infer the span dtype independently. Mojo 1.3 needs its equality with
-    # the rule's dtype restated when moving the view across this boundary.
+    # Infer native input/output types independently, as in _cpu. Restating
+    # their checked equalities preserves origins without numeric conversion.
     comptime assert 1 <= w <= 16, "masked width must be in 1 through 16"
     comptime Packs = _Packed[w, o, R]
     return Packs(rebind_var[Packs.S.Positions](positions^))

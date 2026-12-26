@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
 from fp.iteration._masked import _packed
-from fp.iteration._selection_plan import _check_length
+from fp.iteration._exact_addition import _ExactAddition
 from fp.iteration._views import _remaining_view, _select
 from fp.iteration._selection import (
     _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _LaneOp, _Less,
@@ -23,23 +23,23 @@ struct Toggle(_LaneOp):
 
 
 def check[w: SIMDLength, R: _SelectionRule](
-    rule: R, values: List[Scalar[R.dtype]],
-    keep: List[Bool], projected: List[Scalar[R.dtype]],
+    rule: R, values: List[Scalar[R.Input]],
+    keep: List[Bool], projected: List[Scalar[R.Output]],
 ) raises:
     # Repeat the pattern across pack boundaries and borrow from an odd offset.
     # The source values on both sides of the window are deliberately live.
-    var data: List[Scalar[R.dtype]] = [values[0]]
+    var data: List[Scalar[R.Input]] = [values[0]]
     for i in range(2 * w + 2):
         data.append(values[i % len(values)])
     for n in range(2 * w + 2):
         var cursor = _SpanCursor(data)._drop(1)._slice(0, n)
         var positions = _select(_remaining_view(cursor^), rule.copy())
         var view = _packed[w](positions.copy())
-        var packed = List[Scalar[R.dtype]](length=n + 2, fill=91)
+        var packed = List[Scalar[R.Output]](length=n + 2, fill=91)
         var prefix = List[Int64](length=n + 2, fill=92)
         var k = view.compact(packed)
         var last = view.scan(prefix)
-        var first = Optional[Scalar[R.dtype]]()
+        var first = Optional[Scalar[R.Output]]()
         var count = 0
         var total = Int64(0)
         for i in range(n):
@@ -62,16 +62,16 @@ def check[w: SIMDLength, R: _SelectionRule](
         assert_equal(view.count(), count)
         assert_equal(view.total(), total)
         for i in range(count, len(packed)):
-            assert_equal(packed[i], Scalar[R.dtype](91))
+            assert_equal(packed[i], Scalar[R.Output](91))
         for i in range(n, len(prefix)):
             assert_equal(prefix[i], Int64(92))
 
 
 def limit[dtype: DType](n: Int64) raises:
-    _check_length[dtype](n)
+    _ExactAddition[dtype].check_length(n)
     var rejected = False
     try:
-        _check_length[dtype](n + 1)
+        _ExactAddition[dtype].check_length(n + 1)
     except:
         rejected = True
     assert_true(rejected)

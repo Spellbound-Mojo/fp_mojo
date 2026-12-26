@@ -57,8 +57,8 @@ comptime Rule = _Rule[_Greater[.int32], _Then[Divide, _Minimum[.int32]]]
 
 
 def check[S: _SelectionStrategy](query: _Query[S], calls: Trace, reads: Trace) raises:
-    comptime assert S.Rule == Rule and S.Rule.dtype == DType.int32
-    comptime Item = Scalar[S.Rule.dtype]
+    comptime assert S.Rule == Rule and S.Rule.Input == DType.int32
+    comptime Item = Scalar[S.Rule.Output]
     # Only the scalar source records individual reads. The packed source
     # reads a span, but both must obey the same projection contract.
     comptime observed = S.Source == Readings

@@ -1,0 +1,152 @@
+"""Keep source, projected values and exact accumulators independent."""
+
+from std.testing import assert_equal, assert_true
+from std.os import abort
+from fp.iteration._cpu_selection import _cpu
+from fp.iteration._masked import _packed, _scalar
+from fp.iteration._properties import _IntFacts
+from fp.iteration._queries import _Query, _SelectionStrategy
+from fp.iteration._selection import _AtLeast, _Greater, _LaneOp, _Rule, _Then
+from fp.iteration._selection_plan import _SelectionPlan
+from fp.iteration._sources import _SpanView
+from fp.iteration._views import _IntegerProfile, _select
+
+
+@fieldwise_init
+struct Fraction[total: Bool = False](_LaneOp):
+    comptime Input = DType.int32
+    comptime Output = DType.float32
+    comptime Total = Self.total
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        # A partial projection must never see rejections or tail padding.
+        comptime if not Self.total:
+            if x.lt(1).reduce_or():
+                abort("projected a rejection or padding")
+        return x.cast[Self.Output]() / 2
+
+
+@fieldwise_init
+struct Convert[input: DType, output: DType](_LaneOp):
+    comptime Input = Self.input
+    comptime Output = Self.output
+    comptime Total = True
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return x.cast[Self.Output]()
+
+
+def check[S: _SelectionStrategy](query: _Query[S], n: Int) raises:
+    comptime assert S.Rule.Input == .int32 and S.Rule.Output == .float32
+    comptime Item = Scalar[S.Rule.Output]
+    var expected = n // 3
+    assert_equal(query.count(), expected)
+    assert_equal(query.any(), n >= 3)
+    assert_equal(query.all(), n == 0)
+    var found = query.find()
+    assert_equal(Bool(found), n >= 3)
+    if found:
+        assert_equal(found.value(), Item(1))
+    var output = List[Item](length=n + 2, fill=91.5)
+    assert_equal(query.compact(output), expected)
+    for i in range(expected):
+        assert_equal(output[i], rebind[Item](Float32(3 * i + 2) / 2))
+    for i in range(expected, len(output)):
+        assert_equal(output[i], Item(91.5))
+    if n:
+        var short = List[Item](length=n - 1, fill=91.5)
+        var rejected = False
+        try:
+            _ = query.compact(short)
+        except:
+            rejected = True
+        assert_true(rejected)
+        for x in short:
+            assert_equal(x, Item(91.5))
+
+
+def fractions[w: SIMDLength]() raises:
+    var values = List[Int32]()
+    for i in range(260):
+        values.append(Int32(i if i % 3 == 2 else -i))
+    for n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 257]:
+        var rule = _Rule(_Greater(Int32(0)), Fraction())
+        var positions = _select(_SpanView(Span(values)[:n]), rule^)
+        comptime assert type_of(positions).Element == Optional[Float32]
+        check(_packed[w](positions.copy()), n)
+        check(_scalar(positions.copy()), n)
+        check(_cpu(positions.copy()), n)
+        # The same result with speculation permitted exercises automatic
+        # packed projection on the AVX2 target, including a mixed tail.
+        var total = _Rule(_Greater(Int32(0)), Fraction[True]())
+        check(_cpu(_select(_SpanView(Span(values)[:n]), total^)), n)
+        var cursor = positions^._cursor()
+        for i in range(n):
+            var selected = next(cursor)
+            assert_equal(Bool(selected), i % 3 == 2)
+            if selected:
+                assert_equal(selected.value(), Float32(i) / 2)
+
+
+def outputs[dtype: DType]() raises:
+    # These outputs are selectable even when exact addition rejects their type.
+    var values: List[Int32] = [0, -1, 2, 0, 3]
+    var rule = _Rule(_AtLeast(Int32(0)), Convert[.int32, dtype]())
+    var query = _packed[4](_select(_SpanView(Span(values)), rule^))
+    var output = List[Scalar[dtype]](length=6, fill=1)
+    assert_equal(query.count(), 4)
+    assert_equal(query.find(), Optional(Scalar[dtype](0)))
+    assert_equal(query.compact(output), 4)
+    var expected: List[Int32] = [0, 2, 0, 3, 1, 1]
+    for i in range(6):
+        assert_equal(output[i], expected[i].cast[dtype]())
+
+    # Complete packs must use the output element width, including Boolean
+    # storage. Mixed masks above exercise the individual-store path.
+    var all = _Rule(_AtLeast(Int32.min), Convert[.int32, dtype]())
+    var complete = _packed[4](_select(_SpanView(Span(values)), all^))
+    assert_equal(complete.compact(output), len(values))
+    for i in range(len(values)):
+        assert_equal(output[i], values[i].cast[dtype]())
+    assert_equal(output[len(values)], Scalar[dtype](1))
+
+
+def arithmetic() raises:
+    # Signed input no longer determines the exact sum's unsigned output limit.
+    var none = _Rule(_Greater(Int32.max), Convert[.int32, .uint32]())
+    var rule = _Rule(_AtLeast(Int32(0)), Convert[.int32, .uint32]())
+    _ = _SelectionPlan[.total, .int32, .uint32](2147483648, rule, _IntFacts.unknown())
+    var rejected = False
+    try:
+        _ = _SelectionPlan[.total, .int32, .uint32](2147483649, none, _IntFacts.unknown())
+    except:
+        rejected = True
+    assert_true(rejected)
+    var values: List[Int32] = [-1, 0, 2, 3]
+    var query = _packed[4](_select(_SpanView(Span(values)), rule^))
+    var prefix = List[Int64](length=5, fill=91)
+    assert_equal(query.total(), Int64(5))
+    assert_equal(query.scan(prefix), Int64(5))
+    var expected: List[Int64] = [0, 0, 2, 5, 91]
+    assert_equal(prefix, expected)
+
+
+def proof_fallback() raises:
+    # An unsupported intermediate integer proof must retain an execution path.
+    var predicate = _Then(Convert[.int32, .float32](), Convert[.float32, .int32]())
+    var test = _Then(predicate^, _Greater(Int32(1)))
+    var rule = _Rule(test^, Fraction())
+    var query = _cpu(_select(_IntegerProfile[.int32]([0, 1, 2, 3]), rule^))
+    assert_equal(query.count(), 2)
+    assert_equal(query.find(), Optional(Float32(1)))
+
+
+def main() raises:
+    fractions[1]()
+    fractions[4]()
+    fractions[8]()
+    outputs[.bool]()
+    outputs[.int64]()
+    outputs[.uint64]()
+    arithmetic()
+    proof_fallback()

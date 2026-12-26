@@ -8,7 +8,8 @@ from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
 from std.sys.info import is_gpu
 from fp.iteration._properties import _IntFacts
-from fp.iteration._selection import _SelectionRule, _contribution
+from fp.iteration._selection import _SelectionRule
+from fp.iteration._exact_addition import _contribution
 from fp.iteration._selection_plan import _SelectionOutput as Operation, _SelectionPlan
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 
@@ -41,7 +42,7 @@ def _local_totals[
     op: Operation, A: DevicePassable & Copyable & Deinitable,
     R: _SelectionRule, bind: def(A) thin -> R,
 ](
-    inputs: _Values[R.dtype], scratch: _Buffer[.int64], answer: _Buffer[.int64],
+    inputs: _Values[R.Input], scratch: _Buffer[.int64], answer: _Buffer[.int64],
     args: A, count: Int32, source: Int32, previous: Int32, target: Int32,
 ):
     comptime assert is_gpu() and WARP_SIZE == 32
@@ -52,7 +53,7 @@ def _local_totals[
         if source < 0:
             var rule = bind(args)
             var item = inputs[i]
-            x = _contribution[_SelectionPlan[op, R.dtype].Rank](rule, item, rule.matches(item))
+            x = _contribution[_SelectionPlan[op, R.Input, R.Output].Rank](rule, item, rule.matches(item))
         else:
             comptime if op == .total:
                 x = scratch[Int(source) + i]
@@ -84,8 +85,8 @@ def _distribute[
     op: Operation, A: DevicePassable & Copyable & Deinitable,
     R: _SelectionRule, bind: def(A) thin -> R,
 ](
-    inputs: _Values[R.dtype], scratch: _Buffer[.int64],
-    output: _Buffer[_SelectionPlan[op, R.dtype].Written],
+    inputs: _Values[R.Input], scratch: _Buffer[.int64],
+    output: _Buffer[_SelectionPlan[op, R.Input, R.Output].Written],
     args: A, count: Int32, start: Int32,
 ):
     comptime assert is_gpu() and op != .total
@@ -103,7 +104,7 @@ def _distribute[
         else:
             # Mojo 1.3 needs the output element equality restated in
             # each branch of this compile-time choice of tensor type.
-            comptime Plan = _SelectionPlan[op, R.dtype]
+            comptime Plan = _SelectionPlan[op, R.Input, R.Output]
             comptime if Plan.Rank:
                 var result = bind(args).selected(inputs[i])
                 if result:
@@ -113,13 +114,13 @@ def _distribute[
 
 
 @fieldwise_init
-struct Workspace[op: Operation, dtype: DType](Movable):
+struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movable):
     """Own reusable device storage. The caller controls transfers and synchronization.
 
     Allocate for a capacity or move distinct buffers from the same context into
     the workspace. Keep the input and workspace alive until queued work finishes.
     """
-    comptime Plan = _SelectionPlan[Self.op, Self.dtype]
+    comptime Plan = _SelectionPlan[Self.op, Self.dtype, Self.output_dtype]
     comptime Schedule = WarpPlan[WARP_SIZE, _MaxPositions, Self.Plan.HasVector]
     comptime Written = Self.Plan.Written
     comptime Vector = DeviceBuffer[Self.Written] if Self.Plan.HasVector else type_of(None)
@@ -171,7 +172,7 @@ struct Workspace[op: Operation, dtype: DType](Movable):
         bind constructs the same pure rule from its operands on host and device.
         It must not read the device storage or depend on a thread's position.
         """
-        comptime assert R.dtype == Self.dtype
+        comptime assert R.Input == Self.dtype and R.Output == Self.output_dtype
         Self._check_size(n)
         if n > self.capacity or n > len(inputs):
             raise Error("device selection exceeds input or workspace capacity")

@@ -41,7 +41,7 @@ def execute[op: Operation, width: Int](
 
 @inline(.always)
 def answer[op: Operation, S: _SelectionStrategy](
-    blocks: _Query[S], mut packed: List[Scalar[S.Rule.dtype]], mut prefix: List[Int64]
+    blocks: _Query[S], mut packed: List[Scalar[S.Rule.Output]], mut prefix: List[Int64]
 ) raises -> Int64:
     comptime if op == .compact:
         return Int64(blocks.compact(packed))

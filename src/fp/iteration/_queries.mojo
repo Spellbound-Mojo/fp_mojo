@@ -21,7 +21,7 @@ trait _SelectionStrategy:
     @staticmethod
     def first[accepted: Bool](
         positions: _Selection[Self.Source, Self.Rule]
-    ) -> Optional[Scalar[Self.Rule.dtype]]:
+    ) -> Optional[Scalar[Self.Rule.Input]]:
         """Return the original input at the first decisive position."""
         ...
 
@@ -36,7 +36,7 @@ trait _SelectionStrategy:
 
     @staticmethod
     def compact(
-        positions: _Selection[Self.Source, Self.Rule], mut output: List[Scalar[Self.Rule.dtype]]
+        positions: _Selection[Self.Source, Self.Rule], mut output: List[Scalar[Self.Rule.Output]]
     ) -> Int:
         ...
 
@@ -44,7 +44,7 @@ trait _SelectionStrategy:
 @fieldwise_init
 struct _Query[S: _SelectionStrategy](Movable):
     """Keep the original owner and borrow it once per query."""
-    comptime Item = Scalar[Self.S.Rule.dtype]
+    comptime Item = Scalar[Self.S.Rule.Output]
     comptime Positions = _Selection[Self.S.Source, Self.S.Rule]
     var positions: Self.Positions
 
@@ -58,8 +58,8 @@ struct _Query[S: _SelectionStrategy](Movable):
         )
 
     @inline(.always)
-    def _plan[op: _SelectionOutput](self) raises -> _SelectionPlan[op, Self.S.Rule.dtype]:
-        return _SelectionPlan[op, Self.S.Rule.dtype](
+    def _plan[op: _SelectionOutput](self) raises -> _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output]:
+        return _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output](
             len(self.positions), self.positions.operands, _facts(self.positions.source)
         )
 

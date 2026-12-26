@@ -1,5 +1,6 @@
 """Selection decisions derived from the current rule and input guarantees."""
 
+from ._exact_addition import _ExactAddition
 from ._properties import _IntFacts, _IntTest, _as_int
 from ._selection import _SelectionRule, _check_selection_type
 
@@ -9,15 +10,6 @@ enum _SelectionOutput:
     case compact
     case total
     case scan
-
-
-def _check_length[dtype: DType](n: Int64) raises:
-    _check_selection_type[dtype]()
-    # Each projection stays in the source type. At the two limits,
-    # 2**32 * Int32.min and 2**31 * UInt32.max both fit in Int64.
-    comptime limit = Int64(1) << 31 if dtype == .uint32 else Int64(1) << 32
-    if n > limit:
-        raise Error("too many inputs for exact masked addition")
 
 
 @fieldwise_init
@@ -34,7 +26,7 @@ struct _Membership(Copyable):
             return Self(n, facts^, None)
         # Even an unprofiled or mutable buffer has the element type's bounds.
         # Stronger facts must come from the same view as the current query.
-        comptime Item = Scalar[R.dtype]
+        comptime Item = Scalar[R.Input]
         facts.lower = max(facts.lower, _as_int(Item.min))
         facts.upper = min(facts.upper, _as_int(Item.max))
         var test = rule._test(facts)
@@ -57,7 +49,9 @@ struct _Membership(Copyable):
         return known and known.value() == 0
 
 
-struct _SelectionPlan[op: _SelectionOutput, dtype: DType](Copyable):
+struct _SelectionPlan[
+    op: _SelectionOutput, dtype: DType, output: DType = dtype,
+](Copyable):
     """Decide the required reads and writes before choosing a traversal.
 
     When no input is needed the scalar result is zero. Only a positional
@@ -66,18 +60,19 @@ struct _SelectionPlan[op: _SelectionOutput, dtype: DType](Copyable):
     comptime Rank = Self.op == .compact
     comptime HasVector = Self.op != .total
     comptime WritesPrefixes = Self.op == .scan
-    comptime Written = Self.dtype if Self.Rank else DType.int64
+    comptime Accumulator = _ExactAddition[Self.output].Accumulator
+    comptime Written = Self.output if Self.Rank else Self.Accumulator
     var length: Int
     var needs_input: Bool
 
     @inline(.always)
     def __init__[R: _SelectionRule](out self, n: Int, rule: R, var facts: _IntFacts) raises:
-        comptime assert R.dtype == Self.dtype
+        comptime assert R.Input == Self.dtype and R.Output == Self.output
         # Check arithmetic even if the predicate rejects the entire domain.
         comptime if Self.Rank:
             _check_selection_type[Self.dtype]()
         else:
-            _check_length[Self.dtype](Int64(n))
+            _ExactAddition[Self.output].check_length(Int64(n))
         self.length = n
         self.needs_input = not _Membership.for_rule(n, rule, facts^).rejects_all()
 

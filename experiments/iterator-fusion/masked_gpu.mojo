@@ -121,8 +121,8 @@ def run[
 
 def check_host[S: _SelectionStrategy](query: _Query[S], data: Sample) raises:
     """Use the same operands for each CPU traversal and the kernel launches."""
-    comptime assert S.Rule.dtype == DType.int32
-    var packed = List[Scalar[S.Rule.dtype]](length=len(data.packed), fill=Sentinel)
+    comptime assert S.Rule.Input == DType.int32
+    var packed = List[Scalar[S.Rule.Output]](length=len(data.packed), fill=Sentinel)
     var prefix = List[Int64](length=len(data.prefix), fill=Sentinel)
     assert_equal(query.count(), data.count)
     assert_equal(query.total(), data.total)
@@ -136,9 +136,9 @@ def check_host[S: _SelectionStrategy](query: _Query[S], data: Sample) raises:
 def check[
     A: DevicePassable & Copyable & Deinitable, R: _SelectionRule, bind: def(A) thin -> R,
 ](ctx: DeviceContext, data: Sample, args: A) raises:
-    comptime assert R.dtype == DType.int32
+    comptime assert R.Input == DType.int32
     var values = Span(data.values)
-    var inputs = rebind[Span[Scalar[R.dtype], type_of(values).origin]](values)
+    var inputs = rebind[Span[Scalar[R.Input], type_of(values).origin]](values)
     var positions = _select(_SpanView(inputs), bind(args))
     check_host(_scalar(positions.copy()), data)
     check_host(_cpu(positions.copy()), data)
