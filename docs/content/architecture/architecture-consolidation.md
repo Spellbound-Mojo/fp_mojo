@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1–4 are complete. Phase 5 implementation is next.
+to extend independently. Phases 1–5 are complete. Phase 6 implementation is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -22,12 +22,12 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Complete |
 | 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Complete |
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Complete |
-| 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Planned |
+| 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Complete |
 | 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Planned |
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Continue with Phase 5. Each phase includes focused verification before moving
+Continue with Phase 6. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -503,7 +503,90 @@ owner covers it, retaining independent references in tests.
 element-operation definitions, reuse of existing combination semantics, and
 explicit rejection or fallback for unsupported parallel behavior.
 
+### Phase 5 results
+
+`_ParallelMonoid` names an existing algebra and states the additional laws
+needed for ordered parallel regrouping. It adds no combination machinery.
+The executor checks the native error type, while domain validation remains
+with the consumer. The exact integer witness stays at the GPU selection
+boundary so the numerical policy and count planner do not depend on ordered
+traversal. A module layer test enforces that separation.
+
+`_fp_gpu._reduction` owns fixed-word codecs and one adjacent-segment lane tree.
+Selection totals and the ordered product both delegate to it. The product's
+codec retains count-based absence, first extrema and native tuple values;
+its local shuffle algorithm is gone. A separate Boolean conjunction uses the
+same executor in four warps per block, including entirely inactive warps.
+The backend contains no list of recognized reductions.
+
+The [validation record](parallel-reduction-validation.json) binds 20 host and
+20 device configurations to their sources and retained raw evidence. All
+passed source/package checks at O0/O3 on the High-RAM Colab Tesla T4 with
+50.99 GiB memory, Mojo 1.3.0 and MAX 26.8.0. Twelve host executions used a
+1 MiB stack; eight expected rejections establish explicit witness and
+non-raising admission. Twenty device executions cover the product, Boolean
+extension, existing workspace, independent selection output types and masked
+consumers. Full host/device precompilation and the native core example passed.
+All 98 tooling tests, including 14 module layer checks, and strict documentation
+checks passed. Client compilations retained 180 seconds, 4 GiB and two threads;
+execution retained 60 seconds.
+
+The codec checks include identity, extreme keys and tied observations.
+Existing workloads retain equal keys across warp/block boundaries, guards,
+changed operands and workspace sizes. Ordinary indexed folds still return
+the ordered floating-point result and the first native typed error. No
+public signature, numerical admission or empty-submission behavior changed.
+
+Initial launcher corrections selected the original pinned Pixi environment
+and its device feature. The missing-witness fixture rejected as intended;
+its marker was corrected to Mojo 1.3's actual diagnostic. The transfer's
+omitted fixture-directory aliases were restored before repeating the full
+tooling checks. An isolated audit process avoids the notebook's cached
+previous-checkout tooling. The archive retains failed attempts and corrected
+runs. Production and test source files stayed unchanged throughout the final
+40-configuration matrix. This phase establishes reuse and correctness;
+Phase 8 still owns the fresh performance comparison and release qualification.
+
 ## Phase 6. Bind independent sources to GPU execution
+
+### Implementation contract
+
+Keep the existing `Workspace.enqueue` signature and behavior. Add internal
+binding and execution boundaries; no new public source API is required for
+this phase. A binding supplies native device-passable launch operands,
+host-side validation and a pure, non-raising constructor for an existing
+`_IndexedView`. The constructor describes the same validated active domain
+on each device thread. It does not copy storage or introduce another view or
+callback system. Composition still belongs to `_Pointwise` and `_Reindexed`.
+
+Separate the operands from their owners. Buffers, mappings and workspace
+storage must remain alive and unchanged until queued work completes. Inputs
+are read-only during execution and must not alias scratch, answer or output
+storage; workspace buffers must be distinct. Preserve native origins within
+helpers and the explicit MAX launch lifetime contract. Do not add automatic
+copies, synchronization or host reads of device values.
+
+Validate active size, source domain, workspace capacity and physical output
+storage before submitting work, including when a proof eliminates reads.
+Rebind current operands on every submission. Mutable device storage supplies
+no cached value facts. Generated and composed sources must validate their
+own arithmetic and domains on the host. Gather validation reuses the existing
+index-domain rules; device-resident mutable indices cannot become trusted
+merely because their length is known. A binding that cannot validate its
+indices must reject them or require a separate explicit validation operation.
+
+The common reduction executor reads independent native values, applies the
+Phase 5 algebra/codec boundary and uses `WarpPlan` for disjoint intermediate
+rows. Native operand binding, row transport and host capacity checks each
+have one owner. Selection totals and the product experiment should use this
+executor; scan and compaction retain their different prefix contract while
+sharing source binding. Do not manufacture an unused buffer for a generated
+source. Keep existing GPU nonempty admission and host empty handling.
+
+Exercise contiguous, generated and composed mapped/gathered inputs, including
+changed operands and sizes, invalid domains, short storage, stable order,
+tails and guards. Device package checks must not import benchmarks; host
+package checks must still run without MAX.
 
 Generalize device input binding from the existing contiguous selection backend
 and the indexed GPU experiment. Reuse `_IndexedView`, `_Pointwise`, `_Reindexed`

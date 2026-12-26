@@ -2,44 +2,55 @@
 
 from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceContext
-from max.gpu.primitives import warp
 from layout import TileTensor, MutTileTensor, row_major
-from std.collections import Array
 from std.sys.info import is_gpu
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from indexed_consumers import Summary, check, observe, workloads
 from indexed_pairs import Limit, window
 from fp.iteration._warp_plan import WarpPlan
+from fp.algebra._parallel import _ParallelMonoid
+from _fp_gpu._reduction import _ReductionCodec, _ordered_reduce
 
 
-# Device transport only. Count zero identifies the empty product, so no key
-# or position needs to be reserved as a sentinel.
-comptime Width = 6
-comptime Words = Array[Int64, Width]
+struct SummaryExecution(_ParallelMonoid):
+    # The checked workloads bound counts and sums by Limit. Int keys have a
+    # total order; adjacent segment merges retain the first extrema on ties.
+    comptime Algebra = Summary
+
+
+struct SummaryCodec(_ReductionCodec):
+    # Transport only. Reachable summaries have both extrema iff count > 0;
+    # count zero encodes absence without reserving any key or position.
+    comptime Execution = SummaryExecution
+    comptime Word = DType.int64
+    comptime Size = 6
+
+    @staticmethod
+    def encode(var value: Summary.Value) -> Self.Words:
+        var words: Self.Words = [Int64(value[0][0]), Int64(value[0][1]), 0, 0, 0, 0]
+        comptime for i in range(2):
+            if value[1][i]:
+                var hit = value[1][i].value()
+                words[2 + i * 2] = Int64(hit[0])
+                words[3 + i * 2] = Int64(hit[1])
+        return words^
+
+    @staticmethod
+    def decode(words: Self.Words) -> Summary.Value:
+        if words[1] == 0:
+            return Summary.empty()
+        var low = Optional((Int(words[2]), Int(words[3])))
+        var high = Optional((Int(words[4]), Int(words[5])))
+        return ((Int(words[0]), Int(words[1])), (low^, high^))
+
+
+comptime Width = SummaryCodec.Size
 comptime Plan = WarpPlan[WARP_SIZE, Limit, False]
 # Include the final answer in the capacity check and one more guard row.
 comptime Rows = Plan(Limit).rows + 2
 comptime Layout = row_major[Rows * Width]()
 comptime Output = row_major[2 * Width]()
-
-
-def pack(value: Summary.Value) -> Words:
-    var words: Words = [Int64(value[0][0]), Int64(value[0][1]), 0, 0, 0, 0]
-    comptime for i in range(2):
-        if value[1][i]:
-            var hit = value[1][i].value()
-            words[2 + i * 2] = Int64(hit[0])
-            words[3 + i * 2] = Int64(hit[1])
-    return words^
-
-
-def unpack(words: Words) -> Summary.Value:
-    if words[1] == 0:
-        return Summary.empty()
-    var low = Optional((Int(words[2]), Int(words[3])))
-    var high = Optional((Int(words[4]), Int(words[5])))
-    return ((Int(words[0]), Int(words[1])), (low^, high^))
 
 
 def reduce_groups(
@@ -50,23 +61,15 @@ def reduce_groups(
     comptime assert is_gpu() and WARP_SIZE == 32 and scratch.flat_rank == 1
     comptime assert answer.flat_rank == 1
     var i = global_idx.x
-    var words = pack(Summary.empty())
+    var words = SummaryCodec.encode(Summary.empty())
     if i < Int(n):
         if source < 0:
             var values = window(Int(left), Int(right), Int(n))
-            words = pack(observe(i, values[i]))
+            words = SummaryCodec.encode(observe(i, values[i]))
         else:
             comptime for k in range(Width):
                 words[k] = scratch[(Int(source) + i) * Width + k]
-    # Every lane shuffles, including padding lanes. Merge adjacent segments
-    # from left to right. A high-to-low shuffle tree could reorder tied keys.
-    comptime for level in range(5):
-        comptime step = 1 << level
-        var later = words.copy()
-        comptime for k in range(Width):
-            later[k] = warp.shuffle_down(words[k], UInt32(step))
-        if thread_idx.x % (2 * step) == 0:
-            words = pack(Summary.combine(unpack(words), unpack(later)))
+    words = _ordered_reduce[SummaryCodec](words^)
     if thread_idx.x == 0:
         comptime for k in range(Width):
             if grid_dim.x == 1:
@@ -76,6 +79,15 @@ def reduce_groups(
 
 
 def main() raises:
+    # The codec is total on the reachable Summary domain, including absence,
+    # extreme keys and tied observations. Its transport must not pick winners.
+    var identity = Summary.empty()
+    assert_equal(SummaryCodec.decode(SummaryCodec.encode(identity.copy())), identity)
+    for key in [Int.min, -1, 0, Int.max]:
+        var value = observe(0, key)
+        assert_equal(SummaryCodec.decode(SummaryCodec.encode(value.copy())), value)
+    var tied = Summary.combine(observe(31, 7), observe(32, 7))
+    assert_equal(SummaryCodec.decode(SummaryCodec.encode(tied.copy())), tied)
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
         raise Error("the product reduction requires a GPU")
@@ -112,7 +124,7 @@ def main() raises:
         with final_rows.map_to_host() as mapped:
             var readable = perf_counter_ns()
             var result = TileTensor(mapped, Output)
-            var wanted = pack(expected)
+            var wanted = SummaryCodec.encode(expected.copy())
             for k in range(Width):
                 assert_equal(result[k], wanted[k])
                 assert_equal(result[Width + k], sentinel)

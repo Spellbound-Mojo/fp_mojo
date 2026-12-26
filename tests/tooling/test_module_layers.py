@@ -148,6 +148,22 @@ class ModuleLayerTests(unittest.TestCase):
                     self.assertNotIn('iteration._masked', reached, path)
                     self.assertNotIn('iteration._queries', reached, path)
 
+    def test_parallel_algebra_and_device_transport_have_separate_owners(self):
+        graph = dependencies(ROOT)
+        witness = 'algebra._parallel'
+        self.assertEqual(graph[witness], {'algebra.protocols'})
+        self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
+        backend = ROOT / 'src/_fp_gpu/_reduction.mojo'
+        imports = declared_imports(backend)
+        self.assertIn('fp.algebra._parallel', imports)
+        self.assertFalse([name for name in imports if name.startswith('fp.iteration.')])
+        # The library and product both use the executor, not copied shuffle trees.
+        for path in (ROOT / 'src/_fp_gpu/selection.mojo',
+                     ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo'):
+            self.assertIn('_ordered_reduce[', path.read_text())
+        self.assertNotIn('warp.shuffle_down',
+                         (ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo').read_text())
+
     def test_source_capabilities_do_not_require_selection(self):
         graph = dependencies(ROOT)
         self.assertFalse(reachable(graph, 'iteration._sources') & {

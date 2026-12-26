@@ -668,6 +668,29 @@ launches read partial results in the same order. Keep arbitrary callbacks
 and partially ordered keys sequential. Prove that each partial sum fits
 its type before regrouping integer addition.
 
+The optional device backend owns this ordered lane tree in
+`_fp_gpu._reduction`. Selection totals and the product experiment delegate to
+the same executor. It receives a codec and an explicit `_ParallelMonoid`
+witness, which names the existing algebra without implementing identity or
+combination again. A codec transports native values as fixed words; it does
+not decide how to combine them. A scalar codec checks exact type equality,
+and the product codec preserves its optional extrema through the count.
+
+Admission is deliberately separate from `Monoid` conformance. The witness
+requires pure, repeatable, non-raising operations and representable
+intermediates on the caller's validated domain. It permits adjacent ordered
+regrouping, not permutation. The executor checks the native error type;
+purity, associativity and the codec's round-trip law remain explicit author
+obligations. It does not infer eligibility from an integer type or permit
+floating-point reassociation. Ordinary indexed folds retain their original
+order and typed errors. Padding contributes the identity, including when an
+entire warp is inactive. Existing selection workspaces still require a
+nonempty active domain.
+
+The measurements below predate the shared executor. They remain historical
+evidence; the consolidation plan schedules a fresh comparison after the
+architectural changes are complete.
+
 The experiment uses the same `Summary.combine` on the CPU and GPU.
 Each intermediate row contains six 64-bit integers. A count of zero
 identifies an empty row. The bounded inputs keep all sums representable.

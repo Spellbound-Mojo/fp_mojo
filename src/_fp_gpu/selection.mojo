@@ -12,6 +12,19 @@ from fp.iteration._selection import _SelectionRule
 from fp.iteration._exact_addition import _contribution
 from fp.iteration._selection_plan import _SelectionOutput as Operation, _SelectionPlan
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
+from ._reduction import _ScalarCodec, _ordered_reduce
+from fp.algebra._parallel import _ParallelMonoid
+from fp.algebra.monoids import SIMDSumMonoid
+
+
+struct _ExactInt64Sum(_ParallelMonoid):
+    """Regroup only after the consumer proves every partial sum fits Int64.
+
+    Selection proves this with _ExactAddition and its active length; counts
+    are bounded by the same plan. Merely having Int64 inputs is insufficient.
+    """
+    comptime Algebra = SIMDSumMonoid[.int64, 1]
+
 
 
 # Runtime extents let one kernel serve different allocations and active lengths.
@@ -63,7 +76,10 @@ def _local_totals[
                 x = scratch[Int(source) + end - 1]
     # All lanes participate. Inputs past the last valid item contribute zero.
     comptime if op == .total:
-        var total = warp.sum(x)
+        # Host plan validation establishes the exact integer domain. This
+        # witness does not grant parallel addition for arbitrary Int64 data.
+        comptime Codec = _ScalarCodec[_ExactInt64Sum, .int64]
+        var total = Codec.decode(_ordered_reduce[Codec](Codec.encode(x)))
         if thread_idx.x == 0:
             if grid_dim.x == 1:
                 answer[0] = total
