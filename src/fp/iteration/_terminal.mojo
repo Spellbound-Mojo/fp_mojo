@@ -101,7 +101,7 @@ def _resume_next[T: Movable & Deinitable, I: Iterator](
     if _drive[T, I, Never, type_of(take), True](iterator, take):
         raise StopIteration()
     # Only take can stop this traversal, after moving one value into result.
-    return result.unsafe_take()
+    return result.take()
 
 
 @inline(.always)
@@ -138,14 +138,18 @@ def _consume[K: _LiveAccumulator, T: Movable & Deinitable, I: Movable & Deinitab
 @inline(.always)
 def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
           E: AnyType, C: AnyType, apply: def(var K.Acc, var T, C) raises E thin -> K.Acc,
-          precheck: Bool = False](
+          search: Bool = False](
     context: C, var acc: K.Acc, mut iterator: I
 ) raises E -> K.Acc:
     comptime assert I.Element == T
-    while K.live(acc):
-        # Keep this exit in the loop so Mojo can advance unconditionally
-        # across rejected inputs. Unconditional maps need no extra test.
-        if precheck and _range_exhausted(iterator):
+    # Both loop shapes check once before the first pull and once per step.
+    # During a search, test the consumer immediately after applying it.
+    # Mojo 1.3 can then advance rejected candidates without a conditional
+    # increment. Ordinary folds and maps keep the test at the loop head.
+    if search and not K.live(acc):
+        return acc^
+    while search or K.live(acc):
+        if search and _range_exhausted(iterator):
             break
         # Pull directly into the native payload. Wrapping each pull in an
         # Optional leaves tag checks in optimized map and projection loops.
@@ -155,6 +159,8 @@ def _pull[K: _LiveAccumulator, T: Movable & Deinitable, I: Iterator,
         except:
             break
         acc = apply(acc^, value^, context)
+        if search and not K.live(acc):
+            break
     return acc^
 
 

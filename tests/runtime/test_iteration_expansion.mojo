@@ -33,6 +33,7 @@ def main() raises:
     assert_equal(len(nonempty.value()), 3)
     traces()
     resume_selection()
+    resume_signals()
     resume_zip()
     resume_prefix_scan()
     shared_stages()
@@ -120,6 +121,37 @@ def resume_selection() raises:
     var descending = iterated(range(4, -1, -2)).filter(less)
     assert_equal(next(descending), 2)
     assert_equal(descending^.to_list(), [0])
+
+
+def resume_signals() raises:
+    # A value can have the same type as a traversal signal.
+    def marker(var x: Int) -> Optional[StopIteration]:
+        if x == 1:
+            return None
+        return Optional(StopIteration())
+
+    var trace = ArcPointer(List[Int]())
+    var items = iterated(I12TraceSource(0, 4, 1, trace)).filter_map(marker)
+    _ = next(items)
+    assert_equal(trace[], [100])
+
+    # Even a payload-free consumer failure must escape the driver and
+    # leave the next item available.
+    def reject(var value: StopIteration) raises NoneType {imm} -> Bool:
+        raise None
+    var failed = False
+    try:
+        _ = _drive[StopIteration, type_of(items), NoneType, type_of(reject), True](
+            items, reject
+        )
+    except error:
+        comptime assert type_of(error) == NoneType
+        failed = True
+    assert_equal(failed, True)
+    assert_equal(trace[], [100, 101, 102])
+    _ = next(items)
+    i4_done(items)
+    assert_equal(trace[], [100, 101, 102, 103, 104])
 
 
 def resume_zip() raises:

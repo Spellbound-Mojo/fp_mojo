@@ -3,6 +3,7 @@ from std.memory import ArcPointer
 from std.iter import next, empty
 from std.testing import assert_equal
 from fp.iteration import iterated, count_where, for_each, collect_fold
+from fp.data import Break
 from fp.algebra import Monoid, Semigroup, StringMonoid
 from fp.callables import Binary, BorrowCallable, MutableUnary, MutableBinary
 from algebra_support.alignment import i4_done
@@ -52,6 +53,30 @@ def pending_pair() raises:
     assert_equal(left_drops[], 2)
     _ = first^
     assert_equal(left_drops[], 3)
+
+
+def selected_owners() raises:
+    # A Break can itself be a move-only element. Leave the first match
+    # alive while pulling the next and destroying the rejected tail.
+    def select(var item: I12OwnedToken) -> Optional[Break[I12OwnedToken]]:
+        if item.value % 2 == 0:
+            return None
+        return Optional(Break(item^))
+
+    var drops = ArcPointer(0)
+    var items = iterated(tokens(5, drops)).filter_map(select)
+    var first = next(items)
+    assert_equal(first.value.value, 1)
+    assert_equal(drops[], 1)
+    var second = next(items)
+    assert_equal(second.value.value, 3)
+    assert_equal(drops[], 2)
+    i4_done(items)
+    assert_equal(drops[], 3)
+    _ = second^
+    assert_equal(drops[], 4)
+    _ = first^
+    assert_equal(drops[], 5)
 
 
 def drop_prefix() raises:
@@ -364,6 +389,7 @@ def stop_collect(var value: Int) raises StopIteration -> Optional[String]: raise
 
 def main() raises:
     pending_pair()
+    selected_owners()
     scan_failure[False]()
     scan_failure[True]()
     drop_prefix()

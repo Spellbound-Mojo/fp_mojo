@@ -227,7 +227,13 @@ Each row checks equal sums during warmup and ten timed samples, rotating
 the first route. Times are the upper median in nanoseconds. List setup
 and checksum comparisons take place outside the timed region.
 
-See the [filtered zip measurements](../architecture/performance.md#filtered-zip-boundaries)
+To isolate a resumable search, repeat the build for `left_only` and
+`right_only` with routes 3 and 4. Compare both with the full run at
+`1048576 23`. In the optimized loop, check which instructions repeat
+when a predicate rejects an input. A multiply at the start of each
+search can cost much less than one on every rejected candidate.
+See the [resumption experiment](../architecture/array-fusion-refactor.md#phase-15)
+and the [filtered zip measurements](../architecture/performance.md#filtered-zip-boundaries)
 for the difference between shared and isolated builds.
 
 ### Compare selection with the same callback

@@ -3,11 +3,10 @@
 **December 25, 2026.** The goal is to define an operation once and
 compose it with different sources, consumers and execution strategies.
 Keep this work private until the same design works across several
-independent workloads. All fourteen phases are complete. The
+independent workloads. All fifteen phases are complete. The
 [performance review](#phase-12) led to changes in how the ordered
-driver [passes callbacks](#phase-13) and [advances cursors](#phase-14).
-The latter records a regression when only the left zip input is
-filtered. Release qualification remains separate.
+driver [passes callbacks](#phase-13), [advances cursors](#phase-14)
+and [stops a search](#phase-15). Release qualification remains separate.
 
 Start with the readings `[-2, 0, 3, 12, -1]`. Select nonnegative values
 and cap each match at seven. The compact result is `[0, 3, 7]`, the first
@@ -817,7 +816,8 @@ functions start at `0x13e0`. The older rejection loop advanced by
 addition. The new one multiplies and conditionally advances on each
 candidate. Variants that retained the Optional improved this case
 but gave up part of the collector gain or slowed other zip inputs.
-Keep the general owned pull and track this rejection loop separately.
+The [next phase](#phase-15) keeps the general owned pull and changes
+where the shared loop checks whether a search should continue.
 The manual `zip_with` route also regressed on two sparse inputs in
 isolation, from 917 to 1,127 µs.
 
@@ -834,6 +834,110 @@ Three cold builds per mode took a median of 5.61 s before, 5.51 s after
 and 5.33 s with the precompiled package. Peak compiler memory stayed
 below 322 MiB under the existing 4 GiB and 180-second limits. This phase
 changes only the ordered CPU path. Full release qualification remains open.
+
+### Phase 15. Stopping a resumable search { #phase-15 }
+
+**Filtering only the left input of `zip_with(...).sum()` took 423 µs,
+down from 1,233 µs.** Filtering only the right took 446 µs, up from
+433 µs. The general collector retained the gains from Phase 14.
+
+Consider a sparse filter on the left and an unfiltered range on the
+right. The left cursor may have to reject dozens of candidates before
+it produces a value. Only then can the right cursor advance. After
+emitting a pair, the next search starts at the unread left suffix.
+
+The [ordered driver](iteration.md#advancing-an-ordered-cursor) already
+knows when it is searching. An adapter can ask to resume, or the stage
+reading a source can skip inputs. That same compile-time decision now
+places the check for another input. Both forms share the source pull,
+ownership transfer and callback invocation in `_pull`.
+
+| When to check | Before the first input | After applying a step |
+|---|---|---|
+| Search or resume | Check on entry | Stop immediately if the consumer is done. Otherwise return to the source exhaustion test. |
+| Ordinary consumption | Check at the loop head | Return to the same loop head. |
+
+A rejection continues the search. For one requested output, the first
+match fills the consumer's Optional and pauses the traversal. A normal
+end raises `StopIteration` at the iterator boundary. The checked
+`Optional.take()` moves the match out once. For instance, a stream can
+yield a `StopIteration` value. A consumer can also raise a typed error
+and leave the cursor ready to resume at the following item.
+
+Two alternatives exposed costs elsewhere. Delivering a match via a
+local typed error sped up the left-only sum but slowed manual pulls
+through `filter_map` and prefixes. Moving the stop test to the end of
+**every** loop also slowed `map_collect` and prevented Mojo from
+simplifying the range search in `map_find`. The final change is local
+to the ordered CPU driver. Pairing, selection planning and the GPU
+backend are unchanged.
+
+#### Zip direction and loop placement
+
+The [measurements](resumable-pull-measurements.json) compare Phase 14
+(`bd5baa2`) and Phase 15 on a High-RAM Colab CPU with an AMD EPYC 7B12
+and Mojo 1.3.0 (`421b1046`) on Linux x86-64. Nine shuffled rounds each
+ran 27 optimized executables on core 0. Each full
+[zip experiment](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip)
+rotated five routes over ten trials with 1,048,576 inputs and offset 23.
+Times are medians of process medians in microseconds. The middle half
+spans the third through seventh sorted results.
+
+| Inputs to `zip_with(...).sum()` | Before | After | After middle half | Direct | Package |
+|---|---:|---:|---:|---:|---:|
+| Sparse left, unfiltered right | 1,233 | 423 | 420–426 | 895 | 420 |
+| Unfiltered left, sparse right | 433 | 446 | 433–454 | 426 | 444 |
+| Dense left, sparse right | 504 | 482 | 444–509 | 440 | 485 |
+| Sparse left, dense right | 529 | 500 | 489–527 | 748 | 573 |
+| Dense on both sides | 1,837 | 1,816 | 1,816–1,825 | 1,664 | 1,822 |
+| Sparse on both sides | 1,001 | 922 | 917–938 | 1,122 | 943 |
+| Two Lists | 1,485 | 1,478 | 1,473–1,481 | 1,012 | 1,481 |
+
+In both source builds the left-only function starts at `0x4f20`.
+The old loop jumped back to `0x4f60` on rejection and repeated a
+multiply at `0x4f75` and a conditional cursor update. The new loop
+multiplies at `0x4f48`, before that jump target. Each retry advances
+by addition. The function shrank from 141 to 115 bytes. The right-only
+function moved by 16 bytes and retained all 194 instruction bytes.
+
+To separate this effect from code layout, ten additional builds per
+revision each included the direct loop and a single library route.
+The isolated left-only sum fell from 1,233 to 422 µs. Its new function
+has the same bytes as the one in the full benchmark. The other nine
+pairs of builds retained identical `.text` sections, including the
+right-only sum and both one-sided manual pulls.
+
+Manual iteration still has a substantial cost when multiple pipelines
+share an executable. Pulling `zip_with` on two dense filters took
+10.37 ms alongside the other cases. Calling `.sum()` took 1.82 ms.
+For two sparse filters, the manual route improved from 4.59 to 3.58 ms
+in the shared build but stayed at 1.12 ms in isolation. The improvement
+in the left-only sum does not extend to every way of consuming a zip.
+
+#### Controls and costs
+
+The optimized source builds retained identical `.text` sections for
+the selection, collection and general fusion benchmarks. The combined
+exact-length collector took 1.40 ms before and 1.41 ms after. Dense
+manual `filter_map` took 1.30 and 1.29 ms, and sparse pulls took
+0.72 ms in both builds. Manual `take_while` improved from 948 to
+818 µs. Manual `drop_while` took 1.16 ms in both builds.
+All allocation counts and checksums matched across the five builds
+of the allocation probe.
+
+The full zip client's linked `.text` shrank from 75,909 to 75,893
+bytes. Three cold builds per mode took a median of 6.77 s before,
+6.84 s after and 6.58 s with the precompiled package. Peak memory
+stayed below 349 MiB under the 4 GiB and 180-second limits.
+
+All **260 positive checks and 88 expected rejections** passed using
+source and package imports at `-O0` and `-O3` with warnings treated as
+errors. Both High-RAM Colab hosts produced identical host packages.
+New cases check exact pull order across a typed failure, delivery of
+`StopIteration` as data and destruction of move-only matches held
+across later pulls. All 86 tooling tests, 50 benchmark checks and
+48 runs at lengths 0, 1, 7 and 4,097 passed. This was a focused CPU
+check. Full release qualification remains open.
 
 ## What to preserve
 
@@ -980,6 +1084,7 @@ permission to reassociate a reduction are separate decisions.
 | 12. Review performance | Compare against native loops after consolidation. | Record timing distributions, generated code, allocations and build costs before release qualification. |
 | 13. Specialize ordered callbacks | Inline the shared forwarding step at the source loop. | Compare shared and isolated clients, capture writes, typed failures, resumption, allocations and generated code. |
 | 14. Advance ordered cursors | Share the native range emptiness test and preserve direct ownership across paired pulls. | Check streams, unmatched items, range limits, isolated zip cases and loop placement alongside timing and build costs. |
+| 15. Stop a resumable search | Check the consumer immediately after a search step in the shared driver. | Compare both zip directions and manual pulls. Preserve ordinary map and collector loops, typed errors and move-only cleanup. |
 
 ## Completion criteria
 

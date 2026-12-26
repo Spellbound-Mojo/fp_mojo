@@ -675,11 +675,17 @@ first match occurs halfway through a list, the second call must start with
 the next item in that same list. Switching to a terminal after either call
 must also preserve that position.
 
-`filter`, `filter_not` and `filter_map` ask the driver for one output.
-The consumer moves that output into a local Optional and stops immediately.
-Rejected inputs stay in the source loop. Each stage borrows its stored
-callback once for the search and records exhaustion only when its source
-ends. A callback error leaves the cursor after the item it received.
+On a manual pull, `filter`, `filter_not` and `filter_map` ask the driver
+for one output. Rejected inputs stay in the source loop. The consumer in
+`_resume_next` moves the first match into a local Optional and returns
+`False` to pause. The driver reports exhaustion separately, so even a
+`StopIteration` value or an empty Optional can be a match. A paused pull
+uses `Optional.take()` to move that match to the caller.
+
+Each stage borrows its stored callback once for the search. It remembers
+exhaustion when its source ends. Only the source pull is inside the
+driver's exhaustion handler. If a consumer raises a typed error, the
+error escapes and the cursor remains after the item it received.
 
 In `filter_not(skip).filter_map(outer).filter_map(inner)`, an input
 rejected by `skip` reaches neither projection. If `outer` returns
@@ -711,6 +717,13 @@ consumes the range directly and forwards each item. Only the need to
 resume travels through the whole chain. This distinction lets Mojo
 simplify the increment on rejection while keeping a simple counted loop
 available to one-to-one maps.
+
+The same decision sets where `_pull` checks whether the consumer wants
+more input. A search checks once on entry and immediately after each
+step. An ordinary fold checks at the top of its loop. Both forms stop
+before another pull. This lets the compiler optimize the rejected
+candidates in a [resumable search](array-fusion-refactor.md#phase-15)
+without changing how a consuming map traverses its input.
 
 `zip_with` checks each cursor in pull order. A successful left pull
 produces an owned local that stays live throughout the right search.
