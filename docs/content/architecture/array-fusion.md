@@ -134,7 +134,7 @@ predicate has an exact number of **candidate** positions. Its number of
 | Indexed traversal | `iteration._views` owns independent reads, position transforms and the cursor bridge. `iteration._view_terminals` owns indexed folding and interval counts. Counted reductions, `fori_loop` and scans share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
 | Host strategy selection | `iteration._cpu_selection` chooses a width per consumer. `iteration._masked` owns the scalar and packed loops. Both use the guarantees of the original source. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
-| Device execution | The optional `_fp_gpu.selection` backend owns device layouts, scratch storage and launches. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
+| Device execution | Optional `_fp_gpu` bindings construct existing independent views; the shared reducer owns row transport and reduction launches. `_fp_gpu.selection` owns its workspace and prefix execution. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
 
 The [existing iterator driver](iteration.md#terminal-driver) remains the
 reference for sequential behavior. A pull may pause after one output.
@@ -669,8 +669,10 @@ and partially ordered keys sequential. Prove that each partial sum fits
 its type before regrouping integer addition.
 
 The optional device backend owns this ordered lane tree in
-`_fp_gpu._reduction`. Selection totals and the product experiment delegate to
-the same executor. It receives a codec and an explicit `_ParallelMonoid`
+`_fp_gpu._reduction`. `_fp_gpu._indexed_reduction` owns native row transport,
+physical capacity checks and the successive launches described by `WarpPlan`.
+Selection totals and both indexed reduction experiments delegate to this
+executor. It receives a codec and an explicit `_ParallelMonoid`
 witness, which names the existing algebra without implementing identity or
 combination again. A codec transports native values as fixed words; it does
 not decide how to combine them. A scalar codec checks exact type equality,
@@ -686,6 +688,50 @@ floating-point reassociation. Ordinary indexed folds retain their original
 order and typed errors. Padding contributes the identity, including when an
 entire warp is inactive. Existing selection workspaces still require a
 nonempty active domain.
+
+### Binding independent sources on the device
+
+`_fp_gpu._binding` separates launch operands from the owners that keep their
+storage alive. A private `_DeviceBinding` validates its active domain on the
+host and constructs an existing `_IndexedView` from native device operands.
+Contiguous tensors use `_TensorBinding`; generated sources need no dummy
+buffer. Composition remains in `_Pointwise` and `_Reindexed`. The product
+experiment constructs the same observation view on the host and device.
+
+The binding's native `Args` may encode to a different `DeviceArgs` type.
+MAX performs that conversion, including tensor origins. Mojo 1.3 tuples do
+not implement `DevicePassable`, so `_LaunchPair` delegates field encoding
+to the native `DeviceTypeEncoder`. Its native field types retain their own
+copy, move and destruction capabilities; a device representation need not
+be a copyable host descriptor. These distinctions follow the native
+[`DevicePassable` contract](https://github.com/modular/modular/blob/mojo/v1.3.0/Mojo/stdlib/std/builtin/device_passable.mojo).
+`_LaunchRef` borrows an operand only while
+MAX synchronously encodes it. Its host pointer never reaches the device.
+Grouping launch arguments therefore adds no copies or destruction events
+to an existing callback or storage owner.
+
+Callers retain all owners until completion. Input storage stays read-only
+and disjoint from scratch, answer and output, which are also distinct.
+Transfers and synchronization remain explicit. A generated gather can
+validate immutable positions with `_gather_view` before constructing its
+device view. A mutable device index buffer cannot be trusted from its
+length or a potentially stale host mirror; the indexed gather experiment
+validates positions before copying them and keeps that buffer unchanged
+through completion.
+
+`Workspace.enqueue` retains its existing buffer signature. Its private
+binding path shares validation and execution with generated and composed
+sources. Every submission checks size, source domain and physical capacity
+before any launch, even if a rule proves that no input needs reading.
+Numerical admission remains the consumer's responsibility, separate from
+source-domain validation. Prefix scans and compaction share the binding
+boundary but retain their positional prefix algorithm.
+
+The indexed single-sum experiment now uses the same adjacent row schedule
+as the product reduction. Its former capped, strided sum used fewer scratch
+rows and launches for large inputs. The shared schedule preserves the more
+general ordered contract; Phase 8 measures that storage and launch-cost
+tradeoff before making a performance claim.
 
 The measurements below predate the shared executor. They remain historical
 evidence; the consolidation plan schedules a fresh comparison after the
@@ -1208,8 +1254,8 @@ fill is valid only when the active range fills the allocation. A bounded
 kernel preserves the suffix in larger allocations.
 
 Each warp receives 32 adjacent positions. Every lane participates,
-with zero contributions beyond the active tail. A sum uses
-`warp.sum` and recursively reduces one total per warp.
+with zero contributions beyond the active tail. A sum uses the shared
+ordered reduction and recursively reduces one total per warp.
 
 For a scan, five shuffle stages compute local inclusive prefixes.
 The next level reads each group's last valid prefix. Once the top

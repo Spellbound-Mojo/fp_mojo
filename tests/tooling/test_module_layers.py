@@ -157,12 +157,26 @@ class ModuleLayerTests(unittest.TestCase):
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
         self.assertFalse([name for name in imports if name.startswith('fp.iteration.')])
-        # The library and product both use the executor, not copied shuffle trees.
-        for path in (ROOT / 'src/_fp_gpu/selection.mojo',
-                     ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo'):
-            self.assertIn('_ordered_reduce[', path.read_text())
+        # Native adapters share the row executor, which delegates lane merging.
+        self.assertIn('_ordered_reduce[',
+                      (ROOT / 'src/_fp_gpu/_indexed_reduction.mojo').read_text())
+        self.assertIn('_enqueue_reduction_levels[',
+                      (ROOT / 'src/_fp_gpu/selection.mojo').read_text())
+        self.assertIn('_enqueue_reduction[',
+                      (ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo').read_text())
         self.assertNotIn('warp.shuffle_down',
                          (ROOT / 'experiments/iterator-fusion/consumers_gpu.mojo').read_text())
+
+    def test_device_source_binding_and_reduction_do_not_depend_on_selection(self):
+        backend = ROOT / 'src/_fp_gpu'
+        for name in ('_binding.mojo', '_indexed_reduction.mojo'):
+            imports = declared_imports(backend / name)
+            self.assertFalse([m for m in imports if 'selection' in m or 'queries' in m])
+        self.assertIn('fp.iteration._sources', declared_imports(backend / '_binding.mojo'))
+        imports = declared_imports(backend / '_indexed_reduction.mojo')
+        self.assertIn('fp.iteration._warp_plan', imports)
+        self.assertIn('._binding', imports)
+        self.assertIn('._reduction', imports)
 
     def test_source_capabilities_do_not_require_selection(self):
         graph = dependencies(ROOT)

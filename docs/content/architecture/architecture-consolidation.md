@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1–5 are complete. Phase 6 implementation is next.
+to extend independently. Phases 1–6 are complete. Phase 7 implementation is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -23,11 +23,11 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Complete |
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Complete |
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Complete |
-| 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Planned |
+| 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Complete |
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Continue with Phase 6. Each phase includes focused verification before moving
+Continue with Phase 7. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -611,7 +611,89 @@ execution, one owner for each reused rule and algorithm, and documented
 ownership and completion obligations. This phase does not introduce automatic
 transfers, a runtime expression graph or a second callback system.
 
+### Phase 6 results
+
+`_DeviceBinding` now validates native launch operands and constructs existing
+independent views. `_TensorBinding` adapts contiguous device storage. Generated
+and gathered test sources, and the product's existing observation view, use the
+same binding boundary. `_Pointwise` and `_Reindexed` remain the composition
+owners. Selection totals and both indexed reduction experiments delegate row
+transport, storage checks and multilevel launches to `_indexed_reduction`.
+Scans and compaction retain their positional prefix algorithm while sharing
+source binding. `Workspace.enqueue` keeps its existing signature.
+
+The native launch adapter preserves each device field's actual copy, move and
+destruction capabilities. Its constrained constructor avoids imposing host
+construction requirements on arbitrary device representations. `_LaunchRef`
+borrows during synchronous encoding and introduces no owner copies. Tests cover
+an owned host operand encoding to a scalar and callback operands encoding to
+both scalars and non-copyable native records. A separate compatibility probe
+accepted the latter on both the previous and current backend.
+
+On the High-RAM Colab T4 with 50.99 GiB memory, Mojo 1.3.0 and MAX 26.8.0,
+all **24 host** and **36 device** source/package configurations passed at
+`-O0` and `-O3`. These comprise 16 host executions with a 1 MiB stack,
+28 device executions and 16 expected rejections. Core and optional device
+packages passed; device package tests use no benchmark include paths.
+All 99 tooling checks, including 15 layer checks, and strict documentation
+checks passed.
+
+Coverage includes generated, contiguous and composed sources; changed operands
+and active lengths; descending gather positions; invalid domains; no-read
+proofs; capacity failures; stable compaction; tails; untouched guards; and
+workspace reuse. The indexed single-sum client now checks the scratch suffix
+as well as its existing output assertions. Numerical domain validation remains
+separate from source-domain validation.
+
+Initial probes exposed native generic-array indexing and tuple-encoding
+limitations. The final adapters use native argument boundaries and delegate
+field layout to `DeviceTypeEncoder`. Initial new-test type-resolution errors
+were corrected without weakening assertions. The full device matrix was
+repeated after removing an unnecessary native-type trait cast; host sources
+and the core package were unchanged. All attempts and the independent raw-log
+and binary audit are retained in the [validation record](device-binding-validation.json)
+and its local archive. Original assertions, diagnostics and qualification
+limits remain intact.
+
+No new performance claim is made here. The shared ordered schedule uses more
+rows and launches than the indexed client's former capped strided sum. Phase 8
+measures that tradeoff along with the remaining workloads and performs release
+qualification.
+
 ## Phase 7. Consolidate owners and prove extensibility
+
+### Implementation contract
+
+Keep this phase private: move declarations and migrate all repository
+consumers without changing their native signatures, ownership, effects or
+admission. Do not leave compatibility forwarding implementations at the old
+owner. Keep the existing view mechanisms and separate their dependencies:
+
+| Owner | Responsibility | Allowed lower dependencies |
+|---|---|---|
+| `_sources` | Source capabilities, borrowed spans, inline-array owners and their native cursor bridge | Native collections and existing cursor capabilities |
+| `_view_facts` | Retrieve conservative facts without evaluating callbacks; convert an independently read integer losslessly | `_sources`, `_properties` |
+| `_views` | Generic pointwise and positional composition, generated domains and cursor adapters | Source capabilities and view facts; no selection rules or inspected storage |
+| `_selection_views` | Bind typed lane operations and selection rules to generic pointwise composition | `_views`, `_selection`, `_view_facts` |
+| `_profile` | Own the inspected List and the observations valid for that owner | `_sources`, `_properties`; no query or execution policy |
+
+`_forget` remains the pointwise default for an operation without a transfer
+rule. `_IntegerProfile` retains exclusive ownership of its inspected values.
+Move its sole inspection loop, `_inspect_ints`, alongside that owner so the
+logical `_properties` module no longer owns a storage traversal.
+Move `_ArrayView` and `_array_cursor` to the existing source owner; retain
+their trivial-element admission and borrowed-origin checks unchanged.
+Move `_facts` and `_int_at` together to avoid making direct counting depend
+on generic composition. Update imports, documentation and dependency tests
+for every consumer, including the optional GPU clients and rejection fixtures.
+
+Reuse earlier extension checks instead of duplicating their cases. Extend
+the existing Boolean reduction test through the shared multilevel executor,
+using generated positions and pointwise projection. Keep its original
+lane-tree tests. Re-run source/projection extensions, strategy equivalence,
+conservative facts, mutable gathers, ownership and native rejection tests.
+Enforce dependency reachability, including indirect paths to selection,
+queries, host allocation strategies, MAX and benchmarks.
 
 Use the final contracts to organize generic view composition, selection binding
 and inspected storage into coherent private modules. Move `_facts` and related

@@ -1,16 +1,15 @@
 """Contiguous warp reductions of sum, count and first extrema on a T4."""
 
-from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceContext
-from layout import TileTensor, MutTileTensor, row_major
-from std.sys.info import is_gpu
+from layout import TileTensor, row_major
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
-from indexed_consumers import Summary, check, observe, workloads
+from indexed_consumers import Summary, Observations, observations, check, observe, workloads
 from indexed_pairs import Limit, window
-from fp.iteration._warp_plan import WarpPlan
+from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.algebra._parallel import _ParallelMonoid
-from _fp_gpu._reduction import _ReductionCodec, _ordered_reduce
+from _fp_gpu._reduction import _ReductionCodec
+from _fp_gpu._binding import _DeviceBinding
 
 
 struct SummaryExecution(_ParallelMonoid):
@@ -46,36 +45,27 @@ struct SummaryCodec(_ReductionCodec):
 
 
 comptime Width = SummaryCodec.Size
-comptime Plan = WarpPlan[WARP_SIZE, Limit, False]
+comptime Plan = _ReductionSchedule
 # Include the final answer in the capacity check and one more guard row.
 comptime Rows = Plan(Limit).rows + 2
 comptime Layout = row_major[Rows * Width]()
 comptime Output = row_major[2 * Width]()
 
 
-def reduce_groups(
-    scratch: MutTileTensor[DType.int64, type_of(Layout), MutAnyOrigin],
-    answer: MutTileTensor[DType.int64, type_of(Output), MutAnyOrigin],
-    left: Int64, right: Int64, n: Int32, source: Int32, target: Int32,
-):
-    comptime assert is_gpu() and WARP_SIZE == 32 and scratch.flat_rank == 1
-    comptime assert answer.flat_rank == 1
-    var i = global_idx.x
-    var words = SummaryCodec.encode(Summary.empty())
-    if i < Int(n):
-        if source < 0:
-            var values = window(Int(left), Int(right), Int(n))
-            words = SummaryCodec.encode(observe(i, values[i]))
-        else:
-            comptime for k in range(Width):
-                words[k] = scratch[(Int(source) + i) * Width + k]
-    words = _ordered_reduce[SummaryCodec](words^)
-    if thread_idx.x == 0:
-        comptime for k in range(Width):
-            if grid_dim.x == 1:
-                answer[k] = words[k]
-            else:
-                scratch[(Int(target) + block_idx.x) * Width + k] = words[k]
+struct SummarySource(_DeviceBinding):
+    comptime Args = SIMD[.int64, 2]
+    comptime View = Observations
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        # Input checks in the workload establish the algebra's exact domain.
+        # This native launch boundary checks only range-window construction.
+        if n < 0 or Int(args[0]) > Int.max - n or Int(args[1]) > Int.max - n:
+            raise Error("device range window has an unrepresentable endpoint")
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        return observations(window(Int(args[0]), Int(args[1]), Int(n)))
 
 
 def main() raises:
@@ -93,9 +83,7 @@ def main() raises:
         raise Error("the product reduction requires a GPU")
     print(ctx.device().get_name(), ctx.api())
     var storage = ctx.enqueue_create_buffer[DType.int64](Rows * Width)
-    var scratch = TileTensor(storage, Layout)
     var final_rows = ctx.enqueue_create_buffer[DType.int64](2 * Width)
-    var answer = TileTensor(final_rows, Output)
     var sentinel = Int64(1 << 50)
     for data in workloads():
         var expected = check(data)
@@ -111,13 +99,11 @@ def main() raises:
         var plan = Plan(n)
         var begin = perf_counter_ns()
         for i in range(len(plan)):
-            ref level = plan.levels[i]
-            assert_true(level.target + level.groups < Rows)
-            ctx.enqueue_function[reduce_groups](
-                scratch, answer, Int64(values.left.start), Int64(values.right.start),
-                Int32(level.count), Int32(level.source), Int32(level.target),
-                grid_dim=level.groups, block_dim=WARP_SIZE,
-            )
+            assert_true(plan.levels[i].target + plan.levels[i].groups < Rows)
+        _enqueue_reduction[SummaryCodec, SummarySource](
+            ctx, SIMD[.int64, 2](Int64(values.left.start), Int64(values.right.start)),
+            storage, final_rows, n,
+        )
         ctx.synchronize()
         var end = perf_counter_ns()
         # Read back only the final row and its guard, independent of input size.

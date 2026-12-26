@@ -1,13 +1,17 @@
 """T4 checks for direct and gathered projections and an exact integer sum."""
 
-from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
+from max.gpu import global_idx
 from max.gpu.host import DeviceContext
-from max.gpu.primitives import warp
-from layout import TileTensor, ImmTileTensor, MutTileTensor, TensorLayout, row_major
+from layout import TileTensor, ImmTileTensor, MutTileTensor, row_major
 from std.math import ceildiv
 from std.sys.info import is_gpu
 from std.testing import assert_equal
 from std.time import perf_counter_ns
+from fp.algebra._parallel import _ParallelMonoid
+from fp.algebra.monoids import SIMDSumMonoid
+from _fp_gpu._binding import _TensorBinding
+from _fp_gpu._reduction import _ScalarCodec
+from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed
 from indexed_transforms import check_pattern, pattern, picks
@@ -15,9 +19,8 @@ from indexed_pairs import window, Limit, cases, check_host, indexed_sum
 
 
 comptime Threads = 128
-comptime MaxWarps = 1024
+comptime Rows = _ReductionSchedule(Limit).rows + 1
 comptime Values = row_major[Limit + Threads]()
-comptime Partials = row_major[MaxWarps]()
 comptime Total = row_major[1]()
 
 
@@ -70,21 +73,10 @@ def check_output(
         assert_equal(outputs[i], sentinel)
 
 
-def reduce_warps[Input: TensorLayout, Output: TensorLayout](
-    values: ImmTileTensor[DType.int64, Input, ImmAnyOrigin],
-    partials: MutTileTensor[DType.int64, Output, MutAnyOrigin],
-    count: Int32,
-):
-    comptime assert is_gpu() and values.flat_rank == 1 and partials.flat_rank == 1
-    # One full warp per block. Every lane participates, including tail lanes.
-    var subtotal = Int64(0)
-    var i = global_idx.x
-    while i < Int(count):
-        subtotal += values[i]
-        i += grid_dim.x * WARP_SIZE
-    var result = warp.sum(subtotal)
-    if thread_idx.x == 0:
-        partials[block_idx.x] = result
+struct CheckedSum(_ParallelMonoid):
+    # Inputs.view bounds all terms and partial sums before project writes the
+    # read-only buffer. The witness applies only to that checked domain.
+    comptime Algebra = SIMDSumMonoid[.int64, 1]
 
 
 def main() raises:
@@ -96,11 +88,9 @@ def main() raises:
     var storage = ctx.enqueue_create_buffer[DType.int64](Limit + Threads)
     var index_storage = ctx.enqueue_create_buffer[DType.int64](Limit + Threads)
     var indices = TileTensor(index_storage, Values)
-    var scratch = ctx.enqueue_create_buffer[DType.int64](MaxWarps)
+    var scratch = ctx.enqueue_create_buffer[DType.int64](Rows)
     var result = ctx.enqueue_create_buffer[DType.int64](1)
     var values = TileTensor(storage, Values)
-    var partials = TileTensor(scratch, Partials)
-    var total = TileTensor(result, Total)
     for data in cases():
         var view = data.view()
         var expected = check_host(data, view)
@@ -125,15 +115,12 @@ def main() raises:
             var outputs = TileTensor(mapped, Values)
             check_output(outputs.as_imm(), expected, sentinel)
             print("items", n, "project_ns", projected - begin, "map_ns", readable - projected)
-        var groups = min(MaxWarps, ceildiv(n, WARP_SIZE))
+        scratch.enqueue_fill(sentinel)
         ctx.synchronize()
         var start = perf_counter_ns()
-        ctx.enqueue_function[reduce_warps[type_of(Values), type_of(Partials)]](
-            values.as_imm(), partials, Int32(n), grid_dim=groups, block_dim=WARP_SIZE,
-        )
-        ctx.enqueue_function[reduce_warps[type_of(Partials), type_of(Total)]](
-            partials.as_imm(), total, Int32(groups), grid_dim=1, block_dim=WARP_SIZE,
-        )
+        var source = values.as_imm()
+        comptime Binding = _TensorBinding[.int64, type_of(Values), type_of(source).origin]
+        _enqueue_reduction[_ScalarCodec[CheckedSum, .int64], Binding](ctx, source, scratch, result, n)
         ctx.synchronize()
         var reduced = perf_counter_ns()
         with result.map_to_host() as mapped:
@@ -142,6 +129,12 @@ def main() raises:
             comptime assert value.flat_rank == 1
             assert_equal(Int(value[0]), indexed_sum(view))
             print("sum", value[0], "reduce_ns", reduced - start, "map_ns", readable - reduced)
+
+        with scratch.map_to_host() as mapped:
+            var rows = TileTensor(mapped, row_major(Rows))
+            var active = _ReductionSchedule(n).rows
+            for i in range(active, Rows):
+                assert_equal(rows[i], sentinel)
 
         storage.enqueue_fill(sentinel)
         ctx.synchronize()

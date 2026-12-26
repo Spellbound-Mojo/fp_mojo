@@ -36,12 +36,16 @@ def totals[indexed: Bool](var values: Pairs) -> Totals.Value:
         return fold_map[Totals](values^._cursor(), contribution)
 
 
+comptime Observations = _ZipView[_Stride, Pairs, Summary.Value, observe]
+
+
+def observations(var values: Pairs) -> Observations:
+    return Observations(_Stride(0, len(values), 1), values^)
+
+
 def summarize[indexed: Bool](var values: Pairs) -> Summary.Value:
     comptime if indexed:
-        var positions = _Stride(0, len(values), 1)
-        return _indexed_combine[Summary](
-            _ZipView[_Stride, Pairs, Summary.Value, observe](positions^, values^)
-        )
+        return _indexed_combine[Summary](observations(values^))
     else:
         return iterated(values^._cursor()).enumerate().fold_map[Summary](_observed)
 

@@ -1,0 +1,267 @@
+{
+  "base_commit": "4878bfc",
+  "archive": {
+    "path": ".cache/consolidation-phase6-4878bfc/evidence.tgz",
+    "sha256": "dd63468e87f9587ac05f7e6fcd97af0583f2430a961feba4dc26fa53a08db7ca"
+  },
+  "environment": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "target": "Effective target configuration:\n  --target-triple x86_64-unknown-linux-gnu\n  --target-cpu skylake-avx512\n  --target-features +adx,+aes,+avx,+avx2,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512vl,+bmi,+bmi2,+clflushopt,+clwb,+cmov,+crc32,+cx16,+cx8,+f16c,+fma,+fsgsbase,+fxsr,+invpcid,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+prfchw,+rdrnd,+rdseed,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave,+xsavec,+xsaveopt,+xsaves,-pku\n  --target-accelerator nvidia:sm_75",
+    "pixi": "pixi 0.87.0"
+  },
+  "host": {
+    "memory_bytes": 54750392320,
+    "gpu": "Tesla T4",
+    "max_version": "26.8.0"
+  },
+  "checks": {
+    "host": 24,
+    "device": 36,
+    "tooling": 99,
+    "module_layers": 15,
+    "host_execution": 16,
+    "device_execution": 28,
+    "expected_rejections": 16,
+    "core_package": true,
+    "device_package": true,
+    "native_core_example": true,
+    "independent_raw_evidence_audit": true
+  },
+  "limits": {
+    "compile_seconds": 180,
+    "compile_memory_bytes": 4294967296,
+    "client_compiler_threads": 2,
+    "execution_seconds": 60,
+    "host_stack_bytes": 1048576
+  },
+  "changed_inputs": {
+    "experiments/iterator-fusion/consumers_gpu.mojo": {
+      "before": "54a16d9b7cfbc14ba8a9c84b5bb62e54f153689d86009401e55666285cedeb82",
+      "after": "a9e7f1798f73283ff192f85fe85244807ef86adf423906fd335d9719f178d689"
+    },
+    "experiments/iterator-fusion/indexed_consumers.mojo": {
+      "before": "6be37d818b9bbf76aefedc6c5d77800857294a8fe0f3cc0407060e461d4e404b",
+      "after": "540cd7be004a7f6ec0b77fba254bc1cf141b341384bd23ceb5fdcb8db6b711b9"
+    },
+    "experiments/iterator-fusion/indexed_gpu.mojo": {
+      "before": "5cd0d1efa4949a211f3548535b170175f3462835c9591d93f069c115438f2cc1",
+      "after": "bb1a53ec8a5da3078516db9f3818b57338fcc181f4d2c5d03a9cf81c23752a28"
+    },
+    "src/_fp_gpu/selection.mojo": {
+      "before": "a56739fd09b6862fa1bd5cd8be75067a591f5352d71854aa0c9508947f34ed03",
+      "after": "2d3f6d0a1d19a266fe5046a653631d4c21dcd586b9646131dc4100f39fcce20d"
+    },
+    "tests/tooling/test_module_layers.py": {
+      "before": "4c313258b3cfa0f20c461ddb176e6aa93b68083d4ee6b8cb93045fc502273e72",
+      "after": "5fa8e9c6ce445432c5ed76af6f866d7aadd27c08d49d2de47fa2cecc80d45ed5"
+    },
+    "src/_fp_gpu/_binding.mojo": {
+      "before": null,
+      "after": "ea2a8542f7c000f796b3992b2d4420266b555e046508d9191f856e9566ebef42"
+    },
+    "src/_fp_gpu/_indexed_reduction.mojo": {
+      "before": null,
+      "after": "cd2862690087ec9be8f846741399d7338fdbae754f55ffaf8d03c78147fd7d0b"
+    },
+    "tests/device/test_bound_sources.mojo": {
+      "before": null,
+      "after": "9581b1d8736bcc12a6bc21ff794774cabd03fd933bda35bdb87413c28b2a7d95"
+    }
+  },
+  "coverage": {
+    "tests/runtime/test_parallel_contract.mojo": {
+      "group": "host",
+      "source_sha256": "99d9f0040097e95864af10659892492a3ead17ef3360bae570b8494ee6e93f82",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/runtime/test_iteration_indexed.mojo": {
+      "group": "host",
+      "source_sha256": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/ownership/test_indexed_consumers.mojo": {
+      "group": "host",
+      "source_sha256": "c3a14215ec7e99bf7d3f5189e17ed8508cab8f7a3d46f0fb92c3fec39e4b809a",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "experiments/iterator-fusion/bench_consumers.mojo": {
+      "group": "host",
+      "source_sha256": "1aa3f3dc947844551ff748e6e9a8a897108ac092b9146c0cfe5e518cc54a5410",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/compile_fail/parallel_raising.mojo": {
+      "group": "host",
+      "source_sha256": "f34ff1f92006cfb0d9170456663b1d7fce6ab8b519c54b83de7e61603a0f501e",
+      "expected_diagnostics": [
+        "parallel reduction requires non-raising algebra"
+      ],
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/compile_fail/parallel_requires_witness.mojo": {
+      "group": "host",
+      "source_sha256": "fdf3ed4f2bdb6f0591eb394ec972efda8e702de641101f72af400c27d1abb65a",
+      "expected_diagnostics": [
+        "@7 invalid call to '_check_parallel': '_check_parallel' parameter 'P' has '_ParallelMonoid' type"
+      ],
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/test_bound_sources.mojo": {
+      "group": "device",
+      "source_sha256": "9581b1d8736bcc12a6bc21ff794774cabd03fd933bda35bdb87413c28b2a7d95",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "experiments/iterator-fusion/indexed_gpu.mojo": {
+      "group": "device",
+      "source_sha256": "bb1a53ec8a5da3078516db9f3818b57338fcc181f4d2c5d03a9cf81c23752a28",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/rejections/selection_output_mismatch.mojo": {
+      "group": "device",
+      "source_sha256": "eb0315da4ab1c2d83727c8a5b3a3910d03060e49613df23d2d9bcdf2f462368e",
+      "expected_diagnostics": [
+        "comptime assert R.Input == Self.dtype and R.Output == Self.output_dtype",
+        "@8 function instantiation failed"
+      ],
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/rejections/selection_float_total.mojo": {
+      "group": "device",
+      "source_sha256": "4606a249745b7b0fd440d6faa6a2c05521806e5bd811ed5213b2f80d2eb5e739",
+      "expected_diagnostics": [
+        "exact selection addition requires 8-, 16- or 32-bit integer outputs"
+      ],
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/test_ordered_reduction.mojo": {
+      "group": "device",
+      "source_sha256": "412e043c2e58d3b46075023163db8c5daa4b9509e4355b50d2dfb0abd212a0a0",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/test_selection_workspace.mojo": {
+      "group": "device",
+      "source_sha256": "5c92e020de92b2a6bb3734452277526fc1da1fffff570fdb09efeab7bc9d0e9c",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "tests/device/test_selection_types.mojo": {
+      "group": "device",
+      "source_sha256": "ee3e597b288a98af9817ddfb303d66f549e486623f9cbca57946b535fa4936db",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "experiments/iterator-fusion/consumers_gpu.mojo": {
+      "group": "device",
+      "source_sha256": "a9e7f1798f73283ff192f85fe85244807ef86adf423906fd335d9719f178d689",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    },
+    "experiments/iterator-fusion/masked_gpu.mojo": {
+      "group": "device",
+      "source_sha256": "6eecad1bf243bf1f21a69db7942992cb919f833637f1c7ad1862b5016c63bce0",
+      "expected_diagnostics": null,
+      "configurations": [
+        "source-O0",
+        "source-O3",
+        "package-O0",
+        "package-O3"
+      ]
+    }
+  },
+  "device_library": {
+    "<PROJECT>/.cache/binding-device-package-2/fp.mojoc": "e0e95c403766ac9000d9ba76cffd02b73f27e8e476f37d36619429c70077063a",
+    ".cache/binding-device-package-2/_fp_gpu.mojoc": "92318bd9bf82bc970fc94b1fa7b1e2311c31a342ddd020a83299131c5365908b"
+  },
+  "changes_since_host": [
+    "src/_fp_gpu/_binding.mojo",
+    "tests/device/test_bound_sources.mojo"
+  ],
+  "notes": [
+    "Bindings construct existing independent views; one executor owns native row transport and ordered multilevel reduction.",
+    "The device matrix was repeated after replacing an unnecessary native-type trait cast with conditional capabilities and extending callback-operand coverage. Host sources and the core package were unchanged.",
+    "The original 60-configuration matrix, final 36-configuration device matrix, initial failed prototypes and corrected test compilation attempts are retained.",
+    "A compatibility probe accepted a non-copyable native callback representation on both the prior backend and the new backend. The final shared pair preserves the actual native field capabilities.",
+    "Native Tuple encoding and unconditional fieldwise construction were rejected by Mojo 1.3. The adapter delegates offsets and field encoding to DeviceTypeEncoder and uses a constrained native constructor.",
+    "Device package tests have no benchmark include paths. Fixture directory aliases were preserved in every snapshot.",
+    "All original assertions, diagnostics and qualification limits remain intact. No new timing comparison or full release qualification was performed."
+  ]
+}
