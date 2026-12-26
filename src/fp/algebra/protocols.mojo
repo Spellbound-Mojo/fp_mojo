@@ -18,7 +18,8 @@ from fp.callables.protocols import (BorrowCallContract, _ErrorProbe, UnaryContra
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _binary_repeated_as, _unary_repeated_as, _thunk_once_as, _unary_once_as
 from fp.iteration._advance import _next_optional, _Source, _source
-from fp.iteration._terminal import _append, _LiveAccumulator, _AllLive, _consume
+from fp.iteration._terminal import _append, _AllLive, _consume
+from fp.iteration._accumulation import _LiveAccumulator, _Accumulate
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._identity import Identity
 from fp.data._result import _ResultType
@@ -676,23 +677,6 @@ struct _Present[B: Movable & Deinitable](Unary, Copyable, Defaultable):
     comptime Out = Optional[Self.B]
     def call(self, var arg: Self.Arg) -> Self.Out:
         return Optional(arg^)
-
-
-trait _Accumulate(_LiveAccumulator):
-    """How a traversal loop folds produced payloads into its accumulator.
-
-    `live` tells the loop whether pulling further elements can still change the
-    accumulator. `combine` must return an accumulator that is no longer live
-    unchanged.
-    """
-    comptime Item: Movable & Deinitable
-    comptime Error: Movable & Deinitable = Never
-    @staticmethod
-    def start() raises Self.Error -> Self.Acc:
-        ...
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
-        ...
 
 
 @fieldwise_init

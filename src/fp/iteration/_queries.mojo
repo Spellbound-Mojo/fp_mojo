@@ -3,7 +3,6 @@
 from ._selection import _SelectionRule
 from ._selection_plan import _Membership, _SelectionOutput, _SelectionPlan
 from ._sources import _IndexedView
-from ._view_terminals import _planned_count
 from ._views import _Selection, _facts
 
 
@@ -13,6 +12,11 @@ trait _SelectionStrategy:
     # resolving find() through a default associated alias on the trait.
     comptime Source: _IndexedView
     comptime Rule: _SelectionRule
+
+    @staticmethod
+    def count(positions: _Selection[Self.Source, Self.Rule], plan: _Membership) -> Int:
+        """Resolve a count whose membership proof still requires input reads."""
+        ...
 
     @staticmethod
     def first[accepted: Bool](
@@ -66,11 +70,11 @@ struct _Query[S: _SelectionStrategy](Movable):
         return Self.S.reduce[False](self.positions)
 
     def count(self) -> Int:
-        var known = _planned_count(self.positions.source, self._membership())
+        var plan = self._membership()
+        var known = plan.count()
         if known:
             return known.value()
-        # Every unit-weight partial sum is bounded by the input length.
-        return Int(Self.S.reduce[True](self.positions))
+        return Self.S.count(self.positions, plan)
 
     def find(self) -> Optional[Self.Item]:
         if self._membership().rejects_all():

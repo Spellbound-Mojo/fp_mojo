@@ -133,6 +133,10 @@ Each query uses current operands and allocates no output buffer.
 The list owner can still write through an alias, so the span never
 caches observations. On other indexed sources, [proven bounds](array-fusion.md#how-consumers-use-the-evidence)
 can answer `count`, `any` and `all` without reading a single value.
+An unresolved count goes to the selected strategy. The built-in strategies
+share [indexed count eligibility and execution](array-fusion.md#how-consumers-use-the-evidence)
+with the direct equality consumer and GPU frequency experiment. The query
+adapter itself performs no search.
 
 For the window `[2, 3]` above, choose `_matching(_Less(Int32(3)))`
 as the rule. This keeps the original values below three.

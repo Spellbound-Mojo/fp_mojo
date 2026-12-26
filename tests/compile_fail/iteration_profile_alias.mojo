@@ -1,6 +1,6 @@
 # error: use of uninitialized value 'items'
 from fp.iteration._views import _IntegerProfile
-from fp.iteration._view_terminals import _count_equal
+from fp.iteration._indexed_count import _count_equal
 
 
 def main():

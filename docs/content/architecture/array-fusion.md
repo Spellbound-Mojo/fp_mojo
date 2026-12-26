@@ -1388,14 +1388,20 @@ runs. A noninteger intermediate also ends the proof.
 
 ### How consumers use the evidence
 
-`_count_equal` and the count of a positional selection share
-`_planned_count`. A uniform result needs no reads. For ordered inputs,
-binary searches locate the edges of the interval in either direction.
+`_Membership.count()` resolves uniform and empty domains without reading
+values. An unresolved positional count dispatches to `_SelectionStrategy.count`;
+the query does not choose or execute a search. `_count_equal` and the built-in
+selection strategies share `_CountChoices` in `_count_plan` and the execution
+in `_indexed_count`. Ordered search requires proven order. Unique search
+requires proven uniqueness and a single-key test. Those eligibility decisions
+do not read values and are separate from the estimated preference.
+
+For ordered inputs, binary searches locate the edges of the interval in either direction.
 A unique equality hit needs no second search. A complement uses the
 input length minus the interval count, even when the accepted positions
 form two separate runs.
 
-The indexed implementation uses a conservative read budget. It searches
+The shared preference uses a conservative read budget. It selects ordered search
 only when two binary searches plus one candidate check cost fewer
 worst-case reads than a linear pass. For positive length `n`, the budget
 is `2 * (floor(log2(n)) + 1) + 1`. This is a bound on reads, independent
@@ -1403,6 +1409,15 @@ of timing. With only a uniqueness guarantee, the first occurrence of
 a single key settles both equality and inequality counts. Otherwise
 each consumer keeps its original traversal, including SIMD on eligible
 spans. The count shortcut never runs a projection or renumbers positions.
+
+`_selection_count` binds that policy to the strategy's existing rank reduction.
+Both explicit batch widths and automatic CPU queries retain their previous
+indexed preference and fallback reads. A different strategy can choose linear
+execution even with eligible order evidence. `_indexed_count` also serves the
+GPU frequency client, without importing CPU strategies or query machinery.
+Ordered monoid folds remain independently reusable in `_view_terminals`.
+The [consolidation record](architecture-consolidation.md#phase-2-separate-counting-decisions-and-execution)
+describes the ownership and verification of these boundaries.
 
 `_gather_view` can skip the initial scan of positions when the entire
 known interval lies within the source. A wider interval does not prove

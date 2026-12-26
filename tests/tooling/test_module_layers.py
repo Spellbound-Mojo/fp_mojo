@@ -45,14 +45,17 @@ class ModuleLayerTests(unittest.TestCase):
         private = {'iteration.' + name for name in
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
-                    '_warp_plan')}
+                    '_warp_plan', '_count_plan', '_indexed_count', '_selection_count')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
 
     def test_selection_queries_are_independent_of_cpu_traversal(self):
         graph = dependencies(ROOT)
-        self.assertNotIn('iteration._masked', reachable(graph, 'iteration._queries'))
+        self.assertFalse(reachable(graph, 'iteration._queries') & {
+            'iteration._masked', 'iteration._cpu_selection', 'iteration._count_plan',
+            'iteration._indexed_count', 'iteration._view_terminals', 'iteration.terminals',
+            'iteration._selection_count'})
         self.assertIn('iteration._queries', graph['iteration._masked'])
         self.assertIn('iteration._selection_plan', graph['iteration._queries'])
         self.assertFalse(reachable(graph, 'iteration._selection') & {
@@ -65,6 +68,33 @@ class ModuleLayerTests(unittest.TestCase):
             'iteration._sources', 'iteration._views', 'iteration._queries', 'iteration._masked',
             'iteration._contiguous', 'iteration._warp_plan', 'iteration._cpu_selection'})
 
+    def test_count_policy_uses_facts_without_reading_or_executing(self):
+        graph = dependencies(ROOT)
+        self.assertIn('iteration._selection_plan', graph['iteration._count_plan'])
+        self.assertFalse(reachable(graph, 'iteration._count_plan') & {
+            'iteration._sources', 'iteration._views', 'iteration._queries',
+            'iteration._indexed_count', 'iteration._view_terminals',
+            'iteration._masked', 'iteration._cpu_selection', 'iteration.terminals'})
+
+    def test_indexed_counting_is_shared_without_host_strategies_or_ordered_folds(self):
+        graph = dependencies(ROOT)
+        reached = reachable(graph, 'iteration._indexed_count')
+        self.assertIn('iteration._accumulation', reached)
+        self.assertFalse(reached & {
+            'iteration.terminals', 'iteration._terminal', 'iteration._queries',
+            'iteration._masked', 'iteration._cpu_selection', 'iteration._view_terminals'})
+        self.assertFalse([m for m in reached if m.startswith('algebra.')])
+        self.assertNotIn('iteration._indexed_count', reachable(graph, 'iteration._view_terminals'))
+        # Both actual consumers use the lower owner. An unreferenced leaf
+        # would pass a negative dependency check without resolving coupling.
+        for consumer in ('iteration.terminals', 'algebra.protocols', 'iteration._terminal'):
+            self.assertIn('iteration._accumulation', graph[consumer])
+        self.assertEqual(graph['iteration._accumulation'], set())
+        shared = ROOT / 'experiments/iterator-fusion/indexed_properties.mojo'
+        device = ROOT / 'experiments/iterator-fusion/properties_gpu.mojo'
+        self.assertIn('fp.iteration._indexed_count', declared_imports(shared))
+        self.assertIn('indexed_properties', declared_imports(device))
+
     def test_host_strategy_choice_is_outside_the_query_and_pack_loops(self):
         graph = dependencies(ROOT)
         policy = 'iteration._cpu_selection'
@@ -72,6 +102,10 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertNotIn(policy, reachable(graph, 'iteration._queries'))
         self.assertNotIn(policy, reachable(graph, 'iteration._masked'))
         self.assertNotIn('iteration._warp_plan', reachable(graph, policy))
+        for strategy in (policy, 'iteration._masked'):
+            self.assertIn('iteration._selection_count', graph[strategy])
+        self.assertFalse(reachable(graph, 'iteration._selection_count') & {
+            policy, 'iteration._masked', 'iteration._view_terminals', 'iteration.terminals'})
 
     def test_device_launch_layout_has_no_storage_or_selection_dependency(self):
         graph = dependencies(ROOT)

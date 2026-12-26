@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phase 1 is complete. Phase 2 is next.
+to extend independently. Phases 1 and 2 are complete. Phase 3 is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -19,7 +19,7 @@ A complete review of unrelated library subsystems remains outside this scope.
 | Phase | Deliverable | Depends on | Status |
 |---|---|---|---|
 | 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Complete |
-| 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Planned |
+| 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Complete |
 | 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Planned |
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Planned |
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Planned |
@@ -27,7 +27,7 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Continue with Phase 2. Each phase includes focused verification before moving
+Continue with Phase 3. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -185,6 +185,72 @@ unknown facts and no projection during counting. Recheck GPU frequency queries.
 without hidden read strategy choice, preserved results and read contracts,
 and a documented dependency graph without a claim of unmeasured build savings.
 
+### Phase 2 ownership
+
+`_Query.count` now consults only `_Membership.count` before dispatching an
+unresolved count to the strategy. An independent strategy test chooses a linear
+pass despite eligible order evidence. Empty and uniform proofs bypass that
+strategy completely. The built-in strategies retain the previous read choices.
+
+| Owner | Responsibility | Consumers |
+|---|---|---|
+| `_selection_plan._Membership` | Counts provable from length, bounds and the normalized predicate without reads | Query adapters and direct equality counting |
+| `_count_plan._CountChoices` | Indexed algorithm eligibility, followed by the existing read-cost preference | Selection count binding and direct equality counting |
+| `_indexed_count` | One ordered edge search, one unique-value search, their interval complement and the direct equality consumer | Host selection strategies and the GPU frequency client |
+| `_selection_count` | Bind shared indexed policy to a strategy's rank-reduction fallback | Explicit scalar/packed controls and automatic CPU selection |
+| `_accumulation` | Existing `_LiveAccumulator`, `_Accumulate` and `_CountAccepted` contracts and policy | Ordered traversal, algebra, public predicate counting and indexed equality counting |
+| `_view_terminals` | Ordered indexed monoid folding | Scalar and packed reduction, and direct view folds |
+
+The accumulator contracts moved without changing their associated types,
+ownership conventions or typed errors. Existing private imports from
+`algebra.protocols` and `_terminal` still refer to the same declarations.
+The counter moved with its real trait dependencies, so indexed counting no
+longer imports the public terminal operations or the derived algebra graph.
+There is one counter implementation shared by both original consumers.
+
+The static import graph now has eight reachable entries from `_queries`,
+including itself, compared with 52 before Phase 2. `_indexed_count` reaches
+ten entries and does not reach host strategies, query adapters, public
+terminals or monoid folds. `_accumulation` is a leaf with no library imports.
+These are dependency observations; compilation and runtime improvements
+have not been established by counting imports.
+
+The module tests enforce those boundaries and the actual consumer edges.
+They also check that the device experiment continues to import the shared
+frequency client. Runtime checks distinguish proofs, valid but unpreferred
+searches, selected searches and fallback reads. The existing endpoint,
+descending, duplicate, complement, projection and ownership assertions remain.
+
+### Phase 2 results
+
+Verification used stable Mojo 1.3.0 (`421b1046`) on a High-RAM Colab
+Intel Xeon CPU with 50.99 GiB of memory and a Tesla T4. All 152 host checks
+passed: 24 runtime, ownership and integration clients and 14 rejection
+fixtures, each using source and precompiled imports at `-O0` and `-O3`.
+Full-package precompilation and its native core example passed. Ten additional
+runs passed with a 1 MiB stack. The source and package GPU frequency clients
+passed at both optimization levels with MAX 26.8.0, including the existing
+histogram comparisons and output guards.
+
+The host's default AVX-512 width makes the current automatic CPU policy use
+its scalar fallback. Four additional strategy checks targeted Broadwell/AVX2
+on the same CPU and asserted eight `Int32` lanes and four `Int64` lanes at
+compile time. Both import modes and optimization levels passed, exercising
+the automatic packed branch as well as indexed counts. Explicit packed
+controls also passed at widths 1, 2, 4, 8 and 16 in the regular matrix.
+
+All compilations used warnings as errors and retained the existing 180-second
+and 4 GiB compiler limits. Executions retained the 60-second limit. Every
+case passed its raw-log and artifact audit, and the bundles recorded unchanged
+inputs. No compilation, runtime or expected-diagnostic checks failed. Twelve
+module layer tests and the strict documentation and policy checks passed.
+
+The [validation record](counting-validation.json) contains the changed input
+hashes, coverage, environment and evidence digest. The existing Phase 1 and
+Phase 16 source changes remain intact. No timing comparison was performed;
+Phase 3 will make that comparison reproducible. Full release qualification
+remains in Phase 8.
+
 ## Phase 3. Make comparisons reproducible
 
 Add a checked-in iterator fusion comparison runner. Reuse
@@ -200,7 +266,8 @@ Keep performance runs free of competing compilation. Keep correctness checks
 and timing interpretation distinct in the report.
 
 Use the Phase 16 manual projection, filtered zip, scan, collection and native
-controls as initial consumers. Include the captured-List native zip regression
+controls as initial consumers, along with the indexed counting and full-scan
+controls affected by Phase 2. Include the captured-List native zip regression
 and cases sensitive to code placement. Report distributions and allocation
 counts without converting noisy timings into universal pass/fail thresholds.
 

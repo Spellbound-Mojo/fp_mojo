@@ -4,19 +4,26 @@ from std.memory import ArcPointer
 from std.sys import simd_width_of
 from std.testing import assert_equal, assert_true
 from fp.iteration._cpu_selection import _cpu
-from fp.iteration._selection import _Equal, _Less, _matching
+from fp.iteration._masked import _Batches
+from fp.iteration._properties import _HasIntFacts, _IntFacts
+from fp.iteration._queries import _Query, _SelectionStrategy
+from fp.iteration._selection import _Equal, _Less, _SelectionRule, _matching
+from fp.iteration._selection_plan import _Membership
 from fp.iteration._sources import _ContiguousView, _SpanView
-from fp.iteration._views import _IntegerProfile, _reverse, _select
+from fp.iteration._views import _IntegerProfile, _Selection, _facts, _reverse, _select
 
 
 @fieldwise_init
-struct Observed[V: _ContiguousView](_ContiguousView):
+struct Observed[V: _ContiguousView](_ContiguousView, _HasIntFacts):
     comptime Element = Self.V.Element
     var source: Self.V
     var widths: ArcPointer[List[Int]]
 
     def __len__(self) -> Int:
         return len(self.source)
+
+    def _int_facts(self) -> _IntFacts:
+        return _facts(self.source)
 
     def _read(self, i: Int) -> Self.Element:
         self.widths[].append(1)
@@ -25,6 +32,69 @@ struct Observed[V: _ContiguousView](_ContiguousView):
     def _read_pack[w: SIMDLength, dtype: DType](self, i: Int) -> SIMD[dtype, w]:
         self.widths[].append(w)
         return self.source._read_pack[w, dtype](i)
+
+
+struct Linear[V: _ContiguousView, R: _SelectionRule](_SelectionStrategy):
+    # A client may choose a linear count even when ordered searching is valid.
+    # Other consumers retain the ordinary scalar implementation.
+    comptime Source = Observed[Self.V]
+    comptime Rule = Self.R
+    comptime Positions = _Selection[Self.Source, Self.R]
+    comptime Batch = _Batches[1, Self.Source, Self.R]
+
+    @staticmethod
+    def count(positions: Self.Positions, plan: _Membership) -> Int:
+        positions.source.widths[].append(0)
+        return Int(Self.Batch.reduce[True](positions))
+
+    @staticmethod
+    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.dtype]]:
+        return Self.Batch.first[accepted](positions)
+
+    @staticmethod
+    def reduce[rank: Bool](positions: Self.Positions) -> Int64:
+        return Self.Batch.reduce[rank](positions)
+
+    @staticmethod
+    def scan(positions: Self.Positions, mut output: List[Int64]) -> Int64:
+        return Self.Batch.scan(positions, output)
+
+    @staticmethod
+    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.dtype]]) -> Int:
+        return Self.Batch.compact(positions, output)
+
+
+def count_boundary() raises:
+    var values = List[Int32]()
+    for i in range(513):
+        values.append(Int32(i // 3))
+    var log = ArcPointer(List[Int]())
+    var source = Observed(_IntegerProfile[.int32](values^), log.copy())
+    var rule = _matching(_Equal(Int32(42)))
+    var query = _Query[Linear[_IntegerProfile[.int32], type_of(rule)]](_select(source^, rule^))
+    assert_equal(query.count(), 3)
+    assert_equal(len(log[]), 514)
+    assert_equal(log[][0], 0)
+    for i in range(1, len(log[])):
+        assert_equal(log[][i], 1)
+    log[].clear()
+    var positions = query^._into_positions()
+    var automatic = _cpu(positions^)
+    assert_equal(automatic.count(), 3)
+    assert_true(0 < len(log[]) < 23)
+    for width in log[]:
+        assert_equal(width, 1)
+    log[].clear()
+    # A proven answer, including an empty source, bypasses strategy dispatch.
+    for n in [0, 513]:
+        var constant = _IntegerProfile[.int32](List[Int32](length=n, fill=42))
+        var measured = Observed(constant^, log.copy())
+        var equal = _matching(_Equal(Int32(42)))
+        var known = _Query[Linear[_IntegerProfile[.int32], type_of(equal)]](
+            _select(measured^, equal^)
+        )
+        assert_equal(known.count(), n)
+        assert_equal(len(log[]), 0)
 
 
 def expect(log: ArcPointer[List[Int]], n: Int, width: Int) raises:
@@ -100,3 +170,4 @@ def main() raises:
     for n in [128, 256, 257, 511, 512, 513]:
         dispatch(n, 8)
     profiles()
+    count_boundary()

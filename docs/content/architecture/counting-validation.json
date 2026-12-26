@@ -1,0 +1,1846 @@
+{
+  "date": "2026-12-26",
+  "phase": "Architecture consolidation Phase 2",
+  "baseline_commit": "4f1324edfd65ca79eb03a0a593f1b3bee3df32db",
+  "baseline_scope": "Commit plus the existing Phase 16 and completed Phase 1 working tree changes",
+  "environment": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "target": "Effective target configuration:\n  --target-triple x86_64-unknown-linux-gnu\n  --target-cpu skylake-avx512\n  --target-features +adx,+aes,+avx,+avx2,+avx512bw,+avx512cd,+avx512dq,+avx512f,+avx512vl,+bmi,+bmi2,+clflushopt,+clwb,+cmov,+crc32,+cx16,+cx8,+f16c,+fma,+fsgsbase,+fxsr,+invpcid,+lzcnt,+mmx,+movbe,+pclmul,+popcnt,+prfchw,+rdrnd,+rdseed,+sahf,+sse,+sse2,+sse3,+sse4.1,+sse4.2,+ssse3,+x87,+xsave,+xsavec,+xsaveopt,+xsaves,-pku\n  --target-accelerator nvidia:sm_75",
+    "pixi": "pixi 0.87.0",
+    "memory_bytes": 54750392320,
+    "high_mem": true,
+    "gpu": "NVIDIA Tesla T4",
+    "max_core": "26.8.0",
+    "gpu_driver": "580.82.07"
+  },
+  "source_sha256": {
+    "experiments/iterator-fusion/bench_properties.mojo": {
+      "before": "d5ba196145cbb109453287bf7efc335765d792b17c8e9d20c2cf6c5dd4cac845",
+      "after": "06980db2bc7d8c0eea81140dd1fcb9fd6e0c164a613d71b87cd460e45578cc4a"
+    },
+    "experiments/iterator-fusion/indexed_properties.mojo": {
+      "before": "460103e52508f9946eb95366bcb52a720dacd69bd09300f755e5ddd55dd1a7ea",
+      "after": "5ed74090f9a55b2beec97fed3aed6ddc90f5c6c689a7ab43938eb182052730f1"
+    },
+    "src/fp/algebra/protocols.mojo": {
+      "before": "525c1dcdff56a6a4d47e4fbca99a93cd9c3760b7c1959d50fa9f5ea00a241350",
+      "after": "99794007567716c1d3942d725a244359b81218580aca3ca770973977940f3388"
+    },
+    "src/fp/iteration/_accumulation.mojo": {
+      "before": null,
+      "after": "898c03d9071fee3f5fd0dfe0d73052bdda8db182b2c2a5d64c4f43ef4557ff94"
+    },
+    "src/fp/iteration/_count_plan.mojo": {
+      "before": null,
+      "after": "0b767c50a7c1ecc6f51c960375626e3c7fdbf987a06f9b0d523bfa6b3132d597"
+    },
+    "src/fp/iteration/_cpu_selection.mojo": {
+      "before": "b300e99491a6a34b52fa9dc3cc7fc46c6413eef31ee911475327b33b5842eaf8",
+      "after": "665c99f4f6f00b399299016ffa9c847fbe52b1aa3e09a210fb288bb7c8e1ee7b"
+    },
+    "src/fp/iteration/_indexed_count.mojo": {
+      "before": null,
+      "after": "adf598580b8ffdfffbf5b75de94de3b0d8e93980a634c635b5f1194832777fa3"
+    },
+    "src/fp/iteration/_masked.mojo": {
+      "before": "b1700d6248b1b08910cd77358a6fa0b413aed7793e76c933fd74b4d5e5b16943",
+      "after": "60b9dc9c2b7db907a98cfad1fd64b3fb6cb0fa3cc2360cf4c50b44ed70de11f3"
+    },
+    "src/fp/iteration/_queries.mojo": {
+      "before": "ab0b031fadfe6a395d7b503a7c0b1488adffa6eb9b6774a3d549427e609796d8",
+      "after": "737400e2f981f74b8e61da327ec9315fd31d2441ac7f03972616c02e9a539c72"
+    },
+    "src/fp/iteration/_selection_count.mojo": {
+      "before": null,
+      "after": "9985d9884393276027543e8a669630149596f900824136d72320965892781fa9"
+    },
+    "src/fp/iteration/_terminal.mojo": {
+      "before": "70f2ec02c933ac72721319876b4f26528c7b0e6a7739bf9024a0c345cc36a713",
+      "after": "336d8839b54a98f63e47e1bea791edfc2c9e5c98fad0b6fd19c289c7fdeb6a0c"
+    },
+    "src/fp/iteration/_view_terminals.mojo": {
+      "before": "ec28711826b523bed908c4219b1b8f23eecd26479c5ed43d5ad27a95929ee60e",
+      "after": "3a34668420619aa97f2a6e0d46f4172eb4334e49d168404932ffa9d718b8cae6"
+    },
+    "src/fp/iteration/terminals.mojo": {
+      "before": "704ad9e52fe86cbda5b6935d7c859cd52da7455ab533d5920a4eb535745a3e9b",
+      "after": "2588605cdf505b758fdb8c72f55f51158978a68216ad1689cde1dcd7a80e6203"
+    },
+    "tests/compile_fail/iteration_profile_alias.mojo": {
+      "before": "2d334c8782d6fc4e0e1556f928fc15fd4314b9a7fa135b7c26827455e650f813",
+      "after": "50a080c39a4f121b41388cd934e2816acaf524aaabddbf992023bc6ac5f70660"
+    },
+    "tests/runtime/test_iteration_properties.mojo": {
+      "before": "a49ab02d3fe4002d1fabd940e09f2545585a98d90fd1c427a3485f162b7eb2bc",
+      "after": "a92f9a889a87bb88d7f7b2106c62038cd5d98c0158932091aa52452cb7ce3f0e"
+    },
+    "tests/runtime/test_iteration_selection_strategies.mojo": {
+      "before": "15d24815a8096fbc0d6517826fa3ab63cf09e5eb5745fa144d1c3b38ef675410",
+      "after": "c364c6dec5993c4c456e79dac39ae195833366ff2c7595afac2b4dc2c81636de"
+    },
+    "tests/tooling/test_module_layers.py": {
+      "before": "2cbba8c4ae347b985c8e0a4f77a4327039973b3fbbe329739904e8028728ef48",
+      "after": "b7b8ec014dd2b99681b726b7520b5c016f6cdebbf984b6fd11aa5461c11e6b5f"
+    }
+  },
+  "archive": {
+    "path": ".cache/consolidation-phase2-4f1324e/evidence.tgz",
+    "sha256": "7537ef579a1fdaefdb6a100ba39c7809d12dca4d5b35aa3819aa4129d28ba6b8"
+  },
+  "package_sha256": {
+    "client.compile.log": "741a7681ab2192195d084a8d5bdc6d159ae6ef5f6c3a2ccca12e0ba248e9ff77",
+    "client.run.log": "4ba093ea0177ea53c0161919a8d19080c5260945154785d4bcd23841fb3405a2",
+    "executables/package-aeec0b70849fcdf9-puaxpab2/algebra_core": "acf86538e6b22724f9e08ffd2e322e6b39ba05453c19c38dae2335bd4f424679",
+    "fp.mojoc": "3008626ce9553d3348285b6606fdfcc92b8b286fc323174db3be2b0ef68e173d",
+    "package.log": "fcaa98299ea792f90bf7bd7013e10ef6295b01614766a68d24c82cb8f8528794"
+  },
+  "checks": {
+    "host": 152,
+    "host_runtime_ownership_integration": 96,
+    "host_rejections": 56,
+    "device": 4,
+    "avx2": 4,
+    "small_stack": 10,
+    "full_package": true,
+    "native_core_example": true,
+    "module_layers": 12,
+    "strict_docs": true,
+    "docs_policy": true
+  },
+  "limits": {
+    "compile_seconds": 180,
+    "compile_memory_bytes": 4294967296,
+    "execution_seconds": 60,
+    "small_stack_bytes": 1048576
+  },
+  "dependency_entries": {
+    "queries_before": 52,
+    "queries_after": 8,
+    "indexed_count": 10,
+    "accumulation": 1
+  },
+  "interpretation": [
+    "Counts include each module itself; import counts do not establish compilation or runtime savings.",
+    "The default AVX-512 CPU target exercises the automatic scalar fallback. Four Broadwell-targeted checks assert AVX2 SIMD widths and exercise automatic packed dispatch.",
+    "Existing explicit widths, assertions, rejection diagnostics, ownership, native types and qualification limits are preserved.",
+    "The archive includes the initial eight targeted checks as well as the complete final matrix.",
+    "No timing comparison or full release qualification was performed in this phase."
+  ],
+  "coverage": [
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_properties.mojo",
+      "source_sha256": "a92f9a889a87bb88d7f7b2106c62038cd5d98c0158932091aa52452cb7ce3f0e",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_properties.mojo",
+      "source_sha256": "a92f9a889a87bb88d7f7b2106c62038cd5d98c0158932091aa52452cb7ce3f0e",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_strategies.mojo",
+      "source_sha256": "c364c6dec5993c4c456e79dac39ae195833366ff2c7595afac2b4dc2c81636de",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_strategies.mojo",
+      "source_sha256": "c364c6dec5993c4c456e79dac39ae195833366ff2c7595afac2b4dc2c81636de",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_consumers.mojo",
+      "source_sha256": "cb5ed4df81ddcf126b76fd677a2ceb7921d84e89bc0bb34b1a52cc5ee227ab59",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_consumers.mojo",
+      "source_sha256": "cb5ed4df81ddcf126b76fd677a2ceb7921d84e89bc0bb34b1a52cc5ee227ab59",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_properties.mojo",
+      "source_sha256": "a92f9a889a87bb88d7f7b2106c62038cd5d98c0158932091aa52452cb7ce3f0e",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_properties.mojo",
+      "source_sha256": "a92f9a889a87bb88d7f7b2106c62038cd5d98c0158932091aa52452cb7ce3f0e",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_strategies.mojo",
+      "source_sha256": "c364c6dec5993c4c456e79dac39ae195833366ff2c7595afac2b4dc2c81636de",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_strategies.mojo",
+      "source_sha256": "c364c6dec5993c4c456e79dac39ae195833366ff2c7595afac2b4dc2c81636de",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_consumers.mojo",
+      "source_sha256": "cb5ed4df81ddcf126b76fd677a2ceb7921d84e89bc0bb34b1a52cc5ee227ab59",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_consumers.mojo",
+      "source_sha256": "cb5ed4df81ddcf126b76fd677a2ceb7921d84e89bc0bb34b1a52cc5ee227ab59",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection.mojo",
+      "source_sha256": "cd16488cc62d86b9a792864db4ad8ccb515682635e37896243bbbae709a953f1",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection.mojo",
+      "source_sha256": "cd16488cc62d86b9a792864db4ad8ccb515682635e37896243bbbae709a953f1",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection.mojo",
+      "source_sha256": "cd16488cc62d86b9a792864db4ad8ccb515682635e37896243bbbae709a953f1",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection.mojo",
+      "source_sha256": "cd16488cc62d86b9a792864db4ad8ccb515682635e37896243bbbae709a953f1",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_positions.mojo",
+      "source_sha256": "7c3575cdea0ffe57ce738b4b191e7a7cef337597c093f6dafc1ddd7a17245a02",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_positions.mojo",
+      "source_sha256": "7c3575cdea0ffe57ce738b4b191e7a7cef337597c093f6dafc1ddd7a17245a02",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_positions.mojo",
+      "source_sha256": "7c3575cdea0ffe57ce738b4b191e7a7cef337597c093f6dafc1ddd7a17245a02",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_selection_positions.mojo",
+      "source_sha256": "7c3575cdea0ffe57ce738b4b191e7a7cef337597c093f6dafc1ddd7a17245a02",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_masked.mojo",
+      "source_sha256": "9340814f9e498583b8fd464ea499e7850a5628a391f6e005c515b34be08d834c",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_masked.mojo",
+      "source_sha256": "9340814f9e498583b8fd464ea499e7850a5628a391f6e005c515b34be08d834c",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_masked.mojo",
+      "source_sha256": "9340814f9e498583b8fd464ea499e7850a5628a391f6e005c515b34be08d834c",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_masked.mojo",
+      "source_sha256": "9340814f9e498583b8fd464ea499e7850a5628a391f6e005c515b34be08d834c",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_views.mojo",
+      "source_sha256": "dba04f5aa9f9ab23757c600d1cff7c0f112a591fd8811ba20531e3b9a0e7dabd",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_views.mojo",
+      "source_sha256": "dba04f5aa9f9ab23757c600d1cff7c0f112a591fd8811ba20531e3b9a0e7dabd",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_views.mojo",
+      "source_sha256": "dba04f5aa9f9ab23757c600d1cff7c0f112a591fd8811ba20531e3b9a0e7dabd",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_views.mojo",
+      "source_sha256": "dba04f5aa9f9ab23757c600d1cff7c0f112a591fd8811ba20531e3b9a0e7dabd",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_indexed.mojo",
+      "source_sha256": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_indexed.mojo",
+      "source_sha256": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_indexed.mojo",
+      "source_sha256": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_indexed.mojo",
+      "source_sha256": "91f01212d12d048ee0bd1374b4446853de9cf2ad665bae3b6b5b151a8f135032",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_contiguous_terminals.mojo",
+      "source_sha256": "df3db0147c548058a40443d832235938315cc197d2a62ee6fb5fbfc8d16e652e",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_contiguous_terminals.mojo",
+      "source_sha256": "df3db0147c548058a40443d832235938315cc197d2a62ee6fb5fbfc8d16e652e",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_contiguous_terminals.mojo",
+      "source_sha256": "df3db0147c548058a40443d832235938315cc197d2a62ee6fb5fbfc8d16e652e",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_iteration_contiguous_terminals.mojo",
+      "source_sha256": "df3db0147c548058a40443d832235938315cc197d2a62ee6fb5fbfc8d16e652e",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_generic_errors.mojo",
+      "source_sha256": "0eef23c436f3122d43a534657b1c7a3bd914769ef158185715c1b7acbc487699",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_terminal_optional_elements.mojo",
+      "source_sha256": "a2c9ba240250904a6dd311ab63656fcb74f1c951cf2b5e63f506dec8bfac2ea7",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_contract.mojo",
+      "source_sha256": "d4267c5298c29e68525eb3afb62ae7fe890fd2246bbe256f43f77254420f68df",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_contract.mojo",
+      "source_sha256": "d4267c5298c29e68525eb3afb62ae7fe890fd2246bbe256f43f77254420f68df",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_contract.mojo",
+      "source_sha256": "d4267c5298c29e68525eb3afb62ae7fe890fd2246bbe256f43f77254420f68df",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_contract.mojo",
+      "source_sha256": "d4267c5298c29e68525eb3afb62ae7fe890fd2246bbe256f43f77254420f68df",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_errors.mojo",
+      "source_sha256": "010dcb78f64e431289a43cabf5939a21ad498a9dbdb7efa0ef1e2d4430cef480",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_errors.mojo",
+      "source_sha256": "010dcb78f64e431289a43cabf5939a21ad498a9dbdb7efa0ef1e2d4430cef480",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_errors.mojo",
+      "source_sha256": "010dcb78f64e431289a43cabf5939a21ad498a9dbdb7efa0ef1e2d4430cef480",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_map_accumulate_errors.mojo",
+      "source_sha256": "010dcb78f64e431289a43cabf5939a21ad498a9dbdb7efa0ef1e2d4430cef480",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_algebra_traversal_layers.mojo",
+      "source_sha256": "5de86bc9b6a7d86f0f77b873dc0a638242d93e74bd9a7ff680ff56be58b53e4f",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_algebra_traversal_layers.mojo",
+      "source_sha256": "5de86bc9b6a7d86f0f77b873dc0a638242d93e74bd9a7ff680ff56be58b53e4f",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_algebra_traversal_layers.mojo",
+      "source_sha256": "5de86bc9b6a7d86f0f77b873dc0a638242d93e74bd9a7ff680ff56be58b53e4f",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_algebra_traversal_layers.mojo",
+      "source_sha256": "5de86bc9b6a7d86f0f77b873dc0a638242d93e74bd9a7ff680ff56be58b53e4f",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_traverse_accumulate.mojo",
+      "source_sha256": "33194cf7a7f7ef4c8e8ea1f307befee89de32d1398f0036c65714b67f7ff9fef",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_traverse_accumulate.mojo",
+      "source_sha256": "33194cf7a7f7ef4c8e8ea1f307befee89de32d1398f0036c65714b67f7ff9fef",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_traverse_accumulate.mojo",
+      "source_sha256": "33194cf7a7f7ef4c8e8ea1f307befee89de32d1398f0036c65714b67f7ff9fef",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_traverse_accumulate.mojo",
+      "source_sha256": "33194cf7a7f7ef4c8e8ea1f307befee89de32d1398f0036c65714b67f7ff9fef",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_family_filter_contract.mojo",
+      "source_sha256": "d6086d1ddaadc4af0152f616e4e4ba8dc309e7c1a852f72da3d99f63d3f34c43",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_family_filter_contract.mojo",
+      "source_sha256": "d6086d1ddaadc4af0152f616e4e4ba8dc309e7c1a852f72da3d99f63d3f34c43",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_family_filter_contract.mojo",
+      "source_sha256": "d6086d1ddaadc4af0152f616e4e4ba8dc309e7c1a852f72da3d99f63d3f34c43",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_family_filter_contract.mojo",
+      "source_sha256": "d6086d1ddaadc4af0152f616e4e4ba8dc309e7c1a852f72da3d99f63d3f34c43",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_composable_monoids.mojo",
+      "source_sha256": "005988161b870676cd5ef1785b6f66e4f39fce765de5ab2dc661f421321c9289",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_composable_monoids.mojo",
+      "source_sha256": "005988161b870676cd5ef1785b6f66e4f39fce765de5ab2dc661f421321c9289",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_composable_monoids.mojo",
+      "source_sha256": "005988161b870676cd5ef1785b6f66e4f39fce765de5ab2dc661f421321c9289",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/runtime/test_composable_monoids.mojo",
+      "source_sha256": "005988161b870676cd5ef1785b6f66e4f39fce765de5ab2dc661f421321c9289",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_selection_owned.mojo",
+      "source_sha256": "07c2268f8655af2be51d1eeb3f475248f8ac8d8f649f6e18a7395922ef9afd10",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_selection_owned.mojo",
+      "source_sha256": "07c2268f8655af2be51d1eeb3f475248f8ac8d8f649f6e18a7395922ef9afd10",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_selection_owned.mojo",
+      "source_sha256": "07c2268f8655af2be51d1eeb3f475248f8ac8d8f649f6e18a7395922ef9afd10",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_selection_owned.mojo",
+      "source_sha256": "07c2268f8655af2be51d1eeb3f475248f8ac8d8f649f6e18a7395922ef9afd10",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_iteration_terminals.mojo",
+      "source_sha256": "1967557519ff26e7bb41cc7f62d2065b0d75074bae2525b85f3eb47da9e1a61b",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_generic_predicates.mojo",
+      "source_sha256": "d1a85fad32704357403a01da04e21f9933fb8b5c761e04077b45fdc57cb852ff",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_generic_predicates.mojo",
+      "source_sha256": "d1a85fad32704357403a01da04e21f9933fb8b5c761e04077b45fdc57cb852ff",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_generic_predicates.mojo",
+      "source_sha256": "d1a85fad32704357403a01da04e21f9933fb8b5c761e04077b45fdc57cb852ff",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_generic_predicates.mojo",
+      "source_sha256": "d1a85fad32704357403a01da04e21f9933fb8b5c761e04077b45fdc57cb852ff",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_terminal_repeated_state.mojo",
+      "source_sha256": "3cb4660a9d5d8690692a4f5e0928ca15ffdbf295e056019b10e99cc142d21ffd",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_algebra_traversal_owned.mojo",
+      "source_sha256": "518c5de4398d34fb24236e34d6992aaad76fd18f4dc83dd91104bf887dcee0e8",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_algebra_traversal_owned.mojo",
+      "source_sha256": "518c5de4398d34fb24236e34d6992aaad76fd18f4dc83dd91104bf887dcee0e8",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_algebra_traversal_owned.mojo",
+      "source_sha256": "518c5de4398d34fb24236e34d6992aaad76fd18f4dc83dd91104bf887dcee0e8",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_algebra_traversal_owned.mojo",
+      "source_sha256": "518c5de4398d34fb24236e34d6992aaad76fd18f4dc83dd91104bf887dcee0e8",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_map_accumulate_ownership.mojo",
+      "source_sha256": "c8deed800d506392cb7f6b9968be1702eccf542a896c9e09e6335ee79cb8d43f",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_map_accumulate_ownership.mojo",
+      "source_sha256": "c8deed800d506392cb7f6b9968be1702eccf542a896c9e09e6335ee79cb8d43f",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_map_accumulate_ownership.mojo",
+      "source_sha256": "c8deed800d506392cb7f6b9968be1702eccf542a896c9e09e6335ee79cb8d43f",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/ownership/test_map_accumulate_ownership.mojo",
+      "source_sha256": "c8deed800d506392cb7f6b9968be1702eccf542a896c9e09e6335ee79cb8d43f",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/integration/test_terminal_generic.mojo",
+      "source_sha256": "dc65c52b86b7357711cd42859183d11eaea0d9d199933973c79ac3b2149bd8da",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/integration/test_terminal_generic.mojo",
+      "source_sha256": "dc65c52b86b7357711cd42859183d11eaea0d9d199933973c79ac3b2149bd8da",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/integration/test_terminal_generic.mojo",
+      "source_sha256": "dc65c52b86b7357711cd42859183d11eaea0d9d199933973c79ac3b2149bd8da",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/integration/test_terminal_generic.mojo",
+      "source_sha256": "dc65c52b86b7357711cd42859183d11eaea0d9d199933973c79ac3b2149bd8da",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_profile_alias.mojo",
+      "source_sha256": "50a080c39a4f121b41388cd934e2816acaf524aaabddbf992023bc6ac5f70660",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "use of uninitialized value 'items'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_profile_alias.mojo",
+      "source_sha256": "50a080c39a4f121b41388cd934e2816acaf524aaabddbf992023bc6ac5f70660",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "use of uninitialized value 'items'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_profile_alias.mojo",
+      "source_sha256": "50a080c39a4f121b41388cd934e2816acaf524aaabddbf992023bc6ac5f70660",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "use of uninitialized value 'items'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_profile_alias.mojo",
+      "source_sha256": "50a080c39a4f121b41388cd934e2816acaf524aaabddbf992023bc6ac5f70660",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "use of uninitialized value 'items'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_origin.mojo",
+      "source_sha256": "523f72f3108f00349116de6a4218f213caa353eb4a510e7176807aa9ef6b09d1",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_origin.mojo",
+      "source_sha256": "523f72f3108f00349116de6a4218f213caa353eb4a510e7176807aa9ef6b09d1",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_origin.mojo",
+      "source_sha256": "523f72f3108f00349116de6a4218f213caa353eb4a510e7176807aa9ef6b09d1",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_origin.mojo",
+      "source_sha256": "523f72f3108f00349116de6a4218f213caa353eb4a510e7176807aa9ef6b09d1",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_weights_origin.mojo",
+      "source_sha256": "7ac5d624bfb71de7c7eeb44d6c4b4d9676e1f275c7b60a05e60494142ababdb4",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(inner)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_weights_origin.mojo",
+      "source_sha256": "7ac5d624bfb71de7c7eeb44d6c4b4d9676e1f275c7b60a05e60494142ababdb4",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(inner)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_weights_origin.mojo",
+      "source_sha256": "7ac5d624bfb71de7c7eeb44d6c4b4d9676e1f275c7b60a05e60494142ababdb4",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(inner)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_weights_origin.mojo",
+      "source_sha256": "7ac5d624bfb71de7c7eeb44d6c4b4d9676e1f275c7b60a05e60494142ababdb4",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(inner)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_origin.mojo",
+      "source_sha256": "b675b23ca0df7ab9c7dbaafb0f1d4ad50b674c7df862026ae951054e4c08c20c",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_origin.mojo",
+      "source_sha256": "b675b23ca0df7ab9c7dbaafb0f1d4ad50b674c7df862026ae951054e4c08c20c",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_origin.mojo",
+      "source_sha256": "b675b23ca0df7ab9c7dbaafb0f1d4ad50b674c7df862026ae951054e4c08c20c",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_origin.mojo",
+      "source_sha256": "b675b23ca0df7ab9c7dbaafb0f1d4ad50b674c7df862026ae951054e4c08c20c",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_stream.mojo",
+      "source_sha256": "ddbd1f406f18c71d84523596178179c48b19d0f4593b4bdc0e652e5124199c2f",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "invalid call to '_cpu'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_stream.mojo",
+      "source_sha256": "ddbd1f406f18c71d84523596178179c48b19d0f4593b4bdc0e652e5124199c2f",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "invalid call to '_cpu'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_stream.mojo",
+      "source_sha256": "ddbd1f406f18c71d84523596178179c48b19d0f4593b4bdc0e652e5124199c2f",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "invalid call to '_cpu'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_cpu_stream.mojo",
+      "source_sha256": "ddbd1f406f18c71d84523596178179c48b19d0f4593b4bdc0e652e5124199c2f",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "invalid call to '_cpu'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_float.mojo",
+      "source_sha256": "05b1664c7c457c314c0994f715f89591ad8e28416e4c988c107eda563eb2a15d",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_float.mojo",
+      "source_sha256": "05b1664c7c457c314c0994f715f89591ad8e28416e4c988c107eda563eb2a15d",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_float.mojo",
+      "source_sha256": "05b1664c7c457c314c0994f715f89591ad8e28416e4c988c107eda563eb2a15d",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_float.mojo",
+      "source_sha256": "05b1664c7c457c314c0994f715f89591ad8e28416e4c988c107eda563eb2a15d",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_wide.mojo",
+      "source_sha256": "03de9e0cbac23d67d9393334fa16b372408263bbad226e4f10be16b64087fabb",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_wide.mojo",
+      "source_sha256": "03de9e0cbac23d67d9393334fa16b372408263bbad226e4f10be16b64087fabb",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_wide.mojo",
+      "source_sha256": "03de9e0cbac23d67d9393334fa16b372408263bbad226e4f10be16b64087fabb",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_selection_wide.mojo",
+      "source_sha256": "03de9e0cbac23d67d9393334fa16b372408263bbad226e4f10be16b64087fabb",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "selection requires 8-, 16- or 32-bit integers"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_origin.mojo",
+      "source_sha256": "ffad9b3a9ba8d30168fc9cc67b44dccbba11b41d3cb5b5237defd82f50ee0bfe",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_origin.mojo",
+      "source_sha256": "ffad9b3a9ba8d30168fc9cc67b44dccbba11b41d3cb5b5237defd82f50ee0bfe",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_origin.mojo",
+      "source_sha256": "ffad9b3a9ba8d30168fc9cc67b44dccbba11b41d3cb5b5237defd82f50ee0bfe",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_origin.mojo",
+      "source_sha256": "ffad9b3a9ba8d30168fc9cc67b44dccbba11b41d3cb5b5237defd82f50ee0bfe",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local[\"element\"])"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_width.mojo",
+      "source_sha256": "ec7883080a9f2bfea3d1e7b42adf76d0b151f82d4daa3efe9c62a0fed318b651",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "masked width must be in 1 through 16"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_width.mojo",
+      "source_sha256": "ec7883080a9f2bfea3d1e7b42adf76d0b151f82d4daa3efe9c62a0fed318b651",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "masked width must be in 1 through 16"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_width.mojo",
+      "source_sha256": "ec7883080a9f2bfea3d1e7b42adf76d0b151f82d4daa3efe9c62a0fed318b651",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "masked width must be in 1 through 16"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/iteration_masked_width.mojo",
+      "source_sha256": "ec7883080a9f2bfea3d1e7b42adf76d0b151f82d4daa3efe9c62a0fed318b651",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "masked width must be in 1 through 16"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_owned.mojo",
+      "source_sha256": "f052d3e4e8629b2f094ee001da1bef81cb82727333b0d79f83b104863b1f9f83",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_owned.mojo",
+      "source_sha256": "f052d3e4e8629b2f094ee001da1bef81cb82727333b0d79f83b104863b1f9f83",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_owned.mojo",
+      "source_sha256": "f052d3e4e8629b2f094ee001da1bef81cb82727333b0d79f83b104863b1f9f83",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_owned.mojo",
+      "source_sha256": "f052d3e4e8629b2f094ee001da1bef81cb82727333b0d79f83b104863b1f9f83",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_result.mojo",
+      "source_sha256": "3e4dc5b6e3416c09dc8b9807006f47c08e6219f2f4ca92e5ce62e18b8f0fcb30",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching method"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_result.mojo",
+      "source_sha256": "3e4dc5b6e3416c09dc8b9807006f47c08e6219f2f4ca92e5ce62e18b8f0fcb30",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching method"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_result.mojo",
+      "source_sha256": "3e4dc5b6e3416c09dc8b9807006f47c08e6219f2f4ca92e5ce62e18b8f0fcb30",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching method"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/terminal_sink_view_count_result.mojo",
+      "source_sha256": "3e4dc5b6e3416c09dc8b9807006f47c08e6219f2f4ca92e5ce62e18b8f0fcb30",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching method"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_output_origin.mojo",
+      "source_sha256": "320d164fa044689b2242b19f0edfab5ac66b3b760a87c5ae83d8acc5848e9025",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_output_origin.mojo",
+      "source_sha256": "320d164fa044689b2242b19f0edfab5ac66b3b760a87c5ae83d8acc5848e9025",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_output_origin.mojo",
+      "source_sha256": "320d164fa044689b2242b19f0edfab5ac66b3b760a87c5ae83d8acc5848e9025",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_output_origin.mojo",
+      "source_sha256": "320d164fa044689b2242b19f0edfab5ac66b3b760a87c5ae83d8acc5848e9025",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_carry_origin.mojo",
+      "source_sha256": "3f42ea7d86b76dedb9e43e1a418e8c9b5b1a382302d6618414d9e734868c3ff3",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_carry_origin.mojo",
+      "source_sha256": "3f42ea7d86b76dedb9e43e1a418e8c9b5b1a382302d6618414d9e734868c3ff3",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_carry_origin.mojo",
+      "source_sha256": "3f42ea7d86b76dedb9e43e1a418e8c9b5b1a382302d6618414d9e734868c3ff3",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/map_accumulate_carry_origin.mojo",
+      "source_sha256": "3f42ea7d86b76dedb9e43e1a418e8c9b5b1a382302d6618414d9e734868c3ff3",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "origin_of(local)"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/traverse_accumulate_scalar_error.mojo",
+      "source_sha256": "c52fe7199f30d4feb548ffb37ebd10d5a8212fd3b6dc9fcdaf0fcec793805e54",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function in call to 'traverse'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/traverse_accumulate_scalar_error.mojo",
+      "source_sha256": "c52fe7199f30d4feb548ffb37ebd10d5a8212fd3b6dc9fcdaf0fcec793805e54",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function in call to 'traverse'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/traverse_accumulate_scalar_error.mojo",
+      "source_sha256": "c52fe7199f30d4feb548ffb37ebd10d5a8212fd3b6dc9fcdaf0fcec793805e54",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function in call to 'traverse'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "host",
+      "source": "tests/compile_fail/traverse_accumulate_scalar_error.mojo",
+      "source_sha256": "c52fe7199f30d4feb548ffb37ebd10d5a8212fd3b6dc9fcdaf0fcec793805e54",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": [
+        "no matching function in call to 'traverse'"
+      ],
+      "passed": true
+    },
+    {
+      "group": "device",
+      "source": "experiments/iterator-fusion/properties_gpu.mojo",
+      "source_sha256": "f9e2e279ae18f10b378418bfdfc9716ab22f8b1f960a1a3ce7b435260411fea9",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "device",
+      "source": "experiments/iterator-fusion/properties_gpu.mojo",
+      "source_sha256": "f9e2e279ae18f10b378418bfdfc9716ab22f8b1f960a1a3ce7b435260411fea9",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "device",
+      "source": "experiments/iterator-fusion/properties_gpu.mojo",
+      "source_sha256": "f9e2e279ae18f10b378418bfdfc9716ab22f8b1f960a1a3ce7b435260411fea9",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "device",
+      "source": "experiments/iterator-fusion/properties_gpu.mojo",
+      "source_sha256": "f9e2e279ae18f10b378418bfdfc9716ab22f8b1f960a1a3ce7b435260411fea9",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": null,
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "avx2",
+      "source": ".cache/count-avx2/avx2_strategies.mojo",
+      "source_sha256": "e897af8dac89b8a4e7e2e3b4a56c2fc57567b91a06e91d4c776b8e7d2c31055a",
+      "optimization": 0,
+      "include": "src",
+      "target_cpu": "broadwell",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "avx2",
+      "source": ".cache/count-avx2/avx2_strategies.mojo",
+      "source_sha256": "e897af8dac89b8a4e7e2e3b4a56c2fc57567b91a06e91d4c776b8e7d2c31055a",
+      "optimization": 3,
+      "include": "src",
+      "target_cpu": "broadwell",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "avx2",
+      "source": ".cache/count-avx2/avx2_strategies.mojo",
+      "source_sha256": "e897af8dac89b8a4e7e2e3b4a56c2fc57567b91a06e91d4c776b8e7d2c31055a",
+      "optimization": 0,
+      "include": ".cache/count-package",
+      "target_cpu": "broadwell",
+      "rejection": null,
+      "passed": true
+    },
+    {
+      "group": "avx2",
+      "source": ".cache/count-avx2/avx2_strategies.mojo",
+      "source_sha256": "e897af8dac89b8a4e7e2e3b4a56c2fc57567b91a06e91d4c776b8e7d2c31055a",
+      "optimization": 3,
+      "include": ".cache/count-package",
+      "target_cpu": "broadwell",
+      "rejection": null,
+      "passed": true
+    }
+  ]
+}

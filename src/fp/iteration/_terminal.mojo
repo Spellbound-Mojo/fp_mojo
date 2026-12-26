@@ -9,16 +9,9 @@ Existing state/error/origin clients cover both boundaries.
 from std.iter import IterableOwned, Iterator, iter
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
+from ._accumulation import _LiveAccumulator
 from fp.data.control import Break, Continue, ControlFlow
 from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _range_exhausted
-
-
-trait _LiveAccumulator:
-    """The payload of a loop and whether a branch needs another input."""
-    comptime Acc: Movable & Deinitable
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        ...
 
 
 struct _AllLive[A: Movable & Deinitable](_LiveAccumulator):

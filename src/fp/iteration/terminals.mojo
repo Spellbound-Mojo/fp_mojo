@@ -10,6 +10,7 @@ from fp.data.non_empty_list import NonEmptyList
 from fp.algebra.protocols import Semigroup, Monoid, _Accumulate, _map_accumulate, _start_as, _Present
 from fp.algebra._traversal import _Discard
 from fp._internal.errors import _CommonError, _ErrorCompatible
+from ._accumulation import _CountAccepted
 from ._advance import _Source, _source, _array_source
 from .reductions import _find_map
 from .adapters import collect_list, any as _any
@@ -25,17 +26,6 @@ struct _Count[T: Movable & Deinitable](_Accumulate):
     def live(ref acc: Int) -> Bool: return True
     @staticmethod
     def combine(var acc: Int, var item: Self.T) -> Int: return acc + 1
-
-
-struct _CountAccepted(_Accumulate):
-    comptime Acc = Int
-    comptime Item = Bool
-    @staticmethod
-    def start() -> Int: return 0
-    @staticmethod
-    def live(ref acc: Int) -> Bool: return True
-    @staticmethod
-    def combine(var acc: Int, var item: Bool) -> Int: return acc + Int(item)
 
 
 struct _Last[T: Movable & Deinitable](_Accumulate):

@@ -3,6 +3,8 @@
 from std.builtin.rebind import downcast, rebind_var
 from fp.algebra import SIMDSumMonoid
 from ._queries import _Query, _SelectionStrategy
+from ._selection_count import _selection_count
+from ._selection_plan import _Membership
 from ._selection import _SelectionRule, _contribution
 from ._sources import _ContiguousView, _IndexedView, _SpanView
 from ._views import _Selection
@@ -53,6 +55,11 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
     comptime Rule = Self.R
     comptime Positions = _Selection[Self.V, Self.R]
     comptime Item = Scalar[Self.R.dtype]
+
+    @staticmethod
+    @inline(.always)
+    def count(positions: Self.Positions, plan: _Membership) -> Int:
+        return _selection_count[Self](positions, plan)
 
     # Visit the complete packs first and at most one padded pack last.
     # Scalar loads have no tail. Separating the loops keeps the padding

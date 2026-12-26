@@ -2,8 +2,10 @@
 
 from std.sys import simd_width_of
 from ._masked import _Batches
+from ._selection_count import _selection_count
 from ._queries import _Query, _SelectionStrategy
 from ._selection import _SelectionRule
+from ._selection_plan import _Membership
 from ._sources import _ContiguousView, _IndexedView
 from ._views import _Selection
 
@@ -34,6 +36,11 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     # still use them. Projecting a mixed pack can require a scalar loop.
     comptime Membership = 8 if Self.Packed else 1
     comptime Project = Self.Membership if Self.R.TotalProjection else 1
+
+    @staticmethod
+    @inline(.always)
+    def count(positions: Self.Positions, plan: _Membership) -> Int:
+        return _selection_count[Self](positions, plan)
 
     @staticmethod
     @inline(.always)
