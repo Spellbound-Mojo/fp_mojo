@@ -94,5 +94,3 @@ def _count_equal[V: _IndexedView](view: V, key: Int) -> Int where _FactInteger[V
     for i in range(len(view)):
         total = _CountAccepted.combine(total, _int_at(view, i) == key)
     return total
-
-

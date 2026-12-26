@@ -2,7 +2,7 @@
 
 from std.sys import argv
 from std.testing import assert_true
-from bench_algebra import mix, paired
+from bench_algebra import mix, paired_case
 from bench_fusion import combine, dense, even, sparse
 from fp.iteration import iterated
 
@@ -37,10 +37,11 @@ def main() raises:
     assert_true(n >= 0)
     comptime for i in range(3):
         comptime keep = (dense, even, sparse)[i]
-        comptime name = ("dense", "even", "sparse")[i]
-        paired[project[False, False, keep], project[True, False, keep]](
-            String("map_") + String(name), n
+        paired_case[("map_dense", "map_even", "map_sparse")[i],
+                    project[False, False, keep], project[True, False, keep]](
+            n
         )
-        paired[project[False, True, keep], project[True, True, keep]](
-            String("indexed_") + String(name), n
+        paired_case[("indexed_dense", "indexed_even", "indexed_sparse")[i],
+                    project[False, True, keep], project[True, True, keep]](
+            n
         )

@@ -37,6 +37,10 @@ class CompileCase:
     cold_cache: bool = False
     # Compile-time defines, each "NAME=VALUE", passed as `-D` in this order.
     defines: tuple[str, ...] = ()
+    extra_includes: tuple[str, ...] = ()
+    target_cpu: str | None = None
+    execution_args: tuple[str, ...] = ()
+    execution_prefix: tuple[str, ...] = ()
 
     def __post_init__(self):
         if type(self.optimization) is not int or self.optimization not in (0, 3):
@@ -63,6 +67,11 @@ class CompileCase:
                 or any(not isinstance(d, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=[^\s]+", d)
                        for d in self.defines)):
             raise ValueError("Defines must be an immutable tuple of NAME=VALUE strings")
+        for values in (self.extra_includes, self.execution_args, self.execution_prefix):
+            if not isinstance(values, tuple) or any(not isinstance(v, str) or '\0' in v for v in values):
+                raise ValueError('Command arguments must be immutable strings without NUL')
+        if self.target_cpu is not None and not re.fullmatch(r'[A-Za-z0-9_-]+', self.target_cpu):
+            raise ValueError('Invalid CPU target')
 
     @classmethod
     def from_source(cls, source, optimization, *, expected_stdout=None, root=ROOT, **policy):
@@ -76,10 +85,50 @@ class CompileCase:
 
     def argv(self, executable):
         return ["mojo", "build", *(["-I", self.include] if self.include is not None else []),
+                *(arg for include in self.extra_includes for arg in ('-I', include)),
+                *(['--target-cpu', self.target_cpu] if self.target_cpu is not None else []),
                 *(["-j", str(self.compiler_threads)] if self.compiler_threads is not None else []),
                 f"-O{self.optimization}", *(["--Werror"] if self.werror else []),
                 *(arg for define in self.defines for arg in ("-D", define)),
                 self.source, "-o", str(executable)]
+
+    @classmethod
+    def from_specification(cls, specification):
+        """Restore immutable arguments when a retained specification came from JSON."""
+        values = dict(specification)
+        for key in ('reject', 'defines', 'extra_includes', 'execution_args', 'execution_prefix'):
+            if isinstance(values.get(key), list):
+                values[key] = tuple(values[key])
+        return cls(**values)
+
+    def run_argv(self, executable):
+        return [*self.execution_prefix, str(executable), *self.execution_args]
+
+
+def execute_binary(case, executable, log):
+    """Execute a compiled case with the same bounds used by its smoke check."""
+    return command(case.run_argv(executable), log, timeout=case.execution_timeout,
+                   memory_limit_bytes=case.execution_memory_limit_bytes)
+
+
+def audit_execution(case, record, executable, *, root=ROOT, folder=None):
+    """Bind one execution to its arguments, limits, expected output and raw log."""
+    try:
+        if not accepted(record) or not audit_command(record, root):
+            return ['missing/failed/inconsistent execution']
+        if record.get('memory_limit_bytes') != case.execution_memory_limit_bytes:
+            return ['execution memory policy']
+        if ([normalized(x, root) for x in record.get('command', [])]
+                != [normalized(x, root) for x in case.run_argv(executable)]):
+            return ['wrong executable or arguments']
+        if (case.stdout_sha256 is not None
+                and hashlib.sha256(record['stdout'].encode()).hexdigest() != case.stdout_sha256):
+            return ['incomplete/incorrect observations']
+        if folder is not None and not resolved(record['log'], root).resolve().is_relative_to(Path(folder).resolve()):
+            return ['raw log outside run bundle']
+    except (ValueError, KeyError, TypeError, OSError, AttributeError) as error:
+        return [str(error)]
+    return []
 
 
 def execute_case(case, executable, prefix):
@@ -110,9 +159,7 @@ def execute_case(case, executable, prefix):
     if case.werror and re.search(r"\bwarning:", compiled["stdout"] + compiled["stderr"], re.I):
         ok = False
     if case.reject is None and ok:
-        execution = command([executable], prefix.with_suffix(".run.log"),
-                            timeout=case.execution_timeout,
-                            memory_limit_bytes=case.execution_memory_limit_bytes)
+        execution = execute_binary(case, executable, prefix.with_suffix(".run.log"))
         ok = accepted(execution)
         if case.stdout_sha256 is not None:
             ok = ok and hashlib.sha256(execution["stdout"].encode()).hexdigest() == case.stdout_sha256
@@ -153,18 +200,11 @@ def audit_case(case, record, executable, *, root=ROOT, folder=None):
             if execution is not None:
                 raise ValueError("rejection program must never execute")
         else:
-            if not accepted(execution) or not audit_command(execution, root):
-                raise ValueError("missing/failed/inconsistent execution")
-            if execution.get("memory_limit_bytes") != case.execution_memory_limit_bytes:
-                raise ValueError("execution memory policy")
-            if ([normalized(x, root) for x in execution.get("command", [])]
-                    != [normalized(executable, root)]):
-                raise ValueError("wrong executable")
+            errors = audit_execution(case, execution, executable, root=root, folder=folder)
+            if errors:
+                raise ValueError('; '.join(errors))
             if not executable.is_file() or record.get("executable_sha256") != sha(executable):
                 raise ValueError("executable missing/changed")
-            if (case.stdout_sha256 is not None
-                    and hashlib.sha256(execution["stdout"].encode()).hexdigest() != case.stdout_sha256):
-                raise ValueError("incomplete/incorrect observations")
         if folder is not None:
             for result in (compiled, execution):
                 if result is not None:

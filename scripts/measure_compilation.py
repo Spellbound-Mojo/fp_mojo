@@ -5,11 +5,11 @@ Resource observations on Linux do not qualify the historical macOS benchmarks.
 Stop at the first failure.
 """
 import argparse
-from dataclasses import asdict
 from pathlib import Path
 import uuid
 
-from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
+from fp_tools.cases import rejection_markers
+from fp_tools.compilation import FocusedCompilation, observe
 from fp_tools.artifacts import library_inputs, library_binding
 from fp_tools.runtime import (ROOT, binary_directory, environment, input_changes,
                               inputs, positive_int, reserve_output, write_json)
@@ -25,8 +25,10 @@ def main():
     parser.add_argument('--memory-mib', type=positive_int, default=4096)
     parser.add_argument('--output')
     args = parser.parse_args()
-    if args.timeout > 180 or args.memory_mib > 4096 or args.threads > 2:
-        parser.error('This focused profile is capped at 180 seconds, 4096 MiB and two compiler threads')
+    try:
+        policy = FocusedCompilation(args.threads, args.timeout, args.memory_mib)
+    except ValueError as error:
+        parser.error(str(error))
     folder = reserve_output(args.output or f'.cache/compilation/{uuid.uuid4().hex}')
     binaries = binary_directory(folder, 'clients')
     before = inputs()
@@ -37,24 +39,17 @@ def main():
         path = ROOT/source
         rejected = (rejection_markers(path)
                     if path.resolve().parent.name == 'compile_fail' else None)
-        case = CompileCase.from_source(source, args.level, include=args.include,
-                                       compiler_threads=args.threads, measured=True, cold_cache=True,
-                                       werror=True,
-                                       reject=rejected,
-                                       compile_timeout=args.timeout,
-                                       memory_limit_bytes=args.memory_mib*1024*1024)
+        case = policy.case(source, args.level, include=args.include, reject=rejected)
         binary = binaries/f'{index}-{Path(source).stem}'
-        result = execute_case(case, binary, folder/f'{index}-{Path(source).stem}')
-        failures = audit_case(case, result, binary, folder=folder)
-        row = dict(specification=asdict(case), **result, audit_failures=failures,
-                   file_bytes=binary.stat().st_size if binary.is_file() else None)
-        compiled = result['compilation']
+        row = observe(case, binary, folder/f'{index}-{Path(source).stem}', folder)
+        failures = row['audit_failures']
+        compiled = row['compilation']
         report['records'].append(row)
         print(f'{source} O{args.level}: {compiled["seconds"]:.2f}s cold '
-              f'RSS={compiled["peak_rss_bytes"]} passed={result["passed"] and not failures}', flush=True)
+              f'RSS={compiled["peak_rss_bytes"]} passed={row["passed"] and not failures}', flush=True)
         report['input_changes'] = input_changes(before, inputs())
         report.update(library_binding(args.include, library_before))
-        report['passed'] &= (result['passed'] and not failures
+        report['passed'] &= (row['passed'] and not failures
                              and not report['input_changes'] and not report['library_changes'])
         write_json(folder/'report.json', report)
         if not report['passed']:

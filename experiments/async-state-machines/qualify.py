@@ -183,13 +183,7 @@ def experiment_inputs():
             if p.is_file() and "__pycache__" not in p.parts}
 
 
-def case_of(specification):
-    """Rebuild a record's compile case; JSON turned its tuples into lists."""
-    values = dict(specification)
-    for key in ("reject", "defines"):
-        if isinstance(values.get(key), list):
-            values[key] = tuple(values[key])
-    return CompileCase(**values)
+case_of = CompileCase.from_specification
 
 
 def audit_report(report, folder):

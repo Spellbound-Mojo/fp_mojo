@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1 and 2 are complete. Phase 3 is next.
+to extend independently. Phases 1–3 are complete. Phase 4 implementation is next.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -20,14 +20,14 @@ A complete review of unrelated library subsystems remains outside this scope.
 |---|---|---|---|
 | 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Complete |
 | 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Complete |
-| 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Planned |
+| 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Complete |
 | 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Planned |
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Planned |
 | 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Planned |
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
 | 8 | Performance review and release qualification | Phases 1–7 | Planned |
 
-Continue with Phase 3. Each phase includes focused verification before moving
+Continue with Phase 4. Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
 their implementations. A plan to broaden a contract does not authorize
 silently changing its existing admission rules or rejection tests.
@@ -275,7 +275,97 @@ counts without converting noisy timings into universal pass/fail thresholds.
 comparison from fresh output directories, reports bound to their exact inputs,
 and tooling tests for report validation and failure handling.
 
+### Phase 3 results
+
+The maintained `scripts/compare_iterators.py` runner now binds comparisons to
+source, benchmark, package and compiler identities. Its compilation profile
+is shared with `measure_compilation.py`; process execution, limits, artifact
+binding and audits remain in `fp_tools`. Benchmark cases delegate to their
+existing workloads. Compile-time selectors isolate cases without copying
+algorithms, and optional sample output leaves the ordinary benchmark output
+unchanged. The existing allocation interposer runs in separate processes.
+
+The [documented commands](../contributing/benchmarks.md#reproduce-iterator-comparisons)
+cover source/package and explicit before/after libraries, shared/isolated
+compilation, CPU affinity, shuffled processes and retained-report audits.
+Reports contain native-reference checksums, raw samples, descriptive timing
+distributions, cold compiler resources, executable and text-section sizes,
+and disassembly. Performance values are observations, not acceptance gates.
+
+Verification used Mojo 1.3.0 (`421b1046`) on a High-RAM Colab AMD EPYC 7B12
+with 50.99 GiB memory. All 28 optimized source/package builds and smoke runs
+passed. Three shuffled rounds completed 84 processes and 10,446 raw timing
+observations with checksum and report audits passing. All compilation finished
+before measurement. Runs used one CPU and a 1 MiB stack. Cold builds took
+4.23–7.39 seconds and peaked below 375 MiB, within the unchanged 180-second
+and 4 GiB limits. Execution limits remain 60 seconds.
+
+All 96 tooling tests passed, including report tampering, missing samples,
+checksum failures, resource limits and interrupted build handling. Additional
+property-query and source/package `-O0` comparisons passed, as did the existing
+compilation-measurement command using the extracted shared helper. Strict
+documentation and policy checks passed. No library checks failed. Initial
+local Python environment mistakes were corrected by running the tooling suite
+in the pinned Colab environment.
+
+The [validation record](comparison-validation.json) retains the configuration,
+resource observations, distributions and evidence digest. The archive includes
+the frozen measured checkout, raw reports, logs, binaries, generated code and
+package. The exported checkout had no Git metadata; exact file digests identify
+its inputs. Source/package allocation counts agree: no allocations for find,
+filtered zip and array map; one for map collection and exact-length scan
+collection; 22 for unknown-length scan collection. These measurements validate
+the runner and preserve a baseline. They do not establish a speedup or replace
+Phase 8 release qualification.
+
 ## Phase 4. Separate selection types and numerical requirements
+
+### Approved admission contract
+
+The user approved proceeding with this contract on December 26, 2026.
+The existing input restriction stays: signed and unsigned 8-, 16- and 32-bit
+integers. The predicate returns a native Boolean mask and the projection takes
+that same input type. A projection may produce a different native scalar lane
+type when Mojo supports that operation on the selected target. No conversion
+to the input type or to `Int64` is implied by selection construction.
+
+| Consumer | Value or arithmetic contract |
+|---|---|
+| Positional selection and its cursor | One `Optional` of the projected type per input position |
+| `count`, `any`, `all` | Membership only; never evaluate the projection |
+| `find` | The first projected match, retaining its native type |
+| Stable compaction | Write the projected type in input order; preserve output guards and the required capacity of one slot per input |
+| Existing `total` and positional `scan` | Exact `Int64` addition admitted only for projected signed/unsigned 8-, 16- or 32-bit integers |
+
+The exact addition limit comes from the projected type's full range, before
+any input reads or proof shortcut. Its present bound remains `2**31` inputs
+for `UInt32` output and `2**32` for the other admitted integer outputs. These
+are the existing conservative bounds. Floating-point, Boolean and wide-integer
+outputs can be selected and compacted but cannot call these integer-specific
+sum or scan consumers. General parallel reduction belongs to Phase 5 and
+requires its own numerical contract.
+
+The shared rule declares input and output types separately. Source capability
+checks refer to the input; return values and compaction storage refer to the
+output. Existing concrete rule aliases can retain `dtype` as the input alias,
+but custom implementations of the private strategy/rule contracts must adopt
+the independent type declarations. This is an internal contract migration;
+existing type-preserving user calls keep their behavior.
+
+The optional GPU workspace gains a defaulted projected-output parameter, so
+existing `Workspace[operation, input_dtype]` calls retain their meaning.
+For example, `Workspace[.compact, .int32, .float32]` owns `Float32` output
+storage while reading `Int32` input. Scratch and answer storage continue to
+hold `Int64` ranks. The existing nonempty GPU admission, buffer ownership,
+context, lifetime and synchronization requirements remain unchanged.
+
+Integer evidence describes the input predicate independently of the projected
+type. Unsupported proof transfer declines conservatively. Partial projections
+still execute only on accepted real inputs unless their existing totality
+contract permits speculation. The implementation must demonstrate an
+`Int32`-to-`Float32` projection on scalar, packed and GPU compaction paths,
+plus native Boolean/wide-integer result checks and rejection of unsupported
+sum/scan arithmetic. Existing mismatched-input, origin and capacity tests stay.
 
 First write the complete proposed contract for source elements, projected
 values, accumulator values and supported consumers. The current integer-only,

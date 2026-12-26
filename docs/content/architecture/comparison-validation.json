@@ -1,0 +1,6876 @@
+{
+  "base_commit": "3337b72",
+  "archive": {
+    "path": ".cache/consolidation-phase3-3337b72/evidence.tgz",
+    "sha256": "4ac483f91d6fe5285fffc8e0cf01d25b3a426d1e8a1f83aa8d44810402be4273"
+  },
+  "compiler": "Mojo 1.3.0 (421b1046)",
+  "hardware": {
+    "memory_bytes": 54750392320,
+    "cpu": "AMD EPYC 7B12",
+    "gpu": null
+  },
+  "source_identity": {
+    "input_digest": "eea4ee8057e4f29d64072447f34b9e4fcfdd4c83ba2a6aef29c90769ad8479c5",
+    "experiment_digest": "d5a54caf2c459fb3adbad43d817c561035dc2e5e75d1eb5c26917b0c6a6e0869"
+  },
+  "configuration": {
+    "cases": [
+      "projection:map_dense",
+      "zip:lists_captured",
+      "stateful:snapshot_pulls",
+      "remaining:exact",
+      "properties:count_32",
+      "fusion:map_collect",
+      "fusion:filtered_zip_sum"
+    ],
+    "layouts": [
+      "shared",
+      "isolated"
+    ],
+    "compilation": {
+      "threads": 2,
+      "timeout": 180,
+      "memory_mib": 4096
+    },
+    "size": 1048576,
+    "repeats": 3,
+    "rounds": 3,
+    "seed": 261226,
+    "cpu": 0,
+    "target_cpu": null,
+    "level": 3,
+    "allocations": true
+  },
+  "checks": {
+    "comparison_builds": 28,
+    "measured_processes": 84,
+    "sample_observations": 10446,
+    "tooling": 96,
+    "report_audit": true,
+    "debug_builds": 2,
+    "properties_smoke": true,
+    "compilation_helper": true
+  },
+  "builds": {
+    "source-projection-all": {
+      "seconds": 4.814545070999884,
+      "peak_rss_bytes": 349147136,
+      "text_bytes": 43093,
+      "text_sha256": "9f6c9fced83a458963c098de48dee9f4f6f3caf8e13f5177da78ca8ab04b0786",
+      "file_bytes": 86168
+    },
+    "source-projection-map_dense": {
+      "seconds": 4.379193380000061,
+      "peak_rss_bytes": 317698048,
+      "text_bytes": 26741,
+      "text_sha256": "1b386b2aa84fd88c544bf9ef20790afe647a26df334f0af85864b21949540d5e",
+      "file_bytes": 66616
+    },
+    "source-zip-all": {
+      "seconds": 6.577738046999912,
+      "peak_rss_bytes": 365080576,
+      "text_bytes": 82533,
+      "text_sha256": "59d25635a3bba1c4c991c97556705cd846ed27ec263568a3b70aec900c4ee166",
+      "file_bytes": 158456
+    },
+    "source-zip-lists_captured": {
+      "seconds": 4.905341214999908,
+      "peak_rss_bytes": 363380736,
+      "text_bytes": 31477,
+      "text_sha256": "2581c135146b0f5af385fb05a00be359f2ad7e6abcc7c190e31426541601d607",
+      "file_bytes": 70776
+    },
+    "source-stateful-all": {
+      "seconds": 6.354534747000116,
+      "peak_rss_bytes": 373256192,
+      "text_bytes": 95333,
+      "text_sha256": "efce943bafa0dcddb8e410a6a484c36b185aed33cc0aa9637a7036462d42b7cf",
+      "file_bytes": 154208
+    },
+    "source-stateful-snapshot_pulls": {
+      "seconds": 4.824695351000173,
+      "peak_rss_bytes": 337903616,
+      "text_bytes": 26709,
+      "text_sha256": "5f23513e5509599f932188dd19edf9960f776650564debfa6416bad22de92822",
+      "file_bytes": 66472
+    },
+    "source-remaining-all": {
+      "seconds": 4.905387190000056,
+      "peak_rss_bytes": 340299776,
+      "text_bytes": 36773,
+      "text_sha256": "e8b5db1144540094192b6c061516c18e6fd4d7f5f84dfb4da595d1f7b59074b4",
+      "file_bytes": 83976
+    },
+    "source-remaining-exact": {
+      "seconds": 4.754684461000124,
+      "peak_rss_bytes": 328486912,
+      "text_bytes": 31317,
+      "text_sha256": "84dcf5d19cb4991fff5e0c72aaaa30b9def7b0bdd96dc95404f4c466d7cf294f",
+      "file_bytes": 74936
+    },
+    "source-properties-all": {
+      "seconds": 4.5633535409999695,
+      "peak_rss_bytes": 331878400,
+      "text_bytes": 36357,
+      "text_sha256": "6ae91d73a6894b9a7fc4fc4e4c7b663aba743788d4ec2e2950433b92925f9ab0",
+      "file_bytes": 76608
+    },
+    "source-properties-count_32": {
+      "seconds": 4.4894908910000595,
+      "peak_rss_bytes": 333996032,
+      "text_bytes": 35253,
+      "text_sha256": "b7c49f18d7953984fa8e4e96082edc42c9aa983e9a5420cee94348589e4a1cb9",
+      "file_bytes": 76608
+    },
+    "source-fusion-all": {
+      "seconds": 7.39069494499995,
+      "peak_rss_bytes": 383758336,
+      "text_bytes": 77157,
+      "text_sha256": "079fe351cecc5e4184c706c36cb134c6f152eb16399e96c18cbc676f39ad31c4",
+      "file_bytes": 127088
+    },
+    "source-fusion-map_collect": {
+      "seconds": 6.147773828000027,
+      "peak_rss_bytes": 362278912,
+      "text_bytes": 27205,
+      "text_sha256": "19cbb137ec7a7e9712d0c30c40aa7f5b90a5f91da754296ac6ab46ccf49860b0",
+      "file_bytes": 66624
+    },
+    "source-fusion-filtered_zip_sum": {
+      "seconds": 6.146698029000163,
+      "peak_rss_bytes": 389017600,
+      "text_bytes": 26933,
+      "text_sha256": "f5a661c56c6421604b11119fd2cdc70ed7baec5d221c7e18386128df05a9e204",
+      "file_bytes": 66400
+    },
+    "source-allocations-all": {
+      "seconds": 6.236840887999961,
+      "peak_rss_bytes": 354467840,
+      "text_bytes": 30997,
+      "text_sha256": "5b093c7654037b41ce3a72c8d6125f8ffa717358f7f1df95a5d18ff8fa70304f",
+      "file_bytes": 67888
+    },
+    "package-projection-all": {
+      "seconds": 4.448233797000057,
+      "peak_rss_bytes": 331370496,
+      "text_bytes": 43093,
+      "text_sha256": "9f6c9fced83a458963c098de48dee9f4f6f3caf8e13f5177da78ca8ab04b0786",
+      "file_bytes": 86168
+    },
+    "package-projection-map_dense": {
+      "seconds": 4.228195497000115,
+      "peak_rss_bytes": 352014336,
+      "text_bytes": 26741,
+      "text_sha256": "1b386b2aa84fd88c544bf9ef20790afe647a26df334f0af85864b21949540d5e",
+      "file_bytes": 66616
+    },
+    "package-zip-all": {
+      "seconds": 6.123275700000022,
+      "peak_rss_bytes": 382918656,
+      "text_bytes": 82533,
+      "text_sha256": "9123db026141801de4a4bd4c0a5597d0833c97998be14a6826c2100592e03691",
+      "file_bytes": 158456
+    },
+    "package-zip-lists_captured": {
+      "seconds": 4.745189513000014,
+      "peak_rss_bytes": 374894592,
+      "text_bytes": 31477,
+      "text_sha256": "2581c135146b0f5af385fb05a00be359f2ad7e6abcc7c190e31426541601d607",
+      "file_bytes": 70776
+    },
+    "package-stateful-all": {
+      "seconds": 5.974716372999865,
+      "peak_rss_bytes": 363782144,
+      "text_bytes": 95333,
+      "text_sha256": "efce943bafa0dcddb8e410a6a484c36b185aed33cc0aa9637a7036462d42b7cf",
+      "file_bytes": 154208
+    },
+    "package-stateful-snapshot_pulls": {
+      "seconds": 4.429371787000036,
+      "peak_rss_bytes": 362815488,
+      "text_bytes": 26709,
+      "text_sha256": "5f23513e5509599f932188dd19edf9960f776650564debfa6416bad22de92822",
+      "file_bytes": 66472
+    },
+    "package-remaining-all": {
+      "seconds": 4.622533496000187,
+      "peak_rss_bytes": 365674496,
+      "text_bytes": 36773,
+      "text_sha256": "796d8bc1038c86879e44a3c4b6488c63fe320deb77b7f31e358cfc38cd46f878",
+      "file_bytes": 83976
+    },
+    "package-remaining-exact": {
+      "seconds": 4.57416751400001,
+      "peak_rss_bytes": 328814592,
+      "text_bytes": 31317,
+      "text_sha256": "7e315f740f73c3506ad71311e2532359a6c0604704fa7865fa6775bc67889b55",
+      "file_bytes": 74936
+    },
+    "package-properties-all": {
+      "seconds": 4.466304819000015,
+      "peak_rss_bytes": 337539072,
+      "text_bytes": 36357,
+      "text_sha256": "7747a1bf53bdc02351435017abaf4640157c25715a2adef6ce3162425c2c5367",
+      "file_bytes": 76608
+    },
+    "package-properties-count_32": {
+      "seconds": 4.450349928000151,
+      "peak_rss_bytes": 318763008,
+      "text_bytes": 35253,
+      "text_sha256": "a8ed546824e91bdfeef79b70460614952df2729dbb9deca0952bbc2fc2d86cc2",
+      "file_bytes": 76608
+    },
+    "package-fusion-all": {
+      "seconds": 6.070556676999786,
+      "peak_rss_bytes": 377692160,
+      "text_bytes": 77157,
+      "text_sha256": "06db1775e519dc7cca620d83adeadca774bb28a23ab8e22fcf958c8452e7abd2",
+      "file_bytes": 127088
+    },
+    "package-fusion-map_collect": {
+      "seconds": 5.030405721000079,
+      "peak_rss_bytes": 358281216,
+      "text_bytes": 27205,
+      "text_sha256": "53095f942c0231b834e51332cdb17d4f4500c7cfd7b3e2b860d3ec145fa73901",
+      "file_bytes": 66624
+    },
+    "package-fusion-filtered_zip_sum": {
+      "seconds": 5.020800892000125,
+      "peak_rss_bytes": 392417280,
+      "text_bytes": 26933,
+      "text_sha256": "f5a661c56c6421604b11119fd2cdc70ed7baec5d221c7e18386128df05a9e204",
+      "file_bytes": 66400
+    },
+    "package-allocations-all": {
+      "seconds": 5.157873966000125,
+      "peak_rss_bytes": 379281408,
+      "text_bytes": 30997,
+      "text_sha256": "3d2219dd15e205361ded94447804b641aa8d83eca56a2685f1f0c7f81d4b2d02",
+      "file_bytes": 67888
+    }
+  },
+  "summary": {
+    "sample_ns": {
+      "package-fusion-all/array_find/library": {
+        "count": 27,
+        "minimum": 314890,
+        "median": 326170,
+        "p10": 317426.0,
+        "p90": 343174.0,
+        "maximum": 367630
+      },
+      "package-fusion-all/array_find/native": {
+        "count": 27,
+        "minimum": 233349,
+        "median": 244680,
+        "p10": 235474.0,
+        "p90": 261742.0,
+        "maximum": 270940
+      },
+      "package-fusion-all/array_map/library": {
+        "count": 27,
+        "minimum": 902330,
+        "median": 910790,
+        "p10": 906742.0,
+        "p90": 929647.4,
+        "maximum": 940850
+      },
+      "package-fusion-all/array_map/native": {
+        "count": 27,
+        "minimum": 774620,
+        "median": 781771,
+        "p10": 777118.0,
+        "p90": 791696.0,
+        "maximum": 802110
+      },
+      "package-fusion-all/array_sum_by/library": {
+        "count": 27,
+        "minimum": 805950,
+        "median": 815140,
+        "p10": 809648.0,
+        "p90": 820178.0,
+        "maximum": 837630
+      },
+      "package-fusion-all/array_sum_by/native": {
+        "count": 27,
+        "minimum": 773350,
+        "median": 783460,
+        "p10": 780449.6,
+        "p90": 786689.6,
+        "maximum": 809980
+      },
+      "package-fusion-all/dense_filter_map_sum/library": {
+        "count": 27,
+        "minimum": 672580,
+        "median": 738150,
+        "p10": 729456.0,
+        "p90": 747658.0,
+        "maximum": 767750
+      },
+      "package-fusion-all/dense_filter_map_sum/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 657160,
+        "p10": 648732.0,
+        "p90": 680804.0,
+        "maximum": 690070
+      },
+      "package-fusion-all/filter_map_sum/library": {
+        "count": 27,
+        "minimum": 871260,
+        "median": 878729,
+        "p10": 873811.6,
+        "p90": 901049.0,
+        "maximum": 970180
+      },
+      "package-fusion-all/filter_map_sum/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 654840,
+        "p10": 649040.0,
+        "p90": 660791.4,
+        "maximum": 684000
+      },
+      "package-fusion-all/filtered_zip_sum/library": {
+        "count": 27,
+        "minimum": 403410,
+        "median": 410830,
+        "p10": 403967.8,
+        "p90": 680193.6000000001,
+        "maximum": 720479
+      },
+      "package-fusion-all/filtered_zip_sum/native": {
+        "count": 27,
+        "minimum": 426970,
+        "median": 496960,
+        "p10": 427316.0,
+        "p90": 639276.6,
+        "maximum": 724240
+      },
+      "package-fusion-all/flat_map_sum/library": {
+        "count": 27,
+        "minimum": 1524430,
+        "median": 1858090,
+        "p10": 1582982.6,
+        "p90": 2061822.0,
+        "maximum": 2225070
+      },
+      "package-fusion-all/flat_map_sum/native": {
+        "count": 27,
+        "minimum": 1475329,
+        "median": 1479540,
+        "p10": 1476462.0,
+        "p90": 1492550.0,
+        "maximum": 1512340
+      },
+      "package-fusion-all/list_map/library": {
+        "count": 27,
+        "minimum": 457930,
+        "median": 465310,
+        "p10": 460262.0,
+        "p90": 471282.0,
+        "maximum": 492460
+      },
+      "package-fusion-all/list_map/native": {
+        "count": 27,
+        "minimum": 330270,
+        "median": 342910,
+        "p10": 335093.4,
+        "p90": 376988.00000000006,
+        "maximum": 462831
+      },
+      "package-fusion-all/map_collect/library": {
+        "count": 27,
+        "minimum": 244809,
+        "median": 251150,
+        "p10": 246754.0,
+        "p90": 262406.0,
+        "maximum": 289860
+      },
+      "package-fusion-all/map_collect/native": {
+        "count": 27,
+        "minimum": 205000,
+        "median": 219110,
+        "p10": 206276.0,
+        "p90": 239026.0,
+        "maximum": 248410
+      },
+      "package-fusion-all/map_find/library": {
+        "count": 27,
+        "minimum": 20,
+        "median": 30,
+        "p10": 20.0,
+        "p90": 30.0,
+        "maximum": 31
+      },
+      "package-fusion-all/map_find/native": {
+        "count": 27,
+        "minimum": 122260,
+        "median": 122270,
+        "p10": 122270.0,
+        "p90": 127104.0,
+        "maximum": 128830
+      },
+      "package-fusion-all/map_sum/library": {
+        "count": 27,
+        "minimum": 322670,
+        "median": 343080,
+        "p10": 325062.0,
+        "p90": 374502.0,
+        "maximum": 602320
+      },
+      "package-fusion-all/map_sum/native": {
+        "count": 27,
+        "minimum": 322679,
+        "median": 343330,
+        "p10": 322696.0,
+        "p90": 371020.00000000006,
+        "maximum": 414120
+      },
+      "package-fusion-all/sparse_filter_map_sum/library": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 653070,
+        "p10": 648543.4,
+        "p90": 657246.0,
+        "maximum": 679969
+      },
+      "package-fusion-all/sparse_filter_map_sum/native": {
+        "count": 27,
+        "minimum": 484000,
+        "median": 488960,
+        "p10": 484472.0,
+        "p90": 494740.0,
+        "maximum": 509639
+      },
+      "package-fusion-all/sum_by/library": {
+        "count": 27,
+        "minimum": 322670,
+        "median": 342030,
+        "p10": 325063.8,
+        "p90": 350998.0,
+        "maximum": 369190
+      },
+      "package-fusion-all/sum_by/native": {
+        "count": 27,
+        "minimum": 322680,
+        "median": 342690,
+        "p10": 323142.0,
+        "p90": 356826.6,
+        "maximum": 370360
+      },
+      "package-fusion-all/two_filters_map_sum/library": {
+        "count": 27,
+        "minimum": 891180,
+        "median": 896540,
+        "p10": 893298.0,
+        "p90": 901682.0,
+        "maximum": 910620
+      },
+      "package-fusion-all/two_filters_map_sum/native": {
+        "count": 27,
+        "minimum": 684761,
+        "median": 812150,
+        "p10": 725992.0,
+        "p90": 817020.0,
+        "maximum": 819930
+      },
+      "package-fusion-filtered_zip_sum/filtered_zip_sum/library": {
+        "count": 27,
+        "minimum": 714870,
+        "median": 724990,
+        "p10": 718252.0,
+        "p90": 746544.0,
+        "maximum": 748520
+      },
+      "package-fusion-filtered_zip_sum/filtered_zip_sum/native": {
+        "count": 27,
+        "minimum": 723410,
+        "median": 743310,
+        "p10": 729320.0,
+        "p90": 787582.0,
+        "maximum": 1045990
+      },
+      "package-fusion-map_collect/map_collect/library": {
+        "count": 27,
+        "minimum": 247989,
+        "median": 274370,
+        "p10": 251052.0,
+        "p90": 354246.00000000006,
+        "maximum": 542290
+      },
+      "package-fusion-map_collect/map_collect/native": {
+        "count": 27,
+        "minimum": 205570,
+        "median": 223780,
+        "p10": 207857.8,
+        "p90": 285196.0,
+        "maximum": 617120
+      },
+      "package-projection-all/indexed_dense/library": {
+        "count": 27,
+        "minimum": 1397300,
+        "median": 1416030,
+        "p10": 1400938.0,
+        "p90": 1440750.0,
+        "maximum": 1635900
+      },
+      "package-projection-all/indexed_dense/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 654400,
+        "p10": 646400.0,
+        "p90": 660659.0,
+        "maximum": 664800
+      },
+      "package-projection-all/indexed_even/library": {
+        "count": 27,
+        "minimum": 975480,
+        "median": 979520,
+        "p10": 977006.0,
+        "p90": 1003947.4,
+        "maximum": 1029710
+      },
+      "package-projection-all/indexed_even/native": {
+        "count": 27,
+        "minimum": 645320,
+        "median": 653039,
+        "p10": 647458.0,
+        "p90": 670474.0,
+        "maximum": 696281
+      },
+      "package-projection-all/indexed_sparse/library": {
+        "count": 27,
+        "minimum": 400670,
+        "median": 412621,
+        "p10": 401695.4,
+        "p90": 546782.0000000002,
+        "maximum": 711710
+      },
+      "package-projection-all/indexed_sparse/native": {
+        "count": 27,
+        "minimum": 806631,
+        "median": 816890,
+        "p10": 811864.0,
+        "p90": 834198.0,
+        "maximum": 849090
+      },
+      "package-projection-all/map_dense/library": {
+        "count": 27,
+        "minimum": 893970,
+        "median": 921961,
+        "p10": 899676.0,
+        "p90": 982117.6000000001,
+        "maximum": 1079611
+      },
+      "package-projection-all/map_dense/native": {
+        "count": 27,
+        "minimum": 484780,
+        "median": 493751,
+        "p10": 485855.4,
+        "p90": 540468.0,
+        "maximum": 760350
+      },
+      "package-projection-all/map_even/library": {
+        "count": 27,
+        "minimum": 659601,
+        "median": 700771,
+        "p10": 693336.0,
+        "p90": 756995.6,
+        "maximum": 769040
+      },
+      "package-projection-all/map_even/native": {
+        "count": 27,
+        "minimum": 645321,
+        "median": 654790,
+        "p10": 648898.0,
+        "p90": 680092.0,
+        "maximum": 707770
+      },
+      "package-projection-all/map_sparse/library": {
+        "count": 27,
+        "minimum": 712780,
+        "median": 723820,
+        "p10": 716782.6,
+        "p90": 745022.0,
+        "maximum": 803700
+      },
+      "package-projection-all/map_sparse/native": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 655560,
+        "p10": 647628.0,
+        "p90": 665614.0,
+        "maximum": 688290
+      },
+      "package-projection-map_dense/map_dense/library": {
+        "count": 27,
+        "minimum": 887610,
+        "median": 920550,
+        "p10": 900508.0,
+        "p90": 1975450.4000000001,
+        "maximum": 2037770
+      },
+      "package-projection-map_dense/map_dense/native": {
+        "count": 27,
+        "minimum": 484000,
+        "median": 507380,
+        "p10": 485244.0,
+        "p90": 871321.6,
+        "maximum": 874369
+      },
+      "package-properties-all/count_1/indexed": {
+        "count": 9,
+        "minimum": 60,
+        "median": 500,
+        "p10": 60.0,
+        "p90": 1036.8,
+        "maximum": 1060
+      },
+      "package-properties-all/count_1/native": {
+        "count": 9,
+        "minimum": 538371,
+        "median": 562949,
+        "p10": 538810.2,
+        "p90": 637594.0,
+        "maximum": 662250
+      },
+      "package-properties-all/count_1/plain": {
+        "count": 9,
+        "minimum": 550229,
+        "median": 563400,
+        "p10": 555141.0,
+        "p90": 585764.0,
+        "maximum": 601100
+      },
+      "package-properties-all/count_32/indexed": {
+        "count": 9,
+        "minimum": 6210,
+        "median": 18940,
+        "p10": 6618.0,
+        "p90": 26224.0,
+        "maximum": 28040
+      },
+      "package-properties-all/count_32/native": {
+        "count": 9,
+        "minimum": 17138999,
+        "median": 17249810,
+        "p10": 17188111.0,
+        "p90": 17365402.0,
+        "maximum": 17549570
+      },
+      "package-properties-all/count_32/plain": {
+        "count": 9,
+        "minimum": 17112710,
+        "median": 17226269,
+        "p10": 17165734.0,
+        "p90": 17408027.2,
+        "maximum": 17530660
+      },
+      "package-properties-count_32/count_32/indexed": {
+        "count": 9,
+        "minimum": 4260,
+        "median": 24830,
+        "p10": 4756.8,
+        "p90": 28148.0,
+        "maximum": 29540
+      },
+      "package-properties-count_32/count_32/native": {
+        "count": 9,
+        "minimum": 21081049,
+        "median": 21254589,
+        "p10": 21140161.0,
+        "p90": 21682075.0,
+        "maximum": 22050299
+      },
+      "package-properties-count_32/count_32/plain": {
+        "count": 9,
+        "minimum": 17191929,
+        "median": 17300319,
+        "p10": 17227609.0,
+        "p90": 17438291.0,
+        "maximum": 17839739
+      },
+      "package-remaining-all/exact/library": {
+        "count": 27,
+        "minimum": 1318210,
+        "median": 1332570,
+        "p10": 1321726.0,
+        "p90": 1361144.0,
+        "maximum": 1365479
+      },
+      "package-remaining-all/exact/native": {
+        "count": 27,
+        "minimum": 1245570,
+        "median": 1265510,
+        "p10": 1247444.0,
+        "p90": 1291298.0,
+        "maximum": 1320620
+      },
+      "package-remaining-all/unknown/library": {
+        "count": 27,
+        "minimum": 4697739,
+        "median": 5369710,
+        "p10": 4811065.4,
+        "p90": 6164347.600000001,
+        "maximum": 7279930
+      },
+      "package-remaining-all/unknown/native": {
+        "count": 27,
+        "minimum": 1251470,
+        "median": 1337151,
+        "p10": 1262004.4,
+        "p90": 2234446.0000000005,
+        "maximum": 2725569
+      },
+      "package-remaining-exact/exact/library": {
+        "count": 27,
+        "minimum": 1317000,
+        "median": 1337830,
+        "p10": 1321316.0,
+        "p90": 1365972.0,
+        "maximum": 1386700
+      },
+      "package-remaining-exact/exact/native": {
+        "count": 27,
+        "minimum": 1240990,
+        "median": 1264010,
+        "p10": 1251256.0,
+        "p90": 1281666.0,
+        "maximum": 1333400
+      },
+      "package-stateful-all/drop_pulls/library": {
+        "count": 27,
+        "minimum": 922719,
+        "median": 927320,
+        "p10": 925226.0,
+        "p90": 937274.0,
+        "maximum": 1132941
+      },
+      "package-stateful-all/drop_pulls/native": {
+        "count": 27,
+        "minimum": 1298459,
+        "median": 1304650,
+        "p10": 1299526.0,
+        "p90": 1318684.0,
+        "maximum": 1398360
+      },
+      "package-stateful-all/drop_while/library": {
+        "count": 27,
+        "minimum": 609731,
+        "median": 632850,
+        "p10": 623899.6,
+        "p90": 748126.0,
+        "maximum": 775420
+      },
+      "package-stateful-all/drop_while/native": {
+        "count": 27,
+        "minimum": 1299880,
+        "median": 1305849,
+        "p10": 1300288.0,
+        "p90": 1326872.0,
+        "maximum": 1423460
+      },
+      "package-stateful-all/output_each/library": {
+        "count": 27,
+        "minimum": 842710,
+        "median": 851560,
+        "p10": 844809.6,
+        "p90": 869620.0,
+        "maximum": 919130
+      },
+      "package-stateful-all/output_each/native": {
+        "count": 27,
+        "minimum": 756650,
+        "median": 762870,
+        "p10": 757258.0,
+        "p90": 781684.0,
+        "maximum": 785720
+      },
+      "package-stateful-all/output_free/library": {
+        "count": 27,
+        "minimum": 809790,
+        "median": 816471,
+        "p10": 810842.0,
+        "p90": 862348.0,
+        "maximum": 942740
+      },
+      "package-stateful-all/output_free/native": {
+        "count": 27,
+        "minimum": 755310,
+        "median": 765390,
+        "p10": 757800.0,
+        "p90": 781624.0,
+        "maximum": 921900
+      },
+      "package-stateful-all/output_pulls/library": {
+        "count": 27,
+        "minimum": 965190,
+        "median": 972260,
+        "p10": 969170.0,
+        "p90": 1011054.0,
+        "maximum": 1034700
+      },
+      "package-stateful-all/output_pulls/native": {
+        "count": 27,
+        "minimum": 756080,
+        "median": 763910,
+        "p10": 756666.0,
+        "p90": 788008.0,
+        "maximum": 832840
+      },
+      "package-stateful-all/output_search/library": {
+        "count": 27,
+        "minimum": 967240,
+        "median": 972450,
+        "p10": 969571.6,
+        "p90": 989666.0,
+        "maximum": 995230
+      },
+      "package-stateful-all/output_search/native": {
+        "count": 27,
+        "minimum": 1124199,
+        "median": 1131199,
+        "p10": 1125899.6,
+        "p90": 1183724.0,
+        "maximum": 1537420
+      },
+      "package-stateful-all/scan_left/library": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 651750,
+        "p10": 647592.0,
+        "p90": 662902.0,
+        "maximum": 676930
+      },
+      "package-stateful-all/scan_left/native": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 645990,
+        "p10": 591647.4,
+        "p90": 655458.0,
+        "maximum": 660300
+      },
+      "package-stateful-all/scan_map/library": {
+        "count": 27,
+        "minimum": 806620,
+        "median": 815440,
+        "p10": 810906.0,
+        "p90": 823506.0,
+        "maximum": 842629
+      },
+      "package-stateful-all/scan_map/native": {
+        "count": 27,
+        "minimum": 752860,
+        "median": 761350,
+        "p10": 757292.0,
+        "p90": 778632.0,
+        "maximum": 804890
+      },
+      "package-stateful-all/shifted_output_pulls/library": {
+        "count": 27,
+        "minimum": 1026751,
+        "median": 1074129,
+        "p10": 1053415.4,
+        "p90": 1101669.6,
+        "maximum": 1199800
+      },
+      "package-stateful-all/shifted_output_pulls/native": {
+        "count": 27,
+        "minimum": 828760,
+        "median": 843700,
+        "p10": 833312.0,
+        "p90": 866872.0,
+        "maximum": 1014020
+      },
+      "package-stateful-all/shifted_snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 846890,
+        "p10": 713548.0,
+        "p90": 849628.0,
+        "maximum": 891070
+      },
+      "package-stateful-all/shifted_snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 645290,
+        "median": 650870,
+        "p10": 645300.0,
+        "p90": 664618.0,
+        "maximum": 679261
+      },
+      "package-stateful-all/snapshot_each/library": {
+        "count": 27,
+        "minimum": 587571,
+        "median": 638340,
+        "p10": 597610.0,
+        "p90": 659982.0,
+        "maximum": 708969
+      },
+      "package-stateful-all/snapshot_each/native": {
+        "count": 27,
+        "minimum": 580769,
+        "median": 648950,
+        "p10": 589190.0,
+        "p90": 665598.0,
+        "maximum": 695150
+      },
+      "package-stateful-all/snapshot_first/library": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 651970,
+        "p10": 591906.0,
+        "p90": 658720.0,
+        "maximum": 663090
+      },
+      "package-stateful-all/snapshot_first/native": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 648650,
+        "p10": 587698.0,
+        "p90": 658564.0,
+        "maximum": 662490
+      },
+      "package-stateful-all/snapshot_free/library": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 647859,
+        "p10": 600150.0,
+        "p90": 667434.0000000001,
+        "maximum": 796250
+      },
+      "package-stateful-all/snapshot_free/native": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 647570,
+        "p10": 580780.0,
+        "p90": 655794.0,
+        "maximum": 664350
+      },
+      "package-stateful-all/snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 649990,
+        "median": 854580,
+        "p10": 659556.6,
+        "p90": 916310.0,
+        "maximum": 935870
+      },
+      "package-stateful-all/snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 649430,
+        "p10": 600768.6,
+        "p90": 661640.0,
+        "maximum": 718400
+      },
+      "package-stateful-all/sparse_pulls/library": {
+        "count": 27,
+        "minimum": 559640,
+        "median": 568551,
+        "p10": 560287.4,
+        "p90": 636198.0000000001,
+        "maximum": 714640
+      },
+      "package-stateful-all/sparse_pulls/native": {
+        "count": 27,
+        "minimum": 774370,
+        "median": 786740,
+        "p10": 779512.0,
+        "p90": 818898.0,
+        "maximum": 835740
+      },
+      "package-stateful-all/sparse_search/library": {
+        "count": 27,
+        "minimum": 559680,
+        "median": 570540,
+        "p10": 560100.6,
+        "p90": 650174.0000000002,
+        "maximum": 715050
+      },
+      "package-stateful-all/sparse_search/native": {
+        "count": 27,
+        "minimum": 700939,
+        "median": 713400,
+        "p10": 706068.0,
+        "p90": 733618.6,
+        "maximum": 769280
+      },
+      "package-stateful-all/sparse_sum/library": {
+        "count": 27,
+        "minimum": 971800,
+        "median": 982249,
+        "p10": 977648.0,
+        "p90": 996976.6,
+        "maximum": 1011480
+      },
+      "package-stateful-all/sparse_sum/native": {
+        "count": 27,
+        "minimum": 774380,
+        "median": 788880,
+        "p10": 778936.0,
+        "p90": 811924.0,
+        "maximum": 822850
+      },
+      "package-stateful-all/take_pulls/library": {
+        "count": 27,
+        "minimum": 314061,
+        "median": 348691,
+        "p10": 319015.4,
+        "p90": 367242.60000000003,
+        "maximum": 470110
+      },
+      "package-stateful-all/take_pulls/native": {
+        "count": 27,
+        "minimum": 475570,
+        "median": 553179,
+        "p10": 487548.0,
+        "p90": 564426.0,
+        "maximum": 567019
+      },
+      "package-stateful-all/take_while/library": {
+        "count": 27,
+        "minimum": 311050,
+        "median": 318530,
+        "p10": 311060.6,
+        "p90": 439340.00000000047,
+        "maximum": 572070
+      },
+      "package-stateful-all/take_while/native": {
+        "count": 27,
+        "minimum": 461709,
+        "median": 553210,
+        "p10": 487076.4,
+        "p90": 572106.0,
+        "maximum": 598829
+      },
+      "package-stateful-all/unfiltered_pulls/library": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 655600,
+        "p10": 645310.0,
+        "p90": 668432.0,
+        "maximum": 699519
+      },
+      "package-stateful-all/unfiltered_pulls/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 655150,
+        "p10": 647458.0,
+        "p90": 667306.0,
+        "maximum": 681560
+      },
+      "package-stateful-all/window/library": {
+        "count": 27,
+        "minimum": 665530,
+        "median": 675730,
+        "p10": 668428.0,
+        "p90": 690890.0,
+        "maximum": 698460
+      },
+      "package-stateful-all/window/native": {
+        "count": 27,
+        "minimum": 958380,
+        "median": 965630,
+        "p10": 962722.0,
+        "p90": 990414.0,
+        "maximum": 1020730
+      },
+      "package-stateful-snapshot_pulls/snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 792600,
+        "median": 955820,
+        "p10": 886076.0,
+        "p90": 1074524.0,
+        "maximum": 1118180
+      },
+      "package-stateful-snapshot_pulls/snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 659290,
+        "p10": 647368.6,
+        "p90": 685040.0,
+        "maximum": 965350
+      },
+      "package-zip-all/always/native": {
+        "count": 30,
+        "minimum": 645341,
+        "median": 654690,
+        "p10": 645450.0,
+        "p90": 669232.0,
+        "maximum": 723840
+      },
+      "package-zip-all/always/pulls": {
+        "count": 30,
+        "minimum": 968750,
+        "median": 980730,
+        "p10": 976176.0,
+        "p90": 992424.0,
+        "maximum": 1001910
+      },
+      "package-zip-all/always/sum": {
+        "count": 30,
+        "minimum": 975610,
+        "median": 980220,
+        "p10": 976219.0,
+        "p90": 992269.1,
+        "maximum": 1003850
+      },
+      "package-zip-all/always/zip": {
+        "count": 30,
+        "minimum": 8789149,
+        "median": 8876569,
+        "p10": 8792339.9,
+        "p90": 8976569.0,
+        "maximum": 9340980
+      },
+      "package-zip-all/always/zip_with": {
+        "count": 30,
+        "minimum": 971440,
+        "median": 983480,
+        "p10": 976788.9,
+        "p90": 997669.9,
+        "maximum": 1037220
+      },
+      "package-zip-all/captured/native": {
+        "count": 30,
+        "minimum": 412420,
+        "median": 421170,
+        "p10": 413386.0,
+        "p90": 620667.0000000001,
+        "maximum": 737020
+      },
+      "package-zip-all/captured/pulls": {
+        "count": 30,
+        "minimum": 404830,
+        "median": 414930,
+        "p10": 407639.9,
+        "p90": 438906.0,
+        "maximum": 721040
+      },
+      "package-zip-all/captured/sum": {
+        "count": 30,
+        "minimum": 406039,
+        "median": 412160,
+        "p10": 407371.9,
+        "p90": 497966.90000000014,
+        "maximum": 676880
+      },
+      "package-zip-all/captured/zip": {
+        "count": 30,
+        "minimum": 415720,
+        "median": 427110,
+        "p10": 418573.0,
+        "p90": 726479.0,
+        "maximum": 728230
+      },
+      "package-zip-all/captured/zip_with": {
+        "count": 30,
+        "minimum": 406270,
+        "median": 413590,
+        "p10": 407419.0,
+        "p90": 431566.0,
+        "maximum": 468470
+      },
+      "package-zip-all/dense_dense/native": {
+        "count": 30,
+        "minimum": 1634540,
+        "median": 1657600,
+        "p10": 1645717.0,
+        "p90": 1693509.0,
+        "maximum": 1738700
+      },
+      "package-zip-all/dense_dense/pulls": {
+        "count": 30,
+        "minimum": 1565060,
+        "median": 1617500,
+        "p10": 1579342.0,
+        "p90": 1632541.0,
+        "maximum": 1663990
+      },
+      "package-zip-all/dense_dense/sum": {
+        "count": 30,
+        "minimum": 1580380,
+        "median": 1608720,
+        "p10": 1593409.0,
+        "p90": 1628511.1,
+        "maximum": 1644580
+      },
+      "package-zip-all/dense_dense/zip": {
+        "count": 30,
+        "minimum": 8180539,
+        "median": 8286760,
+        "p10": 8216398.0,
+        "p90": 8363393.1,
+        "maximum": 8831729
+      },
+      "package-zip-all/dense_dense/zip_with": {
+        "count": 30,
+        "minimum": 1589870,
+        "median": 1610070,
+        "p10": 1602885.0,
+        "p90": 1633564.0,
+        "maximum": 1637300
+      },
+      "package-zip-all/dense_sparse/native": {
+        "count": 30,
+        "minimum": 405340,
+        "median": 412020,
+        "p10": 405885.0,
+        "p90": 421385.0,
+        "maximum": 639400
+      },
+      "package-zip-all/dense_sparse/pulls": {
+        "count": 30,
+        "minimum": 401260,
+        "median": 409750,
+        "p10": 402310.0,
+        "p90": 603171.1,
+        "maximum": 614770
+      },
+      "package-zip-all/dense_sparse/sum": {
+        "count": 30,
+        "minimum": 402300,
+        "median": 411840,
+        "p10": 402953.0,
+        "p90": 520349.0000000001,
+        "maximum": 633130
+      },
+      "package-zip-all/dense_sparse/zip": {
+        "count": 30,
+        "minimum": 1797690,
+        "median": 1825529,
+        "p10": 1805848.0,
+        "p90": 1868570.0,
+        "maximum": 2099520
+      },
+      "package-zip-all/dense_sparse/zip_with": {
+        "count": 30,
+        "minimum": 402670,
+        "median": 409599,
+        "p10": 403372.0,
+        "p90": 716016.0,
+        "maximum": 723880
+      },
+      "package-zip-all/half_half/native": {
+        "count": 30,
+        "minimum": 1405730,
+        "median": 1419140,
+        "p10": 1410626.9,
+        "p90": 1435256.0,
+        "maximum": 1563730
+      },
+      "package-zip-all/half_half/pulls": {
+        "count": 30,
+        "minimum": 1318709,
+        "median": 1338080,
+        "p10": 1321286.0,
+        "p90": 1402422.1,
+        "maximum": 1477341
+      },
+      "package-zip-all/half_half/sum": {
+        "count": 30,
+        "minimum": 1279910,
+        "median": 1297260,
+        "p10": 1282419.0,
+        "p90": 1383918.2,
+        "maximum": 1702500
+      },
+      "package-zip-all/half_half/zip": {
+        "count": 30,
+        "minimum": 6859770,
+        "median": 6882449,
+        "p10": 6861062.9,
+        "p90": 6948019.0,
+        "maximum": 7256850
+      },
+      "package-zip-all/half_half/zip_with": {
+        "count": 30,
+        "minimum": 1279820,
+        "median": 1294060,
+        "p10": 1281689.9,
+        "p90": 1380585.1,
+        "maximum": 1434550
+      },
+      "package-zip-all/left_only/native": {
+        "count": 30,
+        "minimum": 727000,
+        "median": 744960,
+        "p10": 729293.1,
+        "p90": 830971.0000000001,
+        "maximum": 954130
+      },
+      "package-zip-all/left_only/pulls": {
+        "count": 30,
+        "minimum": 702560,
+        "median": 713189,
+        "p10": 707730.0,
+        "p90": 730042.0,
+        "maximum": 766320
+      },
+      "package-zip-all/left_only/sum": {
+        "count": 30,
+        "minimum": 389230,
+        "median": 397590,
+        "p10": 390166.0,
+        "p90": 472870.9,
+        "maximum": 624120
+      },
+      "package-zip-all/left_only/zip": {
+        "count": 30,
+        "minimum": 403290,
+        "median": 409910,
+        "p10": 403397.0,
+        "p90": 634489.0000000001,
+        "maximum": 715980
+      },
+      "package-zip-all/left_only/zip_with": {
+        "count": 30,
+        "minimum": 389450,
+        "median": 400160,
+        "p10": 391135.0,
+        "p90": 568077.0000000001,
+        "maximum": 711560
+      },
+      "package-zip-all/lists/native": {
+        "count": 30,
+        "minimum": 781560,
+        "median": 811690,
+        "p10": 790804.0,
+        "p90": 882798.9,
+        "maximum": 978550
+      },
+      "package-zip-all/lists/pulls": {
+        "count": 30,
+        "minimum": 599170,
+        "median": 626010,
+        "p10": 605978.0,
+        "p90": 643548.0,
+        "maximum": 649870
+      },
+      "package-zip-all/lists/sum": {
+        "count": 30,
+        "minimum": 606470,
+        "median": 631310,
+        "p10": 618720.1,
+        "p90": 648758.9,
+        "maximum": 658740
+      },
+      "package-zip-all/lists/zip": {
+        "count": 30,
+        "minimum": 2015630,
+        "median": 2506839,
+        "p10": 2017956.0,
+        "p90": 3165722.0,
+        "maximum": 3229151
+      },
+      "package-zip-all/lists/zip_with": {
+        "count": 30,
+        "minimum": 603090,
+        "median": 628820,
+        "p10": 613489.0,
+        "p90": 649635.0,
+        "maximum": 668210
+      },
+      "package-zip-all/lists_captured/native": {
+        "count": 30,
+        "minimum": 906490,
+        "median": 935881,
+        "p10": 921573.9,
+        "p90": 953804.0,
+        "maximum": 963890
+      },
+      "package-zip-all/lists_captured/pulls": {
+        "count": 30,
+        "minimum": 849600,
+        "median": 861379,
+        "p10": 856463.0,
+        "p90": 889431.0,
+        "maximum": 926390
+      },
+      "package-zip-all/lists_captured/sum": {
+        "count": 30,
+        "minimum": 957309,
+        "median": 964179,
+        "p10": 960279.0,
+        "p90": 975474.0,
+        "maximum": 985930
+      },
+      "package-zip-all/lists_captured/zip": {
+        "count": 30,
+        "minimum": 1669520,
+        "median": 1687770,
+        "p10": 1671749.0,
+        "p90": 1706905.0,
+        "maximum": 1749841
+      },
+      "package-zip-all/lists_captured/zip_with": {
+        "count": 30,
+        "minimum": 952719,
+        "median": 965180,
+        "p10": 961325.9,
+        "p90": 975552.2,
+        "maximum": 989130
+      },
+      "package-zip-all/lists_reversed/native": {
+        "count": 30,
+        "minimum": 1464930,
+        "median": 1528590,
+        "p10": 1482372.0,
+        "p90": 1542944.0,
+        "maximum": 1557429
+      },
+      "package-zip-all/lists_reversed/pulls": {
+        "count": 30,
+        "minimum": 614780,
+        "median": 636469,
+        "p10": 619052.0,
+        "p90": 657063.0,
+        "maximum": 688150
+      },
+      "package-zip-all/lists_reversed/sum": {
+        "count": 30,
+        "minimum": 738190,
+        "median": 756920,
+        "p10": 743830.1,
+        "p90": 771625.1,
+        "maximum": 779870
+      },
+      "package-zip-all/lists_reversed/zip": {
+        "count": 30,
+        "minimum": 1864240,
+        "median": 1876040,
+        "p10": 1867982.0,
+        "p90": 1894553.0,
+        "maximum": 1907120
+      },
+      "package-zip-all/lists_reversed/zip_with": {
+        "count": 30,
+        "minimum": 741940,
+        "median": 756721,
+        "p10": 747933.0,
+        "p90": 769770.0,
+        "maximum": 826200
+      },
+      "package-zip-all/plain/native": {
+        "count": 30,
+        "minimum": 645320,
+        "median": 654009,
+        "p10": 645349.0,
+        "p90": 670050.9,
+        "maximum": 687840
+      },
+      "package-zip-all/plain/pulls": {
+        "count": 30,
+        "minimum": 646110,
+        "median": 654520,
+        "p10": 648568.0,
+        "p90": 667575.0,
+        "maximum": 674130
+      },
+      "package-zip-all/plain/sum": {
+        "count": 30,
+        "minimum": 645310,
+        "median": 654930,
+        "p10": 645348.0,
+        "p90": 668997.1,
+        "maximum": 699690
+      },
+      "package-zip-all/plain/zip": {
+        "count": 30,
+        "minimum": 1298160,
+        "median": 1307300,
+        "p10": 1299962.0,
+        "p90": 1417849.0,
+        "maximum": 1588120
+      },
+      "package-zip-all/plain/zip_with": {
+        "count": 30,
+        "minimum": 645310,
+        "median": 654310,
+        "p10": 647684.1,
+        "p90": 668899.0,
+        "maximum": 682070
+      },
+      "package-zip-all/right_only/native": {
+        "count": 30,
+        "minimum": 398070,
+        "median": 403850,
+        "p10": 398217.0,
+        "p90": 428507.10000000003,
+        "maximum": 714759
+      },
+      "package-zip-all/right_only/pulls": {
+        "count": 30,
+        "minimum": 394010,
+        "median": 399820,
+        "p10": 395950.0,
+        "p90": 521913.00000000023,
+        "maximum": 710840
+      },
+      "package-zip-all/right_only/sum": {
+        "count": 30,
+        "minimum": 395440,
+        "median": 402181,
+        "p10": 396110.0,
+        "p90": 467140.0000000002,
+        "maximum": 705309
+      },
+      "package-zip-all/right_only/zip": {
+        "count": 30,
+        "minimum": 721301,
+        "median": 726000,
+        "p10": 722182.1,
+        "p90": 743987.0,
+        "maximum": 764811
+      },
+      "package-zip-all/right_only/zip_with": {
+        "count": 30,
+        "minimum": 395021,
+        "median": 399719,
+        "p10": 396108.0,
+        "p90": 555385.9000000003,
+        "maximum": 711910
+      },
+      "package-zip-all/scrambled/native": {
+        "count": 30,
+        "minimum": 890250,
+        "median": 900500,
+        "p10": 892545.0,
+        "p90": 910112.0,
+        "maximum": 954430
+      },
+      "package-zip-all/scrambled/pulls": {
+        "count": 30,
+        "minimum": 696190,
+        "median": 724751,
+        "p10": 712041.0,
+        "p90": 737743.0,
+        "maximum": 779330
+      },
+      "package-zip-all/scrambled/sum": {
+        "count": 30,
+        "minimum": 683540,
+        "median": 704820,
+        "p10": 695124.0,
+        "p90": 717349.0,
+        "maximum": 744959
+      },
+      "package-zip-all/scrambled/zip": {
+        "count": 30,
+        "minimum": 2132759,
+        "median": 2166690,
+        "p10": 2137300.0,
+        "p90": 3277092.9,
+        "maximum": 3296540
+      },
+      "package-zip-all/scrambled/zip_with": {
+        "count": 30,
+        "minimum": 685900,
+        "median": 703739,
+        "p10": 694968.0,
+        "p90": 723423.0,
+        "maximum": 755430
+      },
+      "package-zip-all/short_left/native": {
+        "count": 30,
+        "minimum": 151110,
+        "median": 157830,
+        "p10": 151866.0,
+        "p90": 176475.0,
+        "maximum": 181380
+      },
+      "package-zip-all/short_left/pulls": {
+        "count": 30,
+        "minimum": 150250,
+        "median": 156960,
+        "p10": 151050.0,
+        "p90": 178994.0,
+        "maximum": 207850
+      },
+      "package-zip-all/short_left/sum": {
+        "count": 30,
+        "minimum": 150700,
+        "median": 156330,
+        "p10": 150719.0,
+        "p90": 184496.00000000006,
+        "maximum": 242000
+      },
+      "package-zip-all/short_left/zip": {
+        "count": 30,
+        "minimum": 670761,
+        "median": 1044760,
+        "p10": 679704.0,
+        "p90": 1047498.0,
+        "maximum": 1050730
+      },
+      "package-zip-all/short_left/zip_with": {
+        "count": 30,
+        "minimum": 151060,
+        "median": 155350,
+        "p10": 151309.0,
+        "p90": 175314.0,
+        "maximum": 180150
+      },
+      "package-zip-all/short_right/native": {
+        "count": 30,
+        "minimum": 50670,
+        "median": 51200,
+        "p10": 50809.0,
+        "p90": 58641.1,
+        "maximum": 111490
+      },
+      "package-zip-all/short_right/pulls": {
+        "count": 30,
+        "minimum": 50420,
+        "median": 50590,
+        "p10": 50449.0,
+        "p90": 58366.0,
+        "maximum": 89421
+      },
+      "package-zip-all/short_right/sum": {
+        "count": 30,
+        "minimum": 50370,
+        "median": 50750,
+        "p10": 50410.0,
+        "p90": 63828.000000000044,
+        "maximum": 89411
+      },
+      "package-zip-all/short_right/zip": {
+        "count": 30,
+        "minimum": 224010,
+        "median": 345610,
+        "p10": 224111.0,
+        "p90": 352900.0,
+        "maximum": 356220
+      },
+      "package-zip-all/short_right/zip_with": {
+        "count": 30,
+        "minimum": 50520,
+        "median": 53420,
+        "p10": 50539.0,
+        "p90": 89189.0,
+        "maximum": 89720
+      },
+      "package-zip-all/sparse_dense/native": {
+        "count": 30,
+        "minimum": 737130,
+        "median": 744560,
+        "p10": 740430.0,
+        "p90": 751586.0,
+        "maximum": 828280
+      },
+      "package-zip-all/sparse_dense/pulls": {
+        "count": 30,
+        "minimum": 715040,
+        "median": 725720,
+        "p10": 718271.0,
+        "p90": 768058.1000000001,
+        "maximum": 993270
+      },
+      "package-zip-all/sparse_dense/sum": {
+        "count": 30,
+        "minimum": 400690,
+        "median": 644520,
+        "p10": 407277.0,
+        "p90": 713562.0,
+        "maximum": 724810
+      },
+      "package-zip-all/sparse_dense/zip": {
+        "count": 30,
+        "minimum": 1796030,
+        "median": 2776040,
+        "p10": 1804024.9,
+        "p90": 2796352.9,
+        "maximum": 2807590
+      },
+      "package-zip-all/sparse_dense/zip_with": {
+        "count": 30,
+        "minimum": 402480,
+        "median": 532670,
+        "p10": 408781.0,
+        "p90": 717304.9,
+        "maximum": 720190
+      },
+      "package-zip-all/sparse_sparse/native": {
+        "count": 30,
+        "minimum": 1097370,
+        "median": 1106080,
+        "p10": 1098765.1,
+        "p90": 1120689.0,
+        "maximum": 1125750
+      },
+      "package-zip-all/sparse_sparse/pulls": {
+        "count": 30,
+        "minimum": 753270,
+        "median": 767520,
+        "p10": 758546.0,
+        "p90": 921559.0000000001,
+        "maximum": 1074960
+      },
+      "package-zip-all/sparse_sparse/sum": {
+        "count": 30,
+        "minimum": 754180,
+        "median": 770611,
+        "p10": 760822.1,
+        "p90": 873402.0000000001,
+        "maximum": 987370
+      },
+      "package-zip-all/sparse_sparse/zip": {
+        "count": 30,
+        "minimum": 3520989,
+        "median": 3566280,
+        "p10": 3535288.0,
+        "p90": 4510787.1,
+        "maximum": 4538729
+      },
+      "package-zip-all/sparse_sparse/zip_with": {
+        "count": 30,
+        "minimum": 757151,
+        "median": 768500,
+        "p10": 759947.0,
+        "p90": 996446.0,
+        "maximum": 1084080
+      },
+      "package-zip-lists_captured/lists_captured/native": {
+        "count": 30,
+        "minimum": 892570,
+        "median": 913001,
+        "p10": 902113.0,
+        "p90": 984876.0,
+        "maximum": 1530470
+      },
+      "package-zip-lists_captured/lists_captured/pulls": {
+        "count": 30,
+        "minimum": 890820,
+        "median": 904441,
+        "p10": 895857.9,
+        "p90": 923840.0,
+        "maximum": 981110
+      },
+      "package-zip-lists_captured/lists_captured/sum": {
+        "count": 30,
+        "minimum": 951300,
+        "median": 966060,
+        "p10": 959910.0,
+        "p90": 981462.0,
+        "maximum": 1106080
+      },
+      "package-zip-lists_captured/lists_captured/zip": {
+        "count": 30,
+        "minimum": 1658100,
+        "median": 1690240,
+        "p10": 1679081.0,
+        "p90": 1705548.0,
+        "maximum": 1722560
+      },
+      "package-zip-lists_captured/lists_captured/zip_with": {
+        "count": 30,
+        "minimum": 897370,
+        "median": 912490,
+        "p10": 903871.1,
+        "p90": 929948.0,
+        "maximum": 1083210
+      },
+      "source-fusion-all/array_find/library": {
+        "count": 27,
+        "minimum": 312920,
+        "median": 326131,
+        "p10": 314346.0,
+        "p90": 357368.0,
+        "maximum": 362570
+      },
+      "source-fusion-all/array_find/native": {
+        "count": 27,
+        "minimum": 235170,
+        "median": 240300,
+        "p10": 235842.0,
+        "p90": 290910.0,
+        "maximum": 302650
+      },
+      "source-fusion-all/array_map/library": {
+        "count": 27,
+        "minimum": 903539,
+        "median": 950330,
+        "p10": 907134.0,
+        "p90": 1100188.0,
+        "maximum": 1106630
+      },
+      "source-fusion-all/array_map/native": {
+        "count": 27,
+        "minimum": 797891,
+        "median": 807160,
+        "p10": 799952.0,
+        "p90": 849966.0,
+        "maximum": 857790
+      },
+      "source-fusion-all/array_sum_by/library": {
+        "count": 27,
+        "minimum": 805590,
+        "median": 832070,
+        "p10": 815264.0,
+        "p90": 846702.0,
+        "maximum": 1127110
+      },
+      "source-fusion-all/array_sum_by/native": {
+        "count": 27,
+        "minimum": 772049,
+        "median": 785030,
+        "p10": 778362.0,
+        "p90": 813584.0,
+        "maximum": 844810
+      },
+      "source-fusion-all/dense_filter_map_sum/library": {
+        "count": 27,
+        "minimum": 725960,
+        "median": 737500,
+        "p10": 730706.0,
+        "p90": 774543.4,
+        "maximum": 1028450
+      },
+      "source-fusion-all/dense_filter_map_sum/native": {
+        "count": 27,
+        "minimum": 645299,
+        "median": 657259,
+        "p10": 645310.0,
+        "p90": 880796.0000000003,
+        "maximum": 1312050
+      },
+      "source-fusion-all/filter_map_sum/library": {
+        "count": 27,
+        "minimum": 872480,
+        "median": 883570,
+        "p10": 875554.0,
+        "p90": 934432.4,
+        "maximum": 955010
+      },
+      "source-fusion-all/filter_map_sum/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 657130,
+        "p10": 646584.6,
+        "p90": 677446.0,
+        "maximum": 687810
+      },
+      "source-fusion-all/filtered_zip_sum/library": {
+        "count": 27,
+        "minimum": 401310,
+        "median": 426560,
+        "p10": 402808.0,
+        "p90": 631932.4,
+        "maximum": 679940
+      },
+      "source-fusion-all/filtered_zip_sum/native": {
+        "count": 27,
+        "minimum": 427120,
+        "median": 487360,
+        "p10": 435628.0,
+        "p90": 686700.0,
+        "maximum": 717621
+      },
+      "source-fusion-all/flat_map_sum/library": {
+        "count": 27,
+        "minimum": 1512580,
+        "median": 1662169,
+        "p10": 1553857.4,
+        "p90": 2002926.0000000005,
+        "maximum": 2192111
+      },
+      "source-fusion-all/flat_map_sum/native": {
+        "count": 27,
+        "minimum": 1472630,
+        "median": 1489739,
+        "p10": 1473540.0,
+        "p90": 1513689.0,
+        "maximum": 1610150
+      },
+      "source-fusion-all/list_map/library": {
+        "count": 27,
+        "minimum": 458010,
+        "median": 467040,
+        "p10": 459224.0,
+        "p90": 486190.0,
+        "maximum": 499110
+      },
+      "source-fusion-all/list_map/native": {
+        "count": 27,
+        "minimum": 334280,
+        "median": 355410,
+        "p10": 337968.0,
+        "p90": 386623.4,
+        "maximum": 408580
+      },
+      "source-fusion-all/map_collect/library": {
+        "count": 27,
+        "minimum": 244271,
+        "median": 250660,
+        "p10": 246486.0,
+        "p90": 268892.0,
+        "maximum": 288519
+      },
+      "source-fusion-all/map_collect/native": {
+        "count": 27,
+        "minimum": 204610,
+        "median": 216910,
+        "p10": 206345.8,
+        "p90": 236940.0,
+        "maximum": 285760
+      },
+      "source-fusion-all/map_find/library": {
+        "count": 27,
+        "minimum": 20,
+        "median": 30,
+        "p10": 29.0,
+        "p90": 30.400000000000002,
+        "maximum": 31
+      },
+      "source-fusion-all/map_find/native": {
+        "count": 27,
+        "minimum": 122260,
+        "median": 122290,
+        "p10": 122270.0,
+        "p90": 127162.0,
+        "maximum": 129090
+      },
+      "source-fusion-all/map_sum/library": {
+        "count": 27,
+        "minimum": 322671,
+        "median": 376470,
+        "p10": 322716.0,
+        "p90": 550382.0000000002,
+        "maximum": 651780
+      },
+      "source-fusion-all/map_sum/native": {
+        "count": 27,
+        "minimum": 322670,
+        "median": 376470,
+        "p10": 322712.0,
+        "p90": 505674.00000000023,
+        "maximum": 756040
+      },
+      "source-fusion-all/sparse_filter_map_sum/library": {
+        "count": 27,
+        "minimum": 645299,
+        "median": 656120,
+        "p10": 645310.0,
+        "p90": 686820.6,
+        "maximum": 848780
+      },
+      "source-fusion-all/sparse_filter_map_sum/native": {
+        "count": 27,
+        "minimum": 483999,
+        "median": 490280,
+        "p10": 484000.0,
+        "p90": 508344.0,
+        "maximum": 544130
+      },
+      "source-fusion-all/sum_by/library": {
+        "count": 27,
+        "minimum": 322669,
+        "median": 376450,
+        "p10": 322714.0,
+        "p90": 594677.4,
+        "maximum": 646530
+      },
+      "source-fusion-all/sum_by/native": {
+        "count": 27,
+        "minimum": 322670,
+        "median": 376480,
+        "p10": 330234.0,
+        "p90": 593033.8,
+        "maximum": 676729
+      },
+      "source-fusion-all/two_filters_map_sum/library": {
+        "count": 27,
+        "minimum": 892130,
+        "median": 901390,
+        "p10": 895801.4,
+        "p90": 952982.0,
+        "maximum": 1113400
+      },
+      "source-fusion-all/two_filters_map_sum/native": {
+        "count": 27,
+        "minimum": 679770,
+        "median": 816519,
+        "p10": 737724.0,
+        "p90": 874608.0000000001,
+        "maximum": 925410
+      },
+      "source-fusion-filtered_zip_sum/filtered_zip_sum/library": {
+        "count": 27,
+        "minimum": 717590,
+        "median": 741640,
+        "p10": 719623.8,
+        "p90": 810616.0,
+        "maximum": 997930
+      },
+      "source-fusion-filtered_zip_sum/filtered_zip_sum/native": {
+        "count": 27,
+        "minimum": 721440,
+        "median": 747870,
+        "p10": 724532.0,
+        "p90": 861498.0000000003,
+        "maximum": 990580
+      },
+      "source-fusion-map_collect/map_collect/library": {
+        "count": 27,
+        "minimum": 245430,
+        "median": 257149,
+        "p10": 247024.4,
+        "p90": 347072.0000000001,
+        "maximum": 570991
+      },
+      "source-fusion-map_collect/map_collect/native": {
+        "count": 27,
+        "minimum": 206020,
+        "median": 216970,
+        "p10": 207569.0,
+        "p90": 239478.40000000002,
+        "maximum": 286560
+      },
+      "source-projection-all/indexed_dense/library": {
+        "count": 27,
+        "minimum": 1397360,
+        "median": 1416451,
+        "p10": 1402294.0,
+        "p90": 1470424.4000000001,
+        "maximum": 1838511
+      },
+      "source-projection-all/indexed_dense/native": {
+        "count": 27,
+        "minimum": 645320,
+        "median": 655030,
+        "p10": 649974.0,
+        "p90": 697906.0000000001,
+        "maximum": 830200
+      },
+      "source-projection-all/indexed_even/library": {
+        "count": 27,
+        "minimum": 974010,
+        "median": 980360,
+        "p10": 977174.0,
+        "p90": 992578.0,
+        "maximum": 1008870
+      },
+      "source-projection-all/indexed_even/native": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 654110,
+        "p10": 648438.0,
+        "p90": 670538.0,
+        "maximum": 705510
+      },
+      "source-projection-all/indexed_sparse/library": {
+        "count": 27,
+        "minimum": 400390,
+        "median": 418870,
+        "p10": 406580.0,
+        "p90": 631674.0000000002,
+        "maximum": 717130
+      },
+      "source-projection-all/indexed_sparse/native": {
+        "count": 27,
+        "minimum": 645320,
+        "median": 816340,
+        "p10": 810920.0,
+        "p90": 835782.0,
+        "maximum": 866760
+      },
+      "source-projection-all/map_dense/library": {
+        "count": 27,
+        "minimum": 895580,
+        "median": 911560,
+        "p10": 897831.4,
+        "p90": 935270.0,
+        "maximum": 953310
+      },
+      "source-projection-all/map_dense/native": {
+        "count": 27,
+        "minimum": 485610,
+        "median": 494630,
+        "p10": 486745.4,
+        "p90": 515866.0,
+        "maximum": 736000
+      },
+      "source-projection-all/map_even/library": {
+        "count": 27,
+        "minimum": 668970,
+        "median": 700600,
+        "p10": 687390.0,
+        "p90": 757594.0,
+        "maximum": 784670
+      },
+      "source-projection-all/map_even/native": {
+        "count": 27,
+        "minimum": 645299,
+        "median": 654220,
+        "p10": 645330.0,
+        "p90": 657836.0,
+        "maximum": 662240
+      },
+      "source-projection-all/map_sparse/library": {
+        "count": 27,
+        "minimum": 711780,
+        "median": 722529,
+        "p10": 716503.6,
+        "p90": 742285.0,
+        "maximum": 770970
+      },
+      "source-projection-all/map_sparse/native": {
+        "count": 27,
+        "minimum": 645299,
+        "median": 653550,
+        "p10": 648240.0,
+        "p90": 660410.0,
+        "maximum": 709551
+      },
+      "source-projection-map_dense/map_dense/library": {
+        "count": 27,
+        "minimum": 892551,
+        "median": 910050,
+        "p10": 897244.0,
+        "p90": 966862.0,
+        "maximum": 1140670
+      },
+      "source-projection-map_dense/map_dense/native": {
+        "count": 27,
+        "minimum": 484000,
+        "median": 490380,
+        "p10": 484015.6,
+        "p90": 512134.00000000006,
+        "maximum": 739380
+      },
+      "source-properties-all/count_1/indexed": {
+        "count": 9,
+        "minimum": 70,
+        "median": 650,
+        "p10": 78.0,
+        "p90": 948.0000000000001,
+        "maximum": 1420
+      },
+      "source-properties-all/count_1/native": {
+        "count": 9,
+        "minimum": 544570,
+        "median": 586060,
+        "p10": 547850.0,
+        "p90": 626848.0,
+        "maximum": 660400
+      },
+      "source-properties-all/count_1/plain": {
+        "count": 9,
+        "minimum": 541700,
+        "median": 580770,
+        "p10": 560964.0,
+        "p90": 609216.0,
+        "maximum": 642200
+      },
+      "source-properties-all/count_32/indexed": {
+        "count": 9,
+        "minimum": 6460,
+        "median": 17290,
+        "p10": 9092.0,
+        "p90": 27710.0,
+        "maximum": 32790
+      },
+      "source-properties-all/count_32/native": {
+        "count": 9,
+        "minimum": 17261960,
+        "median": 17364419,
+        "p10": 17299127.2,
+        "p90": 17385155.0,
+        "maximum": 17402019
+      },
+      "source-properties-all/count_32/plain": {
+        "count": 9,
+        "minimum": 17173049,
+        "median": 17353840,
+        "p10": 17202385.0,
+        "p90": 17415839.0,
+        "maximum": 17446199
+      },
+      "source-properties-count_32/count_32/indexed": {
+        "count": 9,
+        "minimum": 4160,
+        "median": 19240,
+        "p10": 4648.0,
+        "p90": 26040.0,
+        "maximum": 29280
+      },
+      "source-properties-count_32/count_32/native": {
+        "count": 9,
+        "minimum": 21083099,
+        "median": 21330749,
+        "p10": 21152963.8,
+        "p90": 21834271.0,
+        "maximum": 21950119
+      },
+      "source-properties-count_32/count_32/plain": {
+        "count": 9,
+        "minimum": 17182599,
+        "median": 17406139,
+        "p10": 17198239.0,
+        "p90": 17697801.2,
+        "maximum": 17829170
+      },
+      "source-remaining-all/exact/library": {
+        "count": 27,
+        "minimum": 1320810,
+        "median": 1362980,
+        "p10": 1325716.0,
+        "p90": 1440722.0,
+        "maximum": 1469710
+      },
+      "source-remaining-all/exact/native": {
+        "count": 27,
+        "minimum": 1246939,
+        "median": 1290140,
+        "p10": 1253791.6,
+        "p90": 1362700.0,
+        "maximum": 1448660
+      },
+      "source-remaining-all/unknown/library": {
+        "count": 27,
+        "minimum": 4455630,
+        "median": 5311570,
+        "p10": 4765660.0,
+        "p90": 6173665.4,
+        "maximum": 6982840
+      },
+      "source-remaining-all/unknown/native": {
+        "count": 27,
+        "minimum": 1248430,
+        "median": 1334070,
+        "p10": 1256920.0,
+        "p90": 2265557.4000000013,
+        "maximum": 2594880
+      },
+      "source-remaining-exact/exact/library": {
+        "count": 27,
+        "minimum": 1319240,
+        "median": 1356490,
+        "p10": 1330129.4,
+        "p90": 2697928.0,
+        "maximum": 2737310
+      },
+      "source-remaining-exact/exact/native": {
+        "count": 27,
+        "minimum": 1252139,
+        "median": 1290000,
+        "p10": 1254943.4,
+        "p90": 2391867.6,
+        "maximum": 2435670
+      },
+      "source-stateful-all/drop_pulls/library": {
+        "count": 27,
+        "minimum": 920110,
+        "median": 927840,
+        "p10": 922324.6,
+        "p90": 957484.0,
+        "maximum": 961280
+      },
+      "source-stateful-all/drop_pulls/native": {
+        "count": 27,
+        "minimum": 1298950,
+        "median": 1306011,
+        "p10": 1301058.0,
+        "p90": 1328976.0,
+        "maximum": 1359620
+      },
+      "source-stateful-all/drop_while/library": {
+        "count": 27,
+        "minimum": 620940,
+        "median": 673950,
+        "p10": 625042.0,
+        "p90": 743104.0,
+        "maximum": 875880
+      },
+      "source-stateful-all/drop_while/native": {
+        "count": 27,
+        "minimum": 1299390,
+        "median": 1306631,
+        "p10": 1299994.0,
+        "p90": 1327526.0,
+        "maximum": 1333011
+      },
+      "source-stateful-all/output_each/library": {
+        "count": 27,
+        "minimum": 838900,
+        "median": 849000,
+        "p10": 843000.0,
+        "p90": 857592.0,
+        "maximum": 907730
+      },
+      "source-stateful-all/output_each/native": {
+        "count": 27,
+        "minimum": 752860,
+        "median": 763920,
+        "p10": 755242.0,
+        "p90": 769394.0,
+        "maximum": 781669
+      },
+      "source-stateful-all/output_free/library": {
+        "count": 27,
+        "minimum": 806629,
+        "median": 817250,
+        "p10": 813680.0,
+        "p90": 831691.6,
+        "maximum": 838591
+      },
+      "source-stateful-all/output_free/native": {
+        "count": 27,
+        "minimum": 752850,
+        "median": 762930,
+        "p10": 754616.0,
+        "p90": 769696.0,
+        "maximum": 857150
+      },
+      "source-stateful-all/output_pulls/library": {
+        "count": 27,
+        "minimum": 968760,
+        "median": 972390,
+        "p10": 969920.0,
+        "p90": 983612.0,
+        "maximum": 988040
+      },
+      "source-stateful-all/output_pulls/native": {
+        "count": 27,
+        "minimum": 752860,
+        "median": 763020,
+        "p10": 758290.0,
+        "p90": 768470.0,
+        "maximum": 841140
+      },
+      "source-stateful-all/output_search/library": {
+        "count": 27,
+        "minimum": 964780,
+        "median": 971699,
+        "p10": 969769.6,
+        "p90": 985910.0,
+        "maximum": 1109260
+      },
+      "source-stateful-all/output_search/native": {
+        "count": 27,
+        "minimum": 1124430,
+        "median": 1133060,
+        "p10": 1125380.0,
+        "p90": 1157672.0,
+        "maximum": 1223100
+      },
+      "source-stateful-all/scan_left/library": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 654539,
+        "p10": 648728.0,
+        "p90": 660164.6,
+        "maximum": 710610
+      },
+      "source-stateful-all/scan_left/native": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 617880,
+        "p10": 580792.6,
+        "p90": 663682.0,
+        "maximum": 689790
+      },
+      "source-stateful-all/scan_map/library": {
+        "count": 27,
+        "minimum": 809950,
+        "median": 816649,
+        "p10": 811128.4,
+        "p90": 824222.0,
+        "maximum": 839870
+      },
+      "source-stateful-all/scan_map/native": {
+        "count": 27,
+        "minimum": 752860,
+        "median": 761250,
+        "p10": 754926.0,
+        "p90": 776060.6,
+        "maximum": 803790
+      },
+      "source-stateful-all/shifted_output_pulls/library": {
+        "count": 27,
+        "minimum": 1032699,
+        "median": 1074690,
+        "p10": 1066730.6,
+        "p90": 1109610.4,
+        "maximum": 1130480
+      },
+      "source-stateful-all/shifted_output_pulls/native": {
+        "count": 27,
+        "minimum": 825890,
+        "median": 840390,
+        "p10": 833018.0,
+        "p90": 856880.0,
+        "maximum": 1112691
+      },
+      "source-stateful-all/shifted_snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 837470,
+        "median": 847870,
+        "p10": 840446.0,
+        "p90": 863253.4,
+        "maximum": 879670
+      },
+      "source-stateful-all/shifted_snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 645290,
+        "median": 653250,
+        "p10": 646076.0,
+        "p90": 663876.0,
+        "maximum": 685260
+      },
+      "source-stateful-all/snapshot_each/library": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 644910,
+        "p10": 580797.4,
+        "p90": 660954.0,
+        "maximum": 668841
+      },
+      "source-stateful-all/snapshot_each/native": {
+        "count": 27,
+        "minimum": 580779,
+        "median": 619500,
+        "p10": 580780.0,
+        "p90": 655896.4,
+        "maximum": 661959
+      },
+      "source-stateful-all/snapshot_first/library": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 647810,
+        "p10": 581250.0,
+        "p90": 674252.0,
+        "maximum": 745490
+      },
+      "source-stateful-all/snapshot_first/native": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 621780,
+        "p10": 580785.4,
+        "p90": 656858.0,
+        "maximum": 665970
+      },
+      "source-stateful-all/snapshot_free/library": {
+        "count": 27,
+        "minimum": 580780,
+        "median": 645100,
+        "p10": 615390.0,
+        "p90": 656328.6,
+        "maximum": 689490
+      },
+      "source-stateful-all/snapshot_free/native": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 647580,
+        "p10": 580792.0,
+        "p90": 673166.0,
+        "maximum": 741950
+      },
+      "source-stateful-all/snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 645310,
+        "median": 877730,
+        "p10": 645320.0,
+        "p90": 915096.6,
+        "maximum": 1051550
+      },
+      "source-stateful-all/snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 580770,
+        "median": 617410,
+        "p10": 585610.4,
+        "p90": 659324.0,
+        "maximum": 692660
+      },
+      "source-stateful-all/sparse_pulls/library": {
+        "count": 27,
+        "minimum": 559630,
+        "median": 569370,
+        "p10": 559918.0,
+        "p90": 577314.0,
+        "maximum": 684490
+      },
+      "source-stateful-all/sparse_pulls/native": {
+        "count": 27,
+        "minimum": 774370,
+        "median": 785850,
+        "p10": 776334.0,
+        "p90": 813915.4,
+        "maximum": 826870
+      },
+      "source-stateful-all/sparse_search/library": {
+        "count": 27,
+        "minimum": 559511,
+        "median": 568930,
+        "p10": 560013.4,
+        "p90": 584639.6,
+        "maximum": 713180
+      },
+      "source-stateful-all/sparse_search/native": {
+        "count": 27,
+        "minimum": 701930,
+        "median": 711290,
+        "p10": 705764.4,
+        "p90": 717809.6,
+        "maximum": 742290
+      },
+      "source-stateful-all/sparse_sum/library": {
+        "count": 27,
+        "minimum": 975330,
+        "median": 983521,
+        "p10": 976902.0,
+        "p90": 999844.0,
+        "maximum": 1058230
+      },
+      "source-stateful-all/sparse_sum/native": {
+        "count": 27,
+        "minimum": 774391,
+        "median": 788889,
+        "p10": 780684.0,
+        "p90": 812527.6,
+        "maximum": 817380
+      },
+      "source-stateful-all/take_pulls/library": {
+        "count": 27,
+        "minimum": 311830,
+        "median": 348381,
+        "p10": 317277.6,
+        "p90": 370240.0,
+        "maximum": 432480
+      },
+      "source-stateful-all/take_pulls/native": {
+        "count": 27,
+        "minimum": 475570,
+        "median": 555180,
+        "p10": 491972.0,
+        "p90": 560636.0,
+        "maximum": 573140
+      },
+      "source-stateful-all/take_while/library": {
+        "count": 27,
+        "minimum": 310070,
+        "median": 322319,
+        "p10": 311039.6,
+        "p90": 378036.0,
+        "maximum": 584150
+      },
+      "source-stateful-all/take_while/native": {
+        "count": 27,
+        "minimum": 487710,
+        "median": 559480,
+        "p10": 549950.0,
+        "p90": 607129.0,
+        "maximum": 831629
+      },
+      "source-stateful-all/unfiltered_pulls/library": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 655839,
+        "p10": 645306.4,
+        "p90": 747016.0000000002,
+        "maximum": 1207360
+      },
+      "source-stateful-all/unfiltered_pulls/native": {
+        "count": 27,
+        "minimum": 645299,
+        "median": 654909,
+        "p10": 645316.0,
+        "p90": 692960.0,
+        "maximum": 1060250
+      },
+      "source-stateful-all/window/library": {
+        "count": 27,
+        "minimum": 665480,
+        "median": 675221,
+        "p10": 669012.0,
+        "p90": 681446.0,
+        "maximum": 696770
+      },
+      "source-stateful-all/window/native": {
+        "count": 27,
+        "minimum": 962061,
+        "median": 969230,
+        "p10": 962942.0,
+        "p90": 984054.0,
+        "maximum": 1017720
+      },
+      "source-stateful-snapshot_pulls/snapshot_pulls/library": {
+        "count": 27,
+        "minimum": 705950,
+        "median": 955481,
+        "p10": 745140.0,
+        "p90": 972384.0,
+        "maximum": 980940
+      },
+      "source-stateful-snapshot_pulls/snapshot_pulls/native": {
+        "count": 27,
+        "minimum": 645300,
+        "median": 661970,
+        "p10": 645310.0,
+        "p90": 716413.8,
+        "maximum": 937920
+      },
+      "source-zip-all/always/native": {
+        "count": 30,
+        "minimum": 645350,
+        "median": 654290,
+        "p10": 648766.0,
+        "p90": 696041.0,
+        "maximum": 1000259
+      },
+      "source-zip-all/always/pulls": {
+        "count": 30,
+        "minimum": 975779,
+        "median": 980830,
+        "p10": 976386.9,
+        "p90": 998459.1,
+        "maximum": 1005410
+      },
+      "source-zip-all/always/sum": {
+        "count": 30,
+        "minimum": 972520,
+        "median": 978170,
+        "p10": 975426.9,
+        "p90": 1001065.0,
+        "maximum": 1080540
+      },
+      "source-zip-all/always/zip": {
+        "count": 30,
+        "minimum": 8793299,
+        "median": 8846770,
+        "p10": 8802838.1,
+        "p90": 8928584.9,
+        "maximum": 9073990
+      },
+      "source-zip-all/always/zip_with": {
+        "count": 30,
+        "minimum": 972730,
+        "median": 980240,
+        "p10": 976513.0,
+        "p90": 1006690.0,
+        "maximum": 1025820
+      },
+      "source-zip-all/captured/native": {
+        "count": 30,
+        "minimum": 412479,
+        "median": 423770,
+        "p10": 414484.0,
+        "p90": 657961.0000000001,
+        "maximum": 735870
+      },
+      "source-zip-all/captured/pulls": {
+        "count": 30,
+        "minimum": 405440,
+        "median": 412730,
+        "p10": 407766.1,
+        "p90": 527130.0,
+        "maximum": 715870
+      },
+      "source-zip-all/captured/sum": {
+        "count": 30,
+        "minimum": 405420,
+        "median": 413000,
+        "p10": 407418.0,
+        "p90": 514318.0,
+        "maximum": 605860
+      },
+      "source-zip-all/captured/zip": {
+        "count": 30,
+        "minimum": 414520,
+        "median": 427999,
+        "p10": 417427.0,
+        "p90": 701363.0,
+        "maximum": 733810
+      },
+      "source-zip-all/captured/zip_with": {
+        "count": 30,
+        "minimum": 405870,
+        "median": 413790,
+        "p10": 407402.0,
+        "p90": 460936.00000000006,
+        "maximum": 716620
+      },
+      "source-zip-all/dense_dense/native": {
+        "count": 30,
+        "minimum": 1580210,
+        "median": 1662780,
+        "p10": 1630861.9,
+        "p90": 1692557.1,
+        "maximum": 1730740
+      },
+      "source-zip-all/dense_dense/pulls": {
+        "count": 30,
+        "minimum": 1565690,
+        "median": 1617400,
+        "p10": 1576676.0,
+        "p90": 1649395.9,
+        "maximum": 1713310
+      },
+      "source-zip-all/dense_dense/sum": {
+        "count": 30,
+        "minimum": 1559290,
+        "median": 1608929,
+        "p10": 1581045.0,
+        "p90": 1635744.0,
+        "maximum": 1688560
+      },
+      "source-zip-all/dense_dense/zip": {
+        "count": 30,
+        "minimum": 8176369,
+        "median": 8279040,
+        "p10": 8200500.9,
+        "p90": 8369794.1,
+        "maximum": 8539770
+      },
+      "source-zip-all/dense_dense/zip_with": {
+        "count": 30,
+        "minimum": 1584349,
+        "median": 1627570,
+        "p10": 1600070.9,
+        "p90": 1650564.0,
+        "maximum": 1720950
+      },
+      "source-zip-all/dense_sparse/native": {
+        "count": 30,
+        "minimum": 404610,
+        "median": 413299,
+        "p10": 406701.9,
+        "p90": 434071.0,
+        "maximum": 488180
+      },
+      "source-zip-all/dense_sparse/pulls": {
+        "count": 30,
+        "minimum": 401779,
+        "median": 408420,
+        "p10": 403344.0,
+        "p90": 628257.0000000001,
+        "maximum": 723290
+      },
+      "source-zip-all/dense_sparse/sum": {
+        "count": 30,
+        "minimum": 402400,
+        "median": 409570,
+        "p10": 402771.0,
+        "p90": 689507.0,
+        "maximum": 716810
+      },
+      "source-zip-all/dense_sparse/zip": {
+        "count": 30,
+        "minimum": 1801660,
+        "median": 1814450,
+        "p10": 1804579.0,
+        "p90": 1828766.0,
+        "maximum": 1870330
+      },
+      "source-zip-all/dense_sparse/zip_with": {
+        "count": 30,
+        "minimum": 402720,
+        "median": 412680,
+        "p10": 404437.0,
+        "p90": 656188.0000000001,
+        "maximum": 726001
+      },
+      "source-zip-all/half_half/native": {
+        "count": 30,
+        "minimum": 1407190,
+        "median": 1421810,
+        "p10": 1408987.0,
+        "p90": 1443993.0,
+        "maximum": 1502400
+      },
+      "source-zip-all/half_half/pulls": {
+        "count": 30,
+        "minimum": 1314500,
+        "median": 1325940,
+        "p10": 1317858.0,
+        "p90": 1334270.0,
+        "maximum": 1391640
+      },
+      "source-zip-all/half_half/sum": {
+        "count": 30,
+        "minimum": 1278930,
+        "median": 1292250,
+        "p10": 1283358.0,
+        "p90": 1339882.0,
+        "maximum": 1541150
+      },
+      "source-zip-all/half_half/zip": {
+        "count": 30,
+        "minimum": 6861399,
+        "median": 6891569,
+        "p10": 6865798.0,
+        "p90": 7044051.0,
+        "maximum": 7369129
+      },
+      "source-zip-all/half_half/zip_with": {
+        "count": 30,
+        "minimum": 1279020,
+        "median": 1293290,
+        "p10": 1283542.0,
+        "p90": 1363963.0,
+        "maximum": 1440260
+      },
+      "source-zip-all/left_only/native": {
+        "count": 30,
+        "minimum": 727110,
+        "median": 747089,
+        "p10": 729717.1,
+        "p90": 824781.0,
+        "maximum": 888930
+      },
+      "source-zip-all/left_only/pulls": {
+        "count": 30,
+        "minimum": 702720,
+        "median": 711740,
+        "p10": 704482.9,
+        "p90": 721578.1,
+        "maximum": 742679
+      },
+      "source-zip-all/left_only/sum": {
+        "count": 30,
+        "minimum": 391130,
+        "median": 397600,
+        "p10": 392310.0,
+        "p90": 472422.00000000035,
+        "maximum": 708220
+      },
+      "source-zip-all/left_only/zip": {
+        "count": 30,
+        "minimum": 403370,
+        "median": 409500,
+        "p10": 404029.0,
+        "p90": 453262.0000000001,
+        "maximum": 714940
+      },
+      "source-zip-all/left_only/zip_with": {
+        "count": 30,
+        "minimum": 389610,
+        "median": 396030,
+        "p10": 391634.0,
+        "p90": 549611.0,
+        "maximum": 708920
+      },
+      "source-zip-all/lists/native": {
+        "count": 30,
+        "minimum": 782750,
+        "median": 810749,
+        "p10": 789303.0,
+        "p90": 883917.0000000001,
+        "maximum": 1618520
+      },
+      "source-zip-all/lists/pulls": {
+        "count": 30,
+        "minimum": 606620,
+        "median": 626150,
+        "p10": 609931.1,
+        "p90": 657064.0,
+        "maximum": 821800
+      },
+      "source-zip-all/lists/sum": {
+        "count": 30,
+        "minimum": 606139,
+        "median": 631270,
+        "p10": 614820.0,
+        "p90": 657491.0,
+        "maximum": 692730
+      },
+      "source-zip-all/lists/zip": {
+        "count": 30,
+        "minimum": 2014259,
+        "median": 2044340,
+        "p10": 2016720.0,
+        "p90": 3161808.0,
+        "maximum": 3226650
+      },
+      "source-zip-all/lists/zip_with": {
+        "count": 30,
+        "minimum": 612220,
+        "median": 631480,
+        "p10": 618159.0,
+        "p90": 651870.0,
+        "maximum": 681840
+      },
+      "source-zip-all/lists_captured/native": {
+        "count": 30,
+        "minimum": 909110,
+        "median": 937290,
+        "p10": 922453.0,
+        "p90": 971038.0,
+        "maximum": 1014859
+      },
+      "source-zip-all/lists_captured/pulls": {
+        "count": 30,
+        "minimum": 841130,
+        "median": 861750,
+        "p10": 854629.9,
+        "p90": 870526.0,
+        "maximum": 895510
+      },
+      "source-zip-all/lists_captured/sum": {
+        "count": 30,
+        "minimum": 952690,
+        "median": 968640,
+        "p10": 960805.0,
+        "p90": 990131.1,
+        "maximum": 1070120
+      },
+      "source-zip-all/lists_captured/zip": {
+        "count": 30,
+        "minimum": 1670580,
+        "median": 1687990,
+        "p10": 1675893.0,
+        "p90": 1705225.0,
+        "maximum": 1736380
+      },
+      "source-zip-all/lists_captured/zip_with": {
+        "count": 30,
+        "minimum": 956630,
+        "median": 966390,
+        "p10": 959484.0,
+        "p90": 980704.0,
+        "maximum": 1022169
+      },
+      "source-zip-all/lists_reversed/native": {
+        "count": 30,
+        "minimum": 1491060,
+        "median": 1529291,
+        "p10": 1512521.0,
+        "p90": 1545782.1,
+        "maximum": 1552990
+      },
+      "source-zip-all/lists_reversed/pulls": {
+        "count": 30,
+        "minimum": 597670,
+        "median": 636940,
+        "p10": 614130.0,
+        "p90": 662352.1,
+        "maximum": 683310
+      },
+      "source-zip-all/lists_reversed/sum": {
+        "count": 30,
+        "minimum": 737630,
+        "median": 759700,
+        "p10": 744728.0,
+        "p90": 783797.0,
+        "maximum": 1295771
+      },
+      "source-zip-all/lists_reversed/zip": {
+        "count": 30,
+        "minimum": 1858660,
+        "median": 1881680,
+        "p10": 1865369.0,
+        "p90": 1905132.1,
+        "maximum": 1932150
+      },
+      "source-zip-all/lists_reversed/zip_with": {
+        "count": 30,
+        "minimum": 733431,
+        "median": 756630,
+        "p10": 745908.0,
+        "p90": 784530.9,
+        "maximum": 815431
+      },
+      "source-zip-all/plain/native": {
+        "count": 30,
+        "minimum": 648330,
+        "median": 654719,
+        "p10": 648760.0,
+        "p90": 667636.0,
+        "maximum": 727420
+      },
+      "source-zip-all/plain/pulls": {
+        "count": 30,
+        "minimum": 648240,
+        "median": 654470,
+        "p10": 649684.0,
+        "p90": 669108.1,
+        "maximum": 683640
+      },
+      "source-zip-all/plain/sum": {
+        "count": 30,
+        "minimum": 647870,
+        "median": 656780,
+        "p10": 648998.1,
+        "p90": 679335.0,
+        "maximum": 702880
+      },
+      "source-zip-all/plain/zip": {
+        "count": 30,
+        "minimum": 1298500,
+        "median": 1313570,
+        "p10": 1300096.0,
+        "p90": 1395096.0,
+        "maximum": 1434390
+      },
+      "source-zip-all/plain/zip_with": {
+        "count": 30,
+        "minimum": 648150,
+        "median": 654050,
+        "p10": 649428.0,
+        "p90": 673069.0,
+        "maximum": 696670
+      },
+      "source-zip-all/right_only/native": {
+        "count": 30,
+        "minimum": 397650,
+        "median": 408460,
+        "p10": 398365.0,
+        "p90": 534846.0000000001,
+        "maximum": 709010
+      },
+      "source-zip-all/right_only/pulls": {
+        "count": 30,
+        "minimum": 394020,
+        "median": 411560,
+        "p10": 395958.1,
+        "p90": 682844.1000000001,
+        "maximum": 717510
+      },
+      "source-zip-all/right_only/sum": {
+        "count": 30,
+        "minimum": 394220,
+        "median": 402950,
+        "p10": 396184.9,
+        "p90": 576790.0,
+        "maximum": 708970
+      },
+      "source-zip-all/right_only/zip": {
+        "count": 30,
+        "minimum": 717970,
+        "median": 726540,
+        "p10": 720732.0,
+        "p90": 750551.1,
+        "maximum": 803960
+      },
+      "source-zip-all/right_only/zip_with": {
+        "count": 30,
+        "minimum": 393190,
+        "median": 406810,
+        "p10": 396118.8,
+        "p90": 567872.0000000002,
+        "maximum": 712280
+      },
+      "source-zip-all/scrambled/native": {
+        "count": 30,
+        "minimum": 880090,
+        "median": 904010,
+        "p10": 893079.1,
+        "p90": 932619.0,
+        "maximum": 1113190
+      },
+      "source-zip-all/scrambled/pulls": {
+        "count": 30,
+        "minimum": 710110,
+        "median": 731410,
+        "p10": 714878.0,
+        "p90": 750369.0,
+        "maximum": 776870
+      },
+      "source-zip-all/scrambled/sum": {
+        "count": 30,
+        "minimum": 679760,
+        "median": 707650,
+        "p10": 683346.0,
+        "p90": 730380.0,
+        "maximum": 769360
+      },
+      "source-zip-all/scrambled/zip": {
+        "count": 30,
+        "minimum": 2130029,
+        "median": 2157860,
+        "p10": 2141481.0,
+        "p90": 2192180.1,
+        "maximum": 2357990
+      },
+      "source-zip-all/scrambled/zip_with": {
+        "count": 30,
+        "minimum": 680341,
+        "median": 703020,
+        "p10": 686906.0,
+        "p90": 734058.0,
+        "maximum": 746611
+      },
+      "source-zip-all/short_left/native": {
+        "count": 30,
+        "minimum": 151399,
+        "median": 155840,
+        "p10": 152212.1,
+        "p90": 164535.0,
+        "maximum": 166630
+      },
+      "source-zip-all/short_left/pulls": {
+        "count": 30,
+        "minimum": 150290,
+        "median": 155280,
+        "p10": 151129.0,
+        "p90": 166764.00000000003,
+        "maximum": 247729
+      },
+      "source-zip-all/short_left/sum": {
+        "count": 30,
+        "minimum": 150690,
+        "median": 155139,
+        "p10": 150816.0,
+        "p90": 169048.0,
+        "maximum": 267010
+      },
+      "source-zip-all/short_left/zip": {
+        "count": 30,
+        "minimum": 669750,
+        "median": 1035820,
+        "p10": 677260.0,
+        "p90": 1043203.0,
+        "maximum": 1048970
+      },
+      "source-zip-all/short_left/zip_with": {
+        "count": 30,
+        "minimum": 150750,
+        "median": 151970,
+        "p10": 151363.0,
+        "p90": 163473.0,
+        "maximum": 169080
+      },
+      "source-zip-all/short_right/native": {
+        "count": 30,
+        "minimum": 50760,
+        "median": 51239,
+        "p10": 50917.0,
+        "p90": 57010.9,
+        "maximum": 68560
+      },
+      "source-zip-all/short_right/pulls": {
+        "count": 30,
+        "minimum": 50270,
+        "median": 50720,
+        "p10": 50430.9,
+        "p90": 54882.00000000001,
+        "maximum": 93200
+      },
+      "source-zip-all/short_right/sum": {
+        "count": 30,
+        "minimum": 50330,
+        "median": 50610,
+        "p10": 50380.0,
+        "p90": 53590.0,
+        "maximum": 58610
+      },
+      "source-zip-all/short_right/zip": {
+        "count": 30,
+        "minimum": 223650,
+        "median": 342900,
+        "p10": 224040.0,
+        "p90": 349938.0,
+        "maximum": 356020
+      },
+      "source-zip-all/short_right/zip_with": {
+        "count": 30,
+        "minimum": 50400,
+        "median": 50630,
+        "p10": 50480.0,
+        "p90": 55875.00000000002,
+        "maximum": 90830
+      },
+      "source-zip-all/sparse_dense/native": {
+        "count": 30,
+        "minimum": 736080,
+        "median": 744750,
+        "p10": 741231.0,
+        "p90": 756804.0,
+        "maximum": 764520
+      },
+      "source-zip-all/sparse_dense/pulls": {
+        "count": 30,
+        "minimum": 715400,
+        "median": 723439,
+        "p10": 716714.1,
+        "p90": 727316.1,
+        "maximum": 739330
+      },
+      "source-zip-all/sparse_dense/sum": {
+        "count": 30,
+        "minimum": 405520,
+        "median": 593370,
+        "p10": 409308.0,
+        "p90": 713708.0,
+        "maximum": 722430
+      },
+      "source-zip-all/sparse_dense/zip": {
+        "count": 30,
+        "minimum": 1799539,
+        "median": 1821190,
+        "p10": 1804822.0,
+        "p90": 2771513.0,
+        "maximum": 2797229
+      },
+      "source-zip-all/sparse_dense/zip_with": {
+        "count": 30,
+        "minimum": 400890,
+        "median": 542790,
+        "p10": 404120.0,
+        "p90": 721150.0,
+        "maximum": 723080
+      },
+      "source-zip-all/sparse_sparse/native": {
+        "count": 30,
+        "minimum": 1097780,
+        "median": 1101629,
+        "p10": 1098490.0,
+        "p90": 1123255.0,
+        "maximum": 1202170
+      },
+      "source-zip-all/sparse_sparse/pulls": {
+        "count": 30,
+        "minimum": 751840,
+        "median": 765119,
+        "p10": 759003.0,
+        "p90": 922240.0,
+        "maximum": 1023341
+      },
+      "source-zip-all/sparse_sparse/sum": {
+        "count": 30,
+        "minimum": 754840,
+        "median": 767440,
+        "p10": 760828.0,
+        "p90": 899237.0,
+        "maximum": 985000
+      },
+      "source-zip-all/sparse_sparse/zip": {
+        "count": 30,
+        "minimum": 3508010,
+        "median": 3535870,
+        "p10": 3513155.0,
+        "p90": 3607719.0000000005,
+        "maximum": 3857620
+      },
+      "source-zip-all/sparse_sparse/zip_with": {
+        "count": 30,
+        "minimum": 754120,
+        "median": 765459,
+        "p10": 758300.0,
+        "p90": 864600.0000000001,
+        "maximum": 1069340
+      },
+      "source-zip-lists_captured/lists_captured/native": {
+        "count": 30,
+        "minimum": 906499,
+        "median": 945370,
+        "p10": 916999.0,
+        "p90": 1070486.0000000002,
+        "maximum": 1290350
+      },
+      "source-zip-lists_captured/lists_captured/pulls": {
+        "count": 30,
+        "minimum": 896790,
+        "median": 913121,
+        "p10": 901321.0,
+        "p90": 965267.0000000001,
+        "maximum": 1067480
+      },
+      "source-zip-lists_captured/lists_captured/sum": {
+        "count": 30,
+        "minimum": 959561,
+        "median": 990740,
+        "p10": 965104.9,
+        "p90": 1192110.0,
+        "maximum": 1255910
+      },
+      "source-zip-lists_captured/lists_captured/zip": {
+        "count": 30,
+        "minimum": 1628630,
+        "median": 1689340,
+        "p10": 1674509.0,
+        "p90": 1712644.0,
+        "maximum": 1823049
+      },
+      "source-zip-lists_captured/lists_captured/zip_with": {
+        "count": 30,
+        "minimum": 901810,
+        "median": 919340,
+        "p10": 908365.0,
+        "p90": 949279.0,
+        "maximum": 1009160
+      }
+    },
+    "process_median_ns": {
+      "package-fusion-all/array_find/library": {
+        "count": 3,
+        "minimum": 318390,
+        "median": 321770,
+        "p10": 319066.0,
+        "p90": 335338.0,
+        "maximum": 338730
+      },
+      "package-fusion-all/array_find/native": {
+        "count": 3,
+        "minimum": 237500,
+        "median": 240479,
+        "p10": 238095.8,
+        "p90": 253159.8,
+        "maximum": 256330
+      },
+      "package-fusion-all/array_map/library": {
+        "count": 3,
+        "minimum": 907150,
+        "median": 909370,
+        "p10": 907594.0,
+        "p90": 920618.0,
+        "maximum": 923430
+      },
+      "package-fusion-all/array_map/native": {
+        "count": 3,
+        "minimum": 780680,
+        "median": 781580,
+        "p10": 780860.0,
+        "p90": 784476.0,
+        "maximum": 785200
+      },
+      "package-fusion-all/array_sum_by/library": {
+        "count": 3,
+        "minimum": 814760,
+        "median": 815140,
+        "p10": 814836.0,
+        "p90": 815364.0,
+        "maximum": 815420
+      },
+      "package-fusion-all/array_sum_by/native": {
+        "count": 3,
+        "minimum": 781710,
+        "median": 783230,
+        "p10": 782014.0,
+        "p90": 783854.0,
+        "maximum": 784010
+      },
+      "package-fusion-all/dense_filter_map_sum/library": {
+        "count": 3,
+        "minimum": 736730,
+        "median": 738210,
+        "p10": 737026.0,
+        "p90": 739762.0,
+        "maximum": 740150
+      },
+      "package-fusion-all/dense_filter_map_sum/native": {
+        "count": 3,
+        "minimum": 651460,
+        "median": 657360,
+        "p10": 652640.0,
+        "p90": 658200.0,
+        "maximum": 658410
+      },
+      "package-fusion-all/filter_map_sum/library": {
+        "count": 3,
+        "minimum": 878230,
+        "median": 878981,
+        "p10": 878380.2,
+        "p90": 879004.2,
+        "maximum": 879010
+      },
+      "package-fusion-all/filter_map_sum/native": {
+        "count": 3,
+        "minimum": 653500,
+        "median": 655020,
+        "p10": 653804.0,
+        "p90": 656148.0,
+        "maximum": 656430
+      },
+      "package-fusion-all/filtered_zip_sum/library": {
+        "count": 3,
+        "minimum": 408470,
+        "median": 409160,
+        "p10": 408608.0,
+        "p90": 437808.0,
+        "maximum": 444970
+      },
+      "package-fusion-all/filtered_zip_sum/native": {
+        "count": 3,
+        "minimum": 442760,
+        "median": 496960,
+        "p10": 453600.0,
+        "p90": 548488.0,
+        "maximum": 561370
+      },
+      "package-fusion-all/flat_map_sum/library": {
+        "count": 3,
+        "minimum": 1756770,
+        "median": 1900319,
+        "p10": 1785479.8,
+        "p90": 1900839.8,
+        "maximum": 1900970
+      },
+      "package-fusion-all/flat_map_sum/native": {
+        "count": 3,
+        "minimum": 1477890,
+        "median": 1481299,
+        "p10": 1478571.8,
+        "p90": 1481851.0,
+        "maximum": 1481989
+      },
+      "package-fusion-all/list_map/library": {
+        "count": 3,
+        "minimum": 465220,
+        "median": 465629,
+        "p10": 465301.8,
+        "p90": 465917.8,
+        "maximum": 465990
+      },
+      "package-fusion-all/list_map/native": {
+        "count": 3,
+        "minimum": 342380,
+        "median": 343781,
+        "p10": 342660.2,
+        "p90": 343804.2,
+        "maximum": 343810
+      },
+      "package-fusion-all/map_collect/library": {
+        "count": 3,
+        "minimum": 250230,
+        "median": 252250,
+        "p10": 250634.0,
+        "p90": 253818.0,
+        "maximum": 254210
+      },
+      "package-fusion-all/map_collect/native": {
+        "count": 3,
+        "minimum": 215180,
+        "median": 219181,
+        "p10": 215980.2,
+        "p90": 221452.2,
+        "maximum": 222020
+      },
+      "package-fusion-all/map_find/library": {
+        "count": 3,
+        "minimum": 30,
+        "median": 30,
+        "p10": 30.0,
+        "p90": 30.0,
+        "maximum": 30
+      },
+      "package-fusion-all/map_find/native": {
+        "count": 3,
+        "minimum": 122270,
+        "median": 122270,
+        "p10": 122270.0,
+        "p90": 122286.0,
+        "maximum": 122290
+      },
+      "package-fusion-all/map_sum/library": {
+        "count": 3,
+        "minimum": 327120,
+        "median": 335330,
+        "p10": 328762.0,
+        "p90": 353250.8,
+        "maximum": 357731
+      },
+      "package-fusion-all/map_sum/native": {
+        "count": 3,
+        "minimum": 326550,
+        "median": 327970,
+        "p10": 326834.0,
+        "p90": 345250.0,
+        "maximum": 349570
+      },
+      "package-fusion-all/sparse_filter_map_sum/library": {
+        "count": 3,
+        "minimum": 651850,
+        "median": 654420,
+        "p10": 652364.0,
+        "p90": 654787.2,
+        "maximum": 654879
+      },
+      "package-fusion-all/sparse_filter_map_sum/native": {
+        "count": 3,
+        "minimum": 488310,
+        "median": 488569,
+        "p10": 488361.8,
+        "p90": 488881.8,
+        "maximum": 488960
+      },
+      "package-fusion-all/sum_by/library": {
+        "count": 3,
+        "minimum": 326811,
+        "median": 327991,
+        "p10": 327047.0,
+        "p90": 344222.2,
+        "maximum": 348280
+      },
+      "package-fusion-all/sum_by/native": {
+        "count": 3,
+        "minimum": 326611,
+        "median": 330719,
+        "p10": 327432.6,
+        "p90": 348199.8,
+        "maximum": 352570
+      },
+      "package-fusion-all/two_filters_map_sum/library": {
+        "count": 3,
+        "minimum": 895940,
+        "median": 895980,
+        "p10": 895948.0,
+        "p90": 896628.0,
+        "maximum": 896790
+      },
+      "package-fusion-all/two_filters_map_sum/native": {
+        "count": 3,
+        "minimum": 811420,
+        "median": 812150,
+        "p10": 811566.0,
+        "p90": 814678.8,
+        "maximum": 815311
+      },
+      "package-fusion-filtered_zip_sum/filtered_zip_sum/library": {
+        "count": 3,
+        "minimum": 720761,
+        "median": 721620,
+        "p10": 720932.8,
+        "p90": 735028.0,
+        "maximum": 738380
+      },
+      "package-fusion-filtered_zip_sum/filtered_zip_sum/native": {
+        "count": 3,
+        "minimum": 733050,
+        "median": 737030,
+        "p10": 733846.0,
+        "p90": 746038.0,
+        "maximum": 748290
+      },
+      "package-fusion-map_collect/map_collect/library": {
+        "count": 3,
+        "minimum": 255420,
+        "median": 265090,
+        "p10": 257354.0,
+        "p90": 283770.0,
+        "maximum": 288440
+      },
+      "package-fusion-map_collect/map_collect/native": {
+        "count": 3,
+        "minimum": 215219,
+        "median": 224861,
+        "p10": 217147.4,
+        "p90": 236940.2,
+        "maximum": 239960
+      },
+      "package-projection-all/indexed_dense/library": {
+        "count": 3,
+        "minimum": 1412460,
+        "median": 1416030,
+        "p10": 1413174.0,
+        "p90": 1422886.0,
+        "maximum": 1424600
+      },
+      "package-projection-all/indexed_dense/native": {
+        "count": 3,
+        "minimum": 651240,
+        "median": 653850,
+        "p10": 651762.0,
+        "p90": 654850.0,
+        "maximum": 655100
+      },
+      "package-projection-all/indexed_even/library": {
+        "count": 3,
+        "minimum": 977970,
+        "median": 979660,
+        "p10": 978308.0,
+        "p90": 980188.0,
+        "maximum": 980320
+      },
+      "package-projection-all/indexed_even/native": {
+        "count": 3,
+        "minimum": 651830,
+        "median": 652380,
+        "p10": 651940.0,
+        "p90": 654804.0,
+        "maximum": 655410
+      },
+      "package-projection-all/indexed_sparse/library": {
+        "count": 3,
+        "minimum": 411061,
+        "median": 413661,
+        "p10": 411581.0,
+        "p90": 414459.4,
+        "maximum": 414659
+      },
+      "package-projection-all/indexed_sparse/native": {
+        "count": 3,
+        "minimum": 816230,
+        "median": 817149,
+        "p10": 816413.8,
+        "p90": 817277.8,
+        "maximum": 817310
+      },
+      "package-projection-all/map_dense/library": {
+        "count": 3,
+        "minimum": 904299,
+        "median": 919040,
+        "p10": 907247.2,
+        "p90": 925440.8,
+        "maximum": 927041
+      },
+      "package-projection-all/map_dense/native": {
+        "count": 3,
+        "minimum": 487890,
+        "median": 505061,
+        "p10": 491324.2,
+        "p90": 505771.4,
+        "maximum": 505949
+      },
+      "package-projection-all/map_even/library": {
+        "count": 3,
+        "minimum": 699350,
+        "median": 700771,
+        "p10": 699634.2,
+        "p90": 702929.4,
+        "maximum": 703469
+      },
+      "package-projection-all/map_even/native": {
+        "count": 3,
+        "minimum": 651360,
+        "median": 654870,
+        "p10": 652062.0,
+        "p90": 655086.0,
+        "maximum": 655140
+      },
+      "package-projection-all/map_sparse/library": {
+        "count": 3,
+        "minimum": 721450,
+        "median": 723000,
+        "p10": 721760.0,
+        "p90": 725264.0,
+        "maximum": 725830
+      },
+      "package-projection-all/map_sparse/native": {
+        "count": 3,
+        "minimum": 654330,
+        "median": 655560,
+        "p10": 654576.0,
+        "p90": 655888.0,
+        "maximum": 655970
+      },
+      "package-projection-map_dense/map_dense/library": {
+        "count": 3,
+        "minimum": 912070,
+        "median": 914630,
+        "p10": 912582.0,
+        "p90": 1758590.8,
+        "maximum": 1969581
+      },
+      "package-projection-map_dense/map_dense/native": {
+        "count": 3,
+        "minimum": 487070,
+        "median": 488240,
+        "p10": 487304.0,
+        "p90": 794504.0,
+        "maximum": 871070
+      },
+      "package-properties-all/count_1/indexed": {
+        "count": 3,
+        "minimum": 470,
+        "median": 680,
+        "p10": 512.0,
+        "p90": 848.0,
+        "maximum": 890
+      },
+      "package-properties-all/count_1/native": {
+        "count": 3,
+        "minimum": 551760,
+        "median": 562949,
+        "p10": 553997.8,
+        "p90": 566637.8,
+        "maximum": 567560
+      },
+      "package-properties-all/count_1/plain": {
+        "count": 3,
+        "minimum": 560900,
+        "median": 563400,
+        "p10": 561400.0,
+        "p90": 578088.0,
+        "maximum": 581760
+      },
+      "package-properties-all/count_32/indexed": {
+        "count": 3,
+        "minimum": 15450,
+        "median": 18940,
+        "p10": 16148.0,
+        "p90": 21724.0,
+        "maximum": 22420
+      },
+      "package-properties-all/count_32/native": {
+        "count": 3,
+        "minimum": 17204709,
+        "median": 17249810,
+        "p10": 17213729.2,
+        "p90": 17250673.2,
+        "maximum": 17250889
+      },
+      "package-properties-all/count_32/plain": {
+        "count": 3,
+        "minimum": 17178990,
+        "median": 17226269,
+        "p10": 17188445.8,
+        "p90": 17238557.0,
+        "maximum": 17241629
+      },
+      "package-properties-count_32/count_32/indexed": {
+        "count": 3,
+        "minimum": 15290,
+        "median": 24830,
+        "p10": 17198.0,
+        "p90": 25062.0,
+        "maximum": 25120
+      },
+      "package-properties-count_32/count_32/native": {
+        "count": 3,
+        "minimum": 21221249,
+        "median": 21254589,
+        "p10": 21227917.0,
+        "p90": 21386765.0,
+        "maximum": 21419809
+      },
+      "package-properties-count_32/count_32/plain": {
+        "count": 3,
+        "minimum": 17236529,
+        "median": 17300319,
+        "p10": 17249287.0,
+        "p90": 17309023.0,
+        "maximum": 17311199
+      },
+      "package-remaining-all/exact/library": {
+        "count": 3,
+        "minimum": 1329140,
+        "median": 1340040,
+        "p10": 1331320.0,
+        "p90": 1344224.0,
+        "maximum": 1345270
+      },
+      "package-remaining-all/exact/native": {
+        "count": 3,
+        "minimum": 1257440,
+        "median": 1265510,
+        "p10": 1259054.0,
+        "p90": 1267878.0,
+        "maximum": 1268470
+      },
+      "package-remaining-all/unknown/library": {
+        "count": 3,
+        "minimum": 5231990,
+        "median": 5327809,
+        "p10": 5251153.8,
+        "p90": 5625057.8,
+        "maximum": 5699370
+      },
+      "package-remaining-all/unknown/native": {
+        "count": 3,
+        "minimum": 1320360,
+        "median": 1356100,
+        "p10": 1327508.0,
+        "p90": 1364147.2,
+        "maximum": 1366159
+      },
+      "package-remaining-exact/exact/library": {
+        "count": 3,
+        "minimum": 1325800,
+        "median": 1340430,
+        "p10": 1328726.0,
+        "p90": 1351630.0,
+        "maximum": 1354430
+      },
+      "package-remaining-exact/exact/native": {
+        "count": 3,
+        "minimum": 1257620,
+        "median": 1262319,
+        "p10": 1258559.8,
+        "p90": 1267991.8,
+        "maximum": 1269410
+      },
+      "package-stateful-all/drop_pulls/library": {
+        "count": 3,
+        "minimum": 926480,
+        "median": 928060,
+        "p10": 926796.0,
+        "p90": 932164.0,
+        "maximum": 933190
+      },
+      "package-stateful-all/drop_pulls/native": {
+        "count": 3,
+        "minimum": 1303360,
+        "median": 1304650,
+        "p10": 1303618.0,
+        "p90": 1310018.0,
+        "maximum": 1311360
+      },
+      "package-stateful-all/drop_while/library": {
+        "count": 3,
+        "minimum": 629620,
+        "median": 637110,
+        "p10": 631118.0,
+        "p90": 644630.0,
+        "maximum": 646510
+      },
+      "package-stateful-all/drop_while/native": {
+        "count": 3,
+        "minimum": 1303580,
+        "median": 1306100,
+        "p10": 1304084.0,
+        "p90": 1311292.0,
+        "maximum": 1312590
+      },
+      "package-stateful-all/output_each/library": {
+        "count": 3,
+        "minimum": 848660,
+        "median": 851860,
+        "p10": 849300.0,
+        "p90": 859948.0,
+        "maximum": 861970
+      },
+      "package-stateful-all/output_each/native": {
+        "count": 3,
+        "minimum": 760970,
+        "median": 765260,
+        "p10": 761828.0,
+        "p90": 771940.0,
+        "maximum": 773610
+      },
+      "package-stateful-all/output_free/library": {
+        "count": 3,
+        "minimum": 816300,
+        "median": 818831,
+        "p10": 816806.2,
+        "p90": 821222.2,
+        "maximum": 821820
+      },
+      "package-stateful-all/output_free/native": {
+        "count": 3,
+        "minimum": 762350,
+        "median": 762789,
+        "p10": 762437.8,
+        "p90": 766365.8,
+        "maximum": 767260
+      },
+      "package-stateful-all/output_pulls/library": {
+        "count": 3,
+        "minimum": 970510,
+        "median": 973570,
+        "p10": 971122.0,
+        "p90": 978330.0,
+        "maximum": 979520
+      },
+      "package-stateful-all/output_pulls/native": {
+        "count": 3,
+        "minimum": 763309,
+        "median": 763910,
+        "p10": 763429.2,
+        "p90": 763934.0,
+        "maximum": 763940
+      },
+      "package-stateful-all/output_search/library": {
+        "count": 3,
+        "minimum": 970960,
+        "median": 975670,
+        "p10": 971902.0,
+        "p90": 977094.0,
+        "maximum": 977450
+      },
+      "package-stateful-all/output_search/native": {
+        "count": 3,
+        "minimum": 1129340,
+        "median": 1134020,
+        "p10": 1130276.0,
+        "p90": 1138268.0,
+        "maximum": 1139330
+      },
+      "package-stateful-all/scan_left/library": {
+        "count": 3,
+        "minimum": 651230,
+        "median": 651750,
+        "p10": 651334.0,
+        "p90": 652470.0,
+        "maximum": 652650
+      },
+      "package-stateful-all/scan_left/native": {
+        "count": 3,
+        "minimum": 637200,
+        "median": 640229,
+        "p10": 637805.8,
+        "p90": 647893.8,
+        "maximum": 649810
+      },
+      "package-stateful-all/scan_map/library": {
+        "count": 3,
+        "minimum": 811820,
+        "median": 815440,
+        "p10": 812544.0,
+        "p90": 816800.0,
+        "maximum": 817140
+      },
+      "package-stateful-all/scan_map/native": {
+        "count": 3,
+        "minimum": 759640,
+        "median": 762419,
+        "p10": 760195.8,
+        "p90": 762531.8,
+        "maximum": 762560
+      },
+      "package-stateful-all/shifted_output_pulls/library": {
+        "count": 3,
+        "minimum": 1070990,
+        "median": 1074129,
+        "p10": 1071617.8,
+        "p90": 1086473.8,
+        "maximum": 1089560
+      },
+      "package-stateful-all/shifted_output_pulls/native": {
+        "count": 3,
+        "minimum": 838620,
+        "median": 842460,
+        "p10": 839388.0,
+        "p90": 851156.0,
+        "maximum": 853330
+      },
+      "package-stateful-all/shifted_snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 744320,
+        "median": 847150,
+        "p10": 764886.0,
+        "p90": 847262.0,
+        "maximum": 847290
+      },
+      "package-stateful-all/shifted_snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 648230,
+        "median": 650269,
+        "p10": 648637.8,
+        "p90": 653981.8,
+        "maximum": 654910
+      },
+      "package-stateful-all/snapshot_each/library": {
+        "count": 3,
+        "minimum": 635350,
+        "median": 640040,
+        "p10": 636288.0,
+        "p90": 644264.0,
+        "maximum": 645320
+      },
+      "package-stateful-all/snapshot_each/native": {
+        "count": 3,
+        "minimum": 630819,
+        "median": 651090,
+        "p10": 634873.2,
+        "p90": 652122.0,
+        "maximum": 652380
+      },
+      "package-stateful-all/snapshot_first/library": {
+        "count": 3,
+        "minimum": 641910,
+        "median": 653910,
+        "p10": 644310.0,
+        "p90": 653998.0,
+        "maximum": 654020
+      },
+      "package-stateful-all/snapshot_first/native": {
+        "count": 3,
+        "minimum": 637640,
+        "median": 648140,
+        "p10": 639740.0,
+        "p90": 654043.2,
+        "maximum": 655519
+      },
+      "package-stateful-all/snapshot_free/library": {
+        "count": 3,
+        "minimum": 613220,
+        "median": 648400,
+        "p10": 620256.0,
+        "p90": 649064.0,
+        "maximum": 649230
+      },
+      "package-stateful-all/snapshot_free/native": {
+        "count": 3,
+        "minimum": 644590,
+        "median": 648140,
+        "p10": 645300.0,
+        "p90": 649012.0,
+        "maximum": 649230
+      },
+      "package-stateful-all/snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 723680,
+        "median": 757260,
+        "p10": 730396.0,
+        "p90": 873428.0,
+        "maximum": 902470
+      },
+      "package-stateful-all/snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 619090,
+        "median": 649510,
+        "p10": 625174.0,
+        "p90": 654262.0,
+        "maximum": 655450
+      },
+      "package-stateful-all/sparse_pulls/library": {
+        "count": 3,
+        "minimum": 568070,
+        "median": 569750,
+        "p10": 568406.0,
+        "p90": 575190.0,
+        "maximum": 576550
+      },
+      "package-stateful-all/sparse_pulls/native": {
+        "count": 3,
+        "minimum": 784000,
+        "median": 785940,
+        "p10": 784388.0,
+        "p90": 796348.0,
+        "maximum": 798950
+      },
+      "package-stateful-all/sparse_search/library": {
+        "count": 3,
+        "minimum": 564591,
+        "median": 576630,
+        "p10": 566998.8,
+        "p90": 584438.0,
+        "maximum": 586390
+      },
+      "package-stateful-all/sparse_search/native": {
+        "count": 3,
+        "minimum": 711340,
+        "median": 713400,
+        "p10": 711752.0,
+        "p90": 726824.0,
+        "maximum": 730180
+      },
+      "package-stateful-all/sparse_sum/library": {
+        "count": 3,
+        "minimum": 980520,
+        "median": 981960,
+        "p10": 980808.0,
+        "p90": 992400.0,
+        "maximum": 995010
+      },
+      "package-stateful-all/sparse_sum/native": {
+        "count": 3,
+        "minimum": 784821,
+        "median": 791550,
+        "p10": 786166.8,
+        "p90": 795062.0,
+        "maximum": 795940
+      },
+      "package-stateful-all/take_pulls/library": {
+        "count": 3,
+        "minimum": 345380,
+        "median": 348700,
+        "p10": 346044.0,
+        "p90": 348700.0,
+        "maximum": 348700
+      },
+      "package-stateful-all/take_pulls/native": {
+        "count": 3,
+        "minimum": 551960,
+        "median": 553179,
+        "p10": 552203.8,
+        "p90": 561363.8,
+        "maximum": 563410
+      },
+      "package-stateful-all/take_while/library": {
+        "count": 3,
+        "minimum": 311080,
+        "median": 318920,
+        "p10": 312648.0,
+        "p90": 319720.0,
+        "maximum": 319920
+      },
+      "package-stateful-all/take_while/native": {
+        "count": 3,
+        "minimum": 549011,
+        "median": 554099,
+        "p10": 550028.6,
+        "p90": 555843.8,
+        "maximum": 556280
+      },
+      "package-stateful-all/unfiltered_pulls/library": {
+        "count": 3,
+        "minimum": 654681,
+        "median": 656620,
+        "p10": 655068.8,
+        "p90": 659044.0,
+        "maximum": 659650
+      },
+      "package-stateful-all/unfiltered_pulls/native": {
+        "count": 3,
+        "minimum": 651150,
+        "median": 655650,
+        "p10": 652050.0,
+        "p90": 658578.0,
+        "maximum": 659310
+      },
+      "package-stateful-all/window/library": {
+        "count": 3,
+        "minimum": 673930,
+        "median": 675730,
+        "p10": 674290.0,
+        "p90": 680394.0,
+        "maximum": 681560
+      },
+      "package-stateful-all/window/native": {
+        "count": 3,
+        "minimum": 963170,
+        "median": 968560,
+        "p10": 964248.0,
+        "p90": 972888.0,
+        "maximum": 973970
+      },
+      "package-stateful-snapshot_pulls/snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 947499,
+        "median": 955470,
+        "p10": 949093.2,
+        "p90": 1048110.0,
+        "maximum": 1071270
+      },
+      "package-stateful-snapshot_pulls/snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 655490,
+        "median": 656270,
+        "p10": 655646.0,
+        "p90": 664886.0,
+        "maximum": 667040
+      },
+      "package-zip-all/always/native": {
+        "count": 3,
+        "minimum": 650440,
+        "median": 655280,
+        "p10": 651408.0,
+        "p90": 658088.0,
+        "maximum": 658790
+      },
+      "package-zip-all/always/pulls": {
+        "count": 3,
+        "minimum": 977419,
+        "median": 983420,
+        "p10": 978619.2,
+        "p90": 985212.0,
+        "maximum": 985660
+      },
+      "package-zip-all/always/sum": {
+        "count": 3,
+        "minimum": 977540,
+        "median": 980169,
+        "p10": 978065.8,
+        "p90": 985017.8,
+        "maximum": 986230
+      },
+      "package-zip-all/always/zip": {
+        "count": 3,
+        "minimum": 8829850,
+        "median": 8857790,
+        "p10": 8835438.0,
+        "p90": 8884710.0,
+        "maximum": 8891440
+      },
+      "package-zip-all/always/zip_with": {
+        "count": 3,
+        "minimum": 978670,
+        "median": 984420,
+        "p10": 979820.0,
+        "p90": 988036.0,
+        "maximum": 988940
+      },
+      "package-zip-all/captured/native": {
+        "count": 3,
+        "minimum": 419640,
+        "median": 424610,
+        "p10": 420634.0,
+        "p90": 426850.0,
+        "maximum": 427410
+      },
+      "package-zip-all/captured/pulls": {
+        "count": 3,
+        "minimum": 414030,
+        "median": 414930,
+        "p10": 414210.0,
+        "p90": 418746.0,
+        "maximum": 419700
+      },
+      "package-zip-all/captured/sum": {
+        "count": 3,
+        "minimum": 412160,
+        "median": 412400,
+        "p10": 412208.0,
+        "p90": 415320.0,
+        "maximum": 416050
+      },
+      "package-zip-all/captured/zip": {
+        "count": 3,
+        "minimum": 423990,
+        "median": 430260,
+        "p10": 425244.0,
+        "p90": 446196.0,
+        "maximum": 450180
+      },
+      "package-zip-all/captured/zip_with": {
+        "count": 3,
+        "minimum": 407570,
+        "median": 417039,
+        "p10": 409463.8,
+        "p90": 419431.8,
+        "maximum": 420030
+      },
+      "package-zip-all/dense_dense/native": {
+        "count": 3,
+        "minimum": 1657600,
+        "median": 1662650,
+        "p10": 1658610.0,
+        "p90": 1667298.0,
+        "maximum": 1668460
+      },
+      "package-zip-all/dense_dense/pulls": {
+        "count": 3,
+        "minimum": 1617500,
+        "median": 1617940,
+        "p10": 1617588.0,
+        "p90": 1618220.0,
+        "maximum": 1618290
+      },
+      "package-zip-all/dense_dense/sum": {
+        "count": 3,
+        "minimum": 1607390,
+        "median": 1608250,
+        "p10": 1607562.0,
+        "p90": 1614018.0,
+        "maximum": 1615460
+      },
+      "package-zip-all/dense_dense/zip": {
+        "count": 3,
+        "minimum": 8286760,
+        "median": 8297960,
+        "p10": 8289000.0,
+        "p90": 8340320.0,
+        "maximum": 8350910
+      },
+      "package-zip-all/dense_dense/zip_with": {
+        "count": 3,
+        "minimum": 1609090,
+        "median": 1613019,
+        "p10": 1609875.8,
+        "p90": 1615332.6,
+        "maximum": 1615911
+      },
+      "package-zip-all/dense_sparse/native": {
+        "count": 3,
+        "minimum": 409040,
+        "median": 412250,
+        "p10": 409682.0,
+        "p90": 412490.0,
+        "maximum": 412550
+      },
+      "package-zip-all/dense_sparse/pulls": {
+        "count": 3,
+        "minimum": 409290,
+        "median": 410450,
+        "p10": 409522.0,
+        "p90": 414386.0,
+        "maximum": 415370
+      },
+      "package-zip-all/dense_sparse/sum": {
+        "count": 3,
+        "minimum": 411760,
+        "median": 412820,
+        "p10": 411972.0,
+        "p90": 413612.0,
+        "maximum": 413810
+      },
+      "package-zip-all/dense_sparse/zip": {
+        "count": 3,
+        "minimum": 1813759,
+        "median": 1824690,
+        "p10": 1815945.2,
+        "p90": 1836466.0,
+        "maximum": 1839410
+      },
+      "package-zip-all/dense_sparse/zip_with": {
+        "count": 3,
+        "minimum": 409370,
+        "median": 413230,
+        "p10": 410142.0,
+        "p90": 416070.0,
+        "maximum": 416780
+      },
+      "package-zip-all/half_half/native": {
+        "count": 3,
+        "minimum": 1416910,
+        "median": 1419059,
+        "p10": 1417339.8,
+        "p90": 1420091.8,
+        "maximum": 1420350
+      },
+      "package-zip-all/half_half/pulls": {
+        "count": 3,
+        "minimum": 1336350,
+        "median": 1341270,
+        "p10": 1337334.0,
+        "p90": 1342062.0,
+        "maximum": 1342260
+      },
+      "package-zip-all/half_half/sum": {
+        "count": 3,
+        "minimum": 1285270,
+        "median": 1297260,
+        "p10": 1287668.0,
+        "p90": 1299868.0,
+        "maximum": 1300520
+      },
+      "package-zip-all/half_half/zip": {
+        "count": 3,
+        "minimum": 6876360,
+        "median": 6898690,
+        "p10": 6880826.0,
+        "p90": 6907690.0,
+        "maximum": 6909940
+      },
+      "package-zip-all/half_half/zip_with": {
+        "count": 3,
+        "minimum": 1289140,
+        "median": 1292889,
+        "p10": 1289889.8,
+        "p90": 1310281.8,
+        "maximum": 1314630
+      },
+      "package-zip-all/left_only/native": {
+        "count": 3,
+        "minimum": 734630,
+        "median": 737690,
+        "p10": 735242.0,
+        "p90": 769746.0,
+        "maximum": 777760
+      },
+      "package-zip-all/left_only/pulls": {
+        "count": 3,
+        "minimum": 711370,
+        "median": 712240,
+        "p10": 711544.0,
+        "p90": 717920.0,
+        "maximum": 719340
+      },
+      "package-zip-all/left_only/sum": {
+        "count": 3,
+        "minimum": 395310,
+        "median": 397590,
+        "p10": 395766.0,
+        "p90": 401678.0,
+        "maximum": 402700
+      },
+      "package-zip-all/left_only/zip": {
+        "count": 3,
+        "minimum": 408620,
+        "median": 409980,
+        "p10": 408892.0,
+        "p90": 418540.0,
+        "maximum": 420680
+      },
+      "package-zip-all/left_only/zip_with": {
+        "count": 3,
+        "minimum": 397610,
+        "median": 400160,
+        "p10": 398120.0,
+        "p90": 406816.0,
+        "maximum": 408480
+      },
+      "package-zip-all/lists/native": {
+        "count": 3,
+        "minimum": 804960,
+        "median": 811690,
+        "p10": 806306.0,
+        "p90": 857346.8,
+        "maximum": 868761
+      },
+      "package-zip-all/lists/pulls": {
+        "count": 3,
+        "minimum": 621100,
+        "median": 628870,
+        "p10": 622654.0,
+        "p90": 633470.8,
+        "maximum": 634621
+      },
+      "package-zip-all/lists/sum": {
+        "count": 3,
+        "minimum": 631310,
+        "median": 632780,
+        "p10": 631604.0,
+        "p90": 634723.2,
+        "maximum": 635209
+      },
+      "package-zip-all/lists/zip": {
+        "count": 3,
+        "minimum": 2032010,
+        "median": 2506839,
+        "p10": 2126975.8,
+        "p90": 3024447.8,
+        "maximum": 3153850
+      },
+      "package-zip-all/lists/zip_with": {
+        "count": 3,
+        "minimum": 620990,
+        "median": 630060,
+        "p10": 622804.0,
+        "p90": 632611.2,
+        "maximum": 633249
+      },
+      "package-zip-all/lists_captured/native": {
+        "count": 3,
+        "minimum": 932330,
+        "median": 934810,
+        "p10": 932826.0,
+        "p90": 944354.0,
+        "maximum": 946740
+      },
+      "package-zip-all/lists_captured/pulls": {
+        "count": 3,
+        "minimum": 861060,
+        "median": 861640,
+        "p10": 861176.0,
+        "p90": 864416.0,
+        "maximum": 865110
+      },
+      "package-zip-all/lists_captured/sum": {
+        "count": 3,
+        "minimum": 962720,
+        "median": 965180,
+        "p10": 963212.0,
+        "p90": 968603.2,
+        "maximum": 969459
+      },
+      "package-zip-all/lists_captured/zip": {
+        "count": 3,
+        "minimum": 1686050,
+        "median": 1689890,
+        "p10": 1686818.0,
+        "p90": 1691594.0,
+        "maximum": 1692020
+      },
+      "package-zip-all/lists_captured/zip_with": {
+        "count": 3,
+        "minimum": 964890,
+        "median": 965180,
+        "p10": 964948.0,
+        "p90": 966788.0,
+        "maximum": 967190
+      },
+      "package-zip-all/lists_reversed/native": {
+        "count": 3,
+        "minimum": 1520339,
+        "median": 1528590,
+        "p10": 1521989.2,
+        "p90": 1534270.0,
+        "maximum": 1535690
+      },
+      "package-zip-all/lists_reversed/pulls": {
+        "count": 3,
+        "minimum": 625460,
+        "median": 639220,
+        "p10": 628212.0,
+        "p90": 640868.0,
+        "maximum": 641280
+      },
+      "package-zip-all/lists_reversed/sum": {
+        "count": 3,
+        "minimum": 756560,
+        "median": 757130,
+        "p10": 756674.0,
+        "p90": 759234.0,
+        "maximum": 759760
+      },
+      "package-zip-all/lists_reversed/zip": {
+        "count": 3,
+        "minimum": 1872199,
+        "median": 1876040,
+        "p10": 1872967.2,
+        "p90": 1878224.0,
+        "maximum": 1878770
+      },
+      "package-zip-all/lists_reversed/zip_with": {
+        "count": 3,
+        "minimum": 756290,
+        "median": 756820,
+        "p10": 756396.0,
+        "p90": 763172.0,
+        "maximum": 764760
+      },
+      "package-zip-all/plain/native": {
+        "count": 3,
+        "minimum": 654009,
+        "median": 655250,
+        "p10": 654257.2,
+        "p90": 657234.0,
+        "maximum": 657730
+      },
+      "package-zip-all/plain/pulls": {
+        "count": 3,
+        "minimum": 651000,
+        "median": 654150,
+        "p10": 651630.0,
+        "p90": 654886.0,
+        "maximum": 655070
+      },
+      "package-zip-all/plain/sum": {
+        "count": 3,
+        "minimum": 654230,
+        "median": 654960,
+        "p10": 654376.0,
+        "p90": 655000.0,
+        "maximum": 655010
+      },
+      "package-zip-all/plain/zip": {
+        "count": 3,
+        "minimum": 1304529,
+        "median": 1318889,
+        "p10": 1307401.0,
+        "p90": 1320585.0,
+        "maximum": 1321009
+      },
+      "package-zip-all/plain/zip_with": {
+        "count": 3,
+        "minimum": 650480,
+        "median": 654520,
+        "p10": 651288.0,
+        "p90": 656144.0,
+        "maximum": 656550
+      },
+      "package-zip-all/right_only/native": {
+        "count": 3,
+        "minimum": 403410,
+        "median": 404060,
+        "p10": 403540.0,
+        "p90": 404364.8,
+        "maximum": 404441
+      },
+      "package-zip-all/right_only/pulls": {
+        "count": 3,
+        "minimum": 399640,
+        "median": 400341,
+        "p10": 399780.2,
+        "p90": 400676.2,
+        "maximum": 400760
+      },
+      "package-zip-all/right_only/sum": {
+        "count": 3,
+        "minimum": 400920,
+        "median": 401110,
+        "p10": 400958.0,
+        "p90": 410006.0,
+        "maximum": 412230
+      },
+      "package-zip-all/right_only/zip": {
+        "count": 3,
+        "minimum": 725070,
+        "median": 725420,
+        "p10": 725140.0,
+        "p90": 731940.0,
+        "maximum": 733570
+      },
+      "package-zip-all/right_only/zip_with": {
+        "count": 3,
+        "minimum": 396210,
+        "median": 400000,
+        "p10": 396968.0,
+        "p90": 400992.0,
+        "maximum": 401240
+      },
+      "package-zip-all/scrambled/native": {
+        "count": 3,
+        "minimum": 900500,
+        "median": 901370,
+        "p10": 900674.0,
+        "p90": 902842.0,
+        "maximum": 903210
+      },
+      "package-zip-all/scrambled/pulls": {
+        "count": 3,
+        "minimum": 724459,
+        "median": 724751,
+        "p10": 724517.4,
+        "p90": 727710.2,
+        "maximum": 728450
+      },
+      "package-zip-all/scrambled/sum": {
+        "count": 3,
+        "minimum": 700670,
+        "median": 708430,
+        "p10": 702222.0,
+        "p90": 709486.0,
+        "maximum": 709750
+      },
+      "package-zip-all/scrambled/zip": {
+        "count": 3,
+        "minimum": 2155060,
+        "median": 2160600,
+        "p10": 2156168.0,
+        "p90": 3045352.0,
+        "maximum": 3266540
+      },
+      "package-zip-all/scrambled/zip_with": {
+        "count": 3,
+        "minimum": 699900,
+        "median": 707800,
+        "p10": 701480.0,
+        "p90": 713672.0,
+        "maximum": 715140
+      },
+      "package-zip-all/short_left/native": {
+        "count": 3,
+        "minimum": 153100,
+        "median": 153190,
+        "p10": 153118.0,
+        "p90": 171326.0,
+        "maximum": 175860
+      },
+      "package-zip-all/short_left/pulls": {
+        "count": 3,
+        "minimum": 151320,
+        "median": 151700,
+        "p10": 151396.0,
+        "p90": 169484.0,
+        "maximum": 173930
+      },
+      "package-zip-all/short_left/sum": {
+        "count": 3,
+        "minimum": 151350,
+        "median": 151770,
+        "p10": 151434.0,
+        "p90": 170122.0,
+        "maximum": 174710
+      },
+      "package-zip-all/short_left/zip": {
+        "count": 3,
+        "minimum": 681610,
+        "median": 1045660,
+        "p10": 754420.0,
+        "p90": 1046380.0,
+        "maximum": 1046560
+      },
+      "package-zip-all/short_left/zip_with": {
+        "count": 3,
+        "minimum": 151500,
+        "median": 151601,
+        "p10": 151520.2,
+        "p90": 170280.2,
+        "maximum": 174950
+      },
+      "package-zip-all/short_right/native": {
+        "count": 3,
+        "minimum": 51120,
+        "median": 51160,
+        "p10": 51128.0,
+        "p90": 57071.2,
+        "maximum": 58549
+      },
+      "package-zip-all/short_right/pulls": {
+        "count": 3,
+        "minimum": 50490,
+        "median": 50530,
+        "p10": 50498.0,
+        "p90": 56785.2,
+        "maximum": 58349
+      },
+      "package-zip-all/short_right/sum": {
+        "count": 3,
+        "minimum": 50550,
+        "median": 50720,
+        "p10": 50584.0,
+        "p90": 56768.8,
+        "maximum": 58281
+      },
+      "package-zip-all/short_right/zip": {
+        "count": 3,
+        "minimum": 227670,
+        "median": 349041,
+        "p10": 251944.2,
+        "p90": 350824.2,
+        "maximum": 351270
+      },
+      "package-zip-all/short_right/zip_with": {
+        "count": 3,
+        "minimum": 50640,
+        "median": 50660,
+        "p10": 50644.0,
+        "p90": 56100.0,
+        "maximum": 57460
+      },
+      "package-zip-all/sparse_dense/native": {
+        "count": 3,
+        "minimum": 743691,
+        "median": 744560,
+        "p10": 743864.8,
+        "p90": 746784.0,
+        "maximum": 747340
+      },
+      "package-zip-all/sparse_dense/pulls": {
+        "count": 3,
+        "minimum": 725350,
+        "median": 725720,
+        "p10": 725424.0,
+        "p90": 728176.0,
+        "maximum": 728790
+      },
+      "package-zip-all/sparse_dense/sum": {
+        "count": 3,
+        "minimum": 598820,
+        "median": 651359,
+        "p10": 609327.8,
+        "p90": 670959.8,
+        "maximum": 675860
+      },
+      "package-zip-all/sparse_dense/zip": {
+        "count": 3,
+        "minimum": 1807290,
+        "median": 2776660,
+        "p10": 2001164.0,
+        "p90": 2791171.2,
+        "maximum": 2794799
+      },
+      "package-zip-all/sparse_dense/zip_with": {
+        "count": 3,
+        "minimum": 490120,
+        "median": 611520,
+        "p10": 514400.0,
+        "p90": 693960.0,
+        "maximum": 714570
+      },
+      "package-zip-all/sparse_sparse/native": {
+        "count": 3,
+        "minimum": 1099680,
+        "median": 1107390,
+        "p10": 1101222.0,
+        "p90": 1108302.0,
+        "maximum": 1108530
+      },
+      "package-zip-all/sparse_sparse/pulls": {
+        "count": 3,
+        "minimum": 762620,
+        "median": 784700,
+        "p10": 767036.0,
+        "p90": 785523.2,
+        "maximum": 785729
+      },
+      "package-zip-all/sparse_sparse/sum": {
+        "count": 3,
+        "minimum": 770611,
+        "median": 772480,
+        "p10": 770984.8,
+        "p90": 790008.0,
+        "maximum": 794390
+      },
+      "package-zip-all/sparse_sparse/zip": {
+        "count": 3,
+        "minimum": 3545080,
+        "median": 3557300,
+        "p10": 3547524.0,
+        "p90": 4318540.0,
+        "maximum": 4508850
+      },
+      "package-zip-all/sparse_sparse/zip_with": {
+        "count": 3,
+        "minimum": 764710,
+        "median": 773380,
+        "p10": 766444.0,
+        "p90": 774404.0,
+        "maximum": 774660
+      },
+      "package-zip-lists_captured/lists_captured/native": {
+        "count": 3,
+        "minimum": 909010,
+        "median": 910810,
+        "p10": 909370.0,
+        "p90": 930530.8,
+        "maximum": 935461
+      },
+      "package-zip-lists_captured/lists_captured/pulls": {
+        "count": 3,
+        "minimum": 901710,
+        "median": 907759,
+        "p10": 902919.8,
+        "p90": 910935.8,
+        "maximum": 911730
+      },
+      "package-zip-lists_captured/lists_captured/sum": {
+        "count": 3,
+        "minimum": 963570,
+        "median": 967670,
+        "p10": 964390.0,
+        "p90": 970006.0,
+        "maximum": 970590
+      },
+      "package-zip-lists_captured/lists_captured/zip": {
+        "count": 3,
+        "minimum": 1687620,
+        "median": 1694249,
+        "p10": 1688945.8,
+        "p90": 1696569.8,
+        "maximum": 1697150
+      },
+      "package-zip-lists_captured/lists_captured/zip_with": {
+        "count": 3,
+        "minimum": 910110,
+        "median": 914100,
+        "p10": 910908.0,
+        "p90": 924812.0,
+        "maximum": 927490
+      },
+      "source-fusion-all/array_find/library": {
+        "count": 3,
+        "minimum": 318589,
+        "median": 322840,
+        "p10": 319439.2,
+        "p90": 350104.0,
+        "maximum": 356920
+      },
+      "source-fusion-all/array_find/native": {
+        "count": 3,
+        "minimum": 236740,
+        "median": 238789,
+        "p10": 237149.8,
+        "p90": 279309.8,
+        "maximum": 289440
+      },
+      "source-fusion-all/array_map/library": {
+        "count": 3,
+        "minimum": 910399,
+        "median": 950330,
+        "p10": 918385.2,
+        "p90": 1068522.0,
+        "maximum": 1098070
+      },
+      "source-fusion-all/array_map/native": {
+        "count": 3,
+        "minimum": 801810,
+        "median": 806900,
+        "p10": 802828.0,
+        "p90": 839404.0,
+        "maximum": 847530
+      },
+      "source-fusion-all/array_sum_by/library": {
+        "count": 3,
+        "minimum": 815820,
+        "median": 833530,
+        "p10": 819362.0,
+        "p90": 833586.0,
+        "maximum": 833600
+      },
+      "source-fusion-all/array_sum_by/native": {
+        "count": 3,
+        "minimum": 782590,
+        "median": 782640,
+        "p10": 782600.0,
+        "p90": 798168.0,
+        "maximum": 802050
+      },
+      "source-fusion-all/dense_filter_map_sum/library": {
+        "count": 3,
+        "minimum": 735450,
+        "median": 736780,
+        "p10": 735716.0,
+        "p90": 751236.0,
+        "maximum": 754850
+      },
+      "source-fusion-all/dense_filter_map_sum/native": {
+        "count": 3,
+        "minimum": 652200,
+        "median": 656030,
+        "p10": 652966.0,
+        "p90": 753606.0,
+        "maximum": 778000
+      },
+      "source-fusion-all/filter_map_sum/library": {
+        "count": 3,
+        "minimum": 883080,
+        "median": 883631,
+        "p10": 883190.2,
+        "p90": 892358.2,
+        "maximum": 894540
+      },
+      "source-fusion-all/filter_map_sum/native": {
+        "count": 3,
+        "minimum": 655050,
+        "median": 656919,
+        "p10": 655423.8,
+        "p90": 671047.8,
+        "maximum": 674580
+      },
+      "source-fusion-all/filtered_zip_sum/library": {
+        "count": 3,
+        "minimum": 406680,
+        "median": 407130,
+        "p10": 406770.0,
+        "p90": 431770.0,
+        "maximum": 437930
+      },
+      "source-fusion-all/filtered_zip_sum/native": {
+        "count": 3,
+        "minimum": 457890,
+        "median": 464940,
+        "p10": 459300.0,
+        "p90": 534412.0,
+        "maximum": 551780
+      },
+      "source-fusion-all/flat_map_sum/library": {
+        "count": 3,
+        "minimum": 1586930,
+        "median": 1786040,
+        "p10": 1626752.0,
+        "p90": 1795368.0,
+        "maximum": 1797700
+      },
+      "source-fusion-all/flat_map_sum/native": {
+        "count": 3,
+        "minimum": 1479729,
+        "median": 1480820,
+        "p10": 1479947.2,
+        "p90": 1496940.0,
+        "maximum": 1500970
+      },
+      "source-fusion-all/list_map/library": {
+        "count": 3,
+        "minimum": 465540,
+        "median": 467040,
+        "p10": 465840.0,
+        "p90": 467135.2,
+        "maximum": 467159
+      },
+      "source-fusion-all/list_map/native": {
+        "count": 3,
+        "minimum": 342760,
+        "median": 357969,
+        "p10": 345801.8,
+        "p90": 358497.8,
+        "maximum": 358630
+      },
+      "source-fusion-all/map_collect/library": {
+        "count": 3,
+        "minimum": 250320,
+        "median": 250440,
+        "p10": 250344.0,
+        "p90": 260912.0,
+        "maximum": 263530
+      },
+      "source-fusion-all/map_collect/native": {
+        "count": 3,
+        "minimum": 214491,
+        "median": 217459,
+        "p10": 215084.6,
+        "p90": 218379.8,
+        "maximum": 218610
+      },
+      "source-fusion-all/map_find/library": {
+        "count": 3,
+        "minimum": 29,
+        "median": 30,
+        "p10": 29.2,
+        "p90": 30.0,
+        "maximum": 30
+      },
+      "source-fusion-all/map_find/native": {
+        "count": 3,
+        "minimum": 122270,
+        "median": 122271,
+        "p10": 122270.2,
+        "p90": 122286.2,
+        "maximum": 122290
+      },
+      "source-fusion-all/map_sum/library": {
+        "count": 3,
+        "minimum": 326850,
+        "median": 391580,
+        "p10": 339796.0,
+        "p90": 392924.0,
+        "maximum": 393260
+      },
+      "source-fusion-all/map_sum/native": {
+        "count": 3,
+        "minimum": 325940,
+        "median": 377240,
+        "p10": 336200.0,
+        "p90": 382520.0,
+        "maximum": 383840
+      },
+      "source-fusion-all/sparse_filter_map_sum/library": {
+        "count": 3,
+        "minimum": 655561,
+        "median": 656460,
+        "p10": 655740.8,
+        "p90": 665292.0,
+        "maximum": 667500
+      },
+      "source-fusion-all/sparse_filter_map_sum/native": {
+        "count": 3,
+        "minimum": 487520,
+        "median": 490400,
+        "p10": 488096.0,
+        "p90": 495552.0,
+        "maximum": 496840
+      },
+      "source-fusion-all/sum_by/library": {
+        "count": 3,
+        "minimum": 326150,
+        "median": 380840,
+        "p10": 337088.0,
+        "p90": 535040.8,
+        "maximum": 573591
+      },
+      "source-fusion-all/sum_by/native": {
+        "count": 3,
+        "minimum": 333710,
+        "median": 376490,
+        "p10": 342266.0,
+        "p90": 529090.0,
+        "maximum": 567240
+      },
+      "source-fusion-all/two_filters_map_sum/library": {
+        "count": 3,
+        "minimum": 897690,
+        "median": 901390,
+        "p10": 898430.0,
+        "p90": 924558.0,
+        "maximum": 930350
+      },
+      "source-fusion-all/two_filters_map_sum/native": {
+        "count": 3,
+        "minimum": 810320,
+        "median": 810810,
+        "p10": 810418.0,
+        "p90": 828034.0,
+        "maximum": 832340
+      },
+      "source-fusion-filtered_zip_sum/filtered_zip_sum/library": {
+        "count": 3,
+        "minimum": 731740,
+        "median": 741640,
+        "p10": 733720.0,
+        "p90": 773544.0,
+        "maximum": 781520
+      },
+      "source-fusion-filtered_zip_sum/filtered_zip_sum/native": {
+        "count": 3,
+        "minimum": 730630,
+        "median": 747870,
+        "p10": 734078.0,
+        "p90": 771070.0,
+        "maximum": 776870
+      },
+      "source-fusion-map_collect/map_collect/library": {
+        "count": 3,
+        "minimum": 251571,
+        "median": 257149,
+        "p10": 252686.6,
+        "p90": 261965.0,
+        "maximum": 263169
+      },
+      "source-fusion-map_collect/map_collect/native": {
+        "count": 3,
+        "minimum": 208371,
+        "median": 219379,
+        "p10": 210572.6,
+        "p90": 223499.0,
+        "maximum": 224529
+      },
+      "source-projection-all/indexed_dense/library": {
+        "count": 3,
+        "minimum": 1410750,
+        "median": 1415670,
+        "p10": 1411734.0,
+        "p90": 1424918.0,
+        "maximum": 1427230
+      },
+      "source-projection-all/indexed_dense/native": {
+        "count": 3,
+        "minimum": 653630,
+        "median": 655300,
+        "p10": 653964.0,
+        "p90": 656012.0,
+        "maximum": 656190
+      },
+      "source-projection-all/indexed_even/library": {
+        "count": 3,
+        "minimum": 977730,
+        "median": 982300,
+        "p10": 978644.0,
+        "p90": 983820.0,
+        "maximum": 984200
+      },
+      "source-projection-all/indexed_even/native": {
+        "count": 3,
+        "minimum": 650780,
+        "median": 655080,
+        "p10": 651640.0,
+        "p90": 661512.0,
+        "maximum": 663120
+      },
+      "source-projection-all/indexed_sparse/library": {
+        "count": 3,
+        "minimum": 415600,
+        "median": 418441,
+        "p10": 416168.2,
+        "p90": 420032.2,
+        "maximum": 420430
+      },
+      "source-projection-all/indexed_sparse/native": {
+        "count": 3,
+        "minimum": 816240,
+        "median": 816550,
+        "p10": 816302.0,
+        "p90": 816878.0,
+        "maximum": 816960
+      },
+      "source-projection-all/map_dense/library": {
+        "count": 3,
+        "minimum": 898320,
+        "median": 903760,
+        "p10": 899408.0,
+        "p90": 920008.0,
+        "maximum": 924070
+      },
+      "source-projection-all/map_dense/native": {
+        "count": 3,
+        "minimum": 492830,
+        "median": 494630,
+        "p10": 493190.0,
+        "p90": 497997.2,
+        "maximum": 498839
+      },
+      "source-projection-all/map_even/library": {
+        "count": 3,
+        "minimum": 698761,
+        "median": 702450,
+        "p10": 699498.8,
+        "p90": 705058.8,
+        "maximum": 705711
+      },
+      "source-projection-all/map_even/native": {
+        "count": 3,
+        "minimum": 651450,
+        "median": 654650,
+        "p10": 652090.0,
+        "p90": 654978.0,
+        "maximum": 655060
+      },
+      "source-projection-all/map_sparse/library": {
+        "count": 3,
+        "minimum": 720850,
+        "median": 722889,
+        "p10": 721257.8,
+        "p90": 723041.8,
+        "maximum": 723080
+      },
+      "source-projection-all/map_sparse/native": {
+        "count": 3,
+        "minimum": 651430,
+        "median": 653550,
+        "p10": 651854.0,
+        "p90": 654686.0,
+        "maximum": 654970
+      },
+      "source-projection-map_dense/map_dense/library": {
+        "count": 3,
+        "minimum": 898560,
+        "median": 902280,
+        "p10": 899304.0,
+        "p90": 915584.0,
+        "maximum": 918910
+      },
+      "source-projection-map_dense/map_dense/native": {
+        "count": 3,
+        "minimum": 489070,
+        "median": 489499,
+        "p10": 489155.8,
+        "p90": 497604.6,
+        "maximum": 499631
+      },
+      "source-properties-all/count_1/indexed": {
+        "count": 3,
+        "minimum": 460,
+        "median": 650,
+        "p10": 498.0,
+        "p90": 682.0,
+        "maximum": 690
+      },
+      "source-properties-all/count_1/native": {
+        "count": 3,
+        "minimum": 566549,
+        "median": 586060,
+        "p10": 570451.2,
+        "p90": 593308.0,
+        "maximum": 595120
+      },
+      "source-properties-all/count_1/plain": {
+        "count": 3,
+        "minimum": 578421,
+        "median": 580770,
+        "p10": 578890.8,
+        "p90": 596930.0,
+        "maximum": 600970
+      },
+      "source-properties-all/count_32/indexed": {
+        "count": 3,
+        "minimum": 16820,
+        "median": 17290,
+        "p10": 16914.0,
+        "p90": 20066.0,
+        "maximum": 20760
+      },
+      "source-properties-all/count_32/native": {
+        "count": 3,
+        "minimum": 17326390,
+        "median": 17367549,
+        "p10": 17334621.8,
+        "p90": 17370469.8,
+        "maximum": 17371200
+      },
+      "source-properties-all/count_32/plain": {
+        "count": 3,
+        "minimum": 17209719,
+        "median": 17353840,
+        "p10": 17238543.2,
+        "p90": 17397367.2,
+        "maximum": 17408249
+      },
+      "source-properties-count_32/count_32/indexed": {
+        "count": 3,
+        "minimum": 16220,
+        "median": 19240,
+        "p10": 16824.0,
+        "p90": 24032.0,
+        "maximum": 25230
+      },
+      "source-properties-count_32/count_32/native": {
+        "count": 3,
+        "minimum": 21170430,
+        "median": 21413269,
+        "p10": 21218997.8,
+        "p90": 21700957.0,
+        "maximum": 21772879
+      },
+      "source-properties-count_32/count_32/plain": {
+        "count": 3,
+        "minimum": 17202149,
+        "median": 17338240,
+        "p10": 17229367.2,
+        "p90": 17599615.2,
+        "maximum": 17664959
+      },
+      "source-remaining-all/exact/library": {
+        "count": 3,
+        "minimum": 1333460,
+        "median": 1363890,
+        "p10": 1339546.0,
+        "p90": 1403770.0,
+        "maximum": 1413740
+      },
+      "source-remaining-all/exact/native": {
+        "count": 3,
+        "minimum": 1262030,
+        "median": 1281220,
+        "p10": 1265868.0,
+        "p90": 1319868.0,
+        "maximum": 1329530
+      },
+      "source-remaining-all/unknown/library": {
+        "count": 3,
+        "minimum": 5092150,
+        "median": 5311570,
+        "p10": 5136034.0,
+        "p90": 5586906.0,
+        "maximum": 5655740
+      },
+      "source-remaining-all/unknown/native": {
+        "count": 3,
+        "minimum": 1320609,
+        "median": 1346210,
+        "p10": 1325729.2,
+        "p90": 1369802.0,
+        "maximum": 1375700
+      },
+      "source-remaining-exact/exact/library": {
+        "count": 3,
+        "minimum": 1339970,
+        "median": 1352531,
+        "p10": 1342482.2,
+        "p90": 2419002.2,
+        "maximum": 2685620
+      },
+      "source-remaining-exact/exact/native": {
+        "count": 3,
+        "minimum": 1262540,
+        "median": 1273600,
+        "p10": 1264752.0,
+        "p90": 2160008.0,
+        "maximum": 2381610
+      },
+      "source-stateful-all/drop_pulls/library": {
+        "count": 3,
+        "minimum": 927370,
+        "median": 927650,
+        "p10": 927426.0,
+        "p90": 929026.0,
+        "maximum": 929370
+      },
+      "source-stateful-all/drop_pulls/native": {
+        "count": 3,
+        "minimum": 1302940,
+        "median": 1306011,
+        "p10": 1303554.2,
+        "p90": 1307538.2,
+        "maximum": 1307920
+      },
+      "source-stateful-all/drop_while/library": {
+        "count": 3,
+        "minimum": 632280,
+        "median": 647110,
+        "p10": 635246.0,
+        "p90": 697814.0,
+        "maximum": 710490
+      },
+      "source-stateful-all/drop_while/native": {
+        "count": 3,
+        "minimum": 1303530,
+        "median": 1310970,
+        "p10": 1305018.0,
+        "p90": 1315658.0,
+        "maximum": 1316830
+      },
+      "source-stateful-all/output_each/library": {
+        "count": 3,
+        "minimum": 848250,
+        "median": 849000,
+        "p10": 848400.0,
+        "p90": 851719.2,
+        "maximum": 852399
+      },
+      "source-stateful-all/output_each/native": {
+        "count": 3,
+        "minimum": 762589,
+        "median": 763170,
+        "p10": 762705.2,
+        "p90": 765641.2,
+        "maximum": 766259
+      },
+      "source-stateful-all/output_free/library": {
+        "count": 3,
+        "minimum": 816890,
+        "median": 817250,
+        "p10": 816962.0,
+        "p90": 817762.0,
+        "maximum": 817890
+      },
+      "source-stateful-all/output_free/native": {
+        "count": 3,
+        "minimum": 762231,
+        "median": 762281,
+        "p10": 762241.0,
+        "p90": 765096.2,
+        "maximum": 765800
+      },
+      "source-stateful-all/output_pulls/library": {
+        "count": 3,
+        "minimum": 972280,
+        "median": 972390,
+        "p10": 972302.0,
+        "p90": 974509.2,
+        "maximum": 975039
+      },
+      "source-stateful-all/output_pulls/native": {
+        "count": 3,
+        "minimum": 762460,
+        "median": 762510,
+        "p10": 762470.0,
+        "p90": 764166.0,
+        "maximum": 764580
+      },
+      "source-stateful-all/output_search/library": {
+        "count": 3,
+        "minimum": 970710,
+        "median": 971980,
+        "p10": 970964.0,
+        "p90": 972012.0,
+        "maximum": 972020
+      },
+      "source-stateful-all/output_search/native": {
+        "count": 3,
+        "minimum": 1129560,
+        "median": 1133200,
+        "p10": 1130288.0,
+        "p90": 1136031.2,
+        "maximum": 1136739
+      },
+      "source-stateful-all/scan_left/library": {
+        "count": 3,
+        "minimum": 651840,
+        "median": 655100,
+        "p10": 652492.0,
+        "p90": 655204.0,
+        "maximum": 655230
+      },
+      "source-stateful-all/scan_left/native": {
+        "count": 3,
+        "minimum": 616120,
+        "median": 617510,
+        "p10": 616398.0,
+        "p90": 625661.2,
+        "maximum": 627699
+      },
+      "source-stateful-all/scan_map/library": {
+        "count": 3,
+        "minimum": 815990,
+        "median": 816691,
+        "p10": 816130.2,
+        "p90": 817098.2,
+        "maximum": 817200
+      },
+      "source-stateful-all/scan_map/native": {
+        "count": 3,
+        "minimum": 760970,
+        "median": 761230,
+        "p10": 761022.0,
+        "p90": 762854.0,
+        "maximum": 763260
+      },
+      "source-stateful-all/shifted_output_pulls/library": {
+        "count": 3,
+        "minimum": 1074000,
+        "median": 1074690,
+        "p10": 1074138.0,
+        "p90": 1077322.0,
+        "maximum": 1077980
+      },
+      "source-stateful-all/shifted_output_pulls/native": {
+        "count": 3,
+        "minimum": 834900,
+        "median": 841631,
+        "p10": 836246.2,
+        "p90": 847942.2,
+        "maximum": 849520
+      },
+      "source-stateful-all/shifted_snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 841820,
+        "median": 847860,
+        "p10": 843028.0,
+        "p90": 851155.2,
+        "maximum": 851979
+      },
+      "source-stateful-all/shifted_snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 650160,
+        "median": 650280,
+        "p10": 650184.0,
+        "p90": 657224.0,
+        "maximum": 658960
+      },
+      "source-stateful-all/snapshot_each/library": {
+        "count": 3,
+        "minimum": 641579,
+        "median": 644910,
+        "p10": 642245.2,
+        "p90": 645238.0,
+        "maximum": 645320
+      },
+      "source-stateful-all/snapshot_each/native": {
+        "count": 3,
+        "minimum": 618109,
+        "median": 618640,
+        "p10": 618215.2,
+        "p90": 632016.0,
+        "maximum": 635360
+      },
+      "source-stateful-all/snapshot_first/library": {
+        "count": 3,
+        "minimum": 622900,
+        "median": 639260,
+        "p10": 626172.0,
+        "p90": 659716.0,
+        "maximum": 664830
+      },
+      "source-stateful-all/snapshot_first/native": {
+        "count": 3,
+        "minimum": 618000,
+        "median": 624790,
+        "p10": 619358.0,
+        "p90": 643590.0,
+        "maximum": 648290
+      },
+      "source-stateful-all/snapshot_free/library": {
+        "count": 3,
+        "minimum": 636630,
+        "median": 645100,
+        "p10": 638324.0,
+        "p90": 647948.0,
+        "maximum": 648660
+      },
+      "source-stateful-all/snapshot_free/native": {
+        "count": 3,
+        "minimum": 629870,
+        "median": 645939,
+        "p10": 633083.8,
+        "p90": 653763.8,
+        "maximum": 655720
+      },
+      "source-stateful-all/snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 772130,
+        "median": 831470,
+        "p10": 783998.0,
+        "p90": 895493.2,
+        "maximum": 911499
+      },
+      "source-stateful-all/snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 607630,
+        "median": 645310,
+        "p10": 615166.0,
+        "p90": 654150.0,
+        "maximum": 656360
+      },
+      "source-stateful-all/sparse_pulls/library": {
+        "count": 3,
+        "minimum": 568851,
+        "median": 569370,
+        "p10": 568954.8,
+        "p90": 569586.0,
+        "maximum": 569640
+      },
+      "source-stateful-all/sparse_pulls/native": {
+        "count": 3,
+        "minimum": 785520,
+        "median": 785850,
+        "p10": 785586.0,
+        "p90": 786562.0,
+        "maximum": 786740
+      },
+      "source-stateful-all/sparse_search/library": {
+        "count": 3,
+        "minimum": 568790,
+        "median": 568930,
+        "p10": 568818.0,
+        "p90": 569954.0,
+        "maximum": 570210
+      },
+      "source-stateful-all/sparse_search/native": {
+        "count": 3,
+        "minimum": 709830,
+        "median": 710870,
+        "p10": 710038.0,
+        "p90": 711590.0,
+        "maximum": 711770
+      },
+      "source-stateful-all/sparse_sum/library": {
+        "count": 3,
+        "minimum": 978610,
+        "median": 983780,
+        "p10": 979644.0,
+        "p90": 985524.0,
+        "maximum": 985960
+      },
+      "source-stateful-all/sparse_sum/native": {
+        "count": 3,
+        "minimum": 785050,
+        "median": 788889,
+        "p10": 785817.8,
+        "p90": 795601.8,
+        "maximum": 797280
+      },
+      "source-stateful-all/take_pulls/library": {
+        "count": 3,
+        "minimum": 322420,
+        "median": 329099,
+        "p10": 323755.8,
+        "p90": 348267.8,
+        "maximum": 353060
+      },
+      "source-stateful-all/take_pulls/native": {
+        "count": 3,
+        "minimum": 553870,
+        "median": 555240,
+        "p10": 554144.0,
+        "p90": 557368.0,
+        "maximum": 557900
+      },
+      "source-stateful-all/take_while/library": {
+        "count": 3,
+        "minimum": 311090,
+        "median": 326550,
+        "p10": 314182.0,
+        "p90": 328406.0,
+        "maximum": 328870
+      },
+      "source-stateful-all/take_while/native": {
+        "count": 3,
+        "minimum": 555640,
+        "median": 555650,
+        "p10": 555642.0,
+        "p90": 583162.0,
+        "maximum": 590040
+      },
+      "source-stateful-all/unfiltered_pulls/library": {
+        "count": 3,
+        "minimum": 655350,
+        "median": 655640,
+        "p10": 655408.0,
+        "p90": 667608.0,
+        "maximum": 670600
+      },
+      "source-stateful-all/unfiltered_pulls/native": {
+        "count": 3,
+        "minimum": 654230,
+        "median": 655630,
+        "p10": 654510.0,
+        "p90": 671350.0,
+        "maximum": 675280
+      },
+      "source-stateful-all/window/library": {
+        "count": 3,
+        "minimum": 673820,
+        "median": 675221,
+        "p10": 674100.2,
+        "p90": 676252.2,
+        "maximum": 676510
+      },
+      "source-stateful-all/window/native": {
+        "count": 3,
+        "minimum": 966150,
+        "median": 967350,
+        "p10": 966390.0,
+        "p90": 973814.0,
+        "maximum": 975430
+      },
+      "source-stateful-snapshot_pulls/snapshot_pulls/library": {
+        "count": 3,
+        "minimum": 814980,
+        "median": 953240,
+        "p10": 842632.0,
+        "p90": 958736.0,
+        "maximum": 960110
+      },
+      "source-stateful-snapshot_pulls/snapshot_pulls/native": {
+        "count": 3,
+        "minimum": 657220,
+        "median": 660500,
+        "p10": 657876.0,
+        "p90": 666932.0,
+        "maximum": 668540
+      },
+      "source-zip-all/always/native": {
+        "count": 3,
+        "minimum": 653780,
+        "median": 653890,
+        "p10": 653802.0,
+        "p90": 673026.0,
+        "maximum": 677810
+      },
+      "source-zip-all/always/pulls": {
+        "count": 3,
+        "minimum": 978170,
+        "median": 978730,
+        "p10": 978282.0,
+        "p90": 983826.0,
+        "maximum": 985100
+      },
+      "source-zip-all/always/sum": {
+        "count": 3,
+        "minimum": 976800,
+        "median": 978450,
+        "p10": 977130.0,
+        "p90": 978594.0,
+        "maximum": 978630
+      },
+      "source-zip-all/always/zip": {
+        "count": 3,
+        "minimum": 8838640,
+        "median": 8849910,
+        "p10": 8840894.0,
+        "p90": 8855966.0,
+        "maximum": 8857480
+      },
+      "source-zip-all/always/zip_with": {
+        "count": 3,
+        "minimum": 979220,
+        "median": 980930,
+        "p10": 979562.0,
+        "p90": 984434.0,
+        "maximum": 985310
+      },
+      "source-zip-all/captured/native": {
+        "count": 3,
+        "minimum": 423440,
+        "median": 423770,
+        "p10": 423506.0,
+        "p90": 427402.0,
+        "maximum": 428310
+      },
+      "source-zip-all/captured/pulls": {
+        "count": 3,
+        "minimum": 412090,
+        "median": 412230,
+        "p10": 412118.0,
+        "p90": 415262.0,
+        "maximum": 416020
+      },
+      "source-zip-all/captured/sum": {
+        "count": 3,
+        "minimum": 411261,
+        "median": 413000,
+        "p10": 411608.8,
+        "p90": 417496.0,
+        "maximum": 418620
+      },
+      "source-zip-all/captured/zip": {
+        "count": 3,
+        "minimum": 419800,
+        "median": 428370,
+        "p10": 421514.0,
+        "p90": 430866.0,
+        "maximum": 431490
+      },
+      "source-zip-all/captured/zip_with": {
+        "count": 3,
+        "minimum": 413090,
+        "median": 413790,
+        "p10": 413230.0,
+        "p90": 417638.0,
+        "maximum": 418600
+      },
+      "source-zip-all/dense_dense/native": {
+        "count": 3,
+        "minimum": 1659920,
+        "median": 1666400,
+        "p10": 1661216.0,
+        "p90": 1667896.0,
+        "maximum": 1668270
+      },
+      "source-zip-all/dense_dense/pulls": {
+        "count": 3,
+        "minimum": 1612160,
+        "median": 1621710,
+        "p10": 1614070.0,
+        "p90": 1627854.0,
+        "maximum": 1629390
+      },
+      "source-zip-all/dense_dense/sum": {
+        "count": 3,
+        "minimum": 1608929,
+        "median": 1609280,
+        "p10": 1608999.2,
+        "p90": 1612704.0,
+        "maximum": 1613560
+      },
+      "source-zip-all/dense_dense/zip": {
+        "count": 3,
+        "minimum": 8274080,
+        "median": 8284480,
+        "p10": 8276160.0,
+        "p90": 8309056.0,
+        "maximum": 8315200
+      },
+      "source-zip-all/dense_dense/zip_with": {
+        "count": 3,
+        "minimum": 1612650,
+        "median": 1624820,
+        "p10": 1615084.0,
+        "p90": 1631844.0,
+        "maximum": 1633600
+      },
+      "source-zip-all/dense_sparse/native": {
+        "count": 3,
+        "minimum": 411700,
+        "median": 411900,
+        "p10": 411740.0,
+        "p90": 425924.0,
+        "maximum": 429430
+      },
+      "source-zip-all/dense_sparse/pulls": {
+        "count": 3,
+        "minimum": 407470,
+        "median": 409770,
+        "p10": 407930.0,
+        "p90": 412170.0,
+        "maximum": 412770
+      },
+      "source-zip-all/dense_sparse/sum": {
+        "count": 3,
+        "minimum": 407370,
+        "median": 409660,
+        "p10": 407828.0,
+        "p90": 414044.0,
+        "maximum": 415140
+      },
+      "source-zip-all/dense_sparse/zip": {
+        "count": 3,
+        "minimum": 1814410,
+        "median": 1814450,
+        "p10": 1814418.0,
+        "p90": 1818546.0,
+        "maximum": 1819570
+      },
+      "source-zip-all/dense_sparse/zip_with": {
+        "count": 3,
+        "minimum": 409400,
+        "median": 413110,
+        "p10": 410142.0,
+        "p90": 429574.0,
+        "maximum": 433690
+      },
+      "source-zip-all/half_half/native": {
+        "count": 3,
+        "minimum": 1415630,
+        "median": 1423460,
+        "p10": 1417196.0,
+        "p90": 1429564.0,
+        "maximum": 1431090
+      },
+      "source-zip-all/half_half/pulls": {
+        "count": 3,
+        "minimum": 1324210,
+        "median": 1326690,
+        "p10": 1324706.0,
+        "p90": 1327562.0,
+        "maximum": 1327780
+      },
+      "source-zip-all/half_half/sum": {
+        "count": 3,
+        "minimum": 1288830,
+        "median": 1299190,
+        "p10": 1290902.0,
+        "p90": 1307238.0,
+        "maximum": 1309250
+      },
+      "source-zip-all/half_half/zip": {
+        "count": 3,
+        "minimum": 6879580,
+        "median": 6927619,
+        "p10": 6889187.8,
+        "p90": 6927899.8,
+        "maximum": 6927970
+      },
+      "source-zip-all/half_half/zip_with": {
+        "count": 3,
+        "minimum": 1286060,
+        "median": 1292600,
+        "p10": 1287368.0,
+        "p90": 1302952.0,
+        "maximum": 1305540
+      },
+      "source-zip-all/left_only/native": {
+        "count": 3,
+        "minimum": 734320,
+        "median": 746740,
+        "p10": 736804.0,
+        "p90": 783884.0,
+        "maximum": 793170
+      },
+      "source-zip-all/left_only/pulls": {
+        "count": 3,
+        "minimum": 709529,
+        "median": 711740,
+        "p10": 709971.2,
+        "p90": 715860.0,
+        "maximum": 716890
+      },
+      "source-zip-all/left_only/sum": {
+        "count": 3,
+        "minimum": 397600,
+        "median": 398940,
+        "p10": 397868.0,
+        "p90": 398988.0,
+        "maximum": 399000
+      },
+      "source-zip-all/left_only/zip": {
+        "count": 3,
+        "minimum": 409350,
+        "median": 415150,
+        "p10": 410510.0,
+        "p90": 417790.0,
+        "maximum": 418450
+      },
+      "source-zip-all/left_only/zip_with": {
+        "count": 3,
+        "minimum": 396030,
+        "median": 396250,
+        "p10": 396074.0,
+        "p90": 411482.0,
+        "maximum": 415290
+      },
+      "source-zip-all/lists/native": {
+        "count": 3,
+        "minimum": 801920,
+        "median": 805440,
+        "p10": 802624.0,
+        "p90": 856472.0,
+        "maximum": 869230
+      },
+      "source-zip-all/lists/pulls": {
+        "count": 3,
+        "minimum": 621541,
+        "median": 622580,
+        "p10": 621748.8,
+        "p90": 638228.0,
+        "maximum": 642140
+      },
+      "source-zip-all/lists/sum": {
+        "count": 3,
+        "minimum": 629170,
+        "median": 631940,
+        "p10": 629724.0,
+        "p90": 646748.0,
+        "maximum": 650450
+      },
+      "source-zip-all/lists/zip": {
+        "count": 3,
+        "minimum": 2025949,
+        "median": 2038320,
+        "p10": 2028423.2,
+        "p90": 2932696.0,
+        "maximum": 3156290
+      },
+      "source-zip-all/lists/zip_with": {
+        "count": 3,
+        "minimum": 627110,
+        "median": 636800,
+        "p10": 629048.0,
+        "p90": 641216.0,
+        "maximum": 642320
+      },
+      "source-zip-all/lists_captured/native": {
+        "count": 3,
+        "minimum": 935580,
+        "median": 941770,
+        "p10": 936818.0,
+        "p90": 956178.0,
+        "maximum": 959780
+      },
+      "source-zip-all/lists_captured/pulls": {
+        "count": 3,
+        "minimum": 857590,
+        "median": 863500,
+        "p10": 858772.0,
+        "p90": 864436.8,
+        "maximum": 864671
+      },
+      "source-zip-all/lists_captured/sum": {
+        "count": 3,
+        "minimum": 964930,
+        "median": 968640,
+        "p10": 965672.0,
+        "p90": 970720.0,
+        "maximum": 971240
+      },
+      "source-zip-all/lists_captured/zip": {
+        "count": 3,
+        "minimum": 1684830,
+        "median": 1687390,
+        "p10": 1685342.0,
+        "p90": 1693414.0,
+        "maximum": 1694920
+      },
+      "source-zip-all/lists_captured/zip_with": {
+        "count": 3,
+        "minimum": 965599,
+        "median": 965890,
+        "p10": 965657.2,
+        "p90": 970842.0,
+        "maximum": 972080
+      },
+      "source-zip-all/lists_reversed/native": {
+        "count": 3,
+        "minimum": 1524090,
+        "median": 1528039,
+        "p10": 1524879.8,
+        "p90": 1530007.8,
+        "maximum": 1530500
+      },
+      "source-zip-all/lists_reversed/pulls": {
+        "count": 3,
+        "minimum": 632890,
+        "median": 637219,
+        "p10": 633755.8,
+        "p90": 641579.8,
+        "maximum": 642670
+      },
+      "source-zip-all/lists_reversed/sum": {
+        "count": 3,
+        "minimum": 754440,
+        "median": 754980,
+        "p10": 754548.0,
+        "p90": 760828.0,
+        "maximum": 762290
+      },
+      "source-zip-all/lists_reversed/zip": {
+        "count": 3,
+        "minimum": 1881680,
+        "median": 1883740,
+        "p10": 1882092.0,
+        "p90": 1884036.0,
+        "maximum": 1884110
+      },
+      "source-zip-all/lists_reversed/zip_with": {
+        "count": 3,
+        "minimum": 752590,
+        "median": 756900,
+        "p10": 753452.0,
+        "p90": 762827.2,
+        "maximum": 764309
+      },
+      "source-zip-all/plain/native": {
+        "count": 3,
+        "minimum": 652301,
+        "median": 655310,
+        "p10": 652902.8,
+        "p90": 655398.0,
+        "maximum": 655420
+      },
+      "source-zip-all/plain/pulls": {
+        "count": 3,
+        "minimum": 653930,
+        "median": 655141,
+        "p10": 654172.2,
+        "p90": 656628.2,
+        "maximum": 657000
+      },
+      "source-zip-all/plain/sum": {
+        "count": 3,
+        "minimum": 653610,
+        "median": 657990,
+        "p10": 654486.0,
+        "p90": 659949.2,
+        "maximum": 660439
+      },
+      "source-zip-all/plain/zip": {
+        "count": 3,
+        "minimum": 1308660,
+        "median": 1317230,
+        "p10": 1310374.0,
+        "p90": 1325942.0,
+        "maximum": 1328120
+      },
+      "source-zip-all/plain/zip_with": {
+        "count": 3,
+        "minimum": 653120,
+        "median": 656960,
+        "p10": 653888.0,
+        "p90": 657888.0,
+        "maximum": 658120
+      },
+      "source-zip-all/right_only/native": {
+        "count": 3,
+        "minimum": 404850,
+        "median": 410081,
+        "p10": 405896.2,
+        "p90": 417768.2,
+        "maximum": 419690
+      },
+      "source-zip-all/right_only/pulls": {
+        "count": 3,
+        "minimum": 399780,
+        "median": 404670,
+        "p10": 400758.0,
+        "p90": 413998.0,
+        "maximum": 416330
+      },
+      "source-zip-all/right_only/sum": {
+        "count": 3,
+        "minimum": 401340,
+        "median": 402950,
+        "p10": 401662.0,
+        "p90": 417894.0,
+        "maximum": 421630
+      },
+      "source-zip-all/right_only/zip": {
+        "count": 3,
+        "minimum": 723710,
+        "median": 728450,
+        "p10": 724658.0,
+        "p90": 739226.0,
+        "maximum": 741920
+      },
+      "source-zip-all/right_only/zip_with": {
+        "count": 3,
+        "minimum": 404690,
+        "median": 417490,
+        "p10": 407250.0,
+        "p90": 418226.0,
+        "maximum": 418410
+      },
+      "source-zip-all/scrambled/native": {
+        "count": 3,
+        "minimum": 899220,
+        "median": 904010,
+        "p10": 900178.0,
+        "p90": 925018.0,
+        "maximum": 930270
+      },
+      "source-zip-all/scrambled/pulls": {
+        "count": 3,
+        "minimum": 731410,
+        "median": 732780,
+        "p10": 731684.0,
+        "p90": 733372.0,
+        "maximum": 733520
+      },
+      "source-zip-all/scrambled/sum": {
+        "count": 3,
+        "minimum": 702650,
+        "median": 711670,
+        "p10": 704454.0,
+        "p90": 715806.0,
+        "maximum": 716840
+      },
+      "source-zip-all/scrambled/zip": {
+        "count": 3,
+        "minimum": 2146850,
+        "median": 2151800,
+        "p10": 2147840.0,
+        "p90": 2165448.0,
+        "maximum": 2168860
+      },
+      "source-zip-all/scrambled/zip_with": {
+        "count": 3,
+        "minimum": 702200,
+        "median": 703020,
+        "p10": 702364.0,
+        "p90": 713788.0,
+        "maximum": 716480
+      },
+      "source-zip-all/short_left/native": {
+        "count": 3,
+        "minimum": 153140,
+        "median": 153210,
+        "p10": 153154.0,
+        "p90": 159442.0,
+        "maximum": 161000
+      },
+      "source-zip-all/short_left/pulls": {
+        "count": 3,
+        "minimum": 154019,
+        "median": 156240,
+        "p10": 154463.2,
+        "p90": 159240.0,
+        "maximum": 159990
+      },
+      "source-zip-all/short_left/sum": {
+        "count": 3,
+        "minimum": 151450,
+        "median": 151941,
+        "p10": 151548.2,
+        "p90": 158532.2,
+        "maximum": 160180
+      },
+      "source-zip-all/short_left/zip": {
+        "count": 3,
+        "minimum": 680419,
+        "median": 1036569,
+        "p10": 751649.0,
+        "p90": 1039561.8,
+        "maximum": 1040310
+      },
+      "source-zip-all/short_left/zip_with": {
+        "count": 3,
+        "minimum": 151520,
+        "median": 151671,
+        "p10": 151550.2,
+        "p90": 158374.2,
+        "maximum": 160050
+      },
+      "source-zip-all/short_right/native": {
+        "count": 3,
+        "minimum": 51210,
+        "median": 53020,
+        "p10": 51572.0,
+        "p90": 53548.0,
+        "maximum": 53680
+      },
+      "source-zip-all/short_right/pulls": {
+        "count": 3,
+        "minimum": 50630,
+        "median": 52480,
+        "p10": 51000.0,
+        "p90": 53128.0,
+        "maximum": 53290
+      },
+      "source-zip-all/short_right/sum": {
+        "count": 3,
+        "minimum": 50580,
+        "median": 50581,
+        "p10": 50580.2,
+        "p90": 52676.2,
+        "maximum": 53200
+      },
+      "source-zip-all/short_right/zip": {
+        "count": 3,
+        "minimum": 224700,
+        "median": 347890,
+        "p10": 249338.0,
+        "p90": 348082.0,
+        "maximum": 348130
+      },
+      "source-zip-all/short_right/zip_with": {
+        "count": 3,
+        "minimum": 50620,
+        "median": 50660,
+        "p10": 50628.0,
+        "p90": 50660.8,
+        "maximum": 50661
+      },
+      "source-zip-all/sparse_dense/native": {
+        "count": 3,
+        "minimum": 744620,
+        "median": 744900,
+        "p10": 744676.0,
+        "p90": 746140.0,
+        "maximum": 746450
+      },
+      "source-zip-all/sparse_dense/pulls": {
+        "count": 3,
+        "minimum": 723240,
+        "median": 723430,
+        "p10": 723278.0,
+        "p90": 723670.0,
+        "maximum": 723730
+      },
+      "source-zip-all/sparse_dense/sum": {
+        "count": 3,
+        "minimum": 583571,
+        "median": 616390,
+        "p10": 590134.8,
+        "p90": 661542.0,
+        "maximum": 672830
+      },
+      "source-zip-all/sparse_dense/zip": {
+        "count": 3,
+        "minimum": 1811520,
+        "median": 1816580,
+        "p10": 1812532.0,
+        "p90": 2579227.2,
+        "maximum": 2769889
+      },
+      "source-zip-all/sparse_dense/zip_with": {
+        "count": 3,
+        "minimum": 483340,
+        "median": 617090,
+        "p10": 510090.0,
+        "p90": 647122.0,
+        "maximum": 654630
+      },
+      "source-zip-all/sparse_sparse/native": {
+        "count": 3,
+        "minimum": 1100190,
+        "median": 1102709,
+        "p10": 1100693.8,
+        "p90": 1105453.8,
+        "maximum": 1106140
+      },
+      "source-zip-all/sparse_sparse/pulls": {
+        "count": 3,
+        "minimum": 764270,
+        "median": 767290,
+        "p10": 764874.0,
+        "p90": 783106.0,
+        "maximum": 787060
+      },
+      "source-zip-all/sparse_sparse/sum": {
+        "count": 3,
+        "minimum": 764060,
+        "median": 767460,
+        "p10": 764740.0,
+        "p90": 769787.2,
+        "maximum": 770369
+      },
+      "source-zip-all/sparse_sparse/zip": {
+        "count": 3,
+        "minimum": 3525560,
+        "median": 3538211,
+        "p10": 3528090.2,
+        "p90": 3561169.4,
+        "maximum": 3566909
+      },
+      "source-zip-all/sparse_sparse/zip_with": {
+        "count": 3,
+        "minimum": 763120,
+        "median": 765190,
+        "p10": 763534.0,
+        "p90": 798142.0,
+        "maximum": 806380
+      },
+      "source-zip-lists_captured/lists_captured/native": {
+        "count": 3,
+        "minimum": 929530,
+        "median": 955910,
+        "p10": 934806.0,
+        "p90": 997726.0,
+        "maximum": 1008180
+      },
+      "source-zip-lists_captured/lists_captured/pulls": {
+        "count": 3,
+        "minimum": 902660,
+        "median": 904700,
+        "p10": 903068.0,
+        "p90": 939132.0,
+        "maximum": 947740
+      },
+      "source-zip-lists_captured/lists_captured/sum": {
+        "count": 3,
+        "minimum": 982700,
+        "median": 984310,
+        "p10": 983022.0,
+        "p90": 1045461.2,
+        "maximum": 1060749
+      },
+      "source-zip-lists_captured/lists_captured/zip": {
+        "count": 3,
+        "minimum": 1682100,
+        "median": 1689850,
+        "p10": 1683650.0,
+        "p90": 1694770.0,
+        "maximum": 1696000
+      },
+      "source-zip-lists_captured/lists_captured/zip_with": {
+        "count": 3,
+        "minimum": 912210,
+        "median": 920070,
+        "p10": 913782.0,
+        "p90": 940029.2,
+        "maximum": 945019
+      }
+    },
+    "allocations": {
+      "package-allocations-all/array_map/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/array_map/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/array_map/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/array_map_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/array_map_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/array_map_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/filtered_zip_sum_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_collect/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/map_collect/bytes": {
+        "count": 3,
+        "minimum": 2097152,
+        "median": 2097152,
+        "p10": 2097152.0,
+        "p90": 2097152.0,
+        "maximum": 2097152
+      },
+      "package-allocations-all/map_collect/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/map_collect_direct/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/map_collect_direct/bytes": {
+        "count": 3,
+        "minimum": 2097152,
+        "median": 2097152,
+        "p10": 2097152.0,
+        "p90": 2097152.0,
+        "maximum": 2097152
+      },
+      "package-allocations-all/map_collect_direct/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/map_find/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_find/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_find/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_find_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_find_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/map_find_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "package-allocations-all/scan_direct/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/scan_direct/bytes": {
+        "count": 3,
+        "minimum": 8388616,
+        "median": 8388616,
+        "p10": 8388616.0,
+        "p90": 8388616.0,
+        "maximum": 8388616
+      },
+      "package-allocations-all/scan_direct/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/scan_exact/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/scan_exact/bytes": {
+        "count": 3,
+        "minimum": 8388616,
+        "median": 8388616,
+        "p10": 8388616.0,
+        "p90": 8388616.0,
+        "maximum": 8388616
+      },
+      "package-allocations-all/scan_exact/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "package-allocations-all/scan_unknown/allocations": {
+        "count": 3,
+        "minimum": 22,
+        "median": 22,
+        "p10": 22.0,
+        "p90": 22.0,
+        "maximum": 22
+      },
+      "package-allocations-all/scan_unknown/bytes": {
+        "count": 3,
+        "minimum": 33554424,
+        "median": 33554424,
+        "p10": 33554424.0,
+        "p90": 33554424.0,
+        "maximum": 33554424
+      },
+      "package-allocations-all/scan_unknown/frees": {
+        "count": 3,
+        "minimum": 22,
+        "median": 22,
+        "p10": 22.0,
+        "p90": 22.0,
+        "maximum": 22
+      },
+      "source-allocations-all/array_map/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/array_map/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/array_map/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/array_map_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/array_map_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/array_map_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/filtered_zip_sum_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_collect/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/map_collect/bytes": {
+        "count": 3,
+        "minimum": 2097152,
+        "median": 2097152,
+        "p10": 2097152.0,
+        "p90": 2097152.0,
+        "maximum": 2097152
+      },
+      "source-allocations-all/map_collect/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/map_collect_direct/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/map_collect_direct/bytes": {
+        "count": 3,
+        "minimum": 2097152,
+        "median": 2097152,
+        "p10": 2097152.0,
+        "p90": 2097152.0,
+        "maximum": 2097152
+      },
+      "source-allocations-all/map_collect_direct/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/map_find/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_find/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_find/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_find_direct/allocations": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_find_direct/bytes": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/map_find_direct/frees": {
+        "count": 3,
+        "minimum": 0,
+        "median": 0,
+        "p10": 0.0,
+        "p90": 0.0,
+        "maximum": 0
+      },
+      "source-allocations-all/scan_direct/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/scan_direct/bytes": {
+        "count": 3,
+        "minimum": 8388616,
+        "median": 8388616,
+        "p10": 8388616.0,
+        "p90": 8388616.0,
+        "maximum": 8388616
+      },
+      "source-allocations-all/scan_direct/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/scan_exact/allocations": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/scan_exact/bytes": {
+        "count": 3,
+        "minimum": 8388616,
+        "median": 8388616,
+        "p10": 8388616.0,
+        "p90": 8388616.0,
+        "maximum": 8388616
+      },
+      "source-allocations-all/scan_exact/frees": {
+        "count": 3,
+        "minimum": 1,
+        "median": 1,
+        "p10": 1.0,
+        "p90": 1.0,
+        "maximum": 1
+      },
+      "source-allocations-all/scan_unknown/allocations": {
+        "count": 3,
+        "minimum": 22,
+        "median": 22,
+        "p10": 22.0,
+        "p90": 22.0,
+        "maximum": 22
+      },
+      "source-allocations-all/scan_unknown/bytes": {
+        "count": 3,
+        "minimum": 33554424,
+        "median": 33554424,
+        "p10": 33554424.0,
+        "p90": 33554424.0,
+        "maximum": 33554424
+      },
+      "source-allocations-all/scan_unknown/frees": {
+        "count": 3,
+        "minimum": 22,
+        "median": 22,
+        "p10": 22.0,
+        "p90": 22.0,
+        "maximum": 22
+      }
+    }
+  },
+  "interpretation": [
+    "Validation of the comparison runner, not a speedup claim or release qualification.",
+    "Three shuffled process rounds; all compilation finishes before measurements; CPU affinity and 1 MiB stack.",
+    "Exported checkout has no Git metadata; the exact input and experiment digests identify the measured source.",
+    "Frozen checkout and full raw logs, reports, binaries, disassembly, package and allocation counter are retained in the archive.",
+    "Competing compilers are checked before and after measurements; transient work outside those observations is not detected."
+  ]
+}

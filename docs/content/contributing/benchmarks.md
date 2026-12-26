@@ -56,6 +56,71 @@ the time.
 
 ## Runtime benchmarks
 
+### Reproduce iterator comparisons
+
+On a High-RAM Linux x86-64 Colab CPU, run the checked-in comparison tool
+from a fresh output directory:
+
+```sh
+pixi run --locked python scripts/compare_iterators.py \
+  --output .cache/iterator-comparison --rounds 5
+pixi run --locked python scripts/compare_iterators.py \
+  --audit .cache/iterator-comparison
+```
+
+The default builds the current source and a fresh precompiled package. It
+compares manual projection, captured List zip, scan, collection and indexed
+counting, including native controls and the filtered zip sum. Each selected
+workload is compiled both with its benchmark siblings and in isolation.
+The existing Linux allocation probe runs separately from the timing programs.
+It uses the shared allocation interposer; timings never preload that counter.
+
+All client builds use the same cold-compilation profile as
+`measure_compilation.py`: two compiler threads, warnings as errors, at most
+180 seconds and 4 GiB. Builds run serially. Before retained timing starts,
+every executable has passed its own checksum assertions and a smoke run.
+The runner pins execution to one allowed CPU, sets a 1 MiB stack and keeps
+the existing 60-second process limit. It shuffles executable order for each
+round using the recorded seed. It checks for other compiler processes before
+and after each measured process; these observations cannot detect every
+transient process between checks. Use an otherwise idle instance.
+
+For a smaller comparison, select cases and compilation contexts explicitly:
+
+```sh
+pixi run --locked python scripts/compare_iterators.py \
+  --case zip:lists_captured --case stateful:snapshot_pulls \
+  --layout shared --layout isolated --rounds 3 \
+  --target-cpu broadwell --output .cache/iterator-focused
+```
+
+`--library before=.cache/before/src --library after=src` compares supplied
+library trees using the same benchmark clients. A library directory may
+instead contain `fp.mojoc`. All selected library files are hashed, including
+copies under `.cache`. With no `--library`, source/package comparison is
+automatic. `--size` controls the length for projection, zip, scan, collection
+and fusion controls. The property client retains its fixed input domain;
+`--repeats` selects one through nine query samples per process. Allocation
+counts retain the existing probe's fixed workload sizes. `--no-allocations`
+omits that probe explicitly.
+
+The report retains commands, raw logs, checksums, per-sample timings, process
+order, compiler and hardware details, source hashes, selected package hashes,
+binary sizes, extracted `.text` sections and disassembly. It records Git HEAD
+and status when available; an exported tree without `.git` still has exact
+content hashes and records the unavailable Git observation. Keep the bundle
+with the frozen checkout that produced it so `--audit` can recheck every
+input and artifact. Changed inputs, missing samples, wrong checksums or
+altered logs fail the audit. Failed runs retain their partial evidence and
+stop before subsequent measurements.
+
+Timing summaries describe raw samples and the distribution of per-process
+medians. Medians use the benchmark helper's upper middle sample; p10 and p90
+interpolate between sorted observations. Allocation counts, requested bytes,
+collection capacity, build cost and code size remain separate observations.
+No timing ratio is a correctness threshold, and these Linux comparisons do
+not replace the historical macOS qualification profile.
+
 The programs in `tests/benchmarks/` run library code and equivalent hand-written
 native loops on identical inputs, check that their results agree, and print one
 line per measurement: `bench <name> native_ns=<median> library_ns=<median>

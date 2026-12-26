@@ -5,7 +5,7 @@ from std.iter import Iterator, next
 from std.sys import argv
 from std.sys.defines import get_defined_int
 from std.testing import assert_true
-from bench_algebra import mix, paired
+from bench_algebra import mix, paired_case
 from bench_fusion import dense, sparse
 from fp.iteration import Iter, iterated, sum as total_of
 
@@ -167,28 +167,28 @@ def window[library: Bool](n: Int, seed: Int) -> Int:
 def main() raises:
     var n = Int(String(argv()[1])) if len(argv()) > 1 else 1 << 20
     assert_true(n >= 0)
-    paired[prefix[.direct, True], prefix[.summed, True]]("take_while", n)
-    paired[prefix[.direct, False], prefix[.summed, False]]("drop_while", n)
-    paired[snapshots[.direct], snapshots[.summed]]("scan_left", n)
-    paired[outputs[.direct], outputs[.summed]]("scan_map", n)
-    paired[window[False], window[True]]("window", n)
-    paired[prefix[.direct, True], prefix[.pulls, True]]("take_pulls", n)
-    paired[prefix[.direct, False], prefix[.pulls, False]]("drop_pulls", n)
-    paired[snapshots[.direct], snapshots[.pulls]]("snapshot_pulls", n)
-    paired[outputs[.direct], outputs[.pulls]]("output_pulls", n)
-    paired[snapshots[.direct], snapshots[.wrapped]]("snapshot_free", n)
-    paired[outputs[.direct], outputs[.wrapped]]("output_free", n)
+    paired_case["take_while", prefix[.direct, True], prefix[.summed, True]](n)
+    paired_case["drop_while", prefix[.direct, False], prefix[.summed, False]](n)
+    paired_case["scan_left", snapshots[.direct], snapshots[.summed]](n)
+    paired_case["scan_map", outputs[.direct], outputs[.summed]](n)
+    paired_case["window", window[False], window[True]](n)
+    paired_case["take_pulls", prefix[.direct, True], prefix[.pulls, True]](n)
+    paired_case["drop_pulls", prefix[.direct, False], prefix[.pulls, False]](n)
+    paired_case["snapshot_pulls", snapshots[.direct], snapshots[.pulls]](n)
+    paired_case["output_pulls", outputs[.direct], outputs[.pulls]](n)
+    paired_case["snapshot_free", snapshots[.direct], snapshots[.wrapped]](n)
+    paired_case["output_free", outputs[.direct], outputs[.wrapped]](n)
     # Different thin functions with the same signature share the cursor type.
     # A second manual loop can change inlining in the original two loops.
     comptime if get_defined_int["FP_SHARED_SCANS", 0]() == 1:
-        paired[snapshots[.direct, 1], snapshots[.pulls, 1]]("shifted_snapshot_pulls", n)
-        paired[outputs[.direct, 1], outputs[.pulls, 1]]("shifted_output_pulls", n)
+        paired_case["shifted_snapshot_pulls", snapshots[.direct, 1], snapshots[.pulls, 1]](n)
+        paired_case["shifted_output_pulls", outputs[.direct, 1], outputs[.pulls, 1]](n)
     comptime if get_defined_int["FP_SCAN_CONTROLS", 0]() == 1:
-        paired[snapshots[.direct], snapshots[.first_then_loop]]("snapshot_first", n)
-        paired[snapshots[.direct], snapshots[.each]]("snapshot_each", n)
-        paired[outputs[.direct], outputs[.each]]("output_each", n)
-        paired[outputs[.search], outputs[.pulls]]("output_search", n)
-        paired[outputs[.direct, 0, .all], outputs[.pulls, 0, .all]]("unfiltered_pulls", n)
-        paired[outputs[.direct, 0, .sparse], outputs[.pulls, 0, .sparse]]("sparse_pulls", n)
-        paired[outputs[.search, 0, .sparse], outputs[.pulls, 0, .sparse]]("sparse_search", n)
-        paired[outputs[.direct, 0, .sparse], outputs[.summed, 0, .sparse]]("sparse_sum", n)
+        paired_case["snapshot_first", snapshots[.direct], snapshots[.first_then_loop]](n)
+        paired_case["snapshot_each", snapshots[.direct], snapshots[.each]](n)
+        paired_case["output_each", outputs[.direct], outputs[.each]](n)
+        paired_case["output_search", outputs[.search], outputs[.pulls]](n)
+        paired_case["unfiltered_pulls", outputs[.direct, 0, .all], outputs[.pulls, 0, .all]](n)
+        paired_case["sparse_pulls", outputs[.direct, 0, .sparse], outputs[.pulls, 0, .sparse]](n)
+        paired_case["sparse_search", outputs[.search, 0, .sparse], outputs[.pulls, 0, .sparse]](n)
+        paired_case["sparse_sum", outputs[.direct, 0, .sparse], outputs[.summed, 0, .sparse]](n)

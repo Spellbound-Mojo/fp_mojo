@@ -7,7 +7,7 @@ from std.sys import argv
 from std.sys.defines import get_defined_int, get_defined_string
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
-from bench_algebra import median, mix
+from bench_algebra import median, mix, raw_sample
 from bench_fusion import combine, dense, sparse
 from fp.iteration import Iter, iterated
 
@@ -173,6 +173,12 @@ def compare[
                 times[index].append(elapsed)
         for i in range(1, COUNT):
             assert_equal(sums[i], sums[0])
+        if sample >= 0:
+            var labels: Array[String, 5] = ["native", "pulls", "zip", "zip_with", "sum"]
+            for position in range(COUNT):
+                var index = (position + sample) % COUNT
+                var route = index if ONLY == 0 or index == 0 else ONLY
+                raw_sample(String(name), sample, labels[route], times[index][sample], sums[index])
     var row = String(name)
     for var samples in times^:
         row += " " + String(median(samples^))

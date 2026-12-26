@@ -2,7 +2,7 @@
 from std.collections import Array
 from fp.algebra import map, ArrayFamily, ListFamily
 from fp.iteration import find, iterated, sum_by
-from bench_algebra import mix, Mix, paired
+from bench_algebra import mix, Mix, paired_case
 
 
 def dense(value: Int) -> Bool:
@@ -200,19 +200,22 @@ def list_map[library: Bool](n: Int, seed: Int) -> Int:
     return total
 
 
+def compare(N: Int) raises:
+    paired_case["map_sum", direct_sum, mapped_sum](N)
+    paired_case["sum_by", direct_sum, projected_sum](N)
+    paired_case["dense_filter_map_sum", direct_filter[dense], filtered_sum[dense]](N)
+    paired_case["sparse_filter_map_sum", direct_filter[sparse], filtered_sum[sparse]](N)
+    paired_case["two_filters_map_sum", direct_filter[both], two_filters](N)
+    paired_case["filter_map_sum", direct_filter[dense], selected_sum](N)
+    paired_case["flat_map_sum", nested[False], nested[True]](N)
+    paired_case["filtered_zip_sum", uneven_zip[False], uneven_zip[True]](N)
+    paired_case["map_find", search[False], search[True]](N)
+    paired_case["map_collect", collect[False], collect[True]](N // 4)
+    paired_case["array_map", arrays[False], arrays[True]](N // 128)
+    paired_case["array_sum_by", array_terminal[False, False], array_terminal[True, False]](N // 128)
+    paired_case["array_find", array_terminal[False, True], array_terminal[True, True]](N // 128)
+    paired_case["list_map", list_map[False], list_map[True]](N // 4)
+
+
 def main() raises:
-    comptime N = 1 << 20
-    paired[direct_sum, mapped_sum]("map_sum", N)
-    paired[direct_sum, projected_sum]("sum_by", N)
-    paired[direct_filter[dense], filtered_sum[dense]]("dense_filter_map_sum", N)
-    paired[direct_filter[sparse], filtered_sum[sparse]]("sparse_filter_map_sum", N)
-    paired[direct_filter[both], two_filters]("two_filters_map_sum", N)
-    paired[direct_filter[dense], selected_sum]("filter_map_sum", N)
-    paired[nested[False], nested[True]]("flat_map_sum", N)
-    paired[uneven_zip[False], uneven_zip[True]]("filtered_zip_sum", N)
-    paired[search[False], search[True]]("map_find", N)
-    paired[collect[False], collect[True]]("map_collect", N // 4)
-    paired[arrays[False], arrays[True]]("array_map", N // 128)
-    paired[array_terminal[False, False], array_terminal[True, False]]("array_sum_by", N // 128)
-    paired[array_terminal[False, True], array_terminal[True, True]]("array_find", N // 128)
-    paired[list_map[False], list_map[True]]("list_map", N // 4)
+    compare(1 << 20)

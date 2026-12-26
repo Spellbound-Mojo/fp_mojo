@@ -7,6 +7,7 @@ Each line is `bench <name> native_ns=<median> library_ns=<median> samples=<n>`.
 from std.time import perf_counter_ns
 from std.utils import Variant
 from std.testing import assert_equal
+from std.sys.defines import get_defined_int, get_defined_string
 from std.builtin.rebind import rebind_var
 from fp.algebra import map, traverse, ResultFamily, IdentityFamily, ListFamily, Applicative
 from fp.callables import Unary, UnaryContract, BinaryContract, ThunkContract
@@ -89,6 +90,19 @@ def collected[library:Bool](n:Int,seed:Int)->Int:
 comptime Workload = def(Int, Int) thin -> Int
 
 
+def raw_sample(name: String, index: Int, route: String, elapsed: Int, checksum: Int):
+    """Emit observations outside the measured region when the runner requests them."""
+    comptime if get_defined_int["FP_BENCH_RAW", 0]() == 1:
+        print("sample", name, index, route, elapsed, checksum)
+
+
+def paired_case[name: StaticString, reference: Workload, operation: Workload](count: Int) raises:
+    """Keep the same measurement in shared and isolated compilation contexts."""
+    comptime only = get_defined_string["FP_BENCH_CASE", "all"]()
+    comptime if only == "all" or only == name:
+        paired[reference, operation](String(name), count)
+
+
 def sample[run: Workload](count: Int, seed: Int) -> Tuple[Int, Int]:
     var start = perf_counter_ns()
     var checksum = run(count, seed)
@@ -119,6 +133,12 @@ def paired[reference: Workload, operation: Workload](name: String, count: Int) r
             first = sample[reference](count, 17 + index)
             second = sample[operation](count, 17 + index)
         assert_equal(first[1], second[1])
+        if index % 2:
+            raw_sample(name, index, "library", second[0], second[1])
+            raw_sample(name, index, "native", first[0], first[1])
+        else:
+            raw_sample(name, index, "native", first[0], first[1])
+            raw_sample(name, index, "library", second[0], second[1])
         native.append(first[0])
         library.append(second[0])
     print("bench", name, "native_ns=" + String(median(native^)),

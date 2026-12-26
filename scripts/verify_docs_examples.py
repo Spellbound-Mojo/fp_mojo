@@ -30,9 +30,7 @@ def audit_report(report, folder):
         if not records or [[r['source'], r['route'], r['optimization']] for r in records] != report['declared_inventory']:
             raise ValueError('records differ from the declared inventory')
         for record in records:
-            values = dict(record['specification'])
-            values['defines'] = tuple(values.get('defines', ()))
-            case = CompileCase(**values)
+            case = CompileCase.from_specification(record['specification'])
             expected = CompileCase.from_source(
                 record['source'], record['optimization'], include=case.include, werror=True,
                 expected_stdout=declared[record['source']]['stdout'], compile_timeout=case.compile_timeout,
