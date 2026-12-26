@@ -640,7 +640,7 @@ the distinction between the two traits lets a later terminal drain the
 remaining items without losing that position. A native `for` loop
 continues to call `__next__`.
 
-### Manual loops over scans
+### Manual loops sharing a cursor type { #manual-loops-over-scans }
 
 Two loops can use different callbacks but share the same `Iter` type.
 For example, two thin functions that take a pair of integers and return
@@ -648,12 +648,24 @@ an integer have the same type. If both loops call a shared copy of
 `Iter.__next__`, that function must load the callback from the iterator
 on each step.
 
-`_ScanDriver` marks both `scan_left` and `scan_map` with the private
-`_InlineNext` trait. For these cursors, `Iter` asks Mojo to inline
-`__next__` so that the compiler can see the callback chosen by each
-loop. The same scan driver still advances the source, updates the
-carry and yields the output. Other iterators keep automatic inlining.
-See the [measurements for shared scan types](performance.md#manual-scans).
+The private `_InlineNext` trait lets an adapter ask Mojo to inline
+`Iter.__next__` so that each loop can see its own callback. The choice
+applies at the wrapper boundary, including when another adapter pulls
+a wrapped input. A callback supplied at runtime can still require an
+indirect call.
+
+| Adapter | Operations that share the decision |
+|---|---|
+| `_Map` | `map`, `map_with_index` and `zip_with` |
+| `_Filter` | `filter` and `filter_not` |
+| `_ScanDriver` | `scan_left` and `scan_map` |
+
+Other cursors keep automatic inlining through `Iter`. For example,
+`filter_map` can resume but forcing its wrapper inline slowed dense
+pulls in the [projection experiment](array-fusion-refactor.md#phase-16).
+The same stage still owns its callback, position and exhaustion state
+under either policy. See also the
+[measurements for shared scan types](performance.md#manual-scans).
 
 If you handle the initial value of a fresh `scan_left` separately,
 take it with `next(items)` and then loop over `items^`. That first

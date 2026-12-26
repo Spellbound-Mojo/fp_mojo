@@ -134,9 +134,9 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """Consume the wrapper without restarting its iterator."""
         return self^
 
-    # Multiple loops can share this method even with different scan callbacks.
-    # Inline those pulls so each loop sees its own callback. Forcing this on
-    # every cursor slows sparse selections and some filtered zip workloads.
+    # Loops with different thin callbacks can share one cursor type. Let
+    # the adapter request inlining through this wrapper so each caller
+    # can specialize the pull, including when it feeds another adapter.
     @inline(.always if conforms_to(Self.I, _InlineNext) else .automatic)
     def __next__(mut self) raises StopIteration -> Self.Element:
         """Advance the underlying native iterator once."""

@@ -220,6 +220,20 @@ def shared_stages() raises:
     def difference(var left: Int, var right: Int) -> Int:
         return left - right
 
+    # Two cursors of the same type retain their own predicates, combiner
+    # and position across interleaved pulls and a switch to a terminal.
+    var odds = iterated(range(6)).filter[Int](odd)
+    var small = iterated(range(6)).filter[Int](less)
+    var sums = odds^.zip_with(iterated(range(6)).filter[Int](less), pair)
+    var differences = small^.zip_with(iterated(range(6)).filter[Int](odd), difference)
+    comptime assert type_of(sums) == type_of(differences)
+    assert_equal(next(sums), 1)
+    assert_equal(next(differences), -1)
+    assert_equal(next(sums), 4)
+    assert_equal(next(differences), -2)
+    assert_equal(differences^.sum(), -3)
+    assert_equal(sums^.to_list(), [7])
+
     # Same callback signatures, different right sources and operations.
     resume_stages(iter(range(1, 4)), pair, 12, [27, 45])
     var trace = ArcPointer(List[Int]())

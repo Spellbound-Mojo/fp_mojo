@@ -3,10 +3,17 @@
 **December 25, 2026.** The goal is to define an operation once and
 compose it with different sources, consumers and execution strategies.
 Keep this work private until the same design works across several
-independent workloads. All fifteen phases are complete. The
+independent workloads. All sixteen phases are complete. The
 [performance review](#phase-12) led to changes in how the ordered
 driver [passes callbacks](#phase-13), [advances cursors](#phase-14)
-and [stops a search](#phase-15). Release qualification remains separate.
+and [stops a search](#phase-15). [Manual pulls](#phase-16) now expose
+more callbacks to the consuming loop. Release qualification remains
+separate.
+
+The [architecture consolidation plan](architecture-consolidation.md) organizes
+the December 26 audits into the next implementation sequence. It covers
+capability boundaries, counting, selection types, reusable device execution
+and reproducible verification.
 
 Start with the readings `[-2, 0, 3, 12, -1]`. Select nonnegative values
 and cap each match at seven. The compact result is `[0, 3, 7]`, the first
@@ -913,6 +920,7 @@ share an executable. Pulling `zip_with` on two dense filters took
 For two sparse filters, the manual route improved from 4.59 to 3.58 ms
 in the shared build but stayed at 1.12 ms in isolation. The improvement
 in the left-only sum does not extend to every way of consuming a zip.
+[Phase 16](#phase-16) addresses the cost of sharing those manual loops.
 
 #### Controls and costs
 
@@ -938,6 +946,146 @@ New cases check exact pull order across a typed failure, delivery of
 across later pulls. All 86 tooling tests, 50 benchmark checks and
 48 runs at lengths 0, 1, 7 and 4,097 passed. This was a focused CPU
 check. Full release qualification remains open.
+
+### Phase 16. Specializing manual projections { #phase-16 }
+
+**A manual loop over two dense filters and `zip_with` took 1.615 ms,
+down from 10.421 ms.** Calling `.sum()` on the same pipeline took
+1.610 ms. Both are close to the direct loop at 1.661 ms.
+
+Consider two loops that call `filter(odd).map(transform)` and
+`filter(positive).map(transform)`. If both predicates are thin functions
+with the same signature, the loops can use exactly the same cursor type.
+Sharing one compiled copy of `Iter.__next__` then hides which predicate
+each loop calls. With two filtered inputs and `zip_with`, the shared
+method can load both predicates and the combiner indirectly.
+
+The [scan inlining policy](iteration.md#manual-loops-over-scans) already
+lets the adapter expose its pull through `Iter`. Two more adapters now
+use that policy.
+
+- `_Map` covers a unary projection, a projection with an index and a
+  projection over a pair. The same pull still moves the input into the
+  callback and remembers exhaustion.
+- `_Filter` covers both senses of a predicate. This also matters when a
+  wrapped filter supplies another adapter, as on the right of a zip.
+
+These decisions affect the wrapper around a native cursor. The logical
+plan, pairing order and callback storage are unchanged. The code never
+inspects the predicate, input density or benchmark route to choose
+whether to inline. A callback chosen at runtime may still require an
+indirect call.
+
+#### Choosing the inlining policy
+
+Three preliminary rounds on each of two High-RAM Colab CPUs compared
+the existing policy, adding maps, inlining every resumable cursor and
+inlining every wrapper. A second group tested the combined map and
+filter policy and alternatives that left more decisions to the compiler.
+All used source imports. On the AMD host, adding maps alone cut the
+dense manual zip from 10.45 to 1.91 ms. Adding filters brought it to
+1.61 ms and cut the List case from 1.51 to 0.64 ms.
+
+Resumption and inlining answer different questions. Inlining every
+resumable cursor increased dense manual `filter_map` from 1.23 to
+1.47 ms on AMD and from 2.10 to 2.46 ms on Intel. The selected policy
+kept this control at 1.21 and 2.12 ms respectively. New adapters keep
+automatic inlining until shared and isolated clients justify a change.
+
+#### Manual loops and consuming terminals
+
+The [measurements](manual-projection-measurements.json) compare
+`4f1324e` with the updated source and precompiled package. Nine shuffled
+rounds each ran 30 optimized executables on core 0 of an AMD EPYC 7B12
+High-RAM Colab CPU with Mojo 1.3.0 (`421b1046`) on Linux x86-64. Builds
+used `-O3 --Werror -j 2` and runs used a 1 MiB stack. The table reports
+medians of process medians in microseconds for 1,048,576 inputs. The
+[zip client](../contributing/benchmarks.md#isolate-the-cost-of-filtered-zip)
+used offset 23. The last three columns use the updated builds.
+
+| Operation | Manual before | Manual after | Package manual | Method sum | Direct |
+|---|---:|---:|---:|---:|---:|
+| Two dense filters | 10,421 | 1,615 | 1,614 | 1,610 | 1,661 |
+| Two sparse filters | 3,586 | 783 | 787 | 801 | 1,107 |
+| Dense left, sparse right | 1,866 | 413 | 420 | 414 | 416 |
+| Sparse left, dense right | 1,865 | 503 | 562 | 448 | 746 |
+| Sparse left only | 412 | 404 | 402 | 404 | 773 |
+| Sparse right only | 421 | 403 | 400 | 404 | 407 |
+| Captured predicates | 747 | 414 | 421 | 417 | 428 |
+| Two Lists | 2,268 | 639 | 645 | 626 | 812 |
+| Scrambled Lists with captures | 1,689 | 982 | 974 | 976 | 959 |
+
+In the full build, eight of thirteen distinct manual `zip_with`
+functions called one of two shared pulls. Each pull contained three
+indirect calls. All thirteen now compile without calls in source and
+package builds. With just the dense case and the manual route present,
+the cost fell from 2,362 to 1,624 µs. This smaller gain explains why
+the full build is important for measuring callback sharing.
+
+The [projection client](../contributing/benchmarks.md#compare-manual-projections-with-shared-callback-types)
+uses neither pairing nor a scan. It previously called two shared pulls
+with two indirect calls each. All six manual loops now compile without
+calls. The indexed callback receives the rank among accepted items.
+
+| Manual projection | Before | After | Package | Direct |
+|---|---:|---:|---:|---:|
+| Dense filter, map | 5,931 | 919 | 918 | 503 |
+| Dense filter, map with index | 7,313 | 1,414 | 1,422 | 661 |
+| Even filter, map | 3,959 | 708 | 702 | 655 |
+| Even filter, map with index | 4,757 | 988 | 985 | 655 |
+| Sparse filter, map | 1,777 | 724 | 725 | 654 |
+| Sparse filter, map with index | 1,803 | 415 | 418 | 818 |
+
+#### Controls and remaining costs
+
+All sixteen manual `zip_with` rows improved in the full build. Other
+ways of consuming the same inputs had mixed results. The separate
+pulls and the native `zip` route each have their own loop. The isolated
+columns compare each of those loops with only the direct control in
+the executable. Times are in microseconds.
+
+| Route and inputs | Before | After | Before, isolated | After, isolated |
+|---|---:|---:|---:|---:|
+| Separate pulls, sparse left only | 419 | 715 | 420 | 414 |
+| Native zip, dense filters | 8,417 | 8,134 | 2,144 | 1,925 |
+| Native zip, sparse left and dense right | 1,820 | 2,135 | 442 | 434 |
+| Native zip, short left | 683 | 1,038 | 165 | 164 |
+| Native zip, scrambled Lists with captures | 1,486 | 1,699 | 1,486 | 1,727 |
+
+**The captured List regression in native zip persists in isolation.**
+On those inputs, inlining only maps and scans in the AMD pilot kept
+native zip near 1.51 ms, but manual `zip_with` and its method sum took
+1.52 and 1.63 ms. Exposing the wrapped filter improved separate pulls,
+manual `zip_with` and the method sum. Native `zip` still delegates to
+the standard iterator, with its original type and pull order.
+
+The sparse scan sum rose from 785 to 980 µs. Its 70 instruction bytes
+were identical but moved from `0x1bf0` to `0x1ac0`. Moving the prefix
+benchmarks to the end put both copies at `0x1850`, where they took
+843 and 846 µs. Manual `take_while` improved in both orders. It fell
+from 808 to 349 µs in the main run and from 850 to 357 µs with the
+prefixes last. The collection and selection controls retained identical
+optimized source `.text` sections.
+
+The full zip benchmark's `.text` shrank from 75,893 to 70,437 bytes.
+The executable shrank from 160,944 to 144,792 bytes. Three cold builds
+per mode took a median of 6.55 s before, 6.68 s after and 6.36 s with
+the package. Peak memory stayed below 338 MiB under the 4 GiB and
+180-second limits.
+
+#### Verification
+
+Both High-RAM Colab hosts produced identical precompiled packages.
+The focused checks passed for 65 runtime, ownership and integration
+clients and 22 diagnostic fixtures using source and package imports at
+`-O0` and `-O3` with warnings treated as errors. The new test interleaves
+two cursors of the same type with different predicates and combiners,
+then consumes the remaining items through different terminals.
+
+All 86 tooling tests, 55 benchmark checks and 64 runs at lengths
+0, 1, 7 and 4,097 passed. Allocation counts and checksums matched the
+baseline across all five probe builds. These results cover the focused
+CPU work. The full release matrix remains open.
 
 ## What to preserve
 
@@ -1085,6 +1233,7 @@ permission to reassociate a reduction are separate decisions.
 | 13. Specialize ordered callbacks | Inline the shared forwarding step at the source loop. | Compare shared and isolated clients, capture writes, typed failures, resumption, allocations and generated code. |
 | 14. Advance ordered cursors | Share the native range emptiness test and preserve direct ownership across paired pulls. | Check streams, unmatched items, range limits, isolated zip cases and loop placement alongside timing and build costs. |
 | 15. Stop a resumable search | Check the consumer immediately after a search step in the shared driver. | Compare both zip directions and manual pulls. Preserve ordinary map and collector loops, typed errors and move-only cleanup. |
+| 16. Specialize manual projections | Apply the existing wrapper inlining policy to maps and filters. | Check shared and isolated loops, generated calls, runtime and build costs across unary, indexed and paired projections. |
 
 ## Completion criteria
 

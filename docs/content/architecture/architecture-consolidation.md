@@ -1,0 +1,308 @@
+# Architecture consolidation plan
+
+**December 26, 2026.** This plan combines the two audits of the recent
+iteration, array fusion, CPU and GPU work. It aims to make each semantic
+contract have one owner and make sources, operations and consumers easier
+to extend independently. Implementation has not started.
+
+The starting tree is `main` at `4f1324e`, including the existing uncommitted
+[Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
+and its evidence. These phase numbers belong to this consolidation plan
+and are separate from the sixteen completed array fusion phases.
+
+The audits inspected source, consumers and dependency tests. They did not
+rerun Mojo compilation or performance measurements. Ten module layer tests
+passed during the first audit. The findings cover the recent iteration
+and CPU/GPU architecture, with its shared algebra and callable boundaries.
+A complete review of unrelated library subsystems remains outside this scope.
+
+| Phase | Deliverable | Depends on | Status |
+|---|---|---|---|
+| 1 | Independent traversal capabilities and inlining policy | Existing Phase 16 tree | Planned |
+| 2 | Separate count proofs, strategy choice and reusable execution | Phase 1 | Planned |
+| 3 | Reproducible performance and compilation comparisons | Phases 1–2 | Planned |
+| 4 | Independent selection input, output and accumulator contracts | Phase 2, contract review | Planned |
+| 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Planned |
+| 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Planned |
+| 7 | Consolidate module ownership and extension checks | Phases 4–6 | Planned |
+| 8 | Performance review and release qualification | Phases 1–7 | Planned |
+
+Begin with Phase 1. Each phase includes focused verification before moving
+on. Keep the numerical and device contract decisions visible before editing
+their implementations. A plan to broaden a contract does not authorize
+silently changing its existing admission rules or rejection tests.
+
+## Findings and intended ownership
+
+| Finding | Existing owner and consumers | Intended change |
+|---|---|---|
+| `_InlineNext` inherits `_Resumable` | `iteration/adapters.mojo`, `chaining.mojo` and `_terminal.mojo` | Declare semantic resumability explicitly and keep the inlining marker independent. |
+| `_Query.count` chooses and performs indexed reads before strategy dispatch | `_queries.mojo`, `_view_terminals.mojo`, `_cpu_selection.mojo` and `_masked.mojo` | Keep constant membership proofs separate from algorithm eligibility, cost choice and execution. |
+| Counting pulls public terminals into the indexed query dependency graph | `_view_terminals.mojo` imports `_CountAccepted` from `terminals.mojo` | Find a suitable lower shared owner for the counting policy and migrate both consumers without duplicating it. |
+| Generic views import selection machinery | `_views.mojo` owns `_Pointwise`, `_Reindexed`, selection bindings and `_IntegerProfile` | Separate composition, selection binding and inspected storage after their contracts settle. |
+| Selection couples source and projected types | `_SelectionRule`, `_Rule`, `_Membership` and `_SelectionPlan` | Distinguish input, projected output and accumulator types. Admit proofs and reductions by their own requirements. |
+| Optimized reductions specialize integer addition | `_masked.mojo`, `_fp_gpu/selection.mojo` and `experiments/iterator-fusion/consumers_gpu.mojo` | Reuse existing algebraic combination through explicit parallel execution admission. |
+| GPU view binding remains in experiments | `_fp_gpu/selection.mojo`, `indexed_gpu.mojo` and `consumers_gpu.mojo` | Bind existing independent views to reusable device executors with explicit owners and launch operands. |
+| Performance comparisons rely on run-specific orchestration | `scripts/fp_tools`, `measure_compilation.py` and iterator fusion benchmarks | Add one checked-in comparison runner that delegates to the existing execution and measurement helpers. |
+| Import checks alone cannot establish extensibility | `tests/tooling/test_module_layers.py` and iteration runtime tests | Check both dependency direction and representative extensions through existing consumers. |
+
+The first audit's static graph contained 52 reachable module entries from
+`_queries`. Removing its `_view_terminals` edge in the graph left eight.
+This identifies coupling. It does not measure compiled code, runtime cost
+or the build-time benefit of a future refactor.
+
+The indexed counting algorithm is already used inside the GPU properties
+experiment through `indexed_properties.frequency`. Preserve a shared owner
+that both targets can use. CPU strategy choice can delegate to it without
+making the algorithm belong exclusively to the CPU backend.
+
+## Contracts to preserve
+
+Ordered cursors retain their progress, native element types and origins.
+Callbacks retain their borrowing or consuming conventions, observable order,
+typed errors, early exit and destruction behavior. Only source exhaustion
+ends iteration. A callback raising `StopIteration` remains a callback failure.
+
+Independent indexed reads require a stable domain and repeatable operations.
+Contiguous loading requires its own storage capability. Exact remaining
+length can guide allocation but cannot authorize skipped callbacks or
+speculative execution. Property evidence must stay valid for the lifetime
+of the current view, including through reindexing and borrowed aliases.
+
+Logical positions, match ranks and physical packs retain distinct meanings.
+Count, any and all need membership alone. Find projects its selected value.
+Partial projections run only where their preconditions hold. Scans retain
+positional output and compaction retains stable order. Validation order,
+required output capacity and untouched suffixes remain part of the contract,
+including when a proof eliminates all input reads.
+
+Continue using `_Pointwise`, `_Reindexed`, the shared ordered driver, native
+callable bridges and existing algebraic operations where their contracts fit.
+Preserve native types at each invocation boundary and explain unavoidable
+native-signature differences beside the implementation. Generated forwarding
+overloads remain useful adapters. Similar text alone does not justify merging
+distinct ownership or error policies.
+
+## Phase 1. Separate resumability from inlining
+
+Make `_InlineNext` an independent marker. Declare `_Resumable` explicitly
+on `_Map`, `_Filter` and `_ScanDriver`, retaining their existing implementations
+and the current inlining choices in `Iter.__next__`. `_terminal` remains the
+owner of traversal and resumption semantics.
+
+Verify that the adapters keep the same capabilities with or without the
+tuning marker. Exercise manual pulls followed by consuming terminals,
+interleaved cursors sharing callback types, captured writes, typed failures,
+exhaustion and move-only cleanup. Extend the existing expansion and scan
+tests only where they leave a concrete gap.
+
+Compare representative generated loops and focused timings with the starting
+tree. A marker change must not silently select a different traversal or lose
+the measured Phase 16 gains. Keep the documented captured-List native zip
+regression visible as an existing baseline limitation.
+
+**Completion requires** unchanged public calls and observable behavior,
+explicit semantic conformance, and focused source/package checks at both
+optimization levels.
+
+## Phase 2. Separate counting decisions and execution
+
+Keep `_Membership` responsible for conservative facts and counts decidable
+without reading elements. Define the boundary where an unresolved count
+reaches an execution strategy. Distinguish whether an algorithm is valid
+from whether its estimated cost makes it preferable.
+
+Retain one implementation of ordered edge search and the unique-value count.
+Both `_count_equal` and selection counting must delegate to those mechanisms.
+CPU policy chooses among eligible indexed, scalar and packed approaches.
+The GPU properties client must continue using the same indexed algorithm.
+Preserve the existing read behavior of explicitly selected strategies during
+this refactor and document any later policy change separately.
+
+Trace `_CountAccepted` and its trait dependencies before choosing a lower
+owner. Move shared counting semantics together with their real consumers.
+Avoid creating a second counter solely to reduce imports. Keep ordered folds
+and indexed counting independently reusable where their dependencies differ.
+
+Extend module layer tests to express the resulting dependency boundaries.
+Use instrumented reads to distinguish proof-only answers, binary searches,
+unique searches and linear fallbacks. Cover ascending and descending data,
+duplicates, negated tests, empty and small inputs, native integer endpoints,
+unknown facts and no projection during counting. Recheck GPU frequency queries.
+
+**Completion requires** one owner per counting mechanism, query dispatch
+without hidden read strategy choice, preserved results and read contracts,
+and a documented dependency graph without a claim of unmeasured build savings.
+
+## Phase 3. Make comparisons reproducible
+
+Add a checked-in iterator fusion comparison runner. Reuse
+`scripts/fp_tools/cases.py`, artifact binding and resource controls, plus
+`scripts/measure_compilation.py` and the existing Mojo measurement helpers.
+Do not introduce another process runner or qualification limit policy.
+
+Record source identity including local changes, compiler and package identity,
+host and device details, build flags, selected cases, sample ordering and raw
+results. Support source/package comparisons, shared and isolated workloads,
+shuffled process runs, cold compilation, code size and generated-code artifacts.
+Keep performance runs free of competing compilation. Keep correctness checks
+and timing interpretation distinct in the report.
+
+Use the Phase 16 manual projection, filtered zip, scan, collection and native
+controls as initial consumers. Include the captured-List native zip regression
+and cases sensitive to code placement. Report distributions and allocation
+counts without converting noisy timings into universal pass/fail thresholds.
+
+**Completion requires** a documented command reproducing a representative
+comparison from fresh output directories, reports bound to their exact inputs,
+and tooling tests for report validation and failure handling.
+
+## Phase 4. Separate selection types and numerical requirements
+
+First write the complete proposed contract for source elements, projected
+values, accumulator values and supported consumers. The current integer-only,
+type-preserving selection contract is documented and has rejection tests.
+Identify exactly which admissions would change before implementation.
+
+Use a projection from `Int32` to `Float32` as a representative design case.
+Membership queries need no projected values. Find and stable compaction can
+return the projected type. Sum and scan require their own declared arithmetic
+policy. A type-changing projection must not implicitly authorize floating-point
+reassociation or conversion of every result to `Int64`.
+
+Keep unsupported integer facts conservative. Declining a proof must leave
+an eligible execution path available. Retain the current exact integer
+addition checks as a named consumer policy with its validation order intact.
+Decide which additional types and consumers this phase actually admits.
+
+After review of the affected contract, generalize the existing operation and
+selection representations. Migrate consumers through them. Update a rejection
+fixture only when its formerly rejected call is explicitly admitted, then add
+positive coverage and retain checks for genuinely incompatible types and
+origins. Keep separate coverage for partial projections and accepted zeroes.
+
+**Completion requires** independent input, output and accumulator contracts,
+representative type-changing execution, conservative proof fallback, and
+explicitly documented supported and rejected numerical combinations.
+
+## Phase 5. Reuse algebra in parallel reductions
+
+Start from `Semigroup`, `Monoid`, `ProductMonoid`, existing keyed extrema,
+and the ordered product in `indexed_consumers.mojo`. Design the smallest
+additional execution contract needed to admit a combination on each target.
+Reuse their identity, combination and tie semantics through the existing
+implementations.
+
+Specify errors and effects, device compatibility, intermediate overflow,
+reassociation, permutation and output reproducibility separately. Existing
+Monoid conformance alone does not establish all of them. Preserve a legal
+ordered path when a combination cannot use the parallel implementation.
+
+Prove the boundary with exact integer sum/count and an ordered product that
+retains the first extrema on ties. Include equal keys across pack, warp and
+block boundaries, identity padding and empty input semantics. Decide the
+supported empty behavior at each API boundary before changing current GPU
+admission. Do not silently replace typed errors with an untyped status.
+
+Generalize shared schedules and executors only where the implementations
+have the same contract. Keep CPU lane operations and GPU transport at their
+native boundaries. Replace experiment-specific execution when the reusable
+owner covers it, retaining independent references in tests.
+
+**Completion requires** a new eligible reduction using unchanged source and
+element-operation definitions, reuse of existing combination semantics, and
+explicit rejection or fallback for unsupported parallel behavior.
+
+## Phase 6. Bind independent sources to GPU execution
+
+Generalize device input binding from the existing contiguous selection backend
+and the indexed GPU experiment. Reuse `_IndexedView`, `_Pointwise`, `_Reindexed`
+and typed operations when they are valid in device code. Keep device-compatible
+launch operands separate from the owners that keep their storage alive.
+
+Define capacity checks, alias rules, gather validation, empty input behavior,
+scratch requirements, output ownership and completion lifetime before editing.
+Transfers and synchronization stay explicit. Workspace reuse must bind current
+operands and facts on every submission. A read-only view of mutable storage
+cannot justify cached value observations.
+
+Exercise contiguous input, a generated source and a composed mapped or gathered
+source through reusable executors. Include changed runtime operands, tails,
+guard regions, repeated workspace use and short buffers. Preserve native
+origins within helpers and the explicit lifetime contract across queued work.
+Validate optional host packaging without MAX and independent device packaging
+without benchmark imports.
+
+**Completion requires** several source families feeding common device
+execution, one owner for each reused rule and algorithm, and documented
+ownership and completion obligations. This phase does not introduce automatic
+transfers, a runtime expression graph or a second callback system.
+
+## Phase 7. Consolidate owners and prove extensibility
+
+Use the final contracts to organize generic view composition, selection binding
+and inspected storage into coherent private modules. Move `_facts` and related
+helpers only after identifying all consumers. Keep `_IntegerProfile` responsible
+for the owned values that make its observations valid. Preserve `_Pointwise`
+and `_Reindexed` as the canonical composition mechanisms.
+
+Migrate every affected consumer and remove superseded implementations. Update
+the module layer tests so logical rules and plans cannot acquire host output,
+MAX, benchmark or executor dependencies through an indirect import. Keep
+legitimate native adapters explicit instead of forcing unlike signatures into
+one erased interface.
+
+Collect representative extension checks built during the earlier phases.
+A test-defined source and projection should work with existing consumers.
+A new eligible reduction should leave sources and element operations unchanged.
+Equivalent strategies should preserve the consumer's required results, writes,
+errors and permitted evaluation behavior. Disabling optimization must preserve
+ownership and semantic capabilities. Extend existing tests rather than copying
+their cases into a second suite.
+
+**Completion requires** a current ownership map, enforced dependency direction,
+representative extension evidence and removal of obsolete parallel mechanisms.
+File size or import count alone is not an acceptance criterion.
+
+## Phase 8. Review performance and qualify the result
+
+Use the Phase 3 runner to compare the final tree with the recorded starting
+tree. Review manual and terminal consumption, native controls, allocations,
+code size, compilation time and peak memory. Measure GPU computation and
+transfers separately. Investigate regressions with isolated workloads and
+generated code before changing architecture or tuning policy.
+
+Record resolved and remaining performance gaps, including baseline regressions.
+Then prepare an immutable release freeze and run the applicable full
+[verification matrix](../contributing/development.md#verification-gates).
+Estimate duration from retained results before starting a multi-hour run and
+use available independent hosts for suitable concurrent correctness jobs.
+Focused results from this plan do not substitute for release qualification.
+
+**Completion requires** retained performance evidence, an explicit disposition
+for regressions, and qualification results tied to the final frozen source.
+State failures and skipped configurations plainly.
+
+## Verification and change control
+
+Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution
+must run on Google Colab created with `--high-mem` and verified to have at least
+40 GiB of host memory. Use a High-RAM T4 for device work. Local Python tooling
+and documentation builds need no Mojo compiler.
+
+For each implementation phase, run the affected runtime, ownership, origin
+and diagnostic cases against source and package imports at `-O0` and `-O3`
+with warnings treated as errors. Reuse the repository's runners and preserve
+its assertions, diagnostic expectations and qualification resource limits.
+Broaden checks when the changed boundary or a failure warrants it. Update the
+strict MkDocs site as contracts and evidence change.
+
+This plan records proposed work. Under `AGENTS.md`, discuss designs before
+prototyping and obtain approval for public signature or behavior changes.
+Keep private implementation refactors distinct from the contract expansion
+in Phases 4–6. Commit or push only when requested, using `main` and integrating
+remote `main` before an authorized push.
+
+Update each phase's status here with the affected files, exact source identity,
+verification report locations, results and remaining limits as work completes.
+The next implementation step is Phase 1.

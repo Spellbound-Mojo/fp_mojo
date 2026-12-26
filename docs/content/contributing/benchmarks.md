@@ -236,6 +236,27 @@ See the [resumption experiment](../architecture/array-fusion-refactor.md#phase-1
 and the [filtered zip measurements](../architecture/performance.md#filtered-zip-boundaries)
 for the difference between shared and isolated builds.
 
+### Compare manual projections with shared callback types
+
+`bench_projection.mojo` checks manual `map` and `map_with_index` loops
+after three different filters. The predicates have the same signature.
+Each loop compares its checksum with a direct loop. The indexed control
+advances the index only when an item passes the filter.
+
+```sh
+mkdir -p .cache
+pixi run --locked mojo build -O3 -j 2 --Werror -I src -I tests/benchmarks \
+  experiments/iterator-fusion/bench_projection.mojo -o .cache/projection
+taskset -c 0 .cache/projection 1048576
+```
+
+Keep all six pairs in the same executable. In an optimized build, check
+whether the library loops call a shared `Iter.__next__` and whether that
+method loads its callbacks indirectly. Compare with the
+[manual zip route](#isolate-the-cost-of-filtered-zip) in the full zip
+benchmark. Its isolated build can hide the cost of sharing a cursor type.
+See the [projection results](../architecture/array-fusion-refactor.md#phase-16).
+
 ### Compare selection with the same callback
 
 The `filter_map_sum` case in `bench_fusion.mojo` compares a callback

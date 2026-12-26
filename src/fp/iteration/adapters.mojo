@@ -60,6 +60,15 @@ def _drive_stateful_stage[
     return _drive_stage[T, I, F, E, type_of(step), resume, selecting](function, source, done, step)
 
 
+trait _InlineNext(_Resumable):
+    """Expose stored callbacks to the loop that pulls through Iter.
+
+    This is an inlining choice, independent of whether a stage can resume.
+    In particular, forcing it on filter_map slows dense manual pulls.
+    """
+    ...
+
+
 # Inline optional cells preserve native callback witnesses on Mojo 1.2. Each
 # adapter initializes its cell once and borrows it mutably for every pull;
 # ordinary native destruction still releases captures exactly once.
@@ -67,7 +76,7 @@ def _drive_stateful_stage[
 struct _Map[T: Movable & Deinitable, U: Movable & Deinitable,
             I: Iterator, F: Movable & Deinitable = def(var T) thin -> U,
             apply: def(mut F, var T) thin -> U = _apply_lazy_unary[T, U, F]](
-    Iterator, IterableOwned, _Remaining, _Resumable
+    Iterator, IterableOwned, _Remaining, _InlineNext
 ):
     comptime Element = Self.U
     comptime IteratorOwnedType = Self
@@ -137,7 +146,7 @@ def map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Deinitabl
 
 @fieldwise_init
 struct _Filter[T: Movable & Deinitable, I: Iterator,
-               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_Resumable, Iterator, IterableOwned, _Remaining):
+               F: Movable & Deinitable = def(T) thin -> Bool, inverted: Bool = False](_InlineNext, Iterator, IterableOwned, _Remaining):
     comptime Element = Self.T
     comptime IteratorOwnedType = Self
     var _function: _OptionalCell[Self.F]
@@ -434,11 +443,6 @@ def flat_map[T: Movable & Deinitable, U: Movable & Deinitable, I: Movable & Dein
     comptime assert conforms_to(U, Iterator) or conforms_to(U, IterableOwned), "flat_map: native inner required"
     var mapped = map(source^, function^)
     return flatten(mapped^)
-
-
-trait _InlineNext(_Resumable):
-    """Resumable cursors whose stored callbacks benefit from inlining Iter.__next__."""
-    ...
 
 
 struct _ScanDriver[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Deinitable,

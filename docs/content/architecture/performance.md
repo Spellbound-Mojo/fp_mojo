@@ -536,6 +536,8 @@ indirectly through `Iter.__next__` for shared thin callbacks. Forcing
 that method inline slowed manual pulls on filtered ranges. The separate
 fusion executable also showed a slower `list_map` (0.390 to 0.450 ms)
 and faster `array_map` (0.927 to 0.726 ms). Neither uses `zip_with`.
+The [later manual projection experiment](array-fusion-refactor.md#phase-16)
+revisits this shared call after the ordered driver changes.
 
 **Verification.** A High RAM Colab CPU (AMD EPYC 7B12, Linux x86-64,
 Mojo 1.3.0 `421b1046`, `-O3 -j 2 --Werror`) ran 28 executables in shuffled
@@ -757,7 +759,7 @@ rose from 0.852 to 0.937 ms in the shared build and fell from 0.937
 to 0.855 ms in the single-caller build. Its instructions were unchanged
 in both comparisons.
 
-**Why limit inlining to scans?** Five preliminary rounds compared three
+**Why did the first change limit inlining to scans?** Five preliminary rounds compared three
 policies on the same core. Forcing every `Iter.__next__` to inline slowed
 both of the following controls. The table shows median milliseconds
 for source imports.
