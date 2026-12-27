@@ -1,5 +1,8 @@
 {
   "examples": {
+    "docs/examples/indexed_arrays.mojo": {
+      "stdout": "2\n12\n30\n"
+    },
     "docs/examples/absence_and_looping.mojo": {
       "stdout": "name: guest\ncount: 10 state: 7\nloop: 100000\n"
     },

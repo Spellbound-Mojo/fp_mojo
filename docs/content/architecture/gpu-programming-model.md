@@ -16,7 +16,7 @@ consumers and demonstrates an end-to-end use case.
 | Phase | Deliverable | Depends on | Status |
 |---|---|---|---|
 | 1 | Shared device-compatible callable and composition contracts | Existing invocation and lane contracts | Complete |
-| 2 | Public indexed array programming API | Phase 1 and public API review | In progress |
+| 2 | Public indexed array programming API | Phase 1 and public API review | Complete |
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Proposed |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
@@ -302,3 +302,32 @@ All eight replacement cases passed against the same library sources.
 See `p3bdevice-evidence.tgz` and `p3cdevice-evidence.tgz`. The dependency
 check caught a direct backend import of the pair constructor. Moving the
 thin adapter to the indexed view owner restored all 24 checks.
+
+### Phase 2, public imports
+
+[Indexed arrays](../reference/arrays.md) documents the new `fp.arrays`
+package and optional `fp_gpu` entry points. The former wraps existing views,
+shared stages and the CPU query. Zip pairs independent inputs before applying
+the existing tuple adapter. The latter borrows native launch operands and
+submits to the existing executors. Its compact workspace exposes typed
+references to output and count, since Mojo retains the general workspace's
+conditional vector type at ordinary call sites.
+
+The initial host zip needed explicit tuple evidence and a consuming accessor
+for the second view. The first native launch needed addressable descriptor
+storage for synchronous encoding. After those corrections all 24 CPU checks
+and 12 GPU executions passed, including the public-only clients and precompiled
+packages. The four documentation example runs matched their declared output.
+The generated host API retains all previous entries and adds three. All 108
+tooling tests and the strict site build passed. Local records are
+`api2-evidence.tgz`, `api3device-evidence.tgz` and `tools2.log`.
+
+A paired O3 CPU probe counted positive Int32 inputs with a guarded division
+projection. It rotated execution order, checked results and timed nine samples
+after three warmups. At 262,144 positions median times in microseconds were
+195 for a direct loop, 558 for the private query and 538 for the public query.
+The observed ranges were 188–261, 548–642 and 510–616. At 32 positions
+medians were 63, 108 and 110 ns. Empty, one-element and 31/33-element cases
+also agreed. The public and private timings overlap. The gap to a native loop
+remains open. This probe times a host count over existing storage, excluding
+compilation and allocation.

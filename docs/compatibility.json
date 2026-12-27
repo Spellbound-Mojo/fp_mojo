@@ -51,6 +51,14 @@
     ]
   },
   "packages": {
+    "arrays": {
+      "scope": "Lazy slice, map, zip, guarded count and stable compaction over borrowed spans.",
+      "restrictions": "Stable storage and independent shared callbacks. Guarded selection supports 8-, 16- and 32-bit integer inputs.",
+      "evidence": [
+        "docs/examples/indexed_arrays.mojo",
+        "tests/runtime/test_arrays.mojo"
+      ]
+    },
     "callables": {
       "scope": "Native and library invocation; shared, mutable and single-use receivers.",
       "restrictions": "Native ABI and owned-capture restrictions apply. Adapter diagnostics retain legacy exceptions.",

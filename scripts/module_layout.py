@@ -1,7 +1,7 @@
 """Public packages and declaration providers; paths are relative to src/fp."""
 import re
 
-PUBLIC_PACKAGES = ('callables', 'functions', 'adt', 'data', 'iteration', 'control', 'algebra', 'algebra.contracts', 'effects', 'matching', 'effects.async_runtime', 'effects.async_runtime.protocols')
+PUBLIC_PACKAGES = ('callables', 'functions', 'adt', 'data', 'iteration', 'arrays', 'control', 'algebra', 'algebra.contracts', 'effects', 'matching', 'effects.async_runtime', 'effects.async_runtime.protocols')
 
 
 def split_public_name(name, packages=PUBLIC_PACKAGES):
@@ -46,6 +46,7 @@ SOURCE_MODULES = (
     ('iteration', 'iteration/alignment'),
     ('iteration', 'iteration/scans'),
     ('iteration', 'iteration/runs'),
+    ('arrays', 'arrays/indexed'),
     ('control', 'control/loops'),
     ('control', 'control/scan'),
     *(( 'algebra', 'algebra/' + name) for name in ('protocols', 'operations', 'filtering', 'conditional', 'errors', 'error_mapping', 'instances', 'collections', '_primitive_contracts', '_contracts', 'sequencing', '_outcomes', '_derived', '_traversal', 'monoids', 'validation', 'accumulate', 'non_empty', 'ior', 'absence', 'looping', 'parallel')),

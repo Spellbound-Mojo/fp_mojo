@@ -2272,6 +2272,76 @@
    ],
    "provider": "algebra/operations"
   },
+  "arrays.Indexed": {
+   "declarations": [
+    "struct Indexed[V: _IndexedView](Movable, Sized):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "at": [
+     {
+      "sha256": "d49ba2e17e6c5f34e1723ae90cb01e3362df3852cd7393d8d3754a29ad248e91",
+      "signature": "def at(self, index: Int) -> Optional[Self.V.Element]:"
+     }
+    ],
+    "map": [
+     {
+      "sha256": "cc501948fc844663ab1935754eb7e98364f2db64d319e2e76178659d79d7ccb3",
+      "signature": "def map[F: Unary](deinit self, var stage: F) -> Indexed[_UnaryMap[Self.V, F]] where ( Self.V.Element == F.Arg and F.Error == Never ):"
+     }
+    ],
+    "select": [
+     {
+      "sha256": "0470445ae17f48c13b7cc4475ccc99c863761ceaa70b7db2c9fb521107978bef",
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable]( deinit self, var predicate: P, var projection: F, ) -> Selection[Self.V, _Guarded[P, F]] where ( Self.V.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool and P.Error == Never and F.Error == Never ):"
+     }
+    ],
+    "slice": [
+     {
+      "sha256": "02f488a8e55e95d8bb1c56c4ce48d08012acacf72ae14405dc8b34675bf9f1ec",
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Indexed[ _Reindexed[Self.V, _Stride] ]:"
+     }
+    ],
+    "zip_with": [
+     {
+      "sha256": "cbe84299ead376ec6b3f16a7adb4a3aa1cc14067ebfe56e8760cd17240a58638",
+      "signature": "def zip_with[W: _IndexedView, F: Binary]( deinit self, var other: Indexed[W], var stage: F, ) -> Indexed[_UnaryMap[_Pairs[Self.V, W], Tupled[F]]] where ( Self.V.Element == F.First and W.Element == F.Second and F.Error == Never ):"
+     }
+    ]
+   },
+   "provider": "arrays/indexed"
+  },
+  "arrays.Selection": {
+   "declarations": [
+    "struct Selection[V: _IndexedView, R: _SelectionRule](Movable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "compact": [
+     {
+      "sha256": "c6a9fbfb5a88732f2dcc69880a45ddbc046feb1873ee4e39b3c4005adcf18006",
+      "signature": "def compact(self, mut output: List[Scalar[Self.R.Output]]) raises -> Int:"
+     }
+    ],
+    "count": [
+     {
+      "sha256": "8a89c4ace9df8d7e76633213fecd4af1870bf78368e681ed7527d9ba8ec8eb21",
+      "signature": "def count(self) -> Int:"
+     }
+    ]
+   },
+   "provider": "arrays/indexed"
+  },
+  "arrays.indexed": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "8013c2f1626c94265de6acb59bdd007d1113b7b945f9cf1ee2b6cf4718424cd5",
+     "signature": "def indexed[T: Copyable & Deinitable, o: ImmOrigin]( items: Span[T, o], ) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]:"
+    }
+   ],
+   "provider": "arrays/indexed"
+  },
   "callables.Binary": {
    "declarations": [
     "trait Binary(BinaryContract, Movable, Deinitable):"
@@ -24035,6 +24105,7 @@
   "adt",
   "data",
   "iteration",
+  "arrays",
   "control",
   "algebra",
   "algebra.contracts",

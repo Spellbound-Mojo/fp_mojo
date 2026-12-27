@@ -80,6 +80,7 @@ nav:
       - Combinators: reference/combinators.md
       - fp.functions: reference/functions.md
       - fp.iteration: reference/iteration.md
+      - fp.arrays: reference/arrays.md
       - fp.data: reference/data.md
       - fp.control: reference/control-flow.md
       - fp.adt: reference/adt.md

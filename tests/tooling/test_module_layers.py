@@ -274,10 +274,16 @@ class ModuleLayerTests(unittest.TestCase):
         tuple(TopologicalSorter(graph).static_order())
         forbidden = {'fp.iteration.' + name for name in (
             '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
-        for module in sorted(name for name in graph if name.startswith('_fp_gpu.')):
+        self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
+        self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])
+        self.assertIn('_fp_gpu.selection', graph['fp_gpu.arrays'])
+        for module in sorted(name for name in graph if name.startswith(('fp_gpu.', '_fp_gpu.'))):
             reached = reachable(graph, module)
             self.assertFalse(reached & forbidden, module)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
+        for module in (name for name in graph if name.startswith('fp.')):
+            self.assertFalse([name for name in graph[module] if
+                              name.split('.')[0] in ('fp_gpu', '_fp_gpu', 'max', 'layout')], module)
         for module in sorted(name for name in graph if name.startswith('_fp_gpu.') and name != '_fp_gpu.selection'):
             self.assertFalse(reachable(graph, module) & {
                 '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',

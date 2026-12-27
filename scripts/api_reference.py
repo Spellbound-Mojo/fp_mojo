@@ -199,6 +199,10 @@ PACKAGE_LAYOUT = {
         'key_functions': ['ok', 'err', 'raise_on_err', 'collect_results'],
         'function_groups': [],
     },
+    'arrays': {
+        'core_types': ['Indexed', 'Selection'],
+        'key_functions': ['indexed'],
+    },
     'iteration': {
         'core_types': ['Iter'],
         'type_groups': [

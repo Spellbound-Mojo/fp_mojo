@@ -17043,6 +17043,328 @@
    "provider": "algebra/operations",
    "summary": ""
   },
+  "arrays.Indexed": {
+   "aliases": [],
+   "description": "Transformations consume the expression and retain its borrows. Callbacks\nmust be pure, repeatable and defined at every position where they run.\nEvaluation can skip or repeat reads. Keep borrowed data stable until the\nlast read.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "at": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "A zero-based position.",
+        "name": "index",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The computed value, or None outside the expression.",
+       "type": "Optional[Self.V.Element]"
+      },
+      "signature": "def at(self, index: Int) -> Optional[Self.V.Element]",
+      "summary": "Evaluate a single position."
+     }
+    ],
+    "map": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned transformation. Wrap a native function with `as_unary`.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A non-raising unary callable with the exact input type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy expression with the stage's output type.",
+       "type": "Indexed[_UnaryMap[Self.V, F]]"
+      },
+      "signature": "def map[F: Unary](deinit self, var stage: F) -> Indexed[_UnaryMap[Self.V, F]] where (Self.V.Element == F.Arg and F.Error == Never)",
+      "summary": "Apply an independent shared stage to each requested value."
+     }
+    ],
+    "select": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A total test, including on SIMD padding.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "An operation defined on matches. It may be partial elsewhere.",
+        "name": "projection",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A shared predicate returning Bool.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "A shared projection returning a native scalar.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable query that borrows the original storage.",
+       "type": "Selection[Self.V, _Guarded[P, F]]"
+      },
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable](deinit self, var predicate: P, var projection: F,) -> Selection[Self.V, _Guarded[P, F]] where (Self.V.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool and P.Error == Never and F.Error == Never)",
+      "summary": "Guard a scalar projection on 8-, 16- or 32-bit integer inputs."
+     }
+    ],
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The first position to include.",
+        "name": "start",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The exclusive upper bound.",
+        "name": "stop",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The positive distance between positions.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "Error: Bounds are reversed or outside the source, or step is nonpositive.",
+      "returns": {
+       "doc": "A lazy view retaining the original borrow.",
+       "type": "Indexed[ _Reindexed[Self.V, _Stride] ]"
+      },
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Indexed[ _Reindexed[Self.V, _Stride] ]",
+      "summary": "Restrict this expression to a half-open interval."
+     }
+    ],
+    "zip_with": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The second expression, consumed with this one.",
+        "name": "other",
+        "type": "Indexed[W]",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The independent operation. Use `as_binary` for a native function.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The other expression's inferred representation.",
+        "inferred": false,
+        "name": "W",
+        "type": "_IndexedView",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising shared binary callable.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "An expression retaining the borrows of both inputs.",
+       "type": "Indexed[_UnaryMap[_Pairs[Self.V, W], Tupled[F]]]"
+      },
+      "signature": "def zip_with[W: _IndexedView, F: Binary](deinit self, var other: Indexed[W], var stage: F,) -> Indexed[_UnaryMap[_Pairs[Self.V, W], Tupled[F]]] where (Self.V.Element == F.First and W.Element == F.Second and F.Error == Never)",
+      "summary": "Transform corresponding positions up to the shorter length."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The inferred representation of the expression.",
+     "inferred": false,
+     "name": "V",
+     "type": "_IndexedView",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/indexed",
+   "signature": "struct Indexed[V: _IndexedView](Movable, Sized)",
+   "summary": "An expression with stable length and independent reads.",
+   "traits": [
+    "Sized"
+   ]
+  },
+  "arrays.Selection": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "compact": [
+     {
+      "args": [
+       {
+        "convention": "mut",
+        "description": "A disjoint list with room for every input position.",
+        "name": "output",
+        "type": "List[Scalar[Self.R.Output]]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "Error: The list is too short. Validation precedes all writes.",
+      "returns": {
+       "doc": "The number of valid output elements starting at zero.",
+       "type": "Int"
+      },
+      "signature": "def compact(self, mut output: List[Scalar[Self.R.Output]]) raises -> Int",
+      "summary": "Write matching projections in input order and preserve the suffix."
+     }
+    ],
+    "count": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The number of positions where the predicate holds.",
+       "type": "Int"
+      },
+      "signature": "def count(self) -> Int",
+      "summary": "Count matches without invoking the projection."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The inferred expression type.",
+     "inferred": false,
+     "name": "V",
+     "type": "_IndexedView",
+     "variadic": false
+    },
+    {
+     "description": "The inferred predicate and projection rule.",
+     "inferred": false,
+     "name": "R",
+     "type": "_SelectionRule",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/indexed",
+   "signature": "struct Selection[V: _IndexedView, R: _SelectionRule](Movable)",
+   "summary": "A reusable guarded query over stable borrowed inputs.",
+   "traits": []
+  },
+  "arrays.indexed": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "A span whose elements stay unchanged throughout evaluation.",
+       "name": "items",
+       "type": "Span[T, o]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "An element with trivial copy and destruction.",
+       "inferred": false,
+       "name": "T",
+       "type": "Copyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The native span origin retained by the expression.",
+       "inferred": false,
+       "name": "o",
+       "type": "ImmOrigin",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A lazy expression over all positions, including an empty domain.",
+      "type": "Indexed[_SpanView[T, o]]"
+     },
+     "signature": "def indexed[T: Copyable & Deinitable, o: ImmOrigin](items: Span[T, o],) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]",
+     "summary": "Borrow stable contiguous storage for independent reads."
+    }
+   ],
+   "provider": "arrays/indexed",
+   "summary": ""
+  },
   "callables.Binary": {
    "aliases": [],
    "description": "",
@@ -276635,6 +276957,10 @@
   "algebra.contracts": {
    "description": "Each contract groups one operation's admission (`Compatible`), result (`Out`)\nand error (`Error`) for a family, source and callback, so a generic wrapper can\nstate exactly what the operation it calls requires:\n`def wrapper[I: Functor, V: ..., F: ...](...) raises MapContract[I, V, F].Error\n-> MapContract[I, V, F].Out where MapContract[I, V, F].Compatible`.\nEveryday code calls the operations directly and never names a contract.",
    "summary": "Operation contracts for generic code that forwards family operations."
+  },
+  "arrays": {
+   "description": "",
+   "summary": "Lazy computations over independently readable positions."
   },
   "callables": {
    "description": "Every higher-order operation calls user code through these protocols. A\ncallable fixes its argument, result and error types in a contract trait, and\nimplements each receiver mode it supports as its own trait:\n\n| Arity | Shared | Exclusive | Consuming |\n|---|---|---|---|\n| one owned argument | `Unary.call` | `MutableUnary.call_mut` | `OnceUnary.call_once` |\n| two owned arguments | `Binary.call` | `MutableBinary.call_mut` | `OnceBinary.call_once` |\n| no argument | `Thunk.call` | `MutableThunk.call_mut` | `OnceThunk.call_once` |\n| one borrowed argument | `BorrowCallable.invoke` | `BorrowMutableCallable.invoke_mut` | `BorrowOnceCallable.invoke_once` |\n\n`call_once` calls a callable of any mode once, preferring the consuming mode;\n`call_repeated` calls one that stays usable, and requires `RepeatableUnary`,\n`RepeatableBinary` or `RepeatableThunk`. `as_unary` moves a native function or\nclosure into a `NativeUnary`. Borrowing callables read their argument instead\nof taking it. `invoke_borrowed`, `invoke_borrowed_repeated` and\n`invoke_borrowed_once` provide shared, repeated exclusive and owned one-call\ninvocation. The latter accepts every receiver mode, preferring consuming,\nthen mutable, then shared.\n`shared_ref(callback)` selects the shared receiver explicitly and keeps every\nshared call shape. The copyable `SharedRef` lends a callback without copying\nits captures and supplies a public reference type for generic contracts.\n`mut_ref(callback)` lends a named library callback to an operation that owns\nits callback, retaining the original state for inspection or reuse afterward.\nThe movable `MutableRef` preserves every repeatable shape and its native origin.\n`CallContract` is the shared result/error metadata of owned-argument callables.\n`RepeatableBorrow` admits shared or mutable borrowing receivers. Errors keep their exact types. `Partial`,\n`Composition`, `Flipped`, `Tupled`, `MappedPair` and `Identity` from `fp.functions` implement these\nprotocols.\n\n`as_binary` stores a plain binary function or thin pointer in `NativeBinary`.\nIt preserves two owned argument types and the exact result and error types.\nNamed adapters can be reused by shared borrow in `zip_with`, `map_with_index`,\n`scan_map` and `scan_left`. The factory does not infer capturing closures.\n`BinarySignature[A, B, R, E].capture(closure)` selects the signature before\ncapturing a binary closure into the same adapter. Its error defaults to `Never`.\n`BorrowSignature[A, R, E].capture(callback)` stores a predicate, observer or\nprojection in `NativeBorrow`. Named uses share the adapter; each call reads\nits payload. Native closures and thin pointer aliases retain their exact types.\n\nWhere each consumer enters:\n\n| Consumer | Accepts |\n|---|---|\n| `pipe`, `flow`, `compose` | Two to eight plain functions, or library stages; inferred two-stage calls also mix a plain function or stored thin pointer with one library stage directly. `pipe` borrows a shared stage; compositions own their stages. Capturing unary closures use `as_unary`. |\n| `pipeline(...).then` | Plain functions, closures (after `.raising[E]()` when they raise) and `Unary` values, one per call, with no limit |\n| `flip` | `Binary` values and plain functions with two or more parameters |\n| Lazy `map`, `filter_map`, `flat_map`, `scan_left` | Native callbacks and shared or mutable library unary/binary values |\n| `fori_loop`, `while_loop`, `scan` | Native callbacks and shared-receiver `Unary`/`Binary` values |\n| `fori_loop_mut` | A named shared or mutable library binary body, borrowed exclusively; updated receiver state remains in the caller. |\n| Iterator filter, prefix, partition, search and count predicates | Native predicates, `BorrowCallable` and owned `BorrowMutableCallable` |\n| Family `filter` and `filter_not` | Native predicates, shared views and owned `BorrowMutableCallable` or `BorrowCallable`; `mut_ref` preserves caller-owned state. |\n| `while_loop` predicates | Native predicates and `BorrowCallable` |\n| `Result` methods and folds | Native callbacks, `Unary`, `OnceUnary`, `BorrowCallable` and `BorrowOnceCallable` |\n| `Capture().run(thunk)` | `Thunk`, `MutableThunk` or `OnceThunk`; consuming, then mutable, then shared receiver priority |\n| `fp.match` and `fp.rewrite` clauses | Plain functions and lambdas without captures, taking one to three parameters |\n| `fp.algebra`, `fp.effects` | Native functions and closures for `map`, `flat_map`, `traverse`, `modify`, `censor` and `local`; `Unary`, `Binary`, `Thunk` in any receiver mode; `BorrowCallable` for Reader's `local` and `action`, which also takes `BorrowOnceCallable` |\n\nLazy iteration callbacks are non-raising, because the native iterator protocol\nraises only `StopIteration`; terminal callbacks keep their own error channel.",

@@ -1,0 +1,90 @@
+"""Native tensor adapters for the indexed map and guarded selection executors."""
+
+from layout import ImmTileTensor, MutTileTensor, TensorLayout
+from layout.tensor_engine import TensorEngine
+from max.gpu.host import DeviceBuffer, DeviceContext
+from std.builtin.device_passable import DevicePassable
+from std.memory import ImmPointer
+from fp.callables.protocols import Unary
+from fp.iteration._selection import _guarded, _Guarded
+from _fp_gpu._binding import _TensorBinding, _BoundUnary
+from _fp_gpu._materialize import _enqueue_into
+from _fp_gpu.selection import Workspace
+
+
+@fieldwise_init
+struct CompactWorkspace[dtype: DType, result: DType = dtype](Movable):
+    """Keep the compacted output and its valid count in one reusable owner."""
+    comptime _Storage = Workspace[.compact, Self.dtype, Self.result]
+    var _storage: Self._Storage
+
+    @staticmethod
+    def allocate(ctx: DeviceContext, capacity: Int) raises -> Self:
+        """Allocate output, count and scratch for a positive input capacity."""
+        return Self(Self._Storage.allocate(ctx, capacity))
+
+    def output(ref self) -> ref[self] DeviceBuffer[Self.result]:
+        """Borrow the output buffer. Only the counted prefix is valid."""
+        # The shared workspace also supports operations without a vector.
+        # Specializing to compact proves its concrete native buffer type.
+        return rebind[DeviceBuffer[Self.result]](self._storage.output)
+
+    def count(ref self) -> ref[self] DeviceBuffer[.int64]:
+        """Borrow the device count buffer. The length occupies position zero."""
+        return self._storage.answer
+
+
+def enqueue_into[
+    A: DevicePassable & Copyable & Deinitable, F: Unary, build: def(A) thin -> F,
+    dtype: DType, result: DType, L: TensorLayout, O: TensorLayout,
+    o: ImmOrigin, E: TensorEngine, D: TensorEngine,
+](
+    ctx: DeviceContext, source: ImmTileTensor[dtype, L, o, Engine=E], ref args: A,
+    output: MutTileTensor[result, O, _, Engine=D],
+) raises where F.Arg == Scalar[dtype] and F.Out == Scalar[result] and F.Error == Never:
+    """Submit a total independent map over a rank-one native tensor.
+
+    The device builds the shared stage from explicit launch operands. The
+    caller supplies distinct output positions disjoint from all inputs and
+    keeps the owners alive through completion. A short output raises before
+    submission. A longer output retains its suffix.
+    """
+    comptime B = _TensorBinding[dtype, L, o, E]
+    # The pass-by-value tensor descriptor needs addressable storage during
+    # launch encoding. Copying its descriptor retains the underlying origin.
+    var tensor = source.copy()
+    comptime M = _BoundUnary[B, A, F, build, origin_of(tensor), origin_of(args)]
+    var bound = M.operands(ImmPointer(to=tensor), ImmPointer(to=args))
+    _enqueue_into[M](ctx, bound, output, Int(source.dim[0]()))
+
+
+def _rule[
+    A: DevicePassable & Copyable & Deinitable, P: Unary & Copyable, F: Unary & Copyable,
+    build: def(A) thin -> Tuple[P, F],
+](args: A) -> _Guarded[P, F]:
+    comptime assert P.Arg == F.Arg and P.Out == Bool and P.Error == Never and F.Error == Never
+    var (predicate, projection) = build(args)
+    return _guarded(predicate^, projection^)
+
+
+def enqueue_compact[
+    A: DevicePassable & Copyable & Deinitable, P: Unary & Copyable, F: Unary & Copyable,
+    build: def(A) thin -> Tuple[P, F],
+    dtype: DType, result: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine,
+](
+    ctx: DeviceContext, source: ImmTileTensor[dtype, L, o, Engine=E], args: A,
+    mut workspace: CompactWorkspace[dtype, result],
+) raises where (
+    P.Arg == Scalar[dtype] and P.Out == Bool and F.Arg == P.Arg and F.Out == Scalar[result]
+    and P.Error == Never and F.Error == Never
+):
+    """Submit stable guarded compaction over a nonempty rank-one tensor.
+
+    Build the same pure predicate and projection on host and device. Only
+    matches reach the projection. Keep the input and workspace disjoint and
+    live until queued work completes, including after partial submission.
+    """
+    comptime B = _TensorBinding[dtype, L, o, E]
+    workspace._storage._enqueue_bound[B, A, _Guarded[P, F], _rule[A, P, F, build]](
+        ctx, source, args, Int(source.dim[0]()),
+    )
