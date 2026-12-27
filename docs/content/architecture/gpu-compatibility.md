@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 6 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 7 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -470,6 +470,33 @@ the shortest-input rule of `zip_with` and ordered pulls of streams.
 mapped operands, empty batches, a partial warp, noncontiguous reads and
 per-item termination. Reject disagreeing lengths and overlapping writes
 before execution. Verify the batch needs no host loop over kernel launches.
+
+**Decision.** A mapped operand is an `_OnAxis` binding. Its `_Axis`
+describes a positive-stride, half-open slice. The host checks the slice
+and verifies its length against the batch, then asks the underlying
+binding to validate the source prefix. The device composes the existing
+`_Reindexed` view with the bound source. There is no staging copy.
+`_BatchPair` checks both operands before using `_ZipView`.
+A shared scalar uses `_MappedBinding` and occupies one launch argument.
+A stream has no independent index and cannot supply this binding.
+
+Output position `i` writes logical slot `i * step` in the supplied
+one-dimensional tensor. A positive compile-time step prevents duplicate
+indices. Validation counts writable positions before launch. Physical
+tensor positions must be distinct and output storage must be disjoint
+from the inputs, as required by `_enqueue_into`. This cannot establish
+alias freedom for arbitrary external tensor descriptors.
+
+**Result.** Against `5b1b8f4`, all 24 host checks, 20 T4 checks and
+104 tooling tests passed. `test_batch.mojo` verifies mixed `Int16`
+and `Int32` inputs at strides two and three, shared and mapped lower
+bounds, early termination and untouched gaps. A shorter or longer axis,
+an invalid slice and a short output failed before writes. A zero output
+step failed at compile time. Host tests retain the unmatched left pull
+of `zip_with`. The [CUDA trace](gpu-compatibility-validation.json)
+from a fresh source build on a second High-RAM T4 recorded exactly
+15 launches. Each of three operations used one launch for each length
+1, 31, 32, 33 and 129. Empty batches and rejected calls launched nothing.
 
 ### Phase 8. Compute associative prefixes
 

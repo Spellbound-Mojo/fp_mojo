@@ -340,6 +340,46 @@
         "tests/device/rejections/binding_host_owner.mojo"
       ],
       "gpu_package_sha256": "47b4b8839658f7ff8c1f11859fac29f602366e0b7c4219a5376f19a22271089f"
+    },
+    "p7host": {
+      "archive": ".cache/gpu-plan-16f4ca6/p7host-record.tgz",
+      "sha256": "9a84bca086adb3579ded8fbab9ddb181405c9cf059b415cc4a08bcdd45669712",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "AMD EPYC 7B12",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 24,
+      "executions": 12,
+      "expected_rejections": 12,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "tests/runtime/test_iteration_views.mojo",
+        "tests/runtime/test_iteration_expansion.mojo",
+        "tests/runtime/test_iteration_filtering_captured.mojo",
+        "tests/compile_fail/iteration_expansion_zip_origin.mojo",
+        "tests/compile_fail/iteration_expansion_zip_input.mojo",
+        "tests/compile_fail/iteration_expansion_zip_raising.mojo"
+      ]
+    },
+    "p7device": {
+      "archive": ".cache/gpu-plan-16f4ca6/p7device-record.tgz",
+      "sha256": "1869d9126c0d9b82303767fb8ae2bcd27d85e478114a7dede687118e2d74fe65",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 20,
+      "executions": 12,
+      "expected_rejections": 8,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "tests/device/test_batch.mojo",
+        "tests/device/test_loop_mapping.mojo",
+        "tests/device/rejections/batch_overlap.mojo",
+        "tests/device/rejections/binding_rank.mojo",
+        "experiments/max-graph/native.mojo"
+      ],
+      "gpu_package_sha256": "2f77c2e4b1270b1140259f65a7e26bf8bfb30ba72fabb4c8972ca5d392545164"
     }
   },
   "graph": {
@@ -504,5 +544,42 @@
         "sha256": "d31a322b85f9a4f125b07d5eecaf66e849a1baaae432b0c39602b62a37d008f1"
       }
     }
+  },
+  "batch_trace": {
+    "archive": ".cache/gpu-plan-16f4ca6/batch.sqlite",
+    "sha256": "b509f742b419b861282b06f5686b338bcac9b2726af9df3f7f39010c848a4343",
+    "source": "tests/device/test_batch.mojo",
+    "optimization": 3,
+    "positive_lengths": [
+      1,
+      31,
+      32,
+      33,
+      129
+    ],
+    "cases": [
+      "mapped arithmetic",
+      "mapped recurrence",
+      "shared lower bound"
+    ],
+    "store_launches": 15,
+    "block_size": 128,
+    "grid_x": [
+      1,
+      1,
+      1,
+      1,
+      2,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      2,
+      2
+    ]
   }
 }
