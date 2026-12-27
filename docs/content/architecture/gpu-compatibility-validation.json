@@ -545,6 +545,25 @@
         "experiments/iterator-fusion/segment_prefixes.mojo"
       ],
       "gpu_package_sha256": "0c0e687f91f3b662c1a672cae1bd6a3dd2b431b9325dc86d8e4b5cd347ebe41a"
+    },
+    "p12host": {
+      "archive": ".cache/gpu-plan-16f4ca6/p12host-record.tgz",
+      "sha256": "4959b2fd3504954d677d2b24e45a20ca7efdd7bd59e88ca9b8a3c3f6efe8cb67",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 20,
+      "executions": 16,
+      "expected_rejections": 4,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/runtime/test_iteration_indexed.mojo",
+        "tests/runtime/test_pair_projections.mojo",
+        "tests/runtime/test_iteration_borrowed_views.mojo",
+        "tests/ownership/test_pair_projections_ownership.mojo",
+        "tests/compile_fail/borrow_factory_projection_value_escape.mojo"
+      ]
     }
   },
   "graph": {
@@ -1128,5 +1147,36 @@
         ]
       }
     }
+  },
+  "compile_only": {
+    "p12verified": {
+      "archive": ".cache/gpu-plan-16f4ca6/p12verified-record.tgz",
+      "sha256": "5d534e669bf3131204e21954e3f21e182383db7e5d772d215a7922d16d58f75e",
+      "target": "sm_75",
+      "memory_bytes": 54750392320,
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "gpu_package_sha256": "ed8317776d475f4ccc7d694ff9c633c587d514b9bed0b654af9a8e6820879f9c",
+      "clients": {
+        "tests/device/rejections/record_field_width.mojo": {
+          "source_sha256": "e11f326c3e54b26709960560fc517c57f09414aa4726b63899f57ade0826334a",
+          "expected_rejection": true,
+          "checks": 4
+        },
+        "tests/device/test_record_fields.mojo": {
+          "source_sha256": "0259716ac222908005e15f07642b557a3da12839aac4d662da60511306a17e71",
+          "expected_rejection": false,
+          "checks": 4
+        }
+      }
+    }
+  },
+  "records_cpu": {
+    "log": ".cache/gpu-plan-16f4ca6/p12records.log",
+    "sha256": "155fca811866bb4bdb77af37b01810b1a35c0ccb4186a15ac0f5aa6776981df9",
+    "command": "python records.py --cpu",
+    "version": "26.8.0",
+    "inputs": 792,
+    "outputs": 816
   }
 }

@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 11 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 11 of 15 phases complete · device validation pending from Phase 12 · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -746,6 +746,33 @@ Represent supported Graph structures with explicit tensor inputs and outputs.
 without changing the algorithms. Check reconstruction, mixed leaf types,
 unequal extents, misalignment and aliasing. Measure transferred bytes and
 temporary storage. Require an explicit conversion for any physical repacking.
+
+**Decision.** `_BatchPair.fields` derives both axes from one count,
+aligned start and packing choice. The pair's type supplies field order,
+types and reconstruction. For packed input use two immutable views of
+the same unpadded tensor, with equal element widths and a native
+`TileTensor.bitcast` for the unsigned view. The start must be a whole
+record offset. Columns retain separate origins and may differ in width.
+Neither route infers alignment from an arbitrary byte pointer. Read-only
+aliasing is intentional. Writes still require distinct disjoint storage.
+
+**Storage.** The test reconstructs `(Int32, UInt32)` in registers and
+computes `7 * signed + unsigned` in `Int64`. Every partial sum in each
+33-item batch fits. For three batches the explicit copies specify 792
+input bytes per layout, 792 bytes each for projections and prefixes
+and 24 for totals. The prefix schedule needs 840 scratch bytes. No
+repacking buffer is allocated by the view. Graph uses explicit columns
+and returns projections and totals only. A caller starting with packed
+data must split it explicitly for this graph.
+
+**Verification.** Against `8abbc25`, all 20 host checks and 104 tooling
+tests passed. In the isolated MAX lock, `python records.py --cpu` verified
+the projection and batch totals with 792 input bytes and 816 output bytes.
+The four `sm_75` builds and four expected width rejections passed after
+removing redundant tensor moves in the rejection fixture. The
+[record](gpu-compatibility-validation.json) separates cross-compilation
+from GPU execution. High-RAM T4 allocation returned HTTP 503. Native
+execution and the accelerator graph are pending.
 
 ### Phase 13. Evaluate matching and indexed algebraic data
 

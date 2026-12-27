@@ -2,6 +2,7 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
+from std.sys.info import size_of
 from fp.iteration._views import _Reindexed, _Stride, _ZipView, _slice, _slice_unchecked
 from ._binding import _DeviceBinding, _LaunchPair
 
@@ -51,6 +52,32 @@ struct _BatchPair[
     comptime Args = _LaunchPair[_OnAxis[Self.L].Args, _OnAxis[Self.R].Args]
     comptime DeviceArgs = _LaunchPair[_OnAxis[Self.L].DeviceArgs, _OnAxis[Self.R].DeviceArgs]
     comptime View = _ZipView[_OnAxis[Self.L].View, _OnAxis[Self.R].View, Self.T, Self.apply]
+
+    @staticmethod
+    def fields[interleaved: Bool](
+        var left: Self.L.Args, var right: Self.R.Args, n: Int, start: Int = 0,
+    ) raises -> Self.Args:
+        """Reconstruct dense two-field records with the existing pair view.
+
+        For packed records supply two typed, aligned views of the same
+        unpadded storage. Otherwise supply two columns. Start is measured
+        in storage elements from the beginning of a complete record array.
+        Both inputs are read-only and may alias. Extent checks stay with
+        validate so the consumer still checks its requested batch length.
+        """
+        comptime if interleaved:
+            comptime assert size_of[Self.L.View.Element]() == size_of[Self.R.View.Element](), (
+                "packed fields require equal element widths"
+            )
+        comptime step = 2 if interleaved else 1
+        if start < 0 or start % step != 0 or not 0 <= n <= (Int(Int32.max) - start) // step:
+            raise Error("invalid record offset or count")
+        var stop = Int32(start + n * step)
+        var second = Int32(start + Int(interleaved and n > 0))
+        return Self.Args(
+            _OnAxis[Self.L].Args(left^, _Axis(Int32(start), stop, Int32(step))),
+            _OnAxis[Self.R].Args(right^, _Axis(second, stop, Int32(step))),
+        )
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
