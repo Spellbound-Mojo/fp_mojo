@@ -48,7 +48,7 @@ class ModuleLayerTests(unittest.TestCase):
                     '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
             '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
-            '_lanes', '_lane_views')}
+            '_lanes', '_lane_views', '_cpu_lanes')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -66,6 +66,9 @@ class ModuleLayerTests(unittest.TestCase):
 
     def test_lane_operations_are_independent_of_selection_and_storage(self):
         graph = dependencies(ROOT)
+        self.assertIn('iteration._lane_views', graph['iteration._cpu_lanes'])
+        self.assertNotIn('iteration._selection', reachable(graph, 'iteration._cpu_lanes'))
+        self.assertNotIn('iteration._cpu_lanes', reachable(graph, 'iteration._lane_views'))
         self.assertIn('iteration._lanes', graph['iteration._selection'])
         self.assertIn('iteration._lanes', graph['iteration._lane_views'])
         self.assertIn('iteration._views', graph['iteration._lane_views'])
@@ -243,12 +246,12 @@ class ModuleLayerTests(unittest.TestCase):
                  for p in (ROOT / 'src').rglob('*.mojo')}
         tuple(TopologicalSorter(graph).static_order())
         forbidden = {'fp.iteration.' + name for name in (
-            '_queries', '_masked', '_cpu_selection', '_profile')}
-        for module in ('_binding', '_indexed_reduction', '_reduction', 'selection'):
+            '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
+        for module in ('_binding', '_indexed_reduction', '_materialize', '_reduction', 'selection'):
             reached = reachable(graph, '_fp_gpu.' + module)
             self.assertFalse(reached & forbidden, module)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
-        for module in ('_binding', '_indexed_reduction', '_reduction'):
+        for module in ('_binding', '_indexed_reduction', '_materialize', '_reduction'):
             self.assertFalse(reachable(graph, '_fp_gpu.' + module) & {
                 '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',
                 'fp.iteration._selection_views'})

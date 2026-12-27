@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 3 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 4 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -18,7 +18,8 @@ current behavior and dependencies.
 The [previous validation](architecture-consolidation.md#generic-execution-after-consolidation)
 covered 176 host and 40 device checks against library revision `50cd58e`
 with Mojo 1.3.0 (`421b1046`) and a Tesla T4 running MAX 26.8.0. That evidence
-covers selected native kernels. MAX Graph integration is unverified.
+covers selected native kernels. [Phase 4](#phase-4-run-one-pointwise-computation-through-max-graph)
+adds evidence for a fixed-shape MAX Graph operation.
 Track three separate results for every supported operation.
 
 | Environment | Required evidence | Failure policy |
@@ -288,6 +289,59 @@ calls, output bounds and ordering on the supplied stream. Reject inconsistent
 declarations before writes. Verify no hidden transfers or waits. Record a
 separate Graph result even if the native path passes. Resolve any Graph
 blocker before claiming compatibility or extending the adapter.
+
+#### Reproduce the MAX Graph client
+
+Use the isolated Linux lock in `experiments/max-graph` on a High-RAM T4.
+The root `device` environment remains sufficient for `native.mojo`.
+Run the following commands from the repository root. All three precompiled
+packages must be visible to MAX's kernel loader. The include path used
+while compiling the extension alone does not establish that visibility.
+
+```sh
+cd experiments/max-graph
+pixi install --locked
+pixi run --locked bash -ec '
+    build=$(mktemp -d)
+    mojo precompile --Werror -I ../../src ../../src/fp -o "$build/fp.mojoc"
+    mojo precompile --Werror -I "$build" ../../src/_fp_gpu -o "$build/_fp_gpu.mojoc"
+    mojo precompile --Werror -I "$build" -I . kernels -o "$build/fp_guarded.mojoc"
+    python check.py "$build/fp_guarded.mojoc"
+'
+```
+
+**Where the code lives.** `_MaskedProjection` delegates to the rule's
+guarded projection. The resulting total operation feeds a scalar or packed
+`_write_lanes` traversal and the existing `_MappedBinding`. The new device
+writer `_enqueue_into` takes any compatible independent source. It uses
+the supplied context and tensor. `launch.mojo` is shared by the direct
+MAX client and the registered kernel. This keeps the divide example,
+its test inputs and the MAX registration outside the library.
+
+The direct client initially worked with the default tensor engine.
+Graph supplied a different engine parameter. The binding and writer now
+preserve each engine, layout and origin through the native tensor types.
+Register arguments get local descriptors for the duration of encoding.
+The tensor data stays in place.
+
+**Trace.** A separate Nsight Systems run of the sum-only graph with
+`Int32` and numerator 12 recorded nine groups of three launches on CUDA
+stream 13. Each group ran the increment, `_fp_gpu._materialize._store`
+and the reduction in order. No CUDA copy or synchronization occurred
+between these launches. Nine host-to-device copies and nine device-to-host
+copies carried test inputs and answers. The trace covers that graph,
+device and version. It does not establish a speedup or a general fusion
+policy.
+
+**Result.** All 20 host checks, 16 native T4 checks and 104 tooling
+tests passed. The clean MAX Graph run compiled eight models and verified
+72 executions across `Int16` and `Int32`, two numerator values, two
+output configurations and nine calls per model. A mismatched output dtype
+failed at the kernel's compile-time constraint. A native mismatched extent
+failed before changing a sentinel. The [validation record](gpu-compatibility-validation.json)
+identifies the test log and the separate CUDA trace. This qualifies the
+fixed-shape example on a T4 with the isolated MAX 26.8.0 lock. Dynamic
+compaction and other GPU architectures remain outside this result.
 
 ### Phase 5. Generalize reduction and accumulator transport
 

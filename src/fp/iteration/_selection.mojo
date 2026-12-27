@@ -48,6 +48,20 @@ trait _SelectionRule(Copyable, Deinitable):
             return result
 
 
+@fieldwise_init
+struct _MaskedProjection[R: _SelectionRule](_LaneOp):
+    """Preserve every position while projecting matches and zeroing misses."""
+    comptime Input = Self.R.Input
+    comptime Output = Self.R.Output
+    # projected guards the partial operation, including on mixed packs.
+    comptime Total = True
+    var rule: Self.R
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return self.rule.projected(x, self.rule.matches(x))
+
+
 @inline(.always)
 def _check_selection_type[dtype: DType]():
     comptime assert _SelectionInteger[dtype], "selection requires 8-, 16- or 32-bit integers"

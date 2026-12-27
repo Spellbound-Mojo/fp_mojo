@@ -4,6 +4,7 @@ from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.builtin.rebind import downcast
 from std.memory import ImmPointer, MutOpaquePointer
 from layout import ImmTileTensor, TensorLayout
+from layout.tensor_engine import DefaultEngine, TensorEngine
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Pointwise
 
@@ -132,10 +133,13 @@ def _require_extent(n: Int, capacity: Int) raises:
 
 
 @fieldwise_init
-struct _TensorView[dtype: DType, L: TensorLayout, origin: ImmOrigin](_IndexedView, Copyable):
+struct _TensorView[
+    dtype: DType, L: TensorLayout, origin: ImmOrigin,
+    E: TensorEngine = DefaultEngine[element_width=1],
+](_IndexedView, Copyable):
     """A borrowed device tensor read through the existing independent contract."""
     comptime Element = Scalar[Self.dtype]
-    comptime Tensor = ImmTileTensor[Self.dtype, Self.L, Self.origin]
+    comptime Tensor = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
     var tensor: Self.Tensor
     var count: Int
 
@@ -149,9 +153,12 @@ struct _TensorView[dtype: DType, L: TensorLayout, origin: ImmOrigin](_IndexedVie
         return rebind[Self.Element](self.tensor[index])
 
 
-struct _TensorBinding[dtype: DType, L: TensorLayout, origin: ImmOrigin](_DeviceBinding):
-    comptime Args = ImmTileTensor[Self.dtype, Self.L, Self.origin]
-    comptime View = _TensorView[Self.dtype, Self.L, Self.DeviceArgs.origin]
+struct _TensorBinding[
+    dtype: DType, L: TensorLayout, origin: ImmOrigin,
+    E: TensorEngine = DefaultEngine[element_width=1],
+](_DeviceBinding):
+    comptime Args = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
+    comptime View = _TensorView[Self.dtype, Self.L, Self.DeviceArgs.origin, Self.DeviceArgs.Engine]
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
