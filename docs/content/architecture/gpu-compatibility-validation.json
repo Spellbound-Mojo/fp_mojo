@@ -302,6 +302,44 @@
         "tests/device/test_selection_types.mojo"
       ],
       "gpu_package_sha256": "6d2f628a86e4e31b0fad38cc2a9e21df39c8a9370594734223ede904aa355170"
+    },
+    "p6host": {
+      "archive": ".cache/gpu-plan-16f4ca6/p6host-record.tgz",
+      "sha256": "a7e1ceab790d997409e1e7839e01855585cc4c4dd4764e73e7950f2b8afa3060",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "AMD EPYC 7B12",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 24,
+      "executions": 12,
+      "expected_rejections": 12,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "tests/runtime/test_control_flow.mojo",
+        "tests/runtime/test_fori_loop_owned.mojo",
+        "tests/runtime/test_while_loop_owned.mojo",
+        "tests/compile_fail/while_loop_mut_origin.mojo",
+        "tests/compile_fail/while_loop_mut_incompatible_errors.mojo",
+        "tests/compile_fail/fori_loop_mut_dynamic_unroll.mojo"
+      ]
+    },
+    "p6device": {
+      "archive": ".cache/gpu-plan-16f4ca6/p6device-record.tgz",
+      "sha256": "940f96c50ce49369b6b6a7aaa45f899dd648aef609839840c792d9f4add92fae",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 12,
+      "executions": 4,
+      "expected_rejections": 8,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "tests/device/test_loop_mapping.mojo",
+        "tests/device/rejections/loop_raising.mojo",
+        "tests/device/rejections/binding_host_owner.mojo"
+      ],
+      "gpu_package_sha256": "47b4b8839658f7ff8c1f11859fac29f602366e0b7c4219a5376f19a22271089f"
     }
   },
   "graph": {
@@ -418,6 +456,52 @@
           278030,
           300393
         ]
+      }
+    }
+  },
+  "loop_assembly": {
+    "base": "7207b0d",
+    "archive": ".cache/gpu-plan-16f4ca6/p6asmB.tgz",
+    "sha256": "1027684ea37ba2b1c8e5b98a7795e7a57a619e69bcd7da2aaaf5e3112a02ce33",
+    "command": [
+      "mojo",
+      "build",
+      "-I",
+      "src",
+      "-I",
+      "tests/benchmarks",
+      "-j",
+      "2",
+      "--Werror",
+      "-O3",
+      "--target-accelerator",
+      "sm_75",
+      "--emit",
+      "asm",
+      "tests/device/test_loop_mapping.mojo",
+      "-o",
+      ".cache/p6asmB/kernel.s"
+    ],
+    "entries": {
+      "kernel__fp_gpu__materialize__store__f6A6A6A6AcB_887cc5fb92c922a8.ptx": {
+        "bytes": 2294,
+        "conditional_back_edges": 1,
+        "sha256": "15701641a753e49e6ad9674ab08a128841696031c57f5feacd342a59605db63c"
+      },
+      "kernel__fp_gpu__materialize__store__f6A6A6A6AcB_8f7cfd44d5cfffd3.ptx": {
+        "bytes": 2336,
+        "conditional_back_edges": 1,
+        "sha256": "f9ec94fd09b912a675a1d651626213a883fabb875eabefd114df229aac2b2fe0"
+      },
+      "kernel__fp_gpu__materialize__store__f6A6A6A6AcB_9280249bb4ee4b6e.ptx": {
+        "bytes": 2084,
+        "conditional_back_edges": 1,
+        "sha256": "01441376cf341d3156bb87ea8f166a372ff500f0a2c89b864e82e2bdee631a33"
+      },
+      "kernel__fp_gpu__materialize__store__f6A6A6A6AcB_c47f0a68ab88059c.ptx": {
+        "bytes": 2075,
+        "conditional_back_edges": 1,
+        "sha256": "d31a322b85f9a4f125b07d5eecaf66e849a1baaae432b0c39602b62a37d008f1"
       }
     }
   }

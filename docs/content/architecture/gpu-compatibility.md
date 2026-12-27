@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 5 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 6 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -426,6 +426,36 @@ termination requirements without introducing a silent iteration limit.
 different trip counts within a warp to host results. Check condition and
 body order. Reject unsupported captures and effects. Inspect generated
 code for a runtime loop whose size is independent of the trip count.
+
+**Decision.** Keep the existing loop drivers. In `test_loop_mapping.mojo`
+the shared lower bound is an encoded scalar. Each independent position
+reads its upper bound from a tensor. The `_MappedBinding` operation calls
+the public `fori_loop` or `while_loop` before `_enqueue_into` stores its
+answer. Neither driver allocates per step. `_for_step` forwards the index
+and moves the carry through `_indexed` with its default unroll of one.
+`_while` borrows the state for each condition, including the last one,
+then moves the state only on a true condition.
+
+The caller must establish termination for every active position. There
+is no implicit trip limit or promise of equal work within a warp. Here
+the index increases to the input bound unless the checksum first becomes
+divisible by eleven. A different workload needs its own termination
+argument. The fixed-size scalar and pair carries stay local to the
+thread. The mapping requires a non-raising callback. A typed raising step
+is still valid in an ordinary host loop.
+
+**Generated code.** Four `sm_75` PTX entries at `-O3` each contain one
+conditional backward branch between the input load and output store.
+The same entry handles reversed bounds, zero trips and a range of up to
+1,028 steps. The [assembly record](gpu-compatibility-validation.json)
+contains the command and four hashes. No custom MLIR lowering was needed.
+
+**Result.** Starting at `7207b0d`, 24 host checks, 12 T4 checks and
+104 tooling tests passed. For both `Int16` and `Int32`, all 129 positions
+per call matched an independent imperative reference and the same host
+loop across four lower bounds. The output guard remained intact.
+Compilation rejected a typed raising callback and a host-only owner.
+The native predicate captures the upper bound explicitly with `{upper}`.
 
 ### Phase 7. Batch independent computations
 
