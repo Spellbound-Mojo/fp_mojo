@@ -822,6 +822,29 @@ waiters. Check exactly-once release, no premature workspace reuse, typed
 failure propagation and progress of unrelated host fibers. If safe
 completion cannot be established, keep an explicit wait boundary.
 
+**Decision.** Keep an explicit wait. In `experiments/iterator-fusion`,
+`submission_scope.mojo` borrows the caller's job for the duration of
+`submit_and_wait`. Native `Resource` validation acquires the borrow
+without enqueueing. Its masked release attempts completion once even if
+the body was canceled, submitted nothing or submitted a prefix. `IO`
+preserves exact submission and wait errors in order. The caller still
+owns all storage. A failed wait is insufficient evidence to reuse or
+free it. Resolve completion separately before releasing the owner.
+No automatic reclamation or cancellation of GPU work is implied.
+
+`submission_host.mojo` injects validation, submission, partial submission
+and wait failures. A blocked owner retains its workspace while an unrelated
+fiber progresses, a waiter cancels and two others await the same
+`Deferred`. The owner is destroyed once. Blocking a cooperative executor can still stall unrelated work. Use a
+dedicated host thread for a blocking wait. Graph owns its stream and
+does not use this adapter.
+
+**Verification.** With the same library as `4f41d37`, 24 host checks
+and 104 tooling tests passed. All four `sm_75` builds of
+`submission_gpu.mojo` passed. The native test queues a 1,025-item prefix,
+cancels or rejects a second operation, synchronizes and checks reuse.
+T4 execution is pending. Device failure is simulated on the host only.
+
 ### Phase 15. Review architecture, performance and public contracts
 
 Review the evidence from Phases 1–14. Trace each workload from its public
