@@ -261,6 +261,47 @@
         "tests/device/rejections/binding_host_owner.mojo"
       ],
       "gpu_package_sha256": "497d104a1b940411d0c30104a7806710fdc91abdf33e15dd7155edc39dfabda6"
+    },
+    "p5cpu": {
+      "archive": ".cache/gpu-plan-16f4ca6/p5cpu-record.tgz",
+      "sha256": "72ccf7886db584888d27a13ad6402cf7c78fe55f1bab49999025a6407f07d74f",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "AMD EPYC 7B12",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 28,
+      "executions": 16,
+      "expected_rejections": 12,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "tests/runtime/test_parallel_contract.mojo",
+        "tests/runtime/test_composable_monoids.mojo",
+        "tests/runtime/test_iteration_selection.mojo",
+        "tests/compile_fail/parallel_raising.mojo",
+        "tests/compile_fail/parallel_requires_witness.mojo",
+        "tests/compile_fail/iteration_selection_wide_sum.mojo",
+        "experiments/iterator-fusion/bench_consumers.mojo"
+      ]
+    },
+    "p5final": {
+      "archive": ".cache/gpu-plan-16f4ca6/p5final-record.tgz",
+      "sha256": "46d554305bdb689ec7b8fddc7bcd27a6744b7c9fec6fb369179e14a400c67169",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 20,
+      "executions": 12,
+      "expected_rejections": 8,
+      "fp_sha256": "6083daf7487e8c00d818d891d780bc09ee1e119c9f057c6d3b71474fe983bc71",
+      "clients": [
+        "experiments/iterator-fusion/consumers_gpu.mojo",
+        "tests/device/test_ordered_reduction.mojo",
+        "tests/device/rejections/selection_float_total.mojo",
+        "tests/device/rejections/reduction_word_mismatch.mojo",
+        "tests/device/test_selection_types.mojo"
+      ],
+      "gpu_package_sha256": "6d2f628a86e4e31b0fad38cc2a9e21df39c8a9370594734223ede904aa355170"
     }
   },
   "graph": {
@@ -311,6 +352,73 @@
       "output_copies": 9,
       "copies_between_launches": 0,
       "synchronizations_between_launches": 0
+    }
+  },
+  "product_comparison": {
+    "seed": 4105,
+    "elements": 1048576,
+    "measure": "reduce_ns",
+    "revision": "419e4e7 + Phase 5",
+    "archive": ".cache/gpu-plan-16f4ca6/product-pairs.json",
+    "sha256": "d74245d8186de6214ddb9b800c24578b5da826072c972137924b6aeb48514aea",
+    "results": {
+      "p1device": {
+        "binary": "2609a1895f2594a17b432d3fc64745d745fb73ba9eb10ae4e91aff17a58926fb",
+        "median_ns": 237186.0,
+        "q1_ns": 162493.0,
+        "q3_ns": 246551.0,
+        "measurements_ns": [
+          240508,
+          161252,
+          227924,
+          246551,
+          237791,
+          153832,
+          258850,
+          237186,
+          162493,
+          186289,
+          247188
+        ]
+      },
+      "p5device": {
+        "binary": "9e06d6379f81ceaaaa97a6ab31d31b1c044f0a24907d909dfbe775c0898c0e66",
+        "median_ns": 227796.0,
+        "q1_ns": 177499.0,
+        "q3_ns": 319788.0,
+        "measurements_ns": [
+          338843,
+          282356,
+          177499,
+          320698,
+          214753,
+          176671,
+          294129,
+          220584,
+          173485,
+          227796,
+          319788
+        ]
+      },
+      "p5final": {
+        "binary": "7e7f08126cfd92fc12ca3c740f993f5bdbc684860a44f3143f06d044d31708f1",
+        "median_ns": 278030.0,
+        "q1_ns": 183257.0,
+        "q3_ns": 305787.0,
+        "measurements_ns": [
+          305787,
+          226687,
+          182712,
+          329165,
+          291567,
+          181257,
+          314271,
+          220953,
+          183257,
+          278030,
+          300393
+        ]
+      }
     }
   }
 }

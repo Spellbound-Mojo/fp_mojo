@@ -181,10 +181,12 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         witness = 'algebra._parallel'
         self.assertEqual(graph[witness], {'algebra.protocols'})
+        self.assertEqual(graph['algebra._parallel_product'], {witness, 'algebra.monoids'})
         self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
         backend = ROOT / 'src/_fp_gpu/_reduction.mojo'
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
+        self.assertIn('fp.algebra._parallel_product', imports)
         self.assertFalse([name for name in imports if name.startswith('fp.iteration.')])
         # Native adapters share the row executor, which delegates lane merging.
         self.assertIn('_ordered_reduce[',

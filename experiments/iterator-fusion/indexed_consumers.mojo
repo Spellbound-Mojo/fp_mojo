@@ -11,8 +11,9 @@ from bench_fusion import combine
 
 
 comptime Totals = ProductMonoid[IntSumMonoid, IntSumMonoid]
-comptime Low = OptionalMonoid[_KeyedExtremum[Int, Int, True]]
-comptime High = OptionalMonoid[_KeyedExtremum[Int, Int, False]]
+comptime Extremum[minimum: Bool] = OptionalMonoid[_KeyedExtremum[Int, Int, minimum]]
+comptime Low = Extremum[True]
+comptime High = Extremum[False]
 comptime Summary = ProductMonoid[Totals, ProductMonoid[Low, High]]
 
 

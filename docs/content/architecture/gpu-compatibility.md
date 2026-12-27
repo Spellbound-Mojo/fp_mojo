@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 4 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 5 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -358,6 +358,59 @@ a noncommutative associative operation and a multi-level reduction. Reject
 overflowing partial sums and unsupported reassociation, including ordinary
 floating-point addition without an appropriate contract. A new product
 must leave traversal and reduction scheduling unchanged.
+
+**Decision.** Use `_ParallelProduct` to combine the permissions of two
+algebras on the same domain. `ProductMonoid` still owns identity, order
+and combination. `_ProductCodec` concatenates the two encodings and
+requires a common shuffle word. This constraint concerns transport.
+The component values can have different types, as in the Boolean and
+unsigned count test. A product with different word types fails to compile.
+No product needs a separate reader, launch schedule or scratch allocator.
+
+For the indexed experiment, `Inputs.view` bounds each input by `2^20`.
+Every XOR fits in 23 signed bits, so every partial sum fits in `Int64`.
+Selection retains its own `_ExactAddition` admission checks. These proofs
+do not extend to arbitrary integer sums. A raising operation and an
+ordinary floating-point monoid without an explicit witness still fail
+parallel admission. The ordered fold retains its original answer.
+
+The previous summary encoded both extrema as present exactly when count
+was positive. Its six words saved two presence tags, but could not
+represent a low and high field with independent absence. The composed
+summary uses eight words per row, including two separate tags. At
+1,048,576 positions the same 33,824 intermediate rows require
+2,164,736 bytes instead of 1,623,552. First-on-tie extrema exercise
+noncommutative ordered combination across warp boundaries.
+
+Expanding five copies of the merge at compile time exceeded the 4 GiB
+compiler limit for the nested product at `-O0`. A runtime loop over the
+same five merge distances reduced the source probe's compiler peak to
+1.89 GiB. The number of launches, adjacent operand order and identity
+padding stayed the same.
+
+**Cost.** On the T4, run the three `-O3` source binaries in shuffled
+order per round (seed 4105), discard the first round and retain eleven.
+The last workload XORs two identical ranges of length 1,048,576. This
+stresses ties. `reduce_ns` includes plan checks, submission and completion
+before readback. Each binary runs its smaller cases first.
+
+| Experiment | Median | Interquartile range |
+|---|---:|---:|
+| Six correlated words, expanded merges (`p1device`) | 237 µs | 162–247 µs |
+| Eight independent words, expanded merges (`p5device`) | 228 µs | 177–320 µs |
+| Eight independent words, rolled merges (`p5final`) | 278 µs | 183–306 µs |
+
+The final experiment was slower than the six-word baseline in nine
+of eleven paired rounds (median ratio 1.22). Dispersion is substantial.
+Keep the independent representation for general products. Preserve
+the specialized baseline at `419e4e7` for the Phase 10 comparison.
+Investigate whether word count or merge expansion explains the
+difference before choosing a faster schedule. The expanded eight-word
+variant fails the compiler memory gate at `-O0`.
+
+**Result.** Against `419e4e7`, all 28 host checks, 20 device checks
+and 104 tooling tests passed. The [record](gpu-compatibility-validation.json)
+includes the individual timings, compiler, hardware and artifact digests.
 
 ## Stage B. Parallel algorithms and control flow
 

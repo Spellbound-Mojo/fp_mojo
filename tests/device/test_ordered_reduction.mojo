@@ -4,10 +4,11 @@ from max.gpu import global_idx, lane_id, WARP_SIZE
 from max.gpu.host import DeviceContext
 from layout import MutTileTensor, TileTensor, row_major
 from std.testing import assert_equal, assert_true
-from fp.algebra import BoolAllMonoid
+from std.memory import ImmPointer
+from fp.algebra import BoolAllMonoid, SIMDSumMonoid
 from fp.algebra._parallel import _ParallelMonoid
-from _fp_gpu._reduction import _ReductionCodec, _ordered_reduce
-from _fp_gpu._binding import _DeviceBinding
+from _fp_gpu._reduction import _ReductionCodec, _ScalarCodec, _ProductCodec, _ordered_reduce
+from _fp_gpu._binding import _DeviceBinding, _MappedBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._views import _Pointwise, _Stride
 
@@ -63,6 +64,46 @@ struct AllSource(_DeviceBinding):
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         return Self.View(_Stride(0, Int(n), 1), args)
+
+
+struct CountExecution(_ParallelMonoid):
+    # At most 2**30 positions, each contributing zero or one.
+    comptime Algebra = SIMDSumMonoid[.uint32, 1]
+
+
+comptime Count = _ScalarCodec[CountExecution, .uint32]
+comptime Statistics = _ProductCodec[AllCodec, Count]
+
+
+def unit(one: UInt32) -> UInt32:
+    return one
+
+
+def counted(one: UInt32, var accepted: Bool) -> Statistics.Execution.Algebra.Value:
+    return (accepted, one if accepted else UInt32(0))
+
+
+def product(ctx: DeviceContext) raises:
+    comptime capacity = 32769
+    comptime width = Statistics.Size
+    var scratch = ctx.enqueue_create_buffer[.uint32](_ReductionSchedule(capacity).rows * width)
+    var answer = ctx.enqueue_create_buffer[.uint32](width)
+    var one = UInt32(1)
+    for n in [1, 31, 32, 33, 1025, capacity]:
+        for rejected in [-1, 0, n - 1, n]:
+            var position = Int32(rejected)
+            comptime Source = _MappedBinding[
+                AllSource, UInt32, UInt32, Statistics.Execution.Algebra.Value, unit, counted,
+                origin_of(position), origin_of(one),
+            ]
+            var args = Source.operands(ImmPointer(to=position), ImmPointer(to=one))
+            _enqueue_reduction[Statistics, Source](ctx, args, scratch, answer, n)
+            ctx.synchronize()
+            with answer.map_to_host() as mapped:
+                var result = TileTensor(mapped, row_major[width]())
+                var lost = Int(0 <= rejected < n)
+                var actual = Statistics.decode([result[0], result[1]])
+                assert_equal(actual, (lost == 0, UInt32(n - lost)))
 
 
 def multilevel(ctx: DeviceContext) raises:
@@ -128,3 +169,4 @@ def main() raises:
                     assert_equal(result[group], UInt32(not excluded))
                 assert_equal(result[4], UInt32(91))
     multilevel(ctx)
+    product(ctx)
