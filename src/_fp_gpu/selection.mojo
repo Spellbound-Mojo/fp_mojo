@@ -1,13 +1,11 @@
 """Queue typed selection over validated independent device sources."""
 
-from max.gpu import global_idx, WARP_SIZE
+from max.gpu import WARP_SIZE
 from max.gpu.host import DeviceBuffer, DeviceContext
-from layout import TileTensor, MutTileTensor, row_major
+from layout import TileTensor, row_major
 from std.memory import ImmPointer
 from std.builtin.rebind import rebind_var
 from std.builtin.device_passable import DevicePassable
-from std.math import ceildiv
-from std.sys.info import is_gpu
 from fp.iteration._properties import _IntFacts
 from fp.iteration._selection import _SelectionRule
 from fp.iteration._exact_addition import _contribution
@@ -22,7 +20,6 @@ from ._rows import _Rows, _row_requirements, _row_storage_fits
 
 # Runtime extents let one kernel serve different allocations and active lengths.
 comptime _Layout = type_of(row_major(Int(1)))
-comptime _Buffer[dtype: DType] = MutTileTensor[dtype, _Layout, MutAnyOrigin]
 
 
 def _selected_contribution[rank: Bool, T: Movable & Deinitable, R: _SelectionRule](
@@ -33,22 +30,11 @@ def _selected_contribution[rank: Bool, T: Movable & Deinitable, R: _SelectionRul
     return _contribution[rank](rule, value, rule.matches(value))
 
 
-def _zero_prefix(output: _Buffer[.int64], count: Int32):
-    comptime assert is_gpu() and output.flat_rank == 1
-    var i = global_idx.x
-    if i < Int(count):
-        output[i] = 0
-
-
 def _enqueue_zeros(ctx: DeviceContext, buffer: DeviceBuffer[.int64], n: Int) raises:
-    # MAX fills the entire allocation. A reused buffer can have a live suffix.
-    if n == len(buffer):
-        buffer.enqueue_fill(Int64(0))
-    elif n:
-        ctx.enqueue_function[_zero_prefix](
-            TileTensor(buffer, row_major(len(buffer))), Int32(n),
-            grid_dim=ceildiv(n, 128), block_dim=128,
-        )
+    # Leave the live suffix of a reused workspace untouched.
+    if n:
+        var active = buffer.create_sub_buffer[.int64](0, n)
+        ctx.enqueue_memset(active, Int64(0))
 
 
 comptime _Contributions[

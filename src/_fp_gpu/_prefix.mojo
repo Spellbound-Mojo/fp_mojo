@@ -1,5 +1,7 @@
 """Ordered associative prefixes over independent, equal-length batches."""
 
+from max.algorithm import elementwise
+from std.utils.coord import Coord
 from max.gpu import global_idx, block_idx, thread_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceBuffer, DeviceContext
 from max.gpu.primitives import warp
@@ -131,14 +133,20 @@ def _distribute[P: _PrefixOutput, C: _ReductionCodec, reverse: Bool, exclusive: 
             _propagate_error[Never](e^)
 
 
-def _empty_answers[C: _ReductionCodec](answer: _Rows[C.Word], batches: Int32):
-    var batch = global_idx.x
-    if batch < Int(batches):
+def _fill_empty[C: _ReductionCodec](
+    ctx: DeviceContext, answer: DeviceBuffer[C.Word], batches: Int,
+) raises:
+    var active = answer.create_sub_buffer[C.Word](0, batches * C.Size)
+    var result = TileTensor(active, row_major(len(active)))
+
+    def fill[width: Int, alignment: Int = 1](index: Coord) {var}:
         try:
-            _write_row(C.encode(C.Execution.Algebra.empty()), answer, batch)
+            _write_row(C.encode(C.Execution.Algebra.empty()), result, Int(index[0]))
         except e:
             comptime assert type_of(e) == Never
             _propagate_error[Never](e^)
+
+    elementwise[1](fill, Coord(batches), ctx)
 
 
 def _enqueue_prefix_levels[P: _PrefixOutput, reverse: Bool, exclusive: Bool](
@@ -149,12 +157,10 @@ def _enqueue_prefix_levels[P: _PrefixOutput, reverse: Bool, exclusive: Bool](
     """Queue validated batches. Storage and input owners stay live through completion."""
     comptime C = P.Codec
     _check_parallel[C.Execution]()
-    var result = TileTensor(answer, row_major(len(answer)))
     if not len(plan):
-        ctx.enqueue_function[_empty_answers[C]](
-            result, Int32(batches), grid_dim=ceildiv(batches, 128), block_dim=128,
-        )
+        _fill_empty[C](ctx, answer, batches)
         return
+    var result = TileTensor(answer, row_major(len(answer)))
     var partials = TileTensor(scratch, row_major(len(scratch)))
     var dst = TileTensor(output, row_major(len(output)))
     for i in range(len(plan)):

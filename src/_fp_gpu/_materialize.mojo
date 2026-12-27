@@ -39,6 +39,9 @@ def _enqueue_into[B: _DeviceBinding, dtype: DType, L: TensorLayout, E: TensorEng
     _require_extent(n, min(ceildiv(Int(output.dim[0]()), step) // C.Size, Int(Int32.max)))
     B.validate(inputs, n)
     if n:
+        # MAX elementwise captures a register-passable closure. Here inputs
+        # may borrow host descriptors through _LaunchRef. enqueue_function
+        # encodes B.Args into B.DeviceArgs before any device read.
         comptime threads = 128
         ctx.enqueue_function[_store[B, dtype, L, E, step, C]](
             inputs, output, Int32(n), grid_dim=ceildiv(n, threads), block_dim=threads,

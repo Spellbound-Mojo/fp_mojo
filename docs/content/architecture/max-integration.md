@@ -63,3 +63,20 @@ The shared `docs/examples/device/core.mojo` example has an independent
 host oracle. The direct group passed all eight source and package checks on
 a High-RAM T4. Omit `--group direct` to include host checks, adapter clients and
 expected compiler rejections. Each result records its group and compilation route.
+
+### 3. Physical views and elementwise work
+
+MAX `create_sub_buffer` and `enqueue_memset` clear just the active prefix of
+a reusable workspace. For empty batches, `max.algorithm.elementwise` writes
+the algebra's encoded identity, including multiword and nonzero identities.
+A bounded mutable sub-buffer supplies the output origin. The scan experiment
+uses [MAX physical views](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/slice.mojo)
+after validating the bounds. MAX normalizes out-of-range indices.
+
+Two limits matter here. A slice after a zip or a map addresses a computed
+domain and must still reject invalid bounds. It need not have a physical
+tensor to slice. Also, [MAX elementwise](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/mojo/max/algorithm/backend/gpu/elementwise.mojo)
+takes an implicitly copyable, register-passable closure. General materialization
+uses `DeviceContext.enqueue_function` so MAX encodes scoped host borrows
+into actual device arguments. Capturing the host aggregate directly would
+lose that conversion.

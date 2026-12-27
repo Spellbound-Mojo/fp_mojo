@@ -3,6 +3,8 @@
 from layout import ImmTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
+from nn.slice import slice_dim_as_view
+from fp.iteration._sources import _check_slice
 from std.sys.info import size_of
 from fp_gpu import Batch, ProductWords, ScalarWords, enqueue_scan, tensor
 from _fp_gpu._scan import _Dense
@@ -31,10 +33,15 @@ def enqueue[
 ) raises:
     comptime assert dtype.is_integral() and dtype.is_signed() and size_of[Scalar[dtype]]() >= 2
     var batch = Batch(batches, width)
-    # The native reference client admits an unused suffix. Bind only
-    # the active prefix before entering the exact public shape contract.
-    var items = tensor(source).slice(0, width * batches)
-    var seeds = tensor(left).slice(0, batches).pair(tensor(right).slice(0, batches))
+    # MAX clamps slice bounds. Reject short inputs before binding physical views.
+    var count = width * batches
+    _check_slice(Int(source.dim[0]()), 0, count, 1)
+    _check_slice(Int(left.dim[0]()), 0, batches, 1)
+    _check_slice(Int(right.dim[0]()), 0, batches, 1)
+    var items = tensor(slice_dim_as_view[dtype, 0](source, 0, count, 1))
+    var seeds = tensor(slice_dim_as_view[dtype, 0](left, 0, batches, 1)).pair(
+        tensor(slice_dim_as_view[dtype, 0](right, 0, batches, 1))
+    )
     comptime Item = ScalarWords[dtype]
     comptime Carry = ProductWords[Item, Item]
     enqueue_scan[Carry, Item, advance[dtype], reverse](ctx, items, seeds, batch, final, output)
