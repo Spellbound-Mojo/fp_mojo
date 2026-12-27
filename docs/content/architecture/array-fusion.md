@@ -1641,6 +1641,8 @@ with `--Werror`. Both environments produced the same `fp.mojoc` bytes.
 | `host.mojo` | AMD EPYC 7B12, default environment | 65 vectors matched the reference |
 | `run.mojo` | Tesla T4, CUDA driver 580.82.07, MAX 26.8.0 | Kernel compiled for the GPU, ran and matched all 1,040 lanes |
 
+The [expanded device example](max-integration.md#7-ordinary-operations-inside-kernels)
+now checks 32 outputs per input. The counts above describe the earlier run.
 Both controls compare the calculation in `core.mojo` with an independent
 reference for inputs from −32 to 32. The GPU control launches two
 blocks of 64 threads for 65 inputs and checks the result after mapping

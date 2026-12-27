@@ -8,7 +8,7 @@ from pathlib import Path
 from fp_tools.cases import CompileCase, audit_case, execute_case, rejection_markers
 from fp_tools.library import precompile
 from fp_tools.runs import RunContext
-from fp_tools.runtime import ROOT, accepted, positive_int, sha, write_json
+from fp_tools.runtime import ROOT, accepted, input_changes, positive_int, sha, write_json
 
 
 DIRECT = ('docs/examples/device/run.mojo', 'tests/device/test_flat_matching.mojo',
@@ -30,6 +30,13 @@ def inventory():
         yield 'rejection', str(path.relative_to(ROOT))
 
 
+def graph_inputs():
+    # The alias rejection imports the native graph client. Experiments are
+    # outside the ordinary library snapshot taken by RunContext.
+    return {str(path.relative_to(ROOT)): sha(path)
+            for path in (ROOT / 'experiments/max-graph').rglob('*.mojo')}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -41,6 +48,8 @@ def main():
     if not clients:
         parser.error('empty device test group')
     run = RunContext.start(args.output, 'device')
+    check_graph = any(group == 'rejection' for group, _ in clients)
+    support = graph_inputs() if check_graph else {}
     package = run.folder / 'packages'
     package.mkdir()
     packages = {}
@@ -82,8 +91,10 @@ def main():
     metadata = run.metadata()
     unchanged = all(sha(package / (name + '.mojoc')) == digest
                     for name, digest in packages.items())
-    passed = unchanged and metadata['inputs_unchanged'] and all(row['passed'] for row in rows)
+    changes = input_changes(support, graph_inputs()) if check_graph else []
+    passed = unchanged and not changes and metadata['inputs_unchanged'] and all(row['passed'] for row in rows)
     write_json(run.folder / 'summary.json', dict(**metadata, cases=rows, packages=packages,
+                                                graph_inputs=support, graph_changes=changes,
                                                 packages_unchanged=unchanged, passed=passed))
     print('Device checks', dict(Counter(row['group'] for row in rows)), 'passed', passed)
     if not passed:

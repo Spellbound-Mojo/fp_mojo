@@ -30,6 +30,9 @@ reports `Mojo 1.3.0 (421b1046)`. The package lock and the verification
 scripts require the same compiler. The optional `device` environment pairs
 it with MAX 26.8.0. See the [host and T4 checks](../architecture/array-fusion.md#device-qualification)
 for the commands and the scope of the device example.
+[GPU compatibility and MAX integration](../architecture/max-integration.md)
+covers the current device matrix, including direct kernels, host controls,
+optional adapters and negative compilation tests.
 
 The [compatibility tables](../guides/compatibility.md#qualification-checkpoint)
 and the [development compiler results](#pinned-development-compiler-checkpoint)
