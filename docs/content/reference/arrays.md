@@ -120,4 +120,25 @@ reserving `C.Size` words per final carry and `Y.Size` words per emission.
 Empty sequences return their seeds. See `tests/device/test_public_algebra.mojo`
 for a complete example using pair carries.
 
+## Submission and completion
+
+Import `Submission`, `SubmissionState`, `SubmissionReport` and
+`submit_and_wait` from `fp_gpu`. A submission supplies a native typed
+`Failure` and three borrowed methods, `validate`, `submit` and `complete`.
+Validation must not enqueue. Submission may fail after queuing a prefix.
+Completion must handle an empty queue and establish completion before returning.
+
+`submit_and_wait(job, token)` borrows the caller's job and uses the existing
+host `Resource` and `IO` implementation. After successful validation, masked
+release attempts completion once, including after cancellation or submission
+failure. It preserves both typed failures in order. A blocking native wait
+belongs on a dedicated host thread when other fibers must make progress.
+
+The report records `.unsubmitted`, `.unconfirmed` or `.completed` independently
+of the outcome. Inspect `quiescent()` before consuming `into_outcome()`.
+An inconclusive wait leaves storage owned by the caller until completion is
+established separately. The report concerns only work from this scope.
+It does not cancel device kernels or establish completion for earlier work
+on the same stream. MAX Graph retains its own stream and lifetime management.
+
 <!-- api: arrays -->

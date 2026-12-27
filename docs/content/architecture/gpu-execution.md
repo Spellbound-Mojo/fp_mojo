@@ -168,3 +168,20 @@ client, eight guarded configurations, 12 scan configurations, three built-in
 scan controls and four native rejection checks. All 12 native source/package
 O0/O3 checks passed on the T4. These are functional checks and cost probes,
 without a release performance claim.
+
+
+### 7. Submission ownership
+
+The host implementation now lives in `fp.effects._submission` and is
+re-exported by `fp_gpu`. It delegates acquisition, cancellation and masked
+release to the existing Resource and IO implementations. Host-only tests
+import its private owner without MAX. The native client imports the public
+scope and retains the shared lower prefix executor because its immutable
+job borrow differs from the public prefix's mutable buffer signature.
+No ownership guarantee is weakened to adapt that boundary.
+
+All four host failure and cancellation checks and all eight T4 submission
+and public-algebra checks passed across source/package O0/O3. Strict docs
+and the 24 module-layer checks passed. The same typed failures and original
+assertions remain in place. A failed wait requires the caller to retain
+storage until completion is established.

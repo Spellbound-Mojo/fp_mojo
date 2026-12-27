@@ -8,7 +8,7 @@ from fp.effects import CancellationToken
 from _fp_gpu._binding import _TensorBinding, _require_extent
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
 from _fp_gpu._reduction import _SumCodec
-from submission_scope import Submission, submit_and_wait
+from fp_gpu import Submission, submit_and_wait
 
 
 comptime count = 1025
@@ -30,6 +30,10 @@ struct Prefix(Submission, Movable):
         _require_extent(count, len(self.items))
 
     def submit(self) raises:
+        # Submission borrows its owner immutably. This native executor accepts
+        # interior-mutable DeviceBuffer owners. The public prefix API requires
+        # mutable buffer borrows, so this fixture uses the same lower executor
+        # without weakening either signature or copying its launch logic.
         var src = TileTensor(self.items, row_major(count)).as_imm()
         comptime B = _TensorBinding[.int64, type_of(row_major(count)), type_of(src).origin]
         _enqueue_prefix[_SumCodec, B, False, False](

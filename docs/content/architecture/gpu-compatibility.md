@@ -830,8 +830,8 @@ waiters. Check exactly-once release, no premature workspace reuse, typed
 failure propagation and progress of unrelated host fibers. If safe
 completion cannot be established, keep an explicit wait boundary.
 
-**Decision.** Keep an explicit wait. In `experiments/iterator-fusion`,
-`submission_scope.mojo` borrows the caller's job for the duration of
+**Decision.** Keep an explicit wait. The shared host implementation in
+`fp.effects._submission` borrows the caller's job for the duration of
 `submit_and_wait`. Native `Resource` validation acquires the borrow
 without enqueueing. Its masked release attempts completion once even if
 the body was canceled, submitted nothing or submitted a prefix. `IO`
