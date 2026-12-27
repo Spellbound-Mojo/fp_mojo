@@ -11,6 +11,7 @@ from std.os import abort
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Unary
 from fp.callables._receiver import _unary_shared_as
+from fp.callables._transforms import _Pair
 from ._advance import _remaining_count, _shorter
 from ._sources import (
     _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
@@ -89,6 +90,14 @@ def _map_one[A: Movable & Deinitable, T: Movable & Deinitable,
 comptime _MapView[V: _IndexedView, T: Movable & Deinitable, project: def(var V.Element) thin -> T] = (
     _Pointwise[V, T, type_of(None), _map_one[V.Element, T, project]]
 )
+
+
+@inline(.always)
+def _pair_fields[A: Movable & Deinitable, B: Movable & Deinitable](
+    var left: A, var right: B,
+) -> Tuple[A, B]:
+    # Zip stores a thin function. The canonical product stage owns both moves.
+    return _Pair[A, B]().call(left^, right^)
 
 
 @fieldwise_init

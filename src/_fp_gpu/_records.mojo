@@ -4,7 +4,7 @@ from layout import TensorLayout
 from layout.tensor_engine import DefaultEngine, TensorEngine
 from std.sys.info import align_of, size_of
 from ._binding import _DeviceBinding, _TensorBinding
-from ._batch import _Axis, _OnAxis, _BatchArgs
+from ._batch import _Axis, _OnAxis, _BatchArgs, _ProductBinding
 
 
 trait _RecordLayout:
@@ -19,6 +19,9 @@ trait _RecordLayout:
         var storage: Self.Storage, n: Int, start: Int = 0,
     ) raises -> _BatchArgs[Self.Left, Self.Right]:
         ...
+
+
+comptime _RecordBinding[F: _RecordLayout] = _ProductBinding[_OnAxis[F.Left], _OnAxis[F.Right]]
 
 
 def _record_args[L: _DeviceBinding, R: _DeviceBinding, step: Int](

@@ -17,7 +17,7 @@ consumers and demonstrates an end-to-end use case.
 |---|---|---|---|
 | 1 | Shared device-compatible callable and composition contracts | Existing invocation and lane contracts | Complete |
 | 2 | Public indexed array programming API | Phase 1 and public API review | In progress |
-| 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Proposed |
+| 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Proposed |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
 | 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Proposed |
@@ -276,3 +276,29 @@ and conversion of native Boolean results to SIMD masks. The corrected version
 passed 24 CPU checks and eight GPU executions across both optimization levels
 and import routes. See `p2d-evidence.tgz` and `p2ddevice-evidence.tgz` in the
 same local evidence directory.
+
+### Phase 3 results
+
+The shared indexed zip needed by the host API and device records was factored
+before finishing the public facade. A device zip now accepts any two validated
+bindings. Axis mapping is one use, and products compose without adding axes.
+The same thin adapter calls the existing pair constructor for host zip and
+device record reconstruction. Packed fields and columns keep their own origins.
+A scalar codec can widen an integer into a larger word of the same signedness.
+The encoding of a nested product stays independent of its reduction policy.
+
+The new T4 client combines two columns and a third native tensor, projects
+`((UInt8, UInt16), UInt32)` and reduces the same rows by both sum and maximum.
+It checks order, untouched suffixes and rejection of a short inner column.
+The three read-only inputs remain in their native storage. Only reduction
+scratch and the answer use the common word format. Optional, result and flat
+matching tests cover active branches and invalid input tags. Internal encoded
+words are trusted outputs of their codec.
+
+The first matrix passed 28 of 36 cases. Two clients failed to compile in
+all four configurations. The two-field client now uses the shared unary
+adapter, and the three-field test decodes through its concrete encoding.
+All eight replacement cases passed against the same library sources.
+See `p3bdevice-evidence.tgz` and `p3cdevice-evidence.tgz`. The dependency
+check caught a direct backend import of the pair constructor. Moving the
+thin adapter to the indexed view owner restored all 24 checks.

@@ -1,6 +1,7 @@
 """Lossless native-word representations independent of execution algebra."""
 
 from std.collections import Array
+from std.sys.info import size_of
 
 
 trait _ValueCodec:
@@ -24,18 +25,30 @@ trait _ValueCodec:
         ...
 
 
-struct _ScalarWords[dtype: DType](_ValueCodec):
+struct _ScalarWords[dtype: DType, word: DType = dtype](_ValueCodec):
+    """Keep native scalars or widen integer fields into a common row word."""
     comptime Value = Scalar[Self.dtype]
-    comptime Word = Self.dtype
+    comptime Word = Self.word
     comptime Size = 1
 
     @staticmethod
+    def _check():
+        comptime if Self.dtype != Self.Word:
+            comptime assert Self.dtype.is_integral() and Self.Word.is_integral() and (
+                Self.dtype.is_signed() == Self.Word.is_signed()
+            ) and size_of[Self.Value]() < size_of[Scalar[Self.Word]](), (
+                "scalar transport requires identical types or lossless integer widening"
+            )
+
+    @staticmethod
     def encode(var value: Self.Value) -> Self.Words:
-        return [value]
+        Self._check()
+        return [value.cast[Self.Word]()]
 
     @staticmethod
     def decode(words: Self.Words) -> Self.Value:
-        return words[0]
+        Self._check()
+        return words[0].cast[Self.dtype]()
 
 
 struct _BooleanWords[dtype: DType](_ValueCodec):

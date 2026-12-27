@@ -2,7 +2,7 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
-from fp.iteration._views import _Reindexed, _Stride, _ZipView, _slice, _slice_unchecked
+from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _slice, _slice_unchecked
 from ._binding import _DeviceBinding, _LaunchPair
 
 
@@ -48,24 +48,33 @@ comptime _BatchArgs[L: _DeviceBinding, R: _DeviceBinding] = _LaunchPair[
 ]
 
 
-struct _BatchPair[
+struct _ZipBinding[
     L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
     apply: def(var L.View.Element, var R.View.Element) thin -> T,
 ](_DeviceBinding):
-    """Pair two mapped inputs. Use _MappedBinding for a shared operand."""
-    comptime Args = _BatchArgs[Self.L, Self.R]
-    comptime DeviceArgs = _LaunchPair[_OnAxis[Self.L].DeviceArgs, _OnAxis[Self.R].DeviceArgs]
-    comptime View = _ZipView[_OnAxis[Self.L].View, _OnAxis[Self.R].View, Self.T, Self.apply]
+    """Read two independently validated inputs at the same logical position."""
+    comptime Args = _LaunchPair[Self.L.Args, Self.R.Args]
+    comptime DeviceArgs = _LaunchPair[Self.L.DeviceArgs, Self.R.DeviceArgs]
+    comptime View = _ZipView[Self.L.View, Self.R.View, Self.T, Self.apply]
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
         # Both sides must prove the same extent before the ordinary zip
         # sees either of them. Zip itself still stops at the shorter input.
-        _OnAxis[Self.L].validate(args.first, n)
-        _OnAxis[Self.R].validate(args.second, n)
+        Self.L.validate(args.first, n)
+        Self.R.validate(args.second, n)
 
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
-        return Self.View(
-            _OnAxis[Self.L].bind(args.first, n), _OnAxis[Self.R].bind(args.second, n),
-        )
+        return Self.View(Self.L.bind(args.first, n), Self.R.bind(args.second, n))
+
+
+comptime _BatchPair[
+    L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
+    apply: def(var L.View.Element, var R.View.Element) thin -> T,
+] = _ZipBinding[_OnAxis[L], _OnAxis[R], T, apply]
+
+
+comptime _ProductBinding[L: _DeviceBinding, R: _DeviceBinding] = _ZipBinding[
+    L, R, Tuple[L.View.Element, R.View.Element], _pair_fields[L.View.Element, R.View.Element],
+]

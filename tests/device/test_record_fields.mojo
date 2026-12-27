@@ -4,9 +4,9 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
-from _fp_gpu._batch import _BatchPair
-from _fp_gpu._records import _RecordLayout, _PackedFields, _Columns
-from _fp_gpu._binding import _TensorBinding, _MappedBinding
+from _fp_gpu._records import _RecordLayout, _PackedFields, _Columns, _RecordBinding
+from fp.callables import Unary
+from _fp_gpu._binding import _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
 from _fp_gpu._reduction import _SumCodec
@@ -15,18 +15,18 @@ from _fp_gpu._reduction import _SumCodec
 comptime Row = Tuple[Int32, UInt32]
 
 
-def rebuild[F: _RecordLayout](var x: F.Left.View.Element, var y: F.Right.View.Element) -> Row:
-    # Mojo checks the callback against the associated types before specialization.
-    comptime assert F.Left.View.Element == Int32 and F.Right.View.Element == UInt32
-    return (rebind_var[Int32](x^), rebind_var[UInt32](y^))
+@fieldwise_init
+struct Weighted(Unary):
+    comptime Arg = Row
+    comptime Out = Int64
+    var weight: Int64
+
+    def call(self, var arg: Row) -> Int64:
+        return self.weight * Int64(arg[0]) + Int64(arg[1])
 
 
-def capture(x: Int64) -> Int64:
-    return x
-
-
-def project(weight: Int64, var row: Row) -> Int64:
-    return weight * Int64(row[0]) + Int64(row[1])
+def capture(x: Int64) -> Weighted:
+    return Weighted(x)
 
 
 comptime batches = 3
@@ -36,11 +36,11 @@ comptime Layout = type_of(row_major(1))
 
 
 def check[F: _RecordLayout, packed: Bool](ctx: DeviceContext, storage: F.Storage) raises:
-    comptime Records = _BatchPair[F.Left, F.Right, Row, rebuild[F]]
+    comptime Records = _RecordBinding[F]
     var rows = F.fields(storage.copy(), count)
     var weight = Int64(7)
-    comptime B = _MappedBinding[
-        Records, Int64, Int64, Int64, capture, project, origin_of(rows), origin_of(weight),
+    comptime B = _BoundUnary[
+        Records, Int64, Weighted, capture, origin_of(rows), origin_of(weight),
     ]
     var args = B.operands(ImmPointer(to=rows), ImmPointer(to=weight))
     var out_values = ctx.enqueue_create_buffer[.int64](count)
