@@ -372,6 +372,15 @@ requires children before parents and every node reachable from the two final
 roots. It rejects invalid tags, indices, cycles and unreachable nodes before
 submission. Native branches avoid reading inactive child indices.
 
+The later [execution plan](gpu-execution.md#8-indexed-recursion) separates
+topology validation and traversal into `indexed_dag.mojo`. The client supplies
+the scalar input function and node algebra. Both final root values remain
+available to the consumer. One validated table and one device upload serve
+both bounded expression evaluation and a longest-path computation with leaf
+weights. Every root is checked against the memoized host result. Memoization
+is fresh for each input and each algebra. The table must stay immutable until
+all submissions complete.
+
 The experiment borrows existing indexed views and product bindings. Both CPU
 and GPU evaluation use the same scalar operation over generic element types.
 The host reference uses `GraphView`, `GraphFoldHandler` and `GraphScratch`,

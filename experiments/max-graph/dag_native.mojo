@@ -8,22 +8,19 @@ This experimental encoding has no public API or general graph semantics.
 from layout import TileTensor, row_major
 from std.math import max, ceildiv
 from std.sys.info import size_of
-from std.builtin.rebind import rebind_var
 from std.memory import ImmPointer
-from max.gpu import global_idx
-from max.gpu.host import DeviceContext
+from max.gpu.host import DeviceContext, DeviceBuffer
 from std.time import perf_counter_ns
 from std.testing import assert_equal, assert_true
-from fp.adt.graph import GraphView, GraphFoldHandler, GraphScratch, dag_fold_memoized
+from fp.adt.graph import GraphScratch, dag_fold_memoized
 from fp.iteration._sources import _IndexedView
 from _fp_gpu._binding import _TensorBinding, _DeviceBinding
-from _fp_gpu._scan import _Dense
 from _fp_gpu._batch import _ProductBinding
+from indexed_dag import Graph, Fold, validate, evaluate, kernel
 
 
-def read_node[V: _IndexedView](view: V, i: Int) -> Tuple[Int32, Int32]:
-    comptime assert V.Element == Tuple[Int32, Int32]
-    return rebind_var[Tuple[Int32, Int32]](view._read(i))
+def input[dtype: DType](i: Int) -> Scalar[dtype]:
+    return Scalar[dtype](i % 251)
 
 
 def operation[dtype: DType](leaf: Bool, payload: Int32, x: Scalar[dtype], a: Scalar[dtype], b: Scalar[dtype]) -> Scalar[dtype]:
@@ -32,68 +29,10 @@ def operation[dtype: DType](leaf: Bool, payload: Int32, x: Scalar[dtype], a: Sca
     return (a * 3 + b * 7) % 251
 
 
-@fieldwise_init
-struct Graph[V: _IndexedView, o: ImmOrigin](GraphView):
-    comptime Node = Int
-    var view: ImmPointer[Self.V, Self.o]
-
-    def node_key(self, node: Int) -> UInt64:
-        return UInt64(node)
-
-    def child_count(self, node: Int) -> Int:
-        return 0 if read_node(self.view[], node)[0] == -1 else 2
-
-    def child(self, node: Int, index: Int) -> Int:
-        var pair = read_node(self.view[], node)
-        return Int(pair[0] if index == 0 else pair[1])
-
-
-@fieldwise_init
-struct Fold[dtype: DType, V: _IndexedView, o: ImmOrigin](GraphFoldHandler):
-    comptime Node = Int
-    comptime Result = Scalar[Self.dtype]
-    var view: ImmPointer[Self.V, Self.o]
-    var input: Self.Result
-    var calls: Int
-
-    def fold(mut self, node: Int, state: NoneType, children: Span[Self.Result, _]) -> Self.Result:
-        self.calls += 1
-        var pair = read_node(self.view[], node)
-        var leaf = pair[0] == -1
-        return operation[Self.dtype](leaf, pair[1], self.input,
-                                     0 if leaf else children[0], 0 if leaf else children[1])
-
-
-def validate[N: Int, V: _IndexedView](view: V) raises:
-    var reachable = Array[Bool, N](fill=False)
-    reachable[N-1] = True
-    reachable[N-2] = True
-    for i in range(N-1, -1, -1):
-        var pair = read_node(view, i)
-        if pair[0] < -1 or (pair[0] >= 0 and (Int(pair[0]) >= i or pair[1] < 0 or Int(pair[1]) >= i)):
-            raise Error("invalid topological node")
-        if not reachable[i]:
-            raise Error("unreachable node")
-        if pair[0] >= 0:
-            reachable[Int(pair[0])] = True
-            reachable[Int(pair[1])] = True
-
-
-def evaluate[N: Int, dtype: DType, V: _IndexedView](view: V, input: Scalar[dtype]) -> Scalar[dtype]:
-    var memo = Array[Scalar[dtype], N](fill=0)
-    for i in range(N):
-        var pair = read_node(view, i)
-        var leaf = pair[0] == -1
-        memo[i] = operation[dtype](leaf, pair[1], input,
-                                   0 if leaf else memo[Int(pair[0])],
-                                   0 if leaf else memo[Int(pair[1])])
-    return (memo[N-1] + memo[N-2]) % 251
-
-
-def kernel[N: Int, dtype: DType, B: _DeviceBinding](nodes: B.DeviceArgs, outputs: _Dense[dtype, MutAnyOrigin], count: Int32):
-    var i = global_idx.x
-    if i < Int(count):
-        outputs[i] = evaluate[N, dtype](B.bind(nodes, Int32(N)), Scalar[dtype](i % 251))
+def longest_path[dtype: DType](leaf: Bool, payload: Int32, x: Scalar[dtype], a: Scalar[dtype], b: Scalar[dtype]) -> Scalar[dtype]:
+    if leaf:
+        return (x % 251 + Scalar[dtype](payload % 251)) % 251
+    return max(a, b) + 1
 
 
 def node(mode: Int, i: Int, n: Int) -> Tuple[Int32, Int32]:
@@ -132,31 +71,14 @@ def check[N: Int, dtype: DType](ctx: DeviceContext, mode: Int, count: Int) raise
     comptime W = _SpanView[Int32, type_of(rs).origin]
     var view = _ZipView[V, W, Tuple[Int32, Int32], _pair_fields[Int32, Int32]](V(ls), W(rs))
     validate[N](view)
-    var graph = Graph(ImmPointer(to=view))
-    var scratch = GraphScratch[T]()
-    var checksum = T(0)
     var prepared = perf_counter_ns()
-    for i in range(count):
-        var fold = Fold[dtype, type_of(view), origin_of(view)](ImmPointer(to=view), T(i % 251), 0)
-        var a = dag_fold_memoized(graph, N-1, fold, scratch)
-        var b = dag_fold_memoized(graph, N-2, fold, scratch, keep_memo=True)
-        assert_equal(fold.calls, N)
-        checksum = (checksum + (a+b)%251) % 251
-    var folded = perf_counter_ns()
-    var flat_sum = T(0)
-    for i in range(count):
-        flat_sum = (flat_sum + evaluate[N, dtype](view, T(i%251))) % 251
-    var flat_done = perf_counter_ns()
-    assert_equal(checksum, flat_sum)
-    print("dag", N, dtype, mode, count, "prepare/fold/flat ns", prepared-started, folded-prepared, flat_done-folded, "memo bytes/input", N*size_of[T]())
     var dl = ctx.enqueue_create_buffer[DType.int32](N)
     var dr = ctx.enqueue_create_buffer[DType.int32](N)
-    var result = ctx.enqueue_create_buffer[dtype](count)
+    var result = ctx.enqueue_create_buffer[dtype](2*count)
     ctx.enqueue_copy(dl, left)
     ctx.enqueue_copy(dr, right)
     var a = TileTensor(dl, row_major(N)).as_imm()
     var b = TileTensor(dr, row_major(N)).as_imm()
-    var output = TileTensor(result, row_major(count))
     comptime L = _TensorBinding[DType.int32, type_of(row_major(Int(1))), type_of(a).origin]
     comptime R = _TensorBinding[DType.int32, type_of(row_major(Int(1))), type_of(b).origin]
     comptime B = _ProductBinding[L, R]
@@ -164,16 +86,53 @@ def check[N: Int, dtype: DType](ctx: DeviceContext, mode: Int, count: Int) raise
     B.validate(args, N)
     ctx.synchronize()
     var transferred = perf_counter_ns()
+    print("dag", N, dtype, mode, count, "prepare/upload ns", prepared-started, transferred-prepared, "memo bytes/input", N*size_of[T]())
+    verify[N, dtype, B, type_of(view), operation[dtype]](ctx, view, args, result, count)
+    verify[N, dtype, B, type_of(view), longest_path[dtype]](ctx, view, args, result, count)
+
+
+def verify[N: Int, dtype: DType, B: _DeviceBinding, V: _IndexedView,
+           operation: def(Bool, Int32, Scalar[dtype], Scalar[dtype], Scalar[dtype]) thin -> Scalar[dtype]](
+    ctx: DeviceContext, view: V, args: B.Args,
+    mut result: DeviceBuffer[dtype], count: Int,
+) raises:
+    comptime T = Scalar[dtype]
+    var graph = Graph(ImmPointer(to=view))
+    var scratch = GraphScratch[T]()
+    var expected = List[Tuple[T, T]](capacity=count)
+    var checksum = T(0)
+    var started = perf_counter_ns()
+    for i in range(count):
+        var fold = Fold[dtype, V, origin_of(view), operation](ImmPointer(to=view), T(i % 251), 0)
+        var a = dag_fold_memoized(graph, N-1, fold, scratch)
+        var b = dag_fold_memoized(graph, N-2, fold, scratch, keep_memo=True)
+        assert_equal(fold.calls, N)
+        expected.append((a, b))
+        checksum = (checksum + (a+b)%251) % 251
+    var folded = perf_counter_ns()
+    var flat_sum = T(0)
+    for i in range(count):
+        var actual = evaluate[N, dtype, V, operation](view, T(i%251))
+        assert_equal(actual[0], expected[i][0])
+        assert_equal(actual[1], expected[i][1])
+        flat_sum = (flat_sum + (actual[0]+actual[1])%251) % 251
+    var flat_done = perf_counter_ns()
+    assert_equal(checksum, flat_sum)
+    print("fold/flat ns", folded-started, flat_done-folded)
+    var output = TileTensor(result, row_major(2*count))
     for trial in range(6):
         var begin = perf_counter_ns()
-        ctx.enqueue_function[kernel[N, dtype, B]](args, output, Int32(count), grid_dim=ceildiv(count,128), block_dim=128)
+        ctx.enqueue_function[kernel[N, dtype, B, operation, input[dtype]]](args, output, Int32(count), grid_dim=ceildiv(count,128), block_dim=128)
         ctx.synchronize()
         print("completed kernel ns", trial, perf_counter_ns()-begin)
     with result.map_to_host() as mapped:
-        var actual = TileTensor(mapped, row_major(count))
+        var actual = TileTensor(mapped, row_major(2*count))
         for i in range(count):
-            assert_equal(actual[i], evaluate[N,dtype](view,T(i%251)))
-    print("allocation/upload ns", transferred-flat_done)
+            var flat = evaluate[N,dtype,V,operation](view,T(i%251))
+            assert_equal(actual[2*i], flat[0])
+            assert_equal(actual[2*i+1], flat[1])
+            assert_equal(actual[2*i], expected[i][0])
+            assert_equal(actual[2*i+1], expected[i][1])
 
 
 def main() raises:
@@ -190,7 +149,7 @@ def main() raises:
 def reject_invalid() raises:
     from fp.iteration._sources import _SpanView
     from fp.iteration._views import _ZipView, _pair_fields
-    for mode in range(5):
+    for mode in range(6):
         var left: List[Int32] = [-1, 0, 1]
         var right: List[Int32] = [0, 0, 0]
         right[0] = Int32.max
@@ -205,6 +164,9 @@ def reject_invalid() raises:
         else:
             left[1] = -1
             left[2] = -1
+        if mode == 5:
+            left = [-1, 0]
+            right = [0, 0]
         var l = _SpanView(Span(left))
         var r = _SpanView(Span(right))
         var view = _ZipView[type_of(l), type_of(r), Tuple[Int32,Int32], _pair_fields[Int32,Int32]](l^, r^)

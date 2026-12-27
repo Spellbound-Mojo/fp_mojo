@@ -185,3 +185,49 @@ and public-algebra checks passed across source/package O0/O3. Strict docs
 and the 24 module-layer checks passed. The same typed failures and original
 assertions remain in place. A failed wait requires the caller to retain
 storage until completion is established.
+
+
+### 8. Indexed recursion
+
+`indexed_dag.mojo` owns validation, the host graph adapter and flat device
+evaluation. Node algebra and scalar input generation are parameters supplied
+by the client. Both root results stay available to the consumer. The same
+validated immutable table and uploaded buffers serve bounded arithmetic and
+a longest-path algebra with leaf weights. Memoization is independent for each
+input and algebra. Transport remains separate from native recursive ownership.
+
+The first prototype passed overlapping borrows of an output view and its
+buffer owner. Moving view creation inside the owner's mutable borrow corrected
+the native origin error. All four corrected source/package O0/O3 T4 cases
+passed. They cover Int16 and Int32, 31 and 127 nodes, chains, trees, diamonds,
+duplicate edges, six invalid-table cases and every root value against both
+memoized and flat CPU evaluation.
+
+The O3 source cost probe recorded the following observations on the T4.
+Each row reuses its topology across both algebras. Completed device times
+include submission and synchronization. They exclude compilation, upload
+and result download. CPU controls include their correctness checks.
+
+| Int32 diamond | Arithmetic flat CPU | Arithmetic warmed GPU | Longest-path flat CPU | Longest-path warmed GPU |
+|---|---:|---:|---:|---:|
+| 31 nodes, 1 input | 0.275 us | 14.0–14.6 us | 0.135 us | 13.2–13.6 us |
+| 31 nodes, 4096 inputs | 775 us | 15.8–16.9 us | 362 us | 15.3–15.9 us |
+| 127 nodes, 4096 inputs | 3209 us | 37.9–39.6 us | 1480 us | 34.8–36.4 us |
+
+Allocation and topology upload took 15.5–17.5 us for these warmed cases.
+Topology storage is eight bytes per node. Logical memo storage is 124 or
+508 bytes per Int32 evaluation before register allocation or spilling.
+Input generation is synthetic and incurs no input-vector transfer.
+Five warmed samples in a shared Colab session do not establish a crossover
+threshold. The experimental scope remains fixed immutable binary DAGs
+with two final roots and pure non-raising algebras.
+
+### Completion
+
+All eight passes are committed separately. The strict site build and module
+layer checks pass. All 108 tooling tests passed remotely after fixing the
+harness PATH to include pixi. The full MAX composition was rebuilt and passed
+after the public submission exports were added. Evidence is retained locally
+under `.cache/targets-4a6eab0/`, including the Graph logs and qualification
+archives. The full release matrix and production performance qualification
+remain separate work.
