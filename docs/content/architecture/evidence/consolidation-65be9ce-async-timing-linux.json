@@ -1,0 +1,193 @@
+{
+  "format_version": 1,
+  "label": "consolidation-65be9ce-async-timing-linux",
+  "kind": "qualification",
+  "source_commit": "65be9ce85603b0cc1f2c08bbd2ee02bb554cc940",
+  "report_sha256": "90be969a801ae0845e66d56bea70f13536da5d4640e8399db45fb64bb57d07ba",
+  "inputs_sha256": "07204fab574e346ce3a4024c1b3264417f00645ba7db78480e6c8644a8a3acef",
+  "input_files": 4574,
+  "experiment_inputs_sha256": "759c9ad65f39407f316cb146c7c9c318b303dade0d34d9556b1391940f52ae6b",
+  "host": {
+    "compiler": "Mojo 1.3.0 (421b1046)",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu": "AMD EPYC 7B12"
+  },
+  "host_load": "High-RAM Colab CPU. One qualification worker on an idle host.",
+  "defines": [
+    "FP_ASYNC_PROFILE=current_thread",
+    "FP_ASYNC_PROFILE=work_stealing"
+  ],
+  "checks": 28,
+  "passed": 28,
+  "records": [
+    {
+      "name": "os_layer-source-O0",
+      "passed": true,
+      "executable_sha256": "4db833d17821a6dd5c1ffc19333dadb5821717af57da289c2daf73f981b4b534",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-source-O3",
+      "passed": true,
+      "executable_sha256": "6ebdb8aa55606bbcfb0280c43b25cfe38c321b56caa93ab1fc43e50ead67f1b7",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-package-O0",
+      "passed": true,
+      "executable_sha256": "30eeff1e6b1103cd859ae12a6187e8eae30456cbad2cb26df6692a967ce279de",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "os_layer-package-O3",
+      "passed": true,
+      "executable_sha256": "6ebdb8aa55606bbcfb0280c43b25cfe38c321b56caa93ab1fc43e50ead67f1b7",
+      "stdout_sha256": "ef2d238e6fc3f8cc49db83155fd3ac44057124c46ed776db4503c46c8f6701c1"
+    },
+    {
+      "name": "run_parks-source-O0",
+      "passed": true,
+      "executable_sha256": "9bfc58c0ef84656e70088ee00f3ee2bdda783037eecccd8b987bcd43abd89746",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-O3",
+      "passed": true,
+      "executable_sha256": "f714d182e99fb5ea9a5ccc32066ea75ae57447ae09a6ce542d2f5d22b09ef305",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-O0",
+      "passed": true,
+      "executable_sha256": "5c8d1ca9c869c19306924bac2bf4ed8991013a0ec3789aabf0cdd3c44a092892",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-O3",
+      "passed": true,
+      "executable_sha256": "4782620c79c2245be9e9309e1acb0d946afd63c3e76a8da0059150bb480196dc",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "3f556198b33ed4b0f4dad31c9ba64f26b4c84659d97ae8f6f8a615b671a2dcd0",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "00efb62a35d44a293765478b3c95540be3751f85758f9ef011c448bf8f9ce1e8",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "1ca420438f573022ca169cddfb71adc66c83df02473ba329a35344a7f81ddada",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "run_parks-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "8337d625864ffb485467b43881be4cf0a7c0916b80a6d31fcf2a9466befc6abc",
+      "stdout_sha256": "b35b8eb12768a1c884a3dc6eeb8151e7513e7b804e89da7b599ac68e758dc65f"
+    },
+    {
+      "name": "wstp_parallel-source-O0",
+      "passed": true,
+      "executable_sha256": "e756f32d89c5f30a1e0cf152108d1eb93c69a61ed7a923206752cde39725de69",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-O3",
+      "passed": true,
+      "executable_sha256": "8ce365ad480c7cee1ad0cecfe368a3483f10818ec3aacc3021197299af09c630",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-O0",
+      "passed": true,
+      "executable_sha256": "75bab765f732dc7af5b75fe28bc4e545c101c88df43471d8dcc2e9c8eeff7eaf",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-O3",
+      "passed": true,
+      "executable_sha256": "e52cd052fb5832f0476d1f079ad0be8769f12f1b725ce0a6cc2b253014f47ef2",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "ba7ab0bb4f5b949834886b5c5f5d22fed96b416aa82918423e0f7973133b1284",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "8ce365ad480c7cee1ad0cecfe368a3483f10818ec3aacc3021197299af09c630",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "7618bafac5fea34312330a98c3d889c983f251a47eee98de0003084de77886d2",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_parallel-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "e52cd052fb5832f0476d1f079ad0be8769f12f1b725ce0a6cc2b253014f47ef2",
+      "stdout_sha256": "3c9a31f2fbe169bf42489bfb044929580156609d1f47d8f7cc97dd8d77ebc23d"
+    },
+    {
+      "name": "wstp_worker_timers-source-O0",
+      "passed": true,
+      "executable_sha256": "7287e7064ec2c2ac07ab075094f99098c4cd56dd2146aad2e65b708a85d3b38d",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-O3",
+      "passed": true,
+      "executable_sha256": "0d5d153e6b4a20b748f27e074f8c5807946e31832fb3f0670c950c28772e2536",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-O0",
+      "passed": true,
+      "executable_sha256": "092bb314006726c554c3a279a39eb1853d75601bdef3c3ac1327821a67563bf4",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-O3",
+      "passed": true,
+      "executable_sha256": "6483a900dd65a7bc496beb3f77811a9129db3943c76d6eb4f7bad467614e3cbc",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-pool-O0",
+      "passed": true,
+      "executable_sha256": "5e378b3b0ec7118b34ef276b305accb5511df3956c7e389b571e2c1b1d9a8a64",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-source-pool-O3",
+      "passed": true,
+      "executable_sha256": "1406de08162a68fcb601339944bff48484f2da3d81d2b3a9ff200e8bec65ea87",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-pool-O0",
+      "passed": true,
+      "executable_sha256": "24b1e7c1b06d516d4aa18173a243f150d4133487c053f2564416af58caf73307",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    },
+    {
+      "name": "wstp_worker_timers-package-pool-O3",
+      "passed": true,
+      "executable_sha256": "4ba84d5a488be35a95b8c32dbbb8cf75853d4a3054bc95d990a4bea4efbab53d",
+      "stdout_sha256": "15fb15a0e7e2f9e488e1c825f4be4eb0e51275341d004014ea5dcb51cc975376"
+    }
+  ]
+}

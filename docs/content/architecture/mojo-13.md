@@ -437,7 +437,7 @@ uses six unchanged clients from the December 22 baseline. Executable
 sizes stayed the same. Median cold build times changed by less than a
 quarter of a second. The runtime measurements showed no consistent regression.
 
-The [Linux checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+The [December 23 Linux checkpoint](../contributing/development.md#december-23-linux-checkpoint)
 records the input hashes, test coverage and remaining limits. For this
 candidate, use the [source checkout](../start/installation.md#work-from-a-checkout).
 Package publication and [overnight qualification](async-qualification.md)

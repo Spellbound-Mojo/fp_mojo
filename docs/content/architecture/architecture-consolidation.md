@@ -3,7 +3,7 @@
 **December 26, 2026.** This plan combines the two audits of the recent
 iteration, array fusion, CPU and GPU work. It aims to make each semantic
 contract have one owner and make sources, operations and consumers easier
-to extend independently. Phases 1–7 are complete. Phase 8 is in progress.
+to extend independently. All eight phases are complete.
 
 The starting tree is `main` at `4f1324e`, including the existing uncommitted
 [Phase 16 changes](array-fusion-refactor.md#phase-16). Preserve that work
@@ -25,7 +25,7 @@ A complete review of unrelated library subsystems remains outside this scope.
 | 5 | Reusable parallel reduction using existing algebra | Phases 3–4, contract review | Complete |
 | 6 | Reusable GPU bindings for independent sources | Phases 4–5, contract review | Complete |
 | 7 | Consolidate module ownership and extension checks | Phases 4–6 | Complete |
-| 8 | Performance review and release qualification | Phases 1–7 | In progress |
+| 8 | Performance review and release qualification | Phases 1–7 | Complete |
 
 Each phase includes focused verification before moving
 on. Keep the numerical and device contract decisions visible before editing
@@ -767,6 +767,144 @@ Focused results from this plan do not substitute for release qualification.
 for regressions, and qualification results tied to the final frozen source.
 State failures and skipped configurations plainly.
 
+### CPU results
+
+The [performance record](consolidation-performance.json) binds the Phase 1
+archive to the candidate at `65be9ce`. All 198 starting source files and 210
+final source files match their respective snapshots. The public cases used
+one benchmark harness and interleaved both libraries and both import routes.
+The property benchmarks used the same bodies with three private imports
+adapted to the original owners. No compatibility code was added to the
+library.
+
+The Phase 3 runner built 72 optimized executables on a High-RAM AMD EPYC
+7B12 CPU. Five shuffled rounds yielded 360 processes, 36,260 timed samples
+and 220 allocation records. Each timed process ran on one CPU with a 1 MiB
+stack. The table compares median process times for **isolated** cases at
+1,048,576 elements, divided by each build's native control. Lower is faster.
+
+| Workload | Source before | Source after | Package before | Package after |
+|---|---:|---:|---:|---:|
+| Filtered zip sum | 0.99× | 0.97× | 0.99× | 1.00× |
+| Array map | 1.32× | 1.20× | 1.14× | 1.27× |
+| Map and collect | 1.22× | 1.19× | 1.20× | 1.25× |
+| Captured List zip sum | 1.03× | 1.03× | 0.95× | 1.01× |
+| Dense projection, manual pulls | 1.86× | 1.85× | 1.87× | 1.85× |
+| Scan, manual pulls | 1.46× | 1.45× | 1.47× | 1.46× |
+| Scan, `sum(scan^)` | 0.97× | 0.98× | 1.00× | 1.00× |
+| Scan, `scan.sum()` | 0.98× | 0.99× | 1.00× | 0.98× |
+
+The range `map_find` took 30 ns in both versions. The isolated library
+function computes a candidate directly, while the reference still contains a
+backward branch. The [List search control](array-fusion-refactor.md#phase-14)
+illustrates why this result cannot predict a search over stored data.
+Allocation counts, frees and requested bytes matched across versions. Search,
+zip sum and array map allocated nothing. Map collection and an exact-length
+scan each allocated once. The unknown-length scan allocated 22 times.
+
+The 32 public build pairs match in instruction addresses and mnemonics.
+Twenty also match byte for byte. The remaining pairs differ in relative
+addresses and immediate operands. In the isolated array case the package
+ratio worsened even though library time fell from 664 to 659 µs, because
+the reference got faster. Map collection went from 273 to 261 µs with
+source imports and 259 to 281 µs with package imports. These observations
+do not establish a consistent change across routes. Dense projection and
+manual scan remain opportunities for shared traversal improvements.
+
+| Build measure across 18 executables per import route | Source before | Source after | Package before | Package after |
+|---|---:|---:|---:|---:|
+| Total cold compile time (s) | 101.0 | 102.3 | 91.4 | 91.6 |
+| Largest sampled compiler process tree (MiB) | 379.9 | 387.9 | 370.4 | 391.6 |
+| Combined executable text (bytes) | 716,106 | 716,538 | 716,106 | 716,538 |
+
+Only the two property builds grew, by 256 and 176 bytes per route. Package
+precompilation took 47.4 and 47.1 seconds respectively. These are individual
+cold builds, so the small differences are descriptive.
+
+### Follow-up on slower CPU cases
+
+After the host became idle, 16 additional isolated builds and 80 timed
+processes tested the largest shifts in the shared zip and collection cases.
+With unequal lengths, the isolated `zip` times were within 7% of native in
+both versions. The short-side terminal sums still cost 1.53–1.76× native
+in the final builds. The sparse/dense sum stayed close to 0.97× native.
+All six corresponding pairs of zip binaries have byte-identical text.
+The shared source build's slower short-side results did not reproduce in
+isolation or in the package build. Keep the existing pull order.
+
+Hiding the length of one input costs 4.37–4.44× the preallocated native
+collection in the isolated final builds. The earlier builds cost
+3.87–4.14×. Absolute library time fell on one route and rose on the other.
+The exact-length case stays near 1.05×. Reserving from an unproven length
+or probing a stream would change the contract. Investigate allocation
+growth independently of iterator fusion.
+
+**Plain frequency counting regressed on this host.** Nine additional
+shuffled rounds interleaved the eight existing binaries in 72 processes.
+The shared 32-query scan over an unprofiled span took 17.4 ms before and
+21.3 ms after on both import routes. Its ratio to native rose from 1.00×
+to 1.22×. The absolute slowdown repeated in isolation, where the native
+control slowed too and both ratios stayed near 1.00×. With a prebuilt
+profile, isolated query batches took 26 µs after and 29 µs before.
+Those timings exclude building the profile.
+
+The plain scan's machine code through its last return is identical in all
+eight binaries. Its entry moved from `0x1370` to `0x18d0` as the profiled
+specialization changed position. The native loop's bytes also match across
+builds. This leaves a repeatable timing difference with no demonstrated
+extra scan work. Keep the separate fact and execution owners. Test multiple
+code placements and CPU families before tuning inlining or scan policy.
+
+### T4 results
+
+The four device experiments ran against their original and final sources.
+Seven shuffled rounds produced 56 measured processes after compilation.
+Each experiment checks its answers, including any output guards. The table
+shows median microseconds at 1,048,576 elements. Compute includes submission
+and synchronization. Readback measures time to map the result for host
+access. Input preparation, where applicable, is separate.
+
+| Operation | Compute before | Compute after | Readback before | Readback after |
+|---|---:|---:|---:|---:|
+| Projection | 51.7 | 51.4 | 698.5 | 698.3 |
+| Indexed sum | 68.7 | 74.0 | 12.3 | 12.6 |
+| Gather | 78.2 | 77.6 | 677.8 | 690.7 |
+| Product reduction, first full input | 138.6 | 125.3 | 11.6 | 9.1 |
+| Product reduction, tied input | 138.2 | 126.5 | 10.5 | 9.4 |
+| Sparse compaction | 149.2 | 150.4 | 358.5 | 359.7 |
+| Dense total | 68.9 | 69.8 | 9.8 | 9.7 |
+| Dense scan | 157.2 | 158.6 | 694.2 | 698.9 |
+
+Gather preparation took 2,970 and 2,950 µs. The dense scan input copy took
+377 and 378 µs. At 32,768 positions, the two plain frequency workloads with
+1,025 queries fell from about 5.11 to 4.05 ms. The corresponding indexed
+queries took 15–21 µs in both versions.
+
+The larger sum is a real storage tradeoff. The initial sum capped scratch
+at 1,024 words and made two launches. The ordered tree issues four launches
+and uses 33,824 scratch words, excluding the experiment's guard. Its median
+time rose 7.7%. The 10th–90th percentile intervals overlap at 62–72 and
+71–108 µs. For 32 elements, one launch sufficed and the median fell from
+14.4 to 10.4 µs. The retained PTX shows the former strided loop and the new
+single-level kernel, both with ten 32-bit shuffles per 64-bit warp reduction.
+The comparison changes both the schedule and input binding, so it cannot
+assign the timing difference to either alone.
+
+Keep the shared ordered tree. A strided accumulation can change the order
+of a noncommutative operation. A future schedule should reduce contiguous
+tiles in order, or require a separate proof that permutation is legal.
+Compare scratch, launches, small inputs and the product and Boolean consumers
+before changing the default. The result does not justify a separate sum
+implementation.
+
+### Release qualification
+
+The [frozen Linux matrix](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
+passed all 24,694 checks on `65be9ce`. The [coverage index](consolidation-qualification.json)
+binds the results to that commit. No library sources changed after the freeze.
+The 40 device checks in Phase 7 and the timing runs above are separate from
+the CPU total. This work leaves macOS arm64 and overnight stress unqualified.
+
 ## Verification and change control
 
 Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution
@@ -781,11 +919,11 @@ its assertions, diagnostic expectations and qualification resource limits.
 Broaden checks when the changed boundary or a failure warrants it. Update the
 strict MkDocs site as contracts and evidence change.
 
-This plan records proposed work. Under `AGENTS.md`, discuss designs before
+Under `AGENTS.md`, discuss designs before
 prototyping and obtain approval for public signature or behavior changes.
 Keep private implementation refactors distinct from the contract expansion
 in Phases 4–6. Commit or push only when requested, using `main` and integrating
 remote `main` before an authorized push.
 
-Update each phase's status here with the affected files, exact source identity,
-verification report locations, results and remaining limits as work completes.
+The phase results above identify the affected files, frozen inputs,
+verification reports and remaining limits.

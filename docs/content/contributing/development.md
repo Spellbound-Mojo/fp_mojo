@@ -37,6 +37,52 @@ record earlier checkpoints.
 
 ### Stable Mojo 1.3 checkpoint on Linux x86-64
 
+On December 26, 2026, `65be9ce` on `main` passed **24,694 checks** with
+Mojo 1.3.0 (`421b1046`) on two High-RAM Colab CPU hosts. The
+[coverage index](../architecture/consolidation-qualification.json) identifies
+the frozen commit, the 159 suite filters and the SHA-256 digests of all
+651 reports. The [performance review](../architecture/architecture-consolidation.md#phase-8-review-performance-and-qualify-the-result)
+compares the original and final iterator implementations. The separate
+[T4 checks](../architecture/architecture-consolidation.md#phase-7-consolidate-owners-and-prove-extensibility) cover the
+optional device backend.
+
+| Gate | Coverage | Passed |
+|---|---|---:|
+| Packages | Source and precompiled builds with a smoke client | 2 |
+| Host programs | 1,000 tests, 142 examples and 5 benchmarks per configuration | 4,588 |
+| Compiler diagnostics | 2,930 expected rejections per configuration | 11,720 |
+| Native boundaries | 456 positive and 1,058 negative cases per configuration | 6,056 |
+| Example output | 142 examples on the [work-stealing pool](../architecture/evidence/consolidation-65be9ce-docs-work-stealing-linux.json) and [current thread](../architecture/evidence/consolidation-65be9ce-docs-current-thread-linux.json) | 1,136 |
+| Async runtime | All applicable routes for 251 clients | 1,192 |
+
+Each configuration pairs source or precompiled imports with O0 or O3.
+These totals count checks across overlapping suites. Both runtime profiles
+matched every reviewed example output. All 44 additional runs with a 1 MiB
+stack passed. The [eight churn routes](../architecture/evidence/consolidation-65be9ce-async-churn-linux.json)
+and [four timing-sensitive clients](../architecture/evidence/consolidation-65be9ce-async-timing-linux.json)
+ran serially on an idle host. The other async clients ran in
+[group 1](../architecture/evidence/consolidation-65be9ce-async-1-linux.json),
+[group 2](../architecture/evidence/consolidation-65be9ce-async-2-linux.json),
+[group 3](../architecture/evidence/consolidation-65be9ce-async-3-linux.json)
+and [group 4](../architecture/evidence/consolidation-65be9ce-async-4-linux.json).
+All 102 tooling tests, the generated API check and the strict site build
+passed separately. This checkpoint makes no macOS arm64 or overnight-load
+claim.
+
+To reproduce the [gates](#verification-gates), use the frozen commit, the
+filters in the coverage index and the [December 23 runner settings](#december-23-linux-checkpoint).
+The producing checkout retains the frozen tree, reports, logs and binaries in
+`.cache/consolidation-phase8/`. The manifest covers all 5,232 tracked files.
+The audit matched each configuration's inventory to the frozen files and
+verified the reported outcomes against the raw logs.
+
+| Record | SHA-256 |
+|---|---|
+| `inputs.sha` | `ad9368623b7f388d8e0a18f9f05c8118c406f58a372f50884dad90babe0ed9bc` |
+| `coverage.json` | `d5d6fc58e83f7e737833f469ee4dc93f0d60e2763936aab849cc3be102d7ccaf` |
+
+### December 23 Linux checkpoint
+
 On December 23, 2026, [`9f728b7` on `main`](https://github.com/Spellbound-Mojo/fp_mojo/commit/9f728b7032534c9c2af091bf00d8e973ee5326d4)
 passed **24,470 checks** on two High-RAM Colab CPU hosts with stable Mojo
 1.3.0 (`421b1046`). This freeze covers the [Mojo 1.3 changes](../architecture/mojo-13.md#phase-6-qualification)
@@ -312,7 +358,7 @@ This checkpoint predates the
 [consumer-driven iteration changes](../architecture/performance.md#consumer-driven-iteration-on-december-20-2026).
 Those changes passed 142 focused programs and 161 rejection fixtures in
 each of the four configurations, plus the package smoke client, API
-inventory and tooling tests. The [December 22 checkpoint](#stable-mojo-13-checkpoint-on-linux-x86-64)
+inventory and tooling tests. The [December 22 checkpoint](#december-22-linux-baseline)
 covers those changes in the full Linux matrix.
 
 ### Changes integrated from `mojo_13`

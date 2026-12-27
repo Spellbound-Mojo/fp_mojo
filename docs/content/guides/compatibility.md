@@ -29,8 +29,8 @@ synchronous `fp.effects.IO` programs to `fp.effects.async_runtime`.
 
 The catalog tables below track the reviewed Mojo 1.2.0 baseline qualification
 matrix (Linux x86-64 and macOS arm64, source and precompiled `.mojoc` imports at
-`-O0` and `-O3`). For the current Mojo 1.3.0 Linux x86-64 checkpoint (24,470
-passing checks on `9f728b7`), see
+`-O0` and `-O3`). For the current Mojo 1.3.0 Linux x86-64 checkpoint (24,694
+passing checks on `65be9ce`), see
 [Stable Mojo 1.3 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64).
 
 <!-- compatibility: current-qualification -->
