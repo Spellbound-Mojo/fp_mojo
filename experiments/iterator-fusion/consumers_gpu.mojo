@@ -11,6 +11,7 @@ from fp.algebra._parallel import _ParallelMonoid
 from _fp_gpu._reduction import _ProductCodec, _ReductionCodec
 from fp.algebra import IntSumMonoid
 from _fp_gpu._binding import _DeviceBinding
+from _fp_gpu._tagged import _OptionalCodec
 
 
 struct TotalExecution(_ParallelMonoid):
@@ -39,23 +40,9 @@ struct ExtremumExecution[minimum: Bool](_ParallelMonoid):
     comptime Algebra = Extremum[Self.minimum]
 
 
-struct ExtremumCodec[minimum: Bool](_ReductionCodec):
-    comptime Execution = ExtremumExecution[Self.minimum]
-    comptime Word = DType.int64
-    comptime Size = 3
-
-    @staticmethod
-    def encode(var value: Optional[Tuple[Int, Int]]) -> Self.Words:
-        if value:
-            var hit = value.value()
-            return [1, Int64(hit[0]), Int64(hit[1])]
-        return [0, 0, 0]
-
-    @staticmethod
-    def decode(words: Self.Words) -> Optional[Tuple[Int, Int]]:
-        if words[0] == 0:
-            return None
-        return Optional((Int(words[1]), Int(words[2])))
+comptime ExtremumCodec[minimum: Bool] = _OptionalCodec[
+    ExtremumExecution[minimum], _ProductCodec[TotalCodec, TotalCodec]
+]
 
 
 comptime SummaryCodec = _ProductCodec[

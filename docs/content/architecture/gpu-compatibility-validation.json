@@ -505,6 +505,46 @@
         "experiments/max-graph/compact.mojo"
       ],
       "gpu_package_sha256": "1142b161cfa7f9f3cd38f6abd6e15300b3c075ad12ece62bff611a487e70ab4c"
+    },
+    "p11cpu": {
+      "archive": ".cache/gpu-plan-16f4ca6/p11cpu-record.tgz",
+      "sha256": "dd283bc353287b22edb2e261df5fcdf442147ca901f2c5bb91f69d6c991af1d8",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 24,
+      "executions": 16,
+      "expected_rejections": 8,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/runtime/test_result_collection.mojo",
+        "tests/runtime/test_iteration_adapters.mojo",
+        "tests/runtime/test_parallel_contract.mojo",
+        "tests/ownership/test_iteration_results.mojo",
+        "tests/compile_fail/algebra_result_bind_error_origin.mojo",
+        "tests/compile_fail/attempt_generic_result_origin.mojo"
+      ]
+    },
+    "p11device": {
+      "archive": ".cache/gpu-plan-16f4ca6/p11device-record.tgz",
+      "sha256": "f2c49a6c0cd77cf2919dec6911e43fa9bfbe6ff9769a1294f437a246be85f39d",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 20,
+      "executions": 12,
+      "expected_rejections": 8,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/device/test_data_transport.mojo",
+        "tests/device/rejections/optional_host_payload.mojo",
+        "tests/device/rejections/binding_host_owner.mojo",
+        "experiments/iterator-fusion/consumers_gpu.mojo",
+        "experiments/iterator-fusion/segment_prefixes.mojo"
+      ],
+      "gpu_package_sha256": "0c0e687f91f3b662c1a672cae1bd6a3dd2b431b9325dc86d8e4b5cd347ebe41a"
     }
   },
   "graph": {

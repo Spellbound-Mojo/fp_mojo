@@ -249,11 +249,11 @@ class ModuleLayerTests(unittest.TestCase):
         tuple(TopologicalSorter(graph).static_order())
         forbidden = {'fp.iteration.' + name for name in (
             '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
-        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', 'selection'):
+        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', '_tagged', 'selection'):
             reached = reachable(graph, '_fp_gpu.' + module)
             self.assertFalse(reached & forbidden, module)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
-        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction'):
+        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', '_tagged'):
             self.assertFalse(reachable(graph, '_fp_gpu.' + module) & {
                 '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',
                 'fp.iteration._selection_views'})

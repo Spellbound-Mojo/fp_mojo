@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 10 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 11 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -716,6 +716,22 @@ running later callbacks after `collect_results` would stop.
 fields. Never inspect an inactive payload or copy padding as data. Compare
 the product codec from Phase 5 with a generic composition. Reject host
 references and unsupported owning payloads before submission.
+
+**Decision.** Keep `Optional[UInt32]` native for launch. The tested pair
+and `Result[(UInt32, UInt32), UInt32]` are native lane values but do
+not implement `DevicePassable`. Pass the former through `_LaunchPair`
+and the latter through tagged words. `_OptionalCodec` and `_ResultCodec`
+compose the existing payload codecs and copy only active words. Absent
+and present zero remain distinct. The generic optional product replaces
+the custom extrema encoding with the same eight-word layout.
+
+**Result.** Against `c9827a3`, 24 host checks, 20 T4 checks and 104
+tooling tests passed. Tests covered inactive sentinel data, independent
+absent extrema, exact first errors across tile boundaries and rejection
+of host owners including an optional reference-counted payload. Combining
+independently stored results uses the ordered first-error policy. It
+does not permit speculative calls in `collect_results`. These internal
+codecs assume valid tags from their encoders.
 
 ### Phase 12. Compose storage layouts for structured data
 
