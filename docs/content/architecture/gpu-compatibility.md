@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 9 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 10 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -621,6 +621,85 @@ validation even when a proof eliminates all reads. Report launches,
 intermediate bytes, scratch, register pressure, spills and end-to-end time.
 Keep the simpler path when the difference falls within measurement noise.
 Record where a custom op prevents useful MAX optimization across its boundary.
+
+#### Which intermediates to keep
+
+**Decision.** First eliminate unnecessary work using the existing plan.
+Keep its extent, domain, arithmetic and output checks even for a proven
+empty selection. Preserve guards around partial projections. Only a
+repeatable independent read with disjoint writes can be recomputed.
+For a cheap single-use map, feed the binding directly to the consumer.
+For an expensive shared recurrence, make materialization an explicit
+backend choice. No measured crossover justifies a universal threshold.
+
+The following measurements use the T4, MAX 26.8.0 and Mojo 1.3 `-O3`.
+Run `tests/device/test_device_fusion.mojo` with arguments `262144 21`
+and `129 21`. The input at `i` is `(37 * i) % 64`, in native `Int32`.
+After a cold round, the client rotates the operation order and shuffles
+the two paths within each pair (seed 379). It validates each result.
+The product computes the sum and sum of squares after adding one.
+Compaction keeps incremented values at least 32. The recurrence uses
+the same counted loop as Phase 6, with lower bound one. The last case
+sends it to both a masked sum and the product. Staging executes the loop
+once. Direct execution repeats the loop for the two consumers.
+
+Each cell with two measurements lists the direct path first, then the
+staged path. Times are medians in microseconds for 262,144 inputs.
+Completion includes submission and a stream wait. The last timing starts
+before upload and ends when the result can be read on the host. It
+excludes allocation, validation of returned values and buffer teardown.
+
+| Operation | Submit | Complete | Through readback | Paired completion ratio (p10–p90) | Launches | Peak registers per thread |
+|---|---:|---:|---:|---:|---:|---:|
+| Product | 14.9 / 17.9 | 37.8 / 43.9 | 144.6 / 150.8 | 0.86 (0.85–0.87) | 4 / 5 | 26 / 26 |
+| Compact | 26.3 / 28.0 | 52.3 / 56.7 | 259.8 / 262.0 | 0.92 (0.84–0.95) | 7 / 8 | 24 / 24 |
+| Recurrence | 17.6 / 18.5 | 96.5 / 99.3 | 204.1 / 207.1 | 0.97 (0.93–0.99) | 4 / 5 | 22 / 20 |
+| Shared recurrence | 29.0 / 30.3 | 181.7 / 129.0 | 306.2 / 253.0 | 1.41 (1.40–1.42) | 8 / 9 | 28 / 26 |
+
+Direct execution avoids a 1,048,576-byte intermediate write and the
+corresponding reads. The experiment reserves that buffer for both paths.
+Scratch used by the product, compaction and masked reduction is 135,296,
+2,164,800 and 67,648 bytes respectively. The shared case uses both
+reduction workspaces. `ptxas -arch=sm_75 -v` reported zero spill loads
+and stores for all 16 PTX entries. A separate Nsight Systems trace
+provided the launch and register counts. At 129 items the shared
+recurrence ratio was 1.01 (0.71–1.15). Keep the simpler direct path
+when the measurements overlap this much.
+
+**MAX boundary.** In the isolated Graph environment run
+`python moments.py 262144 21`. The built-in product returned the same
+two `Int64` values. Three kernels used up to 34 registers per thread.
+The Python driver measured 182.4 µs to submit, 189.4 µs to completion
+and 622.6 µs through readback. It returns two buffers and has a different
+host boundary. The three numbers cannot isolate the cost of device
+arithmetic. Internal MAX scratch and spills were not measured.
+The Phase 4 trace shows the guarded custom operation separated the
+built-in increment from the terminal sum. Neither neighbor fused across
+that boundary. Dynamic compaction and the per-item conditional loop have
+no equivalent Graph experiment here.
+
+**Host controls.** The shared-layout `scripts/compare_iterators.py`
+run at 262,144 items passed its audit over five shuffled rounds. Median
+source `map_sum` times were 176.3 µs for the library and 173.2 µs for
+the native loop. `filter_map_sum` measured 329.3 and 198.1 µs respectively.
+That gap remains a host optimization opportunity. The
+[measurements](gpu-compatibility-validation.json) include the package
+results, cold and warm times, transfers, traces and checksums.
+
+**Phase 5 control.** Cross the six-word and eight-word encodings with
+rolled and expanded merges on the current executor. For the same
+1,048,576-item tie case, shuffle the four builds across five rounds and
+measure 21 warm repetitions per process. Median process times in
+microseconds were 167.8 and 172.0 for rolled merges, 214.7 and 168.6
+for expanded merges, in order of increasing width. Individual process
+medians ranged from 132.4 to 272.7 µs. These runs did not reproduce a
+consistent 22% penalty for independent fields or establish an advantage
+for expanding the loop. Retain the rolled implementation that passed
+the compiler budget, and account for its two extra words of storage.
+
+**Result.** Against `c0d6ad8`, all 20 host checks, 12 T4 checks and
+104 tooling tests passed. The timing clients are experiments. No public
+API or automatic scheduling heuristic changed.
 
 ## Stage C. Data and effects
 

@@ -468,6 +468,43 @@
         "tests/device/rejections/reduction_word_mismatch.mojo"
       ],
       "gpu_package_sha256": "80992a03bf579a2775e2b763e9d225876324810a30cb92016c39c578cde24729"
+    },
+    "p10cpu": {
+      "archive": ".cache/gpu-plan-16f4ca6/p10cpu-record.tgz",
+      "sha256": "92a9e5003de2df996a135e45eb9a4e6fc9e7e9079b074d53e411c6cab114df66",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 20,
+      "executions": 12,
+      "expected_rejections": 8,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/runtime/test_iteration_properties.mojo",
+        "tests/runtime/test_iteration_selection_positions.mojo",
+        "tests/runtime/test_iteration_views.mojo",
+        "tests/compile_fail/iteration_selection_cpu_origin.mojo",
+        "tests/compile_fail/iteration_selection_cpu_stream.mojo"
+      ]
+    },
+    "p10device": {
+      "archive": ".cache/gpu-plan-16f4ca6/p10device-record.tgz",
+      "sha256": "308e89ffe6f2c32c0c62253f1fd79d5bab76aed4c3bb24f1477051928551c240",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 12,
+      "executions": 12,
+      "expected_rejections": 0,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/device/test_device_fusion.mojo",
+        "tests/device/test_batch.mojo",
+        "experiments/max-graph/compact.mojo"
+      ],
+      "gpu_package_sha256": "1142b161cfa7f9f3cd38f6abd6e15300b3c075ad12ece62bff611a487e70ab4c"
     }
   },
   "graph": {
@@ -693,5 +730,363 @@
     "copies_between": 0,
     "synchronizations_between": 0,
     "stream": 13
+  },
+  "fusion_comparison": {
+    "base": "c0d6ad8",
+    "samples": {
+      "archive": ".cache/gpu-plan-16f4ca6/cost10.tgz",
+      "sha256": "d366351e240d380df3b29d106cabf581e41bab9c635c5edae874f849b75227b6"
+    },
+    "ptx": {
+      "archive": ".cache/gpu-plan-16f4ca6/p10ptx.tgz",
+      "sha256": "a170324cfe3ae1d1d7062f31314890e571a121d88f95e1ebc3a978901282fd52"
+    },
+    "assembler": {
+      "archive": ".cache/gpu-plan-16f4ca6/spills.log",
+      "sha256": "73794e32946fb3c2db316a73ac965ad8e2361b9ad56873a90b3c390989f1a147"
+    },
+    "host": {
+      "archive": ".cache/gpu-plan-16f4ca6/compare10.tgz",
+      "sha256": "1bbc120edf492acde19117e37520ae60b5092079284474e0384b3c66900bbdaf",
+      "median_ns": {
+        "package-fusion-all/filter_map_sum/library": 328152,
+        "package-fusion-all/filter_map_sum/native": 194362,
+        "package-fusion-all/map_sum/library": 172717,
+        "package-fusion-all/map_sum/native": 171766,
+        "source-fusion-all/filter_map_sum/library": 329294,
+        "source-fusion-all/filter_map_sum/native": 198149,
+        "source-fusion-all/map_sum/library": 176325,
+        "source-fusion-all/map_sum/native": 173215
+      }
+    },
+    "native_and_graph": {
+      "native129": {
+        "(0, 0)": {
+          "upload_ns": 8166,
+          "submission_ns": 8714,
+          "completed_ns": 14388,
+          "readback_ns": 7741,
+          "end_to_end_ns": 30355,
+          "first_end_to_end_ns": 84376,
+          "completed_p10_p90_ns": [
+            13960.0,
+            15424.0
+          ]
+        },
+        "(0, 1)": {
+          "upload_ns": 8199,
+          "submission_ns": 11754,
+          "completed_ns": 17608,
+          "readback_ns": 7685,
+          "end_to_end_ns": 33890,
+          "first_end_to_end_ns": 256819,
+          "completed_p10_p90_ns": [
+            17069.0,
+            21500.0
+          ]
+        },
+        "(1, 0)": {
+          "upload_ns": 8129,
+          "submission_ns": 12209,
+          "completed_ns": 17832,
+          "readback_ns": 24174,
+          "end_to_end_ns": 50089,
+          "first_end_to_end_ns": 190747,
+          "completed_p10_p90_ns": [
+            17358.0,
+            20951.0
+          ]
+        },
+        "(1, 1)": {
+          "upload_ns": 8156,
+          "submission_ns": 15293,
+          "completed_ns": 21163,
+          "readback_ns": 24298,
+          "end_to_end_ns": 53829,
+          "first_end_to_end_ns": 163622,
+          "completed_p10_p90_ns": [
+            20323.0,
+            21795.0
+          ]
+        },
+        "(2, 0)": {
+          "upload_ns": 8190,
+          "submission_ns": 8776,
+          "completed_ns": 15612,
+          "readback_ns": 7767,
+          "end_to_end_ns": 31499,
+          "first_end_to_end_ns": 77388,
+          "completed_p10_p90_ns": [
+            15095.0,
+            16073.0
+          ]
+        },
+        "(2, 1)": {
+          "upload_ns": 8165,
+          "submission_ns": 11634,
+          "completed_ns": 17747,
+          "readback_ns": 7682,
+          "end_to_end_ns": 33620,
+          "first_end_to_end_ns": 116306,
+          "completed_p10_p90_ns": [
+            17390.0,
+            19259.0
+          ]
+        },
+        "(3, 0)": {
+          "upload_ns": 8160,
+          "submission_ns": 14703,
+          "completed_ns": 23939,
+          "readback_ns": 24529,
+          "end_to_end_ns": 56850,
+          "first_end_to_end_ns": 105163,
+          "completed_p10_p90_ns": [
+            23772.0,
+            26877.0
+          ]
+        },
+        "(3, 1)": {
+          "upload_ns": 8080,
+          "submission_ns": 17936,
+          "completed_ns": 23632,
+          "readback_ns": 24538,
+          "end_to_end_ns": 62007,
+          "first_end_to_end_ns": 58295,
+          "completed_p10_p90_ns": [
+            22934.0,
+            33517.0
+          ]
+        },
+        "paired_0": {
+          "p10": 0.7,
+          "median": 0.8093531418001041,
+          "p90": 0.8784599612712154
+        },
+        "paired_1": {
+          "p10": 0.812922932330827,
+          "median": 0.8462032576278963,
+          "p90": 0.8843869222968078
+        },
+        "paired_2": {
+          "p10": 0.8474119035575788,
+          "median": 0.8750420639371845,
+          "p90": 0.897706316274781
+        },
+        "paired_3": {
+          "p10": 0.71402571829221,
+          "median": 1.0148132337246532,
+          "p90": 1.1533708106252414
+        }
+      },
+      "native262144": {
+        "(0, 0)": {
+          "upload_ns": 98547,
+          "submission_ns": 14854,
+          "completed_ns": 37769,
+          "readback_ns": 7968,
+          "end_to_end_ns": 144599,
+          "first_end_to_end_ns": 198930,
+          "completed_p10_p90_ns": [
+            37227.0,
+            38501.0
+          ],
+          "launches": 4,
+          "max_registers": 26,
+          "profiled_kernel_ns": 40671
+        },
+        "(0, 1)": {
+          "upload_ns": 98668,
+          "submission_ns": 17942,
+          "completed_ns": 43887,
+          "readback_ns": 8132,
+          "end_to_end_ns": 150828,
+          "first_end_to_end_ns": 392974,
+          "completed_p10_p90_ns": [
+            43479.0,
+            44517.0
+          ],
+          "launches": 5,
+          "max_registers": 26,
+          "profiled_kernel_ns": 49151
+        },
+        "(1, 0)": {
+          "upload_ns": 99613,
+          "submission_ns": 26264,
+          "completed_ns": 52320,
+          "readback_ns": 107345,
+          "end_to_end_ns": 259846,
+          "first_end_to_end_ns": 342229,
+          "completed_p10_p90_ns": [
+            51123.0,
+            54078.0
+          ],
+          "launches": 7,
+          "max_registers": 24,
+          "profiled_kernel_ns": 57023
+        },
+        "(1, 1)": {
+          "upload_ns": 99235,
+          "submission_ns": 27983,
+          "completed_ns": 56661,
+          "readback_ns": 106272,
+          "end_to_end_ns": 261966,
+          "first_end_to_end_ns": 358450,
+          "completed_p10_p90_ns": [
+            55805.0,
+            59772.0
+          ],
+          "launches": 8,
+          "max_registers": 24,
+          "profiled_kernel_ns": 65055
+        },
+        "(2, 0)": {
+          "upload_ns": 99076,
+          "submission_ns": 17649,
+          "completed_ns": 96471,
+          "readback_ns": 8398,
+          "end_to_end_ns": 204089,
+          "first_end_to_end_ns": 249448,
+          "completed_p10_p90_ns": [
+            94074.0,
+            97703.0
+          ],
+          "launches": 4,
+          "max_registers": 22,
+          "profiled_kernel_ns": 123199
+        },
+        "(2, 1)": {
+          "upload_ns": 99375,
+          "submission_ns": 18522,
+          "completed_ns": 99299,
+          "readback_ns": 8136,
+          "end_to_end_ns": 207103,
+          "first_end_to_end_ns": 291549,
+          "completed_p10_p90_ns": [
+            98584.0,
+            101855.0
+          ],
+          "launches": 5,
+          "max_registers": 20,
+          "profiled_kernel_ns": 129662
+        },
+        "(3, 0)": {
+          "upload_ns": 99112,
+          "submission_ns": 29044,
+          "completed_ns": 181732,
+          "readback_ns": 25117,
+          "end_to_end_ns": 306157,
+          "first_end_to_end_ns": 390309,
+          "completed_p10_p90_ns": [
+            181415.0,
+            184285.0
+          ],
+          "launches": 8,
+          "max_registers": 28,
+          "profiled_kernel_ns": 246333
+        },
+        "(3, 1)": {
+          "upload_ns": 98673,
+          "submission_ns": 30295,
+          "completed_ns": 129039,
+          "readback_ns": 24980,
+          "end_to_end_ns": 253017,
+          "first_end_to_end_ns": 259105,
+          "completed_p10_p90_ns": [
+            128709.0,
+            129930.0
+          ],
+          "launches": 9,
+          "max_registers": 26,
+          "profiled_kernel_ns": 170334
+        },
+        "paired_0": {
+          "p10": 0.8484399571529503,
+          "median": 0.8613338724532201,
+          "p90": 0.8745018574805808
+        },
+        "paired_1": {
+          "p10": 0.838720471123603,
+          "median": 0.9182231821964131,
+          "p90": 0.9495564913538214
+        },
+        "paired_2": {
+          "p10": 0.9305707877602237,
+          "median": 0.9688678770809234,
+          "p90": 0.9884438221626997
+        },
+        "paired_3": {
+          "p10": 1.4013238312691714,
+          "median": 1.4090264155624646,
+          "p90": 1.4217044549132456
+        }
+      },
+      "graph129": {
+        "(0, 0)": {
+          "upload_ns": 24615,
+          "submission_ns": 93833,
+          "completed_ns": 101302,
+          "readback_ns": 83776,
+          "end_to_end_ns": 212892,
+          "first_end_to_end_ns": 3199747,
+          "completed_p10_p90_ns": [
+            94067.0,
+            145186.0
+          ]
+        },
+        "load_ns": 1182264353
+      },
+      "graph262144": {
+        "(0, 0)": {
+          "upload_ns": 339028,
+          "submission_ns": 182407,
+          "completed_ns": 189444,
+          "readback_ns": 93170,
+          "end_to_end_ns": 622572,
+          "first_end_to_end_ns": 2671491,
+          "completed_p10_p90_ns": [
+            150934.0,
+            223394.0
+          ],
+          "launches": 3,
+          "max_registers": 34,
+          "profiled_kernel_ns": 52800
+        },
+        "load_ns": 14282149328
+      }
+    },
+    "width_control": {
+      "archive": ".cache/gpu-plan-16f4ca6/arm10.tgz",
+      "sha256": "5189bd0f9e65f3136a702b98e4cbb8d3a7b1356186294942ce25a7cb18622a87",
+      "process_median_ns": {
+        "six_rolled": [
+          167843,
+          147461,
+          148259,
+          258382,
+          173294
+        ],
+        "six_expanded": [
+          231855,
+          222552,
+          154928,
+          214663,
+          132365
+        ],
+        "eight_rolled": [
+          200700,
+          172036,
+          272711,
+          171233,
+          165939
+        ],
+        "eight_expanded": [
+          265285,
+          159255,
+          161155,
+          182194,
+          168587
+        ]
+      }
+    }
   }
 }
