@@ -2,21 +2,36 @@
 
 from std.builtin.rebind import downcast, rebind_var
 from std.sys.info import size_of
+from std.utils.coord import CoordLike
 
 
-comptime _SelectionInteger[T: AnyType] = (
-    T == Int8 or T == UInt8 or T == Int16 or T == UInt16 or T == Int32 or T == UInt32
+# CoordLike exposes the native dtype in a generic type context. It also
+# admits vectors and coordinates, so always prove the exact scalar identity.
+comptime _ScalarDType[T: AnyType] = downcast[T, CoordLike].DTYPE
+
+
+# Mojo 1.3 cannot evaluate size_of in a where clause. Keep the native
+# integer profile's documented domain at this signature boundary only.
+# Execution and SIMD eligibility do not depend on having an integer proof.
+comptime _FactInteger[T: AnyType] = (
+    T == Int or T == Int8 or T == UInt8 or T == Int16 or T == UInt16
+    or T == Int32 or T == UInt32
 )
 
-# Bounds use native Int. Only accept element types whose entire range fits.
-comptime _FactInteger[T: AnyType] = T == Int or _SelectionInteger[T]
+# The exact arithmetic contract reserves at least 31 bits for the length.
+comptime _SelectionInteger[dtype: DType] = (
+    dtype.is_integral() and size_of[Scalar[dtype]]() <= 4
+)
 
 
 @inline(.always)
 def _as_int[T: Movable & Deinitable](var x: T) -> Int:
-    # size_of is available at specialization, after Mojo checks where clauses.
     comptime assert _FactInteger[T]
-    comptime assert T == Int or size_of[Int]() >= 8
+    comptime dtype = _ScalarDType[T]
+    comptime assert T == Scalar[dtype] and dtype.is_integral()
+    comptime assert size_of[Scalar[dtype]]() < size_of[Int]() or (
+        dtype.is_signed() and size_of[Scalar[dtype]]() == size_of[Int]()
+    )
     return Int(rebind_var[downcast[T, Intable]](x^))
 
 

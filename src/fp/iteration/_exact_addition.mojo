@@ -1,5 +1,6 @@
 """Numerical admission for exact selection sums, independent of traversal."""
 
+from std.sys.info import size_of
 from ._properties import _SelectionInteger
 from ._selection import _SelectionRule
 
@@ -10,7 +11,7 @@ struct _ExactAddition[dtype: DType]:
 
     @staticmethod
     def check_type():
-        comptime assert _SelectionInteger[Scalar[Self.dtype]], (
+        comptime assert _SelectionInteger[Self.dtype], (
             "exact selection addition requires 8-, 16- or 32-bit integer outputs"
         )
 
@@ -19,7 +20,8 @@ struct _ExactAddition[dtype: DType]:
         Self.check_type()
         # The projection's full range bounds every subset and partial sum.
         # 2**32 * Int32.min and 2**31 * UInt32.max both fit in Int64.
-        comptime limit = Int64(1) << 31 if Self.dtype == .uint32 else Int64(1) << 32
+        comptime magnitude_bits = 8 * size_of[Scalar[Self.dtype]]() - Int(Self.dtype.is_signed())
+        comptime limit = Int64(1) << Int64(min(32, 63 - magnitude_bits))
         if n > limit:
             raise Error("too many inputs for exact masked addition")
 

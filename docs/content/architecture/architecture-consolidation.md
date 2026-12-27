@@ -839,8 +839,11 @@ The exact-length case stays near 1.05×. Reserving from an unproven length
 or probing a stream would change the contract. Investigate allocation
 growth independently of iterator fusion.
 
-**Plain frequency counting regressed on this host.** Nine additional
-shuffled rounds interleaved the eight existing binaries in 72 processes.
+#### Frequency counting and loop placement
+
+**Loop placement explains the 22% slowdown on the tested CPUs.** Nine
+additional shuffled rounds interleaved the eight existing binaries in
+72 processes.
 The shared 32-query scan over an unprofiled span took 17.4 ms before and
 21.3 ms after on both import routes. Its ratio to native rose from 1.00×
 to 1.22×. The absolute slowdown repeated in isolation, where the native
@@ -849,11 +852,45 @@ profile, isolated query batches took 26 µs after and 29 µs before.
 Those timings exclude building the profile.
 
 The plain scan's machine code through its last return is identical in all
-eight binaries. Its entry moved from `0x1370` to `0x18d0` as the profiled
-specialization changed position. The native loop's bytes also match across
-builds. This leaves a repeatable timing difference with no demonstrated
-extra scan work. Keep the separate fact and execution owners. Test multiple
-code placements and CPU families before tuning inlining or scan policy.
+eight binaries. Its 23-byte inner loop moved from `0x1490` to `0x19f0` as
+the profiled specialization changed position. That moved the first byte
+from offset 16 to 48 within a 64-byte block of instructions. The native
+loop started at offset 0 in both shared builds. In the final isolated
+build it also started at 48, which explains why the ratio hid the slowdown.
+
+The [placement experiment](frequency-count-placement.json) used two High-RAM
+Colab instances with AMD EPYC 7B12 CPUs and Mojo 1.3.0 at `-O3`. On each
+instance, seven shuffled rounds interleaved the eight retained binaries
+with 32 builds that varied the two functions' positions independently.
+Each loop retained its original instruction bytes. Each cell below is the
+median of 28 process medians in milliseconds for 32 queries over 1,048,576
+integers, grouped by the plain loop's starting offset.
+
+| Instance and source | Byte 0 | Byte 16 | Byte 32 | Byte 48 |
+|---|---:|---:|---:|---:|
+| A before | 17.47 | 17.52 | 17.50 | 21.49 |
+| A after | 17.49 | 17.63 | 17.44 | 21.40 |
+| B before | 17.71 | 17.83 | 17.77 | 21.80 |
+| B after | 17.90 | 17.89 | 17.82 | 21.84 |
+
+At matching offsets, the two versions differed by at most 1.1%. Moving
+either version from offset 16 to 48 cost 21–23%. The native loop showed
+the same sensitivity when moved independently.
+
+A second experiment moved only the final plain loop on A and only the
+final native loop on B, one byte at a time. Each build split 64 bytes of
+padding around the loop, outside the repeated instructions. The function
+entry and all code outside that window stayed fixed. Across five shuffled
+rounds, every offset from 0 through 41 had a faster median than every
+offset from 42 through 63. At 41 the last byte fits exactly in the block.
+At 42 it crosses into the next block.
+
+Keep the current separation of facts and execution. Adding padding or
+reordering library functions would depend on the caller's final layout.
+Compare absolute times alongside native ratios and check loop placement
+when identical code changes speed. Both instances used the same CPU
+model. These measurements leave the processor mechanism and behavior on
+other CPU families open.
 
 ### T4 results
 
@@ -904,6 +941,37 @@ passed all 24,694 checks on `65be9ce`. The [coverage index](consolidation-qualif
 binds the results to that commit. No library sources changed after the freeze.
 The 40 device checks in Phase 7 and the timing runs above are separate from
 the CPU total. This work leaves macOS arm64 and overnight stress unqualified.
+
+## Generic execution after consolidation
+
+The [loop placement experiment](#frequency-counting-and-loop-placement)
+motivated a separate review of how a backend chooses a traversal. The
+frozen qualification above applies to `65be9ce`. The following work is
+private and has its own focused checks.
+
+| Pass | Objective | Evidence required |
+|---|---|---|
+| 1 | Separate lane execution, integer proofs and exact addition. | Membership on inputs without integer facts, unchanged arithmetic and diagnostic checks. |
+| 2 | Derive SIMD widths from the source and target. | Observe full loads, scalar tails and reads from noncontiguous views. |
+| 3 | Share the counting and selection mechanisms. | Compare direct frequency, predicate counts, searches and exact totals to independent references. |
+| 4 | Separate target cost decisions from eligibility. | Compare scalar and packed execution across lengths, widths and tails. |
+| 5 | Check host and device behavior. | Compare source and precompiled imports at both optimization levels, including ownership and rejection cases. |
+
+### Pass 1. Value domains
+
+A predicate with an identity projection can search, count and compact
+any compatible lane input. The paired integer rule retains its existing
+constructor checks. When a value has no lossless integer proof, the
+membership planner declines the proof and evaluates the actual predicate.
+This preserves floating-point comparisons and avoids narrowing wide
+unsigned values. A vector of values cannot stand in for a scalar.
+
+Mojo 1.3 cannot evaluate target-dependent `size_of` in a `where` clause.
+The profile signature therefore keeps its explicit integer domain.
+At specialization, the native dtype, size and signedness establish
+lossless conversion and the exact addition limit. Only the projected
+value determines that limit. Counts never evaluate a projection, and
+arbitrary iterator callbacks retain their ordered execution.
 
 ## Verification and change control
 

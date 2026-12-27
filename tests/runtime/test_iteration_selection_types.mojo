@@ -6,7 +6,7 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._properties import _IntFacts
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._selection import _AtLeast, _Greater, _LaneOp, _Rule, _Then
+from fp.iteration._selection import _AtLeast, _Greater, _LaneOp, _Rule, _Then, _matching
 from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
 from fp.iteration._profile import _IntegerProfile
@@ -142,7 +142,31 @@ def proof_fallback() raises:
     assert_equal(query.find(), Optional(Float32(1)))
 
 
+def membership[dtype: DType]() raises:
+    # No integer proof or additive operation is required to select lanes.
+    comptime Item = Scalar[dtype]
+    var values = List[Item](length=259, fill=0)
+    values[1] = 4
+    values[258] = 7
+    var positions = _select(_SpanView(Span(values)), _matching(_Greater(Item(2))))
+    var query = _cpu(positions.copy())
+    assert_equal(query.count(), 2)
+    assert_equal(query.find(), Optional(Item(4)))
+    assert_true(query.any() and not query.all())
+    var output = List[Item](length=len(values), fill=9)
+    assert_equal(query.compact(output), 2)
+    assert_equal(output[0], Item(4))
+    assert_equal(output[1], Item(7))
+    assert_equal(output[2], Item(9))
+    assert_equal(_packed[4](positions.copy()).count(), 2)
+    assert_equal(_scalar(positions^).count(), 2)
+
+
 def main() raises:
+    membership[.float32]()
+    membership[.float64]()
+    membership[.uint64]()
+    membership[.int]()
     fractions[1]()
     fractions[4]()
     fractions[8]()

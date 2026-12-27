@@ -1,8 +1,8 @@
 """Selection decisions derived from the current rule and input guarantees."""
 
 from ._exact_addition import _ExactAddition
-from ._properties import _IntFacts, _IntTest, _as_int
-from ._selection import _SelectionRule, _check_selection_type
+from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
+from ._selection import _SelectionRule
 
 
 enum _SelectionOutput:
@@ -27,10 +27,14 @@ struct _Membership(Copyable):
         # Even an unprofiled or mutable buffer has the element type's bounds.
         # Stronger facts must come from the same view as the current query.
         comptime Item = Scalar[R.Input]
-        facts.lower = max(facts.lower, _as_int(Item.min))
-        facts.upper = min(facts.upper, _as_int(Item.max))
-        var test = rule._test(facts)
-        return Self(n, facts^, test^)
+        comptime if _FactInteger[Item]:
+            facts.lower = max(facts.lower, _as_int(Item.min))
+            facts.upper = min(facts.upper, _as_int(Item.max))
+            var test = rule._test(facts)
+            return Self(n, facts^, test^)
+        else:
+            # A lane comparison can execute without a lossless Int proof.
+            return Self(n, _IntFacts.unknown(), None)
 
     @inline(.always)
     def count(self) -> Optional[Int]:
@@ -69,9 +73,7 @@ struct _SelectionPlan[
     def __init__[R: _SelectionRule](out self, n: Int, rule: R, var facts: _IntFacts) raises:
         comptime assert R.Input == Self.dtype and R.Output == Self.output
         # Check arithmetic even if the predicate rejects the entire domain.
-        comptime if Self.Rank:
-            _check_selection_type[Self.dtype]()
-        else:
+        comptime if not Self.Rank:
             _ExactAddition[Self.output].check_length(Int64(n))
         self.length = n
         self.needs_input = not _Membership.for_rule(n, rule, facts^).rejects_all()

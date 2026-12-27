@@ -1,5 +1,6 @@
 """Pure, lane-local comparisons and projections shared by host and device."""
 
+from std.builtin.rebind import rebind_var
 from std.math import min, max
 from ._properties import _FactInteger, _IntFacts, _IntTest, _SelectionInteger, _as_int
 
@@ -278,7 +279,7 @@ trait _SelectionRule(Copyable, Deinitable):
 
 @inline(.always)
 def _check_selection_type[dtype: DType]():
-    comptime assert _SelectionInteger[Scalar[dtype]], "selection requires 8-, 16- or 32-bit integers"
+    comptime assert _SelectionInteger[dtype], "selection requires 8-, 16- or 32-bit integers"
 
 
 struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
@@ -296,6 +297,12 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
         _check_selection_type[Self.Input]()
         self.predicate = predicate^
         self.projection = projection^
+
+    def __init__(out self, var predicate: Self.P) where Self.F == _Keep[Self.P.Input]:
+        # Membership alone requires only a lane predicate. The existing
+        # two-operand integer rule retains its checked input contract.
+        self.predicate = predicate^
+        self.projection = rebind_var[Self.F](_Keep[Self.P.Input]())
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
         # Only the predicate determines membership, even when the
@@ -317,4 +324,4 @@ def _matching[P: _LaneOp](var predicate: P) -> _Rule[P, _Keep[P.Input]] where (
     P.Output == DType.bool
 ):
     """Keep matching values in the predicate's original input type."""
-    return _Rule(predicate^, _Keep[P.Input]())
+    return _Rule[P, _Keep[P.Input]](predicate^)

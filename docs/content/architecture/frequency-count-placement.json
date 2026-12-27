@@ -1,0 +1,586 @@
+{
+  "cpu_archive": {
+    "path": ".cache/consolidation-phase8-prep/cpu-results.tgz",
+    "sha256": "67fabf67bd6d94f8a8c9acd9385bf0b22f96092bfc27e9cbc69b19cbfe17ef42"
+  },
+  "input": {
+    "path": ".cache/count-placement-65be9ce/input.tgz",
+    "sha256": "953cba61d898a0883dfb007af0c8c4477393085c9f9b6441377b034b295e6329"
+  },
+  "candidate_commit": "65be9ce85603b0cc1f2c08bbd2ee02bb554cc940",
+  "benchmark": "experiments/iterator-fusion/bench_properties.mojo",
+  "sample": "count_32",
+  "elements": 1048576,
+  "stack_kib": 1024,
+  "repeats_per_process": 3,
+  "statistic": "Median of the three elapsed times per process, then median across processes in the group. All times are in nanoseconds.",
+  "offset": "First byte of the 23-byte counting loop, modulo 64. Offsets refer to code addresses.",
+  "factorial": "Seven shuffled rounds of 8 retained binaries and 32 variants built from the shared source benchmark using Mojo -O3 assembly and GNU tools. Each version has 4 plain by 4 native positions, with 64 bytes of padding split before and after each function. Group a loop by its own position across all four positions of the other loop.",
+  "sweep": "Five shuffled rounds of the candidate at all 64 byte positions. Split 64 one-byte NOPs around one inner loop, outside its back edge. Function entry and .text outside this 87-byte window match across all 64 variants per host. Arrays are indexed by byte position.",
+  "hosts": {
+    "a": {
+      "archive": {
+        "path": ".cache/count-placement-65be9ce/a.tgz",
+        "sha256": "eb29181916f4fb7cd9007722eb5f2047c9f41b4e849558575e654bc747f017c0"
+      },
+      "cpu": "AMD EPYC 7B12",
+      "memory_bytes": 54750392320,
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "tools": {
+        "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+        "as": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+        "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+        "objdump": "GNU objdump (GNU Binutils for Ubuntu) 2.42"
+      },
+      "core": 0,
+      "factorial": {
+        "processes": 280,
+        "rounds": 7,
+        "seed": 2712,
+        "saved": {
+          "after_pkg-properties-all": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21639371
+            },
+            "native": {
+              "loop": "0x9c40",
+              "median_ns": 17828341
+            }
+          },
+          "after_pkg-properties-count_32": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21796272
+            },
+            "native": {
+              "loop": "0x97f0",
+              "median_ns": 21654031
+            }
+          },
+          "after_src-properties-all": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21583361
+            },
+            "native": {
+              "loop": "0x9c40",
+              "median_ns": 17748292
+            }
+          },
+          "after_src-properties-count_32": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21557241
+            },
+            "native": {
+              "loop": "0x97f0",
+              "median_ns": 21716832
+            }
+          },
+          "before_pkg-properties-all": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17485691
+            },
+            "native": {
+              "loop": "0x9b40",
+              "median_ns": 17523181
+            }
+          },
+          "before_pkg-properties-count_32": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17451060
+            },
+            "native": {
+              "loop": "0x9740",
+              "median_ns": 17832851
+            }
+          },
+          "before_src-properties-all": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17633071
+            },
+            "native": {
+              "loop": "0x9b40",
+              "median_ns": 17534562
+            }
+          },
+          "before_src-properties-count_32": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17671181
+            },
+            "native": {
+              "loop": "0x9740",
+              "median_ns": 17819141
+            }
+          }
+        },
+        "plain": {
+          "before": {
+            "0": 17466411.5,
+            "16": 17519492.0,
+            "32": 17503971.5,
+            "48": 21493406.5
+          },
+          "after": {
+            "0": 17488421.0,
+            "16": 17626356.0,
+            "32": 17441491.0,
+            "48": 21404347.0
+          }
+        },
+        "native": {
+          "before": {
+            "0": 17524525.5,
+            "16": 17507486.0,
+            "32": 17540051.5,
+            "48": 21459321.5
+          },
+          "after": {
+            "0": 17592776.5,
+            "16": 17548096.0,
+            "32": 17611911.5,
+            "48": 21595351.0
+          }
+        }
+      },
+      "sweep": {
+        "processes": 320,
+        "rounds": 5,
+        "seed": 2714,
+        "outer": {
+          "text_start": 4544,
+          "function_entry": 6432,
+          "window_offset_in_text": 2176,
+          "remaining_text_sha256": "f6b8d04006ad72f0a6dca56770a764e2763d9e2738104de11d2f08894e185ad2"
+        },
+        "varied": "plain",
+        "plain_ns": [
+          17399823,
+          17431343,
+          17505303,
+          17600364,
+          17463502,
+          17542593,
+          17399453,
+          17857583,
+          17536083,
+          17595693,
+          17528613,
+          17619583,
+          17504853,
+          17490864,
+          17430773,
+          17393953,
+          17561093,
+          17398533,
+          17477433,
+          17356643,
+          17439582,
+          17556113,
+          18058383,
+          17482032,
+          17563013,
+          17543523,
+          17498133,
+          17438784,
+          17467752,
+          17384802,
+          17449703,
+          17446414,
+          17666613,
+          17693794,
+          17674683,
+          17465733,
+          17572064,
+          17979783,
+          17402533,
+          17423614,
+          17437473,
+          17500353,
+          21458044,
+          21463752,
+          21414194,
+          21431414,
+          21459064,
+          21450183,
+          21758633,
+          21412504,
+          21349214,
+          21542393,
+          21517893,
+          22195534,
+          21636914,
+          21332574,
+          21400034,
+          21350304,
+          21541693,
+          21655614,
+          21407954,
+          21653564,
+          21526824,
+          21538254
+        ],
+        "native_ns": [
+          21389334,
+          21817063,
+          21439743,
+          21426293,
+          21311854,
+          21411594,
+          21719893,
+          21592963,
+          21333654,
+          21562944,
+          21607913,
+          21556164,
+          21456854,
+          21412384,
+          21440253,
+          21485224,
+          21310434,
+          21274544,
+          21509724,
+          21457983,
+          21879252,
+          21438313,
+          21420244,
+          21688174,
+          21335274,
+          21448923,
+          21898014,
+          21412953,
+          21431924,
+          21427044,
+          21498584,
+          21411524,
+          21743303,
+          21771844,
+          21668374,
+          21570014,
+          21631754,
+          21717084,
+          21478983,
+          21439384,
+          21444903,
+          21553753,
+          21483334,
+          21497994,
+          21421252,
+          21418774,
+          21538194,
+          21469144,
+          21747474,
+          21641834,
+          21348014,
+          21695844,
+          21922532,
+          21680824,
+          21426663,
+          21299304,
+          21565254,
+          21426534,
+          22077804,
+          21692173,
+          21483953,
+          21639514,
+          21780933,
+          21944374
+        ]
+      }
+    },
+    "b": {
+      "archive": {
+        "path": ".cache/count-placement-65be9ce/b.tgz",
+        "sha256": "f788490dce09ae12f281c3523c305efb824a10ad546beb2329217ea1d2388a00"
+      },
+      "cpu": "AMD EPYC 7B12",
+      "memory_bytes": 54750392320,
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "tools": {
+        "gcc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
+        "as": "GNU assembler (GNU Binutils for Ubuntu) 2.42",
+        "ld": "GNU ld (GNU Binutils for Ubuntu) 2.42",
+        "objdump": "GNU objdump (GNU Binutils for Ubuntu) 2.42"
+      },
+      "core": 2,
+      "factorial": {
+        "processes": 280,
+        "rounds": 7,
+        "seed": 2713,
+        "saved": {
+          "after_pkg-properties-all": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21712783
+            },
+            "native": {
+              "loop": "0x9c40",
+              "median_ns": 17758114
+            }
+          },
+          "after_pkg-properties-count_32": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21618212
+            },
+            "native": {
+              "loop": "0x97f0",
+              "median_ns": 21925543
+            }
+          },
+          "after_src-properties-all": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21651493
+            },
+            "native": {
+              "loop": "0x9c40",
+              "median_ns": 17752605
+            }
+          },
+          "after_src-properties-count_32": {
+            "plain": {
+              "loop": "0x19f0",
+              "median_ns": 21859083
+            },
+            "native": {
+              "loop": "0x97f0",
+              "median_ns": 22039263
+            }
+          },
+          "before_pkg-properties-all": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17780484
+            },
+            "native": {
+              "loop": "0x9b40",
+              "median_ns": 17683914
+            }
+          },
+          "before_pkg-properties-count_32": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17755285
+            },
+            "native": {
+              "loop": "0x9740",
+              "median_ns": 17870954
+            }
+          },
+          "before_src-properties-all": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17489425
+            },
+            "native": {
+              "loop": "0x9b40",
+              "median_ns": 17641374
+            }
+          },
+          "before_src-properties-count_32": {
+            "plain": {
+              "loop": "0x1490",
+              "median_ns": 17515583
+            },
+            "native": {
+              "loop": "0x9740",
+              "median_ns": 17828924
+            }
+          }
+        },
+        "plain": {
+          "before": {
+            "0": 17710700.0,
+            "16": 17829814.5,
+            "32": 17774295.0,
+            "48": 21804418.0
+          },
+          "after": {
+            "0": 17904134.0,
+            "16": 17887009.0,
+            "32": 17821519.0,
+            "48": 21838748.0
+          }
+        },
+        "native": {
+          "before": {
+            "0": 17795449.5,
+            "16": 17826275.5,
+            "32": 17750339.0,
+            "48": 21927303.5
+          },
+          "after": {
+            "0": 17935069.0,
+            "16": 17811679.5,
+            "32": 17820384.0,
+            "48": 22079699.5
+          }
+        }
+      },
+      "sweep": {
+        "processes": 320,
+        "rounds": 5,
+        "seed": 2715,
+        "outer": {
+          "text_start": 4544,
+          "function_entry": 39904,
+          "window_offset_in_text": 35648,
+          "remaining_text_sha256": "3ef90c11fb8a08d924dc5aa7d823f83183b9c21f187d26ac80a32142ea9944ab"
+        },
+        "varied": "native",
+        "plain_ns": [
+          18415648,
+          17791080,
+          17921658,
+          17659361,
+          17946198,
+          18206258,
+          17984991,
+          17728208,
+          18032547,
+          17995598,
+          17648190,
+          17890568,
+          17833038,
+          17837531,
+          17730061,
+          18215938,
+          18001228,
+          17901371,
+          17732061,
+          17874629,
+          17682188,
+          17801819,
+          17694809,
+          18577968,
+          17694421,
+          18253008,
+          17450998,
+          18142881,
+          18075668,
+          18072018,
+          18878701,
+          17974729,
+          17998171,
+          17797468,
+          18003368,
+          17635578,
+          17810848,
+          17928321,
+          17815208,
+          17633158,
+          18368428,
+          17920058,
+          18137288,
+          18123899,
+          17783749,
+          18054831,
+          17987218,
+          18151458,
+          18572941,
+          17650918,
+          17665621,
+          17715818,
+          17704301,
+          18157097,
+          17982099,
+          17733278,
+          17881418,
+          17882460,
+          17633819,
+          17748678,
+          17973359,
+          17772681,
+          17796570,
+          18440227
+        ],
+        "native_ns": [
+          18251821,
+          18134628,
+          18202238,
+          17587788,
+          17828958,
+          18120508,
+          17779518,
+          17914931,
+          17926291,
+          17805070,
+          17666408,
+          17819398,
+          18012228,
+          17895069,
+          18414471,
+          18028638,
+          17869361,
+          17801018,
+          17769139,
+          17769619,
+          17912938,
+          18895528,
+          17868829,
+          18378399,
+          17839680,
+          17913431,
+          17571530,
+          18642021,
+          18896697,
+          17660480,
+          18022881,
+          18010617,
+          18225061,
+          17752868,
+          18504258,
+          17659368,
+          17838739,
+          18107901,
+          17623869,
+          17973008,
+          18275131,
+          17633170,
+          22012198,
+          22310259,
+          22171557,
+          22069411,
+          22177437,
+          22662427,
+          21970678,
+          21718221,
+          21530769,
+          21771777,
+          21662441,
+          21524537,
+          21924611,
+          21804238,
+          22104907,
+          22136998,
+          21714228,
+          22710119,
+          21831328,
+          22213487,
+          22497208,
+          22195209
+        ]
+      }
+    }
+  },
+  "loop_bytes_hex": {
+    "plain": "4531ff4a3904d74d8d5201410f94c74c01fa4c39d675e9",
+    "native": "4531d2483904d7488d5201410f94c24d01d14839d675e9"
+  },
+  "retained_binaries_sha256": {
+    "after_pkg-properties-all": "6ca5d96a4c80df1f164aaa278713650554e5a1f261095eec106ec41a1f8fbcdd",
+    "after_pkg-properties-count_32": "04f05afd9f60549221e6cce9066446866aa12eee30b30dd1347e56d5f358e261",
+    "after_src-properties-all": "6ca5d96a4c80df1f164aaa278713650554e5a1f261095eec106ec41a1f8fbcdd",
+    "after_src-properties-count_32": "04f05afd9f60549221e6cce9066446866aa12eee30b30dd1347e56d5f358e261",
+    "before_pkg-properties-all": "ef4dda31f1047b50fce13655dd165058de185f335fbc9882f66502e2df20df22",
+    "before_pkg-properties-count_32": "0345e3e13a06a79fea8a4b5d0e3ff217a6cec68c5479de8df008d15ffaf7c475",
+    "before_src-properties-all": "675197a1fd1b10e804143ea850b25aeb8ad0e2bdd38d61a56243f1763a5a9c68",
+    "before_src-properties-count_32": "7f110db6b9ec84fc7b39937422b13afb5b658039e4436182dada0c54efb650ee"
+  }
+}
