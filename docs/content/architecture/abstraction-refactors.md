@@ -33,8 +33,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Complete |
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Complete |
 | 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Complete |
-| 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | In progress |
-| 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Pending |
+| 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Complete |
+| 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | In progress |
 
 Dependency tests evolve with the affected pass. They discover backend modules
 and enforce forbidden dependency directions, while representative consumer tests
@@ -243,3 +243,40 @@ status before examining the output. All 107 tooling tests passed.
 |---|---|
 | `.cache/abstraction-a5523ce/p7b-evidence.tgz` | `05a130dcc69c4f18d5bd5f47e78982690b10774f0ae432416fbec893aa874b95` |
 | `.cache/abstraction-a5523ce/p7deviceb-evidence.tgz` | `9c58eee57464bf1f940c840f04c96aa49877d8be7ab47d0570cb7b0a76714305` |
+
+### Callback contract for pass 8
+
+Bind, recovery and masking retain their own frame transitions and input
+extraction. Their shared continuation helper consumes the exact native argument,
+calls the admitted owned callback once, installs its returned IO directly, and
+turns a thrown domain error into one ordinary effect failure. Error identity
+and origins pass through the existing invocation boundary. The native Never
+case has no catch path.
+
+Mapping retains the separate callback-evaluation frame required by the Mojo
+1.3 O0 mitigation. Deferred construction retains its thunk signature. Both
+delegate failure construction to the same run-loop method. The new helper is
+always inlined, preserving the existing caller frame around the native call.
+
+### Pass 8
+
+Bind, recovery and masking now delegate to `_install_continuation`. One
+run-loop method constructs ordinary callback failures, including those from
+mapping and deferred factories. Native callback dispatch, input ownership,
+frame transitions and the existing O0 mitigation helpers remain explicit.
+
+Canonical `qualify.py --client fiber_churn --jobs 1` passed all eight cases,
+covering source/package, O0/O3 and both runtime profiles. Each executable ran
+the original million-cycle test normally and with a 1 MiB stack. All 20 focused
+masking, recovery, engine, finalization and move-only ownership cases also
+passed. Both canonical evidence audits were clean. Disassembly found zero
+writes to `%bp` in both affected `invoke` functions in all eight churn builds.
+All 107 tooling tests and strict documentation checks passed.
+
+The archives include the canonical reports, logs and qualified executables.
+The source snapshot is `.cache/abstraction-a5523ce/p8.tgz`.
+
+| Local evidence archive | SHA-256 |
+|---|---|
+| `.cache/abstraction-a5523ce/p8-evidence.tgz` | `5d016ed2c3e4f427bad1dfd84254d2be23ea59276098e169c7f6adad11c84706` |
+| `.cache/abstraction-a5523ce/p8deviceasync-evidence.tgz` | `2cd92ed675452848e7d2d02cad8c24b4c4fb328d0612496ca06ab5af047f1f14` |

@@ -394,6 +394,10 @@ struct _RunLoop[E: Movable & Deinitable](Movable):
         self.failure = Optional(failure^)
         self.state = _FAILURE
 
+    @always_inline
+    def fail_callback(mut self, var error: Self.E):
+        self.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+
     def run(mut self, context: IOContext[Self.E]) -> Step[_Erased, Self.E]:
         var budget = _BUDGET
         if context._budget:
@@ -1090,6 +1094,27 @@ comptime _Binds[E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable
 comptime _Defers[E: Movable & Deinitable, F: ThunkContract & Movable & Deinitable] = _OnceThunkAvailable[F] and _ErrorCompatible[E, F.Error] and _Admitted[F] and _IsIO[F.Out, E]
 
 
+@always_inline
+def _install_continuation[E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
+    mut run: _RunLoop[E], var callable: _Erased, var argument: F.Arg,
+):
+    """Consume one admitted callback, then install its IO or publish its error."""
+    comptime assert _Binds[E, F]
+    comptime U = downcast[F.Out, Machine].Value
+    # Keep the native Never call free of an error path. The frame has
+    # already consumed its own input and made any control transitions.
+    var next: F.Out
+    comptime if F.Error == Never:
+        next = _unary_once_as[Never](callable^.take[F](), argument^)
+    else:
+        try:
+            next = _unary_once_as[E](callable^.take[F](), argument^)
+        except error:
+            run.fail_callback(error^)
+            return
+    rebind_var[IO[U, E]](next^)._into_program().install_into(run)
+
+
 struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarrier):
     """An asynchronous program producing T or failing with the exact domain error E.
 
@@ -1269,7 +1294,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
                 try:
                     rebind_var[Self](_thunk_once_as[Self.E](callable^.take[F]()))._into_program().install_into(run)
                 except error:
-                    run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+                    run.fail_callback(error^)
 
         comptime assert _Defers[Self.E, F] and F.Out == Self
         return Self(_program=_Program[Self.E](_Head[Self.E](_DEFER, _Erased(factory^), invoke)))
@@ -1303,15 +1328,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
             comptime assert F.Arg == Self.T and _Binds[Self.E, F]
             ref run = _loop_at[Self.E](loop)
             var argument = _take_as[Self.T, F.Arg](run.take_value())
-            comptime if F.Error == Never:
-                var next = _unary_once_as[Never](callable^.take[F](), argument^)
-                rebind_var[IO[U, Self.E]](next^)._into_program().install_into(run)
-            else:
-                try:
-                    var next = _unary_once_as[Self.E](callable^.take[F](), argument^)
-                    rebind_var[IO[U, Self.E]](next^)._into_program().install_into(run)
-                except error:
-                    run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+            _install_continuation[Self.E, F](run, callable^, argument^)
 
         comptime assert F.Arg == Self.T and _Binds[Self.E, F]
         var program = self^._into_program()
@@ -1371,7 +1388,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
                     var result = apply_value_raising(callable^, run.take_value())
                     run.set_value(_Erased(result^))
                 except error:
-                    run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+                    run.fail_callback(error^)
 
         comptime assert F.Arg == Self.T and _Maps[Self.E, F]
         var program = self^._into_program()
@@ -1414,13 +1431,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
             comptime assert H.Arg == EffectFailure[Self.E] and _Maps[Self.E, H] and H.Out == Self
             ref run = _loop_at[Self.E](loop)
             var failure = run.failure.take()
-            comptime if H.Error == Never:
-                rebind_var[Self](_unary_once_as[Never](callable^.take[H](), rebind_var[H.Arg](failure^)))._into_program().install_into(run)
-            else:
-                try:
-                    rebind_var[Self](_unary_once_as[Self.E](callable^.take[H](), rebind_var[H.Arg](failure^)))._into_program().install_into(run)
-                except error:
-                    run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+            _install_continuation[Self.E, H](run, callable^, rebind_var[H.Arg](failure^))
 
         comptime assert H.Arg == EffectFailure[Self.E] and _Maps[Self.E, H] and H.Out == Self
         var program = self^._into_program()
@@ -1502,13 +1513,7 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
             comptime assert F.Arg == Poll[Self.E] and F.Out == Self and _Maps[Self.E, F]
             ref run = _loop_at[Self.E](loop)
             var poll = run.poll.take()
-            comptime if F.Error == Never:
-                rebind_var[Self](_unary_once_as[Never](callable^.take[F](), rebind_var[F.Arg](poll^)))._into_program().install_into(run)
-            else:
-                try:
-                    rebind_var[Self](_unary_once_as[Self.E](callable^.take[F](), rebind_var[F.Arg](poll^)))._into_program().install_into(run)
-                except error:
-                    run.set_failure(EffectFailure[Self.E](NonEmptyList(error^), False))
+            _install_continuation[Self.E, F](run, callable^, rebind_var[F.Arg](poll^))
 
         return Self(_program=_Program[Self.E](_Head[Self.E](_MASK, _Erased(factory^), invoke)))
 
