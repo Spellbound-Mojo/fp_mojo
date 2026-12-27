@@ -26,6 +26,18 @@ def reachable(graph, start):
 
 
 class ModuleLayerTests(unittest.TestCase):
+    def test_gpu_adapters_use_public_max_interfaces(self):
+        for package in ('fp_gpu', '_fp_gpu'):
+            for path in (ROOT / 'src' / package).rglob('*.mojo'):
+                for name in declared_imports(path):
+                    parts = name.split('.')
+                    if parts[0] in {'max', 'layout', 'algorithm', 'nn'}:
+                        self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
+                    if package == 'fp_gpu':
+                        self.assertFalse(name.startswith('max.gpu.primitives'), path)
+                if package == 'fp_gpu':
+                    self.assertNotIn('.enqueue_function[', path.read_text(), path)
+
     def test_traversals_share_pinned_storage_below_matching(self):
         graph = dependencies(ROOT)
         for user in ('adt.algorithms', 'adt.graph', 'matching._engine'):
