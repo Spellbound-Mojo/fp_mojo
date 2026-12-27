@@ -95,3 +95,21 @@ Product encodings, custom codecs, floating-point operations and algebras
 with order-sensitive ties retain their ordered combination. A generic
 butterfly reduction changes their contract. All twelve targeted T4 checks
 passed after the indexed client was given its benchmark include directory.
+
+### 5. Prefixes and guarded compaction
+
+The same scalar addition check enables MAX `warp.prefix_sum` for forward and
+reverse traversal. Local summaries are inclusive. The output step applies
+the requested shift or scatters only accepted items by their stable ranks.
+The ordered implementation remains for cases such as affine composition,
+where changing operand order changes the result.
+
+[MAX cumsum](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/cumsum.mojo)
+takes input and output tensors. It provides neither the lazy projection
+nor separate per-batch totals used here.
+[MAX arg_nonzero](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/arg_nonzero.mojo)
+returns coordinates. Stable compaction also guards the projection, which
+can be undefined at rejected positions, and preserves the unused output
+suffix. Materializing a projection for every position would break this
+guarantee. Use native tensor operations directly for ordinary dense sums
+or nonzero coordinates.

@@ -13,7 +13,7 @@ from fp.algebra._parallel import _check_parallel
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._binding import _DeviceBinding
 from ._rows import _Rows, _read_row, _write_row, _row_storage_fits, _batch_fits, _position
-from ._reduction import _ReductionCodec, _combine_words
+from ._reduction import _ReductionCodec, _ScalarAddition, _combine_words
 
 
 comptime _PrefixSchedule = WarpPlan[WARP_SIZE, _MaxPositions, True]
@@ -62,13 +62,18 @@ def _inclusive[C: _ReductionCodec, reverse: Bool](
     var words: C.Words,
 ) raises C.Execution.Algebra.Error -> C.Words:
     comptime assert WARP_SIZE == 32
-    for level in range(5):
-        var distance = 1 << level
-        var earlier = words.copy()
-        comptime for k in range(C.Size):
-            earlier[k] = warp.shuffle_up(words[k], UInt32(distance))
-        if thread_idx.x >= distance:
-            words = _join[C, reverse](earlier, words)
+    comptime if _ScalarAddition[C]:
+        # Lanes already follow traversal order. Keep inclusive summaries
+        # here even for exclusive output and for guarded rank scatter.
+        words[0] = warp.prefix_sum(words[0])
+    else:
+        for level in range(5):
+            var distance = 1 << level
+            var earlier = words.copy()
+            comptime for k in range(C.Size):
+                earlier[k] = warp.shuffle_up(words[k], UInt32(distance))
+            if thread_idx.x >= distance:
+                words = _join[C, reverse](earlier, words)
     return words^
 
 
