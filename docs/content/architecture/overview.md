@@ -14,6 +14,9 @@ rules behind them.
 The [array fusion and GPU compatibility plan](array-fusion.md) describes
 how indexed computations could share element operations with sequential
 iteration while keeping device execution explicit.
+The [GPU execution and MAX compatibility plan](gpu-compatibility.md)
+extends that work to control flow, structured data and host effects.
+It tracks native MAX execution and MAX Graph integration separately.
 
 ## Packages
 

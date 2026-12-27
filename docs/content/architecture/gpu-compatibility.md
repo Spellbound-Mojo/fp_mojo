@@ -1,0 +1,435 @@
+# GPU execution and MAX compatibility plan
+
+**In progress · 1 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+The first milestone is one composed computation running through the scalar
+CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
+FP Mojo can share execution and which guarantees each caller must supply.
+All new interfaces below are proposals. Existing host calls keep their
+current behavior and dependencies.
+
+| Stage | Phases | Decision at the end |
+|---|---|---|
+| [Generic computation](#stage-a-generic-computation) | 1–5 | Can a new operation, element type or accumulator use existing executors without editing an algorithm? |
+| [Parallel algorithms and control flow](#stage-b-parallel-algorithms-and-control-flow) | 6–10 | Which independent loops, prefixes and segments benefit from parallel execution or fusion? |
+| [Data and effects](#stage-c-data-and-effects) | 11–15 | Which representations and lifetime guarantees are safe to expose, and on which tested targets? |
+
+## What MAX compatibility means
+
+The [previous validation](architecture-consolidation.md#generic-execution-after-consolidation)
+covered 176 host and 40 device checks against library revision `50cd58e`
+with Mojo 1.3.0 (`421b1046`) and a Tesla T4 running MAX 26.8.0. That evidence
+covers selected native kernels. MAX Graph integration is unverified.
+Track three separate results for every supported operation.
+
+| Environment | Required evidence | Failure policy |
+|---|---|---|
+| Ordinary `fp` with locked Mojo 1.3.0 | Host clients build and run without MAX. Check transitive imports as well as package contents. | A device dependency entering the host package blocks the change. |
+| Native Mojo with the optional `device` environment | Run with `max-core ==26.8.0`, caller-owned context, device buffers, native layouts and explicit completion. | Reject invalid bindings before launch. Report unsupported device targets explicitly. |
+| Optional MAX Graph client | Load a registered Mojo extension in a compatible, reproducible MAX 26.8 environment. Execute it between two built-in ops on the requested device. | A missing package, incompatible version or CPU fallback leaves GPU Graph support unqualified. Record the blocker separately. |
+
+Start from the repository lock and the [MAX 26.8 release](https://max.modular.com/releases/v26.8/).
+Check available Python packages, Python version, registration API and extension
+loader against the installed release in Phase 1. Keep any additional Graph
+dependencies isolated. Review a proposed lock or version change separately.
+The [MAX custom operation guide](https://max.modular.com/stable/develop/custom-ops/)
+and [GPU example](https://max.modular.com/stable/develop/build-custom-ops/)
+describe the integration pattern. The pinned build decides which calls work.
+
+Use built-in MAX operations when they express the whole computation well.
+Use a custom operation to exercise the boundary or supply a missing operation
+or a measured fusion benefit. MAX owns graph scheduling, output allocation
+and device placement. The adapter checks the declared input and output
+types, shapes, layouts and extents against what its kernel reads and writes.
+It uses the execution context supplied by MAX. A graph invocation must
+never create a second context, stage data through the host or wait on the
+whole device. Record any synchronization a caller explicitly requests.
+
+## Design rules
+
+Follow [Parrot's property propagation](https://github.com/NVlabs/parrot/blob/d2321dadaf62a24aaca3d0d20ddb1351703bb9d3/parrot.hpp#L109-L261)
+and [masked reduction](https://github.com/NVlabs/parrot/blob/d2321dadaf62a24aaca3d0d20ddb1351703bb9d3/parrot.hpp#L2216-L2245).
+Keep a lazy source, its index mapping, selection and known facts separate.
+Drop facts a transformation cannot justify. Test membership before reading
+a value defined only on matches. A count can consume the mask alone.
+A stable compacted output needs ranks and storage.
+
+Borrow JAX's explicit rules for [mapped axes](https://docs.jax.dev/en/latest/_autosummary/jax.vmap.html),
+[fixed loop carries](https://docs.jax.dev/en/latest/_autosummary/jax.lax.scan.html)
+and [associative prefixes](https://docs.jax.dev/en/latest/_autosummary/jax.lax.associative_scan.html).
+Represent them with typed Mojo operations, views and native loops. Keep
+the scope to library code. Neither a tracing compiler nor a second graph
+runtime is required.
+
+| Concern | Existing starting point | Responsibility |
+|---|---|---|
+| Invocation and meaning | `fp.callables`, `fp.functions`, `fp.algebra`, `fp.control` | Own callback order, arguments, error types, operations and identities. |
+| Lazy expression | `_IndexedView`, `_Pointwise`, `_Reindexed`, selection rules | Describe what a position means and when it may be read. Preserve origins. |
+| Simplification and legality | `_properties`, `_Membership`, `_SelectionPlan`, `_ParallelMonoid` | Prove equivalence, required reads, bounds and legal regroupings without scheduling work. |
+| Cost and execution | CPU traversal policy, `WarpPlan` and `_fp_gpu` executors | Choose among legal strategies on the requested target. Own widths, launch geometry, scratch and synchronization requirements. |
+| Storage and lifetime | `_DeviceBinding`, `_ReductionCodec`, `Workspace`, host resource owners | Validate operands, adapt native representations and keep owners alive through completion. |
+
+Keep the source element, projected value, accumulator, index and transport
+types independent. Put numeric bounds in algebra or proof code, native
+encoding restrictions at the binding, and cost thresholds in the backend.
+An unsupported proof means fewer optimizations. An unsupported device
+representation means the explicit device request cannot run. Neither
+condition permits silent narrowing, a host transfer or a weaker error type.
+
+Before introducing a shared mechanism, identify its owner and two consumers.
+Demonstrate the change with a second operation or representation. If only
+one consumer needs it, keep it local. Preserve the [module dependency
+rules](overview.md#layers-and-dependency-direction) and test them transitively.
+
+## Workloads to carry through the phases
+
+Start with these small reference cases. Extend each across input sizes,
+representations and supported targets. The examples specify expected
+values independently of a particular kernel or element width.
+
+| Workload | Reference case | What it detects |
+|---|---|---|
+| Guarded projection | For `[0, 2, 4, 0, 3]`, select positive entries and divide 12 by each selected value. Fill rejected positions with zero for the fixed-shape result `[0, 6, 3, 0, 4]`. Stable compaction gives `[6, 3, 4]` and length 3. | Evaluating a partial projection on zero, conflating positions with ranks, or forcing a compact output for a pointwise consumer. |
+| Product reduction | For `[5, 2, 5, 1]`, compute sum 13, count 4 and first maximum at index 0. Repeat with the tied maxima on different sides of a reduction boundary. | Lost ties, reordered segments, or a codec that assumes all fields have the same type. |
+| Batched recurrence | With initial values `[1, 2, 3]`, trip counts `[0, 2, 1]` and shared increment 3, repeated addition gives `[1, 8, 6]`. | Mixing shared and mapped inputs, running a zero-trip body, or letting one lane's termination affect another. |
+
+For the first Graph test, feed `[-1, 1, 3, -1, 2]` through a built-in
+increment, the guarded projection and a built-in sum. Check the intermediate
+tensor in a diagnostic run and the final result 13 in the composed graph.
+Use bounded inputs and exact arithmetic for this test. Count reads separately
+on the host so a correct final sum cannot hide an invalid projection.
+
+## Stage A. Generic computation
+
+### Phase 1. Audit capabilities and establish baselines
+
+Start with the [existing consolidation results](architecture-consolidation.md)
+and `tests/tooling/test_module_layers.py`. Inventory callable receivers,
+composition, partial application, algebra, iteration, loops, data, matching
+and effects. For each consumer record its owner, a real call site, effects,
+required reads, capture lifetime, storage, eligible targets and a case that
+must stay ordered. Distinguish exact length, independent reads, contiguous
+access, repeatability, totality and device transport.
+
+**Exit.** Publish the inventory here with links to passing and rejecting
+fixtures. Reproduce the affected host and native T4 baselines and record
+the Graph environment check, including any missing prerequisites. Map the
+three reference workloads to available tests and list gaps. Keep this
+phase to the audit and baseline measurements.
+
+#### Capability inventory at `16f4ca6`
+
+The links identify clients and counterexamples in the baseline tree.
+Here **host** means the ordered implementation keeps its current contract.
+**Independent** describes reads and evaluation only. Device execution
+still needs a successful binding and a target-specific check.
+
+| Owner and consumer | What can move | What stays ordered or requires validation |
+|---|---|---|
+| `fp.callables.invoke` and `_receiver` → [pipeline][pipeline] | A repeated shared call can borrow the same receiver on the host. | A shared receiver can refer to mutable state. Preserve typed errors and reject a [consumed receiver][consumed]. |
+| `fp.functions._stages` and `_pipeline` → [composition][composition] | `_Plan` fixes stage types and error compatibility. `_pipe_at` forwards native arguments in execution order. | Receiver mode, stage order, short circuit and drops are observable. A [mutable stage][receiver] needs exclusive access. |
+| `fp.functions.partial` → [partial application][partial] | The host owns copies of the bound prefix and borrows remaining arguments. | Check [arity][arity] and lifetimes. Copyability does not make a captured pointer a device operand. |
+| `_advance` and `_sources` → [indexed clients][indexed] | `_Remaining` can size storage. `_IndexedView` permits repeatable independent reads. `_ContiguousView` adds physical access. | A [stream cursor][stream] owns progress even when its suffix is contiguous. A view retains the source origin. |
+| `_selection` and `_selection_views` → [typed projections][projection] | A lane operation can run at different widths. Total projections permit speculation. | A [partial map][totality] requires a guard. Integer facts and exact addition impose separate numeric bounds. |
+| `fp.algebra.monoids` and `_parallel` → [indexed fold][fold] | Pure associative combination admits adjacent regrouping over a proved domain. | Keep floating-point order and the first error. Reject [raising combination][algebra]. A lane codec transports values independently of the algebra. |
+| `fp.control._loops` and `_internal.loops` → [loop and scan][control] | A fixed carry can stay in one thread in principle. Separate independent instances can form a batch. | Each step depends on the previous carry. A [once-only body][once] cannot repeat. The host owns scan output allocation. |
+| `fp.data._result` and `ResultFamily.collect` → [collection][result] | Individual branches may have device-compatible payloads. | Pull only through the first failure. Destroy the owned prefix and rest exactly once. |
+| `fp.matching._inline` and `_engine` → [matching][match] | Flat tags can select borrowed fields locally. | Keep guard order and `Next`, check [coverage][optional] and read only active fields. |
+| `fp.adt.algorithms` and `_memo` → [shared traversal][dag] | Indexed immutable storage is a candidate for a separate representation. | Keep pointer identity, [memoized output requirements][memo] and reclamation with the host owner. |
+| `fp.effects` resources and `_async.engine` → [resource use][release] | Host effects may submit work and retain owners. | Acquisition, cancellation, failure and [single consumption][reuse] have an order. The existing host tests establish no device completion guarantee. |
+| `_fp_gpu._binding` and `Workspace` → [bound sources][tensor] | MAX encodes typed operands before enqueue. Independent reads can use the native tensor view. | Validate domain and [output type][mismatch], keep writes disjoint and retain device storage through completion. |
+
+[pipeline]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_callable_pipeline_errors.mojo
+[consumed]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/callable_pipeline_consumed.mojo
+[composition]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_composition.mojo
+[receiver]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/composition_mutable_shared.mojo
+[partial]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_partial.mojo
+[arity]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/partial_borrow_arity.mojo
+[stream]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/iteration_selection_cpu_stream.mojo
+[indexed]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_iteration_indexed.mojo
+[projection]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_iteration_selection_types.mojo
+[totality]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/iteration_lane_map_partial.mojo
+[fold]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_parallel_contract.mojo
+[algebra]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/parallel_raising.mojo
+[control]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_control_flow.mojo
+[once]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/control_flow_once.mojo
+[result]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_result_collection.mojo
+[match]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_match_inline.mojo
+[optional]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/match_optional_missing.mojo
+[dag]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_inductive_protocol.mojo
+[memo]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/inductive_memoized_non_copyable.mojo
+[release]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/runtime/test_io_resources.mojo
+[reuse]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/compile_fail/resource_consumed.mojo
+[tensor]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/device/test_bound_sources.mojo
+[mismatch]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/device/rejections/selection_output_mismatch.mojo
+
+**Three gaps to address first.** The guarded projection already has
+partial-lane and compaction tests. Its fixed-shape Graph path is missing.
+The reduction experiment combines sum, count and stable extrema using a
+handwritten codec. General product transport is missing. Host control tests
+exercise loop dependencies and errors. Neither per-thread loop execution
+nor batched recurrence has a corresponding device test in this baseline.
+
+**Graph environment.** The locked `device` environment provides the
+Mojo libraries through `max-core`. Python 3.14.7 there could not import
+`max`. A separate Linux Pixi environment with `max ==26.8.0`, `mojo ==1.3.0`
+and `python = 3.14.*` resolved Python 3.14.11 and the same compiler.
+On the T4, `Accelerator()` selected GPU 0. Inspection confirmed
+`max.graph.ops.custom` accepts explicit output types and that `Graph`
+and `InferenceSession.load` accept `custom_extensions`. This checks
+prerequisites only. Registration and execution belong to Phase 4.
+
+**Baseline result.** All 316 [recorded checks](gpu-compatibility-validation.json)
+passed on High-RAM Colab. The CPU ran 124 programs and checked 152
+expected rejections. The T4 ran 32 programs and checked eight rejections.
+Both used source and precompiled imports at O0 and O3 and produced the
+same `fp.mojoc`. All 103 tooling tests passed. A dropped Colab connection
+required restarting the T4 submission before the checks began. These are
+functional results. The runs shared compute with other checks and provide
+no latency baseline.
+
+### Phase 2. Share operation contracts and composition
+
+After Phase 1, compare `fp.functions.Composition`, `_Plan` and `_PipelineRunner`
+with `_LaneOp` and `_Then`. Reuse invocation and stage order wherever the
+native signatures permit it. Express independent evaluation and safe
+speculation separately. A non-raising callback can still mutate state.
+Keep width-polymorphic calls distinct where a fixed argument type would
+erase that capability.
+
+**Exit.** Exercise the same composition through an indexed map and a
+selection. Verify width changes, an intermediate type change and a partial
+projection. Keep shared, mutable, consuming and raising callbacks on their
+legal paths, with exact call counts, errors and destruction order.
+
+### Phase 3. Bind captured operands and validate MAX inputs
+
+After Phase 2, extend `_DeviceBinding` for a captured scalar and a borrowed
+tensor used by two operations. Separate compile-time operation structure
+from run-time operands. Reuse `_LaunchPair`, `_LaunchRef` and native MAX
+encoding. A host borrow used during encoding ends there. Referenced device
+storage must outlive queued work. Specify the corresponding graph inputs,
+outputs, placement, legal aliasing and shape constraints before writing an adapter.
+
+**Exit.** Extend `tests/device/test_bound_sources.mojo`. Rebind the same
+operation with different arguments and reject invalid extents, unsupported
+layouts and unsafe captures. Check the existing distinction between a
+native `Int` buffer and a by-value launch operand. Require a lossless
+encoding over the entire admitted domain or decline that operand.
+
+### Phase 4. Run one pointwise computation through MAX Graph
+
+After Phase 3, use a composed comparison and projection with a fixed output
+shape. Share the operation and indexed expression across scalar, packed
+and GPU execution. Let each backend choose traversal. Build a minimal
+separate MAX Graph client with graph input → built-in transform → FP Mojo
+custom operation → built-in consumer. Use the same device implementation
+as the native path wherever MAX's invocation contract permits.
+
+**Exit.** Compare all four paths to an independent scalar reference for
+two element types, multiple capture values and lengths around pack and warp
+boundaries. Check the declared shape and dtype, execution device, repeated
+calls, output bounds and ordering on the supplied stream. Reject inconsistent
+declarations before writes. Verify no hidden transfers or waits. Record a
+separate Graph result even if the native path passes. Resolve any Graph
+blocker before claiming compatibility or extending the adapter.
+
+### Phase 5. Generalize reduction and accumulator transport
+
+After Phase 4, reuse the algebra's identity and combination. Require
+`_ParallelMonoid` to justify adjacent regrouping with every intermediate
+defined. Keep permutation a separate question. Compose lossless
+`_ReductionCodec` implementations for a scalar and a product. Compare
+against the hand-written summary in `experiments/iterator-fusion/consumers_gpu.mojo`.
+Retain a specialized encoding only with an explicit invariant and measured
+benefit.
+
+**Exit.** Test identity padding, codec round trips, first-on-tie extrema,
+a noncommutative associative operation and a multi-level reduction. Reject
+overflowing partial sums and unsupported reassociation, including ordinary
+floating-point addition without an appropriate contract. A new product
+must leave traversal and reduction scheduling unchanged.
+
+## Stage B. Parallel algorithms and control flow
+
+### Phase 6. Run independent sequential loops on a device
+
+Use the operation and binding results of Phases 2–4. Audit `fp.control`'s
+`_while` and `_for_step` and the shared `_indexed` driver. Run one ordered
+`fori_loop` or `while_loop` per thread with a device-compatible, fixed
+representation for the carry. Keep loop dependencies sequential. Document
+termination requirements without introducing a silent iteration limit.
+
+**Exit.** Compare zero trips, nonzero lower bounds, early termination and
+different trip counts within a warp to host results. Check condition and
+body order. Reject unsupported captures and effects. Inspect generated
+code for a runtime loop whose size is independent of the trip count.
+
+### Phase 7. Batch independent computations
+
+After Phase 6, give each input an explicit mapped axis or mark it shared,
+as in [JAX `vmap`](https://docs.jax.dev/en/latest/_autosummary/jax.vmap.html).
+Specify output axes and require equal mapped lengths. Start with one batch
+axis over indexed views. Compose index transformations for different strides.
+Use the same boundary for a pointwise operation and a recurrence. Preserve
+the shortest-input rule of `zip_with` and ordered pulls of streams.
+
+**Exit.** Compare each result with an outer host loop. Cover shared and
+mapped operands, empty batches, a partial warp, noncontiguous reads and
+per-item termination. Reject disagreeing lengths and overlapping writes
+before execution. Verify the batch needs no host loop over kernel launches.
+
+### Phase 8. Compute associative prefixes
+
+Build on Phases 5 and 7. Define inclusive and exclusive prefixes, identity,
+direction and output position before choosing a schedule. Reuse ordered
+combination, codecs and prefix storage in `WarpPlan`. Specify operand order
+for reverse traversal with a noncommutative example. Keep the general
+carry/output `fp.control.scan` and lazy `fp.iteration.scan_left` contracts
+intact. Their arbitrary steps need no associativity and may have observable
+effects.
+
+**Exit.** Check every prefix against an ordered reference, including empty
+and singleton inputs, tail lanes and multiple levels. Use bounded affine
+composition to detect swapped operands. Test independent batches and
+insufficient scratch. Verify the existing ordered scans retain early exit,
+snapshot ownership, typed length and step errors, and drop order.
+
+### Phase 9. Share segment boundaries and stable compaction
+
+After Phase 8, use `_segments`, `_SelectionPlan`, the device workspace and
+the [consecutive-run experiments](array-fusion.md#adjacent-pairs-and-consecutive-runs).
+Specify how a head flag resets a segment and how a selected position receives
+its output rank. Let reduction consume a mask directly when possible.
+For compacted device results, start with a capacity-sized output and a
+device-resident valid length. Only downstream consumers that respect the
+length may read it. Keep dynamic Graph shapes a separate decision.
+
+**Exit.** Check no matches, all matches, alternating flags, one long run
+and segments crossing warp and block boundaries. Verify stable order, first
+ties, no evaluation of rejected partial projections, untouched suffixes and
+validation before writes. Feed the length to a second device operation
+without reading it back to the host.
+
+### Phase 10. Measure fusion across operations
+
+Use Phases 4–9 to compare a mapped product reduction, a masked compaction
+and a batched recurrence followed by a reduction. First simplify the lazy
+expression, then enumerate legal materialization points. Keep cost decisions
+in the target backend. Compare a fused implementation with staged execution
+and an equivalent built-in MAX graph where available. Include a shared
+intermediate whose recomputation would be expensive.
+
+**Exit.** Preserve read sets, branch guards, output order, alias rules and
+validation even when a proof eliminates all reads. Report launches,
+intermediate bytes, scratch, register pressure, spills and end-to-end time.
+Keep the simpler path when the difference falls within measurement noise.
+Record where a custom op prevents useful MAX optimization across its boundary.
+
+## Stage C. Data and effects
+
+### Phase 11. Represent optional values, results and products
+
+Use Phases 3 and 5 to test native `Optional`, `fp.data.Result` and product
+values as local device values, launch operands and reduction payloads
+separately. Prefer the native representation wherever it works. Introduce
+an explicit tag and payload at a transport boundary only when necessary.
+Preserve the exact error value. A per-element result does not authorize
+running later callbacks after `collect_results` would stop.
+
+**Exit.** Round-trip every branch, nested products and independent absent
+fields. Never inspect an inactive payload or copy padding as data. Compare
+the product codec from Phase 5 with a generic composition. Reject host
+references and unsupported owning payloads before submission.
+
+### Phase 12. Compose storage layouts for structured data
+
+After Phases 7 and 11, borrow the distinction between structure and leaves
+from [JAX pytrees](https://docs.jax.dev/en/latest/pytrees.html). Derive field
+order, leaf types, mapped axes and reconstruction from one description.
+Adapt native interleaved records and separate field tensors through views.
+Keep shape, stride, alignment, origins and ownership with each binding.
+Represent supported Graph structures with explicit tensor inputs and outputs.
+
+**Exit.** Run the same projection and batched reduction over both layouts
+without changing the algorithms. Check reconstruction, mixed leaf types,
+unequal extents, misalignment and aliasing. Measure transferred bytes and
+temporary storage. Require an explicit conversion for any physical repacking.
+
+### Phase 13. Evaluate matching and indexed algebraic data
+
+After Phase 12, start with flat tagged alternatives and reuse `fp.matching`
+clause order, guards and `Next`. Compare a native match with the shared
+dispatch. Explore an explicitly indexed, immutable node table only for a
+workload that benefits from it. Define root and child bounds, cycle policy,
+sharing and traversal order before admitting a table. Keep `Node` ownership,
+host addresses, memoization and reclamation on the host.
+
+**Exit.** Verify only the selected branch reads its payload. Test guards,
+`Next`, invalid tags at an external boundary and, for node tables, invalid
+edges and shared children. Compare work and results with the host traversal.
+Stop at flat matching if preserving shared evaluation needs disproportionate
+storage or changes observable behavior. Document that limit.
+
+### Phase 14. Tie asynchronous submission to host resources
+
+Use the lifetime rules from Phase 3 and workloads from Phases 9–12.
+Keep `IO`, `Resource` and cancellation in the host runtime. Model ownership
+from validation through enqueue, device completion and final release.
+Cancellation after submission may stop a waiter while work remains queued.
+Retain input, output and scratch owners until completion is established.
+Use MAX's completion mechanism and preserve Graph ownership of its stream.
+
+**Exit.** Exercise cancellation before and after enqueue, failed submission,
+partial submission of multiple kernels, device failure and concurrent
+waiters. Check exactly-once release, no premature workspace reuse, typed
+failure propagation and progress of unrelated host fibers. If safe
+completion cannot be established, keep an explicit wait boundary.
+
+### Phase 15. Review architecture, performance and public contracts
+
+Review the evidence from Phases 1–14. Trace each workload from its public
+or experimental entry point through simplification, validation, execution
+and release. Remove duplicate paths. Demonstrate a new operation, a new
+element representation and a new storage layout by changing only their
+owners. Recheck that ordinary `fp` has no transitive MAX dependency.
+
+**Exit.** Publish a support table per operation, environment, dtype domain,
+layout and effect contract. Include rejected cases, measured limits, retained
+experiments and the exact revisions tested. Repeat the Graph integration
+from a clean environment. Review which private mechanisms should remain
+private. Present public proposals with ownership, inference, error and
+migration examples for approval. Keep release qualification a separate
+decision with its own frozen inputs.
+
+## Verification and progress
+
+After each phase, update the status above and add a short result under
+that phase. Record the revision, decision, owners changed, tests and
+counterexamples, target versions, evidence location and unresolved limits.
+Distinguish a verified result, a documented decision to defer, and a
+blocked test. Independent work may proceed while Graph is blocked. A
+blocked check cannot count toward a compatibility claim.
+
+- Use locked stable Mojo. Run Linux x86-64 Mojo builds and executions
+  on Google Colab with `--high-mem` and at least 40 GiB of verified host
+  memory. Use a High-RAM CPU for host work and a High-RAM T4 for device work.
+  Keep the current 32-lane assumption and `WarpPlan` limit of `1 << 30`
+  positions local to their executors. Handle empty inputs at the owning
+  boundary. Preserve the workspace's positive-size requirement.
+- Run affected source and packaged clients at `-O0` and `-O3` with warnings
+  as errors. Include runtime, ownership, origin and diagnostic cases, device
+  rejections, module dependency tests and strict documentation checks.
+  Follow the [verification gates](../contributing/development.md#verification-gates)
+  without relaxing assertions, stack limits or timeouts. Record Graph
+  packaging and execution separately for each supported configuration.
+- Reuse `scripts/compare_iterators.py` and the existing GPU experiments.
+  Shuffle paired runs, compare absolute latency and native-loop ratios,
+  and inspect generated code for regressions sensitive to placement.
+  Separate cold build and load, warm submission, completed device time,
+  transfers and end-to-end latency. Follow the [JAX timing guidance](https://docs.jax.dev/en/latest/async_dispatch.html)
+  and wait for completion when measuring execution. Record hardware,
+  input distributions, sizes, repetitions and dispersion. Estimate
+  multi-hour runs before starting them.
+- Obtain design agreement before prototyping and separate approval for
+  public signatures or behavior changes. Keep this page and its linked
+  evidence current as each decision is made.

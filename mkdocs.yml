@@ -99,6 +99,7 @@ nav:
       - Array fusion and GPU compatibility plan: architecture/array-fusion.md
       - Array fusion refactoring plan: architecture/array-fusion-refactor.md
       - Architecture consolidation plan: architecture/architecture-consolidation.md
+      - GPU execution and MAX compatibility plan: architecture/gpu-compatibility.md
       - Result, Optional and ControlFlow: architecture/data.md
       - Algebraic data and matching: architecture/matching.md
       - Algebra and effects: architecture/algebra.md
