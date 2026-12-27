@@ -19,7 +19,7 @@ consumers and demonstrates an end-to-end use case.
 | 2 | Public indexed array programming API | Phase 1 and public API review | Complete |
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Complete |
-| 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
+| 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Experiment complete, public API deferred |
 | 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Proposed |
 
 Proceed in this order. Phase 5 can conclude with documented deferral if the
@@ -362,3 +362,55 @@ The corrected fixture is recorded with the CPU evidence. Logs reside under
 The corrected CPU fixture passed 4/4 checks. Together with the other 20 passing
 CPU checks this covers ordered control flow, owned carry transitions, native
 origins and while loops across source/package imports at O0/O3.
+
+### Phase 5 contract and decision
+
+The private `experiments/max-graph/dag_native.mojo` probe represents an immutable
+expression table with two integer columns. A negative leaf tag selects the
+payload alternative. Binary nodes contain ordered child indices. Validation
+requires children before parents and every node reachable from the two final
+roots. It rejects invalid tags, indices, cycles and unreachable nodes before
+submission. Native branches avoid reading inactive child indices.
+
+The experiment borrows existing indexed views and product bindings. Both CPU
+and GPU evaluation use the same scalar operation over generic element types.
+The host reference uses `GraphView`, `GraphFoldHandler` and `GraphScratch`,
+retaining memo entries between roots and asserting one evaluation per node.
+A flat ordered traversal supplies a second host control. Cases include chains
+with duplicate edges, balanced trees and overlapping diamonds. GPU execution
+uses one thread per independent evaluation and a fixed local memo array.
+
+Retain this as a measured experiment and defer a public indexed ADT API.
+The current workload has a fixed, reusable topology and stateless scalar values.
+Host graph algorithms additionally support context-dependent memoization,
+pruning, typed errors and short circuiting. A general representation must define
+which of those contracts it supports. This experiment supplies no replacement
+for host ownership or reclamation.
+
+Topology storage costs eight bytes per node. Logical per-thread memo storage
+costs `nodes * sizeof(element)` before compiler allocation or spilling. The
+probe generates each scalar input from its batch index, so it measures no input
+vector upload. It reports allocation and topology upload separately and checks
+every downloaded result. These limits must accompany any timing comparison.
+
+
+
+The O3 source probe on the High-RAM T4 compared the same 31-node Int32
+diamond with one and 4096 evaluations. One flat CPU evaluation took 0.274 us,
+while warmed completed GPU submissions took 17.5–18.9 us. For 4096 evaluations,
+the memoized CPU fold took 2.97 ms, flat CPU traversal 0.781 ms, and warmed
+GPU submissions 19.7–21.9 us. Allocation and topology upload added 77 us in
+that batch case. With 127 nodes and 4096 evaluations, the corresponding CPU
+times were 11.3 ms and 3.31 ms, with warmed GPU submissions at 45.5–65.7 us
+and 81 us for allocation and upload. These are diagnostic observations from
+a shared Colab session, excluding result download and compiler time. They
+establish a reason to pursue large reused batches, without establishing a
+production crossover threshold or a public ADT contract.
+
+
+
+All four source/package O0/O3 runs passed in `p5ndevice`, including both
+value types, both table sizes, duplicate edges, multiple roots and all five
+invalid-table checks. Earlier prototype builds exposed missing concrete tuple
+evidence, explicit copy and origin requirements, and fixed-width launch
+arguments. Those errors were corrected before the recorded passing matrix.
