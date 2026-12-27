@@ -20,7 +20,7 @@ consumers and demonstrates an end-to-end use case.
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Complete |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Experiment complete, public API deferred |
-| 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Proposed |
+| 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Complete for fixed shapes |
 
 Proceed in this order. Phase 5 can conclude with documented deferral if the
 workload does not justify a new representation. That decision does not block
@@ -414,3 +414,61 @@ value types, both table sizes, duplicate edges, multiple roots and all five
 invalid-table checks. Earlier prototype builds exposed missing concrete tuple
 evidence, explicit copy and origin requirements, and fixed-width launch
 arguments. Those errors were corrected before the recorded passing matrix.
+
+### Phase 6 results and reproduction
+
+The `fp_scan` extension calls the same `recurrence.enqueue` adapter as the
+native client. That adapter supplies product bindings and independent carry
+and output codecs to the shared scan executor. MAX supplies the context,
+placement and output storage. The extension queues work on that context,
+without allocating a context, reading device values on the host or adding
+synchronization. The test client synchronizes explicitly to verify completion.
+
+The boundary accepts rank-one tensors with equal signed integral dtypes and
+fixed sequence and batch dimensions. Source extent is `width * batches`,
+seed extents are `batches`, final-state extent is `2 * batches`, and emitted
+extent is `width * batches`. Empty sequences return their seeds. Graph-owned
+contiguous output pointers retain their native origins when adapting to the
+executor's dense dynamic layout. Dynamic shapes and ragged sequences have
+no Graph wrapper in this pass.
+
+`scan.py` adds a built-in input operation before the custom recurrence and
+feeds both custom outputs into subsequent built-in operations. All 12 custom
+cases passed for Int16 and Int32, forward and reverse, at lengths 0, 1 and
+33 and batch counts 3 and 129. Rank, dtype and exact-capacity rejection also
+passed. Three equivalent Int32 forward Graphs built from native operations
+passed at the same shapes. The native T4 client compares these recurrence
+semantics with public host `scan`, including negative input values. Graph
+controls use bounded nonnegative values so signed remainder conventions agree
+with NumPy. The existing guarded custom client and structured-record Graph
+control passed with the new extension loaded.
+
+Timing includes model submission and explicit device completion, excluding
+input transfer, result download and compilation. For 129 sequences of length
+33, the three warmed custom observations were 792, 548 and 545 us. The native
+Graph control took 1282, 989 and 991 us. Other shapes and run ordering showed
+variation. These four observations per configuration are a functional cost
+probe. Choosing a strategy threshold needs more samples and controlled ordering.
+
+Use the pinned full MAX environment and the existing
+[Graph build instructions](gpu-compatibility.md#reproduce-the-max-graph-client)
+on a High-RAM T4. From `experiments/max-graph`, after precompiling the extension,
+run the additional client with the same build directory.
+
+```sh
+pixi run --locked python scan.py "$build/fp_guarded.mojoc"
+```
+
+The native client and DAG cost probe can run in the same remote environment.
+
+```sh
+pixi run --locked mojo run --Werror -I ../../src scan_native.mojo
+pixi run --locked mojo run --Werror -O3 -I ../../src dag_native.mojo
+```
+
+The first extension build needed explicit native tensor conformance evidence.
+A later harness run started outside the experiment directory and could not
+resolve its helper modules. Correcting its working directory restored the
+Graph checks. Local evidence is `.cache/model-623058c/modelgraph-evidence.tgz`.
+All 108 tooling tests passed on the High-RAM CPU instance. The strict MkDocs
+build and all 24 module-layer tests passed locally without Mojo execution.
