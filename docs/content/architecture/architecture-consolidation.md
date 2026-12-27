@@ -232,8 +232,8 @@ runs passed with a 1 MiB stack. The source and package GPU frequency clients
 passed at both optimization levels with MAX 26.8.0, including the existing
 histogram comparisons and output guards.
 
-The host's default AVX-512 width makes the current automatic CPU policy use
-its scalar fallback. Four additional strategy checks targeted Broadwell/AVX2
+The host's default AVX-512 width selected the scalar fallback in the
+Phase 2 policy. Four additional strategy checks targeted Broadwell/AVX2
 on the same CPU and asserted eight `Int32` lanes and four `Int64` lanes at
 compile time. Both import modes and optimization levels passed, exercising
 the automatic packed branch as well as indexed counts. Explicit packed
@@ -323,8 +323,9 @@ Phase 8 release qualification.
 ### Approved admission contract
 
 The user approved proceeding with this contract on December 26, 2026.
-The existing input restriction stays: signed and unsigned 8-, 16- and 32-bit
-integers. The predicate returns a native Boolean mask and the projection takes
+Phase 4 kept signed and unsigned 8-, 16- and 32-bit integer inputs.
+[Generic membership](#pass-1-value-domains) later broadened the identity
+projection path. The predicate returns a native Boolean mask and the projection takes
 that same input type. A projection may produce a different native scalar lane
 type when Mojo supports that operation on the selected target. No conversion
 to the input type or to `Int64` is implied by selection construction.
@@ -1017,8 +1018,9 @@ dependent prefix retain their existing scalar policy.
 The High-RAM EPYC 7B12 experiment rotated scalar, explicit packed and
 automatic traversal seven times at twelve sizes from 31 to 65,539.
 All 2,268 timed batches per run checked their answers. Across six input
-types, packed counts at 1,027 values took 0.21–0.30× scalar time in the
-final run. For three exact totals the ratios at 129 values were
+types, explicit packed counts at 1,027 values took 0.225–0.300× scalar
+time in the final run. Automatic counts took 0.226–0.370× scalar time.
+For three exact totals the packed ratios at 129 values were
 1.13–1.50×, falling to 0.38–0.43× at 1,027. The thresholds preserve
 existing short-input choices. Other vector sizes remain unmeasured.
 
@@ -1029,6 +1031,38 @@ fell from 21.73 to 6.48 ms. Native controls measured 17.66 and 17.78 ms.
 The new loop used four-lane comparisons. The frozen scalar loop had the
 unfavorable placement reported above, so the speedup over that binary
 includes its placement cost. Six focused source checks passed at O0 and O3.
+
+### Pass 5. Cross-backend validation
+
+The [validation record](generic-execution-validation.json) covers 44 host
+clients and ten device clients against the library at `50cd58e`. Each
+client ran with source and precompiled imports at O0 and O3 on High-RAM
+Colab. Both environments used Mojo 1.3.0 (421b1046), and the Tesla T4
+used MAX 26.8.0.
+
+| Matrix | Executions | Expected rejections | Checks passed |
+|---|---:|---:|---:|
+| Linux x86-64 CPU | 72 | 104 | 176 |
+| T4 device environment | 32 | 8 | 40 |
+
+Host executions used a 1 MiB stack. Checks covered earlier read and
+projection guarantees, NaN comparisons, signed zero, unsigned values
+above `Int.max`, partial packs and unchanged error diagnostics. All 103
+tooling tests passed, including 19 module dependency checks.
+
+The existing device workspace also compacted `Float32`, `UInt64` and
+native `Int` buffers. Mojo rejected a native `Int` launch operand by
+value. The test now transports its original `UInt32` cutoff bits and
+binds them to the element type in the same rule on host and device.
+The buffer, predicate and workspace remain generic. The fixed-width
+operand represents the complete domain of this test's cutoffs.
+
+The first CPU transfer skipped fixture directory symlinks, so four
+ownership configurations could not import their support module. The
+full replacement transfer restored the tracked links. Only the clean
+rerun contributes to the table. The archives retain raw logs, executable
+hashes, packages and timing inputs. These focused checks leave the
+earlier release freeze unchanged.
 
 ## Verification and change control
 

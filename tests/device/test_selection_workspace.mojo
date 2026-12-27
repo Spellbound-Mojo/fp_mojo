@@ -17,8 +17,8 @@ def capped(cap: UInt32) -> Capped:
     return _matching(_Then(_Minimum(cap), _Greater(UInt32(7))))
 
 
-def qualify[dtype: DType](lower: Scalar[dtype]) -> Rule[dtype]:
-    return _matching(_AtLeast(lower))
+def qualify[dtype: DType, operand: DType = dtype](lower: Scalar[operand]) -> Rule[dtype]:
+    return _matching(_AtLeast(lower.cast[dtype]()))
 
 
 def reading[dtype: DType](i: Int) -> Scalar[dtype]:
@@ -26,7 +26,9 @@ def reading[dtype: DType](i: Int) -> Scalar[dtype]:
     return UInt32(i if i % 2 == 0 else 4294967295 - i).cast[dtype]()
 
 
-def reuse[op: Operation, dtype: DType](ctx: DeviceContext, capacity: Int) raises:
+def reuse[op: Operation, dtype: DType, operand: DType = dtype](
+    ctx: DeviceContext, capacity: Int
+) raises:
     comptime Work = Workspace[op, dtype]
     var work = Work.allocate(ctx, capacity)
     assert_equal(len(work.answer), 1)
@@ -65,7 +67,9 @@ def reuse[op: Operation, dtype: DType](ctx: DeviceContext, capacity: Int) raises
                     output[i] = expected
             comptime if op != .total:
                 work.output.enqueue_fill(Scalar[Work.Written](91))
-            work.enqueue[Scalar[dtype], Rule[dtype], qualify[dtype]](ctx, inputs, cutoff, n)
+            work.enqueue[Scalar[operand], Rule[dtype], qualify[dtype, operand]](
+                ctx, inputs, UInt32(bits).cast[operand](), n
+            )
             ctx.synchronize()
             with work.answer.map_to_host() as mapped:
                 var answer = TileTensor(mapped, row_major[1]())
@@ -172,6 +176,13 @@ def main() raises:
             reuse[.compact, types[i]](ctx, capacity)
             reuse[.total, types[i]](ctx, capacity)
             reuse[.scan, types[i]](ctx, capacity)
+    # Compaction requires a lane predicate, without an integer proof
+    # or widened value addition. Exercise the same workspace and guards.
+    reuse[.compact, .float32](ctx, 1025)
+    reuse[.compact, .uint64](ctx, 1025)
+    # Native Int cannot cross the kernel argument boundary by value.
+    # The original cutoff bits are fixed-width and lossless here.
+    reuse[.compact, .int, .uint32](ctx, 1025)
     # A 33-element scan uses 33 leaf rows and two parent rows.
     rejected(ctx, 33, 32, 33, 35, 33)
     rejected(ctx, 33, 33, 32, 35, 33)

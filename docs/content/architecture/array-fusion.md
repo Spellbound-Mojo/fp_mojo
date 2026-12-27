@@ -132,7 +132,7 @@ predicate has an exact number of **candidate** positions. Its number of
 | Sources and storage | `iteration._advance` owns remaining counts and the shortest-input rule. `fp._internal.native_collections` owns trivial Array eligibility and reads. |
 | Ordered traversal | Keep `iteration._terminal` responsible for pulling, forwarding, resumption and stopping. Keep `iteration.chaining` a forwarding layer. |
 | Indexed traversal | `iteration._sources` owns source capabilities, spans, inline arrays and native cursors. `_views` owns generic pointwise and positional composition; `_selection_views` binds typed rules to it. `_view_facts` shares conservative facts, `_profile` owns inspected storage, `_indexed_count` owns ordered searches, and `_view_terminals` owns indexed monoid folds. Counted loops share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
-| Host strategy selection | `iteration._cpu_selection` chooses a width per consumer. `iteration._masked` owns the scalar and packed loops. Both use the guarantees of the original source. |
+| Host strategy selection | `iteration._packs` determines legal loads, `iteration._pack_policy` estimates their cost and `iteration._cpu_selection` binds each query. `iteration._rank` counts matches and `iteration._masked` handles search, projection and ordered output. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
 | Device execution | Optional `_fp_gpu` bindings construct existing independent views; the shared reducer owns row transport and reduction launches. `_fp_gpu.selection` owns its workspace and prefix execution. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
 
@@ -951,7 +951,8 @@ keeps the original eights. Each becomes five in the output.
 
 | Choice | Supported values |
 |---|---|
-| Input element | Signed and unsigned 8-, 16- and 32-bit integers |
+| Predicate with identity projection | Native scalar lanes supported by the predicate and execution target |
+| Paired integer predicate and projection | Signed and unsigned 8-, 16- and 32-bit inputs |
 | Projected element | Native scalar lane types supported by the operation and execution target |
 | Exact sum and scan | Projected signed/unsigned 8-, 16- or 32-bit integers, widened to `Int64` before addition |
 | Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `_AtLeast`, `_Greater` |
@@ -961,7 +962,9 @@ Use `_matching(predicate^)` to keep the original values. It derives the
 identity projection from the predicate's input type. For example,
 `_matching(_Less(Int32(3)))` keeps each reading below three. The
 threshold benchmarks bind this rule in `masked_inputs.mojo`, so CPU and
-device code receive the same comparison and runtime bound.
+device code receive the same comparison and runtime bound. An input
+without integer facts can still use its own comparisons. For example,
+`_matching(_Greater(Float32(0)))` compares floating-point values directly.
 
 Use `_Then(_Minimum(Int32(7)), _BitAnd(Int32(5)))` to cap a reading
 before keeping the specified bits. For 12 the result is 5. Applying
@@ -1076,7 +1079,7 @@ host execution, the explicit CPU controls and the device workspace.
 | Any eligible indexed source | `_cpu(positions^)` chooses a traversal for each query after simplification. | The query retains the original owner. It borrows caller outputs. |
 | Any eligible indexed source | `_scalar(positions^)` reads one input per step. | The selection retains the original owner. |
 | A borrowed contiguous span | `_packed[8](positions^)` reads up to eight inputs per step. | The span keeps its borrow. The caller supplies scan and compaction outputs. |
-| A contiguous device buffer matching the rule's integer type | `Workspace[op, input_dtype, output_dtype].enqueue` launches the kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
+| A contiguous device buffer matching the rule's input type | `Workspace[op, input_dtype, output_dtype].enqueue` launches the kernels for a total, scan or compaction. | The workspace owns scratch and results. The caller controls input transfers and synchronization. |
 
 The private module `fp.iteration._selection_plan` decides what a query
 requires from its length, typed rule and current input guarantees.
@@ -1088,13 +1091,13 @@ reports the required output capacity and determines whether execution
 needs any input values. The plan holds no storage or execution strategy.
 
 On the CPU, `_Query` owns the positions and checks borrowed outputs
-against the plan. Its four traversal operations find a decisive input,
+against the plan. Its strategy can count matches, find a decisive input,
 reduce contributions, write prefixes and compact matches. The `_Batches`
 implementation binds either an indexed scalar read or a span load at
 compile time. Only the strategy and its temporary reduction view count
 physical packs.
 
-Both CPU and device traversals use `_contribution` in `fp.iteration._selection`
+Both CPU and device traversals use `_contribution` in `fp.iteration._exact_addition`
 to convert membership into unit weights or projected values into widened
 summands. A selected zero contributes one to a rank and zero to a sum.
 A new predicate or projection needs no new output kind.
@@ -1121,22 +1124,22 @@ its original borrow, and the profile lends its list only for the load.
 A reverse, gather or computed view uses independent scalar reads.
 Ordering and an exact length alone establish no physical layout.
 
-The first measured policy covers `Int32` inputs on hosts reporting
-eight native `Int32` lanes and four `Int64` lanes. Other element types
-and native widths stay scalar. A candidate width applies at 128 or
-more inputs if the final pack is complete, or 256 or more when the
-last pack is short. Smaller inputs use one lane. The
-[calibration](array-fusion-refactor.md#phase-11-selecting-a-cpu-traversal)
-compared both kinds of input.
+The native input lane count, capped at 16, gives the candidate width
+for contiguous storage. A projection also respects the native output
+width. The [cost policy](architecture-consolidation.md#pass-4-cost-policy)
+considers input length, partial packs, vector size and widening. The
+[first calibration](array-fusion-refactor.md#phase-11-selecting-a-cpu-traversal)
+measured eight-lane `Int32` packs.
 
 | Request | Candidate width | Reason |
 |---|---:|---|
-| Find, any, all | 8 | Search tests membership. Only find projects the first accepted value. |
-| Count | 8 | A rank contributes zero or one to an `Int64` sum without projecting. |
-| Total and stable compaction | 8 with a total projection, otherwise 1 | Mixed packs with partial projections need individual guarded calls. |
+| Find, any, all | Input width | Search tests membership. Only find projects the first accepted value. |
+| Count | Input width | A rank contributes zero or one without projecting. |
+| Total and stable compaction | Smaller of input and output widths for a total projection, otherwise 1 | Mixed packs with partial projections need individual guarded calls. |
 | Inclusive scan | 1 | The measured scalar carry loop was faster at both tested densities. |
 
-For example, take a 513-element contiguous selection whose projection
+For example, take a 513-element contiguous `Int32` selection on a host
+with 32-byte vectors. Its projection
 divides by a positive input. The count can use eight-lane comparisons.
 The total uses one lane so the division runs only for accepted inputs.
 No choice samples values to estimate
@@ -1163,12 +1166,12 @@ from the main loop. See the [timing comparison](array-fusion-refactor.md#timing-
 - The [contiguous queries](iteration.md#queries-on-a-borrowed-window)
   stop at the first pack that decides the answer. The rule can inspect
   later lanes within that pack.
-- The sum and match count fold complete packs with `_indexed_combine`
-  and add the tail, if any, with the same `SIMDSumMonoid`. They reduce
-  the lanes once at the end. A temporary
-  `_Weights` view borrows the positions, so even a move-only source can
-  supply the contributions. Counting uses the unit contributions
-  that also give selected items their ranks.
+- The exact sum folds complete packs with `_indexed_combine` and adds
+  the tail with the same `SIMDSumMonoid`. A temporary `_Weights` view
+  borrows the positions, so even a move-only source can supply the
+  contributions.
+- The match count accumulates unit contributions across complete packs,
+  reduces the lanes once and counts the remaining inputs individually.
   An accepted zero contributes one to the count and zero to the sum.
 - The scan doubles the distance between lanes at each step. Each lane
   reads the previous step's sums. Adding the preceding pack's total
@@ -1496,11 +1499,12 @@ a single key settles both equality and inequality counts. Otherwise
 each consumer keeps its original traversal, including SIMD on eligible
 spans. The count shortcut never runs a projection or renumbers positions.
 
-`_selection_count` binds that policy to the strategy's existing rank reduction.
-Both explicit batch widths and automatic CPU queries retain their previous
-indexed preference and fallback reads. A different strategy can choose linear
-execution even with eligible order evidence. `_indexed_count` also serves the
-GPU frequency client, without importing CPU strategies or query machinery.
+`_selection_count` binds that policy to the strategy's rank reduction.
+Direct frequency queries and the built-in strategies share
+[`_count_matches`](architecture-consolidation.md#pass-3-shared-membership-counts)
+for linear work. A different strategy can choose linear execution even
+with eligible order evidence. The GPU frequency client uses the same
+indexed searches and scalar fallback without importing the host query adapter.
 Ordered monoid folds remain independently reusable in `_view_terminals`.
 The [consolidation record](architecture-consolidation.md#phase-2-separate-counting-decisions-and-execution)
 describes the ownership and verification of these boundaries.

@@ -6,7 +6,7 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._properties import _IntFacts
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._selection import _AtLeast, _Greater, _LaneOp, _Rule, _Then, _matching
+from fp.iteration._selection import _AtLeast, _Equal, _Greater, _LaneOp, _Rule, _Then, _matching
 from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
 from fp.iteration._profile import _IntegerProfile
@@ -162,7 +162,29 @@ def membership[dtype: DType]() raises:
     assert_equal(_scalar(positions^).count(), 2)
 
 
+def comparison_edges() raises:
+    var nan = Float64(0) / Float64(0)
+    var floats = List[Float64](length=1027, fill=nan)
+    floats[5] = -0.0
+    floats[1026] = 0.0
+    var source = _SpanView(Span(floats))
+    assert_equal(_cpu(_select(source.copy(), _matching(_Equal(nan)))).count(), 0)
+    var zeros = _cpu(_select(source^, _matching(_Equal(Float64(0)))))
+    assert_equal(zeros.count(), 2)
+    var first = zeros.find().value()
+    assert_true(Float64(1) / first < 0)
+
+    var wide = List[UInt64](length=1027, fill=UInt64.max)
+    wide[0] = 0
+    wide[1026] = UInt64(Int.max)
+    var high = _matching(_Greater(UInt64(Int.max)))
+    var matches = _cpu(_select(_SpanView(Span(wide)), high^))
+    assert_equal(matches.count(), 1025)
+    assert_equal(matches.find(), Optional(UInt64.max))
+
+
 def main() raises:
+    comparison_edges()
     membership[.float32]()
     membership[.float64]()
     membership[.uint64]()
