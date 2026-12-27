@@ -28,6 +28,10 @@ struct Batch(Copyable):
         self._width = width
         self._batches = batches
 
+    def _check_items(self, length: Int) raises:
+        if length != self._width * self._batches:
+            raise Error("input length must match the entire batch")
+
     def axis[B: _DeviceBinding, //, kind: BatchAxis](
         self, var operand: TensorExpr[B],
     ) raises -> TensorExpr[_Lift[B, kind]]:

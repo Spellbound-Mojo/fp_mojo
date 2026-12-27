@@ -3,6 +3,10 @@
 from .arrays import CompactWorkspace, enqueue_compact, enqueue_into
 from ._expression import TensorExpr, tensor
 from .batching import Batch, BatchAxis
+from fp.algebra._parallel import _ParallelMonoid as ParallelMonoid
+from .algebra import (
+    enqueue_reduce, enqueue_prefix, enqueue_scan, reduction_scratch, prefix_scratch,
+)
 from _fp_gpu._value_codec import (
     _ValueCodec as ValueCodec, _ScalarWords as ScalarWords,
     _BooleanWords as BooleanWords, _ProductWords as ProductWords,

@@ -280,6 +280,9 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('fp_gpu.batching', graph['fp_gpu'])
         self.assertIn('_fp_gpu._batch', graph['fp_gpu.batching'])
         self.assertNotIn('_fp_gpu._scan', reachable(graph, 'fp_gpu.batching'))
+        self.assertIn('fp_gpu.algebra', graph['fp_gpu'])
+        for executor in ('_fp_gpu._scan', '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
+            self.assertIn(executor, graph['fp_gpu.algebra'])
         self.assertIn('_fp_gpu._rows', graph['_fp_gpu._materialize'])
         self.assertIn('_fp_gpu._value_codec', graph['_fp_gpu._materialize'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])

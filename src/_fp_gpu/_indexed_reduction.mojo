@@ -14,6 +14,14 @@ from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 
 
 comptime _ReductionSchedule = WarpPlan[WARP_SIZE, _MaxPositions, False]
+
+
+def _reduction_schedule(n: Int) raises -> _ReductionSchedule:
+    if n <= 0 or n > _MaxPositions:
+        raise Error("device reduction requires a nonempty input within capacity")
+    return _ReductionSchedule(n)
+
+
 def _reduce_groups[C: _ReductionCodec, B: _DeviceBinding](
     args: B.DeviceArgs, scratch: _Rows[C.Word], answer: _Rows[C.Word],
     count: Int32, source: Int32, target: Int32,
@@ -72,10 +80,8 @@ def _enqueue_reduction[C: _ReductionCodec, B: _DeviceBinding](
 ) raises:
     """Validate and queue a nonempty source whose parallel domain is admitted."""
     _check_parallel[C.Execution]()
-    if n <= 0 or n > _MaxPositions:
-        raise Error("device reduction requires a nonempty input within capacity")
+    var plan = _reduction_schedule(n)
     B.validate(args, n)
-    var plan = _ReductionSchedule(n)
     if not _row_storage_fits[C.Size](plan.rows, len(scratch), len(answer)):
         raise Error("device reduction needs more scratch or answer storage")
     _enqueue_reduction_levels[C, B](ctx, args, scratch, answer, plan)

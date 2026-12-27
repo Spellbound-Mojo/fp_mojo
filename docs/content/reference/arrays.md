@@ -89,4 +89,35 @@ exact source lengths before pairing, even for empty sequences. Broadcast
 reads use the existing repetition views without allocating tiled copies.
 See `tests/device/test_vmap.mojo` for a composed loop example.
 
+## Parallel algebra and ordered scans
+
+Import the following operations from `fp_gpu`. The inputs are tensor
+expressions. All buffers are caller-owned. Keep written regions distinct from
+each other and from the inputs through completion. For reductions and prefixes,
+define a `ParallelMonoid` with `comptime Algebra` equal to an existing
+`fp.algebra.Monoid`. This is an explicit promise of pure, non-raising
+identity and combination operations that permit every adjacent regrouping
+within the admitted domain, including intermediate results. The runtime
+does not prove associativity or numeric bounds. Choose a lossless codec
+`C` for exactly the algebra's value type.
+
+| Call | Storage in words of type `C.Word` |
+|---|---|
+| `enqueue_reduce[P, C](ctx, source, scratch, answer)` | A nonempty input of at most 2³⁰ positions. Reserve `reduction_scratch[C](len(source))` scratch words and `C.Size` answer words. |
+| `enqueue_prefix[P, C, reverse, exclusive](ctx, source, batch, scratch, answer, output)` | Reserve `prefix_scratch[C](batch)` scratch words, `C.Size` answer words per sequence and `C.Size` output words per position. |
+
+Prefixes are inclusive and forward by default. The full reduction is always
+returned for each sequence, including the identity for width zero. These
+parallel operations require a 32-lane warp and a supported shuffle word.
+
+Use `enqueue_scan[C, Y, step, reverse](ctx, source, seeds, batch, final, output)`
+for an ordered recurrence. Each sequence starts with one seed. The non-raising
+thin step consumes a carry and an input and returns a new carry and an emitted
+value. Independent sequences may execute concurrently. The carry can depend
+on every earlier step in traversal order. Reverse scans preserve input
+positions. Supply dense rank-one tensors with dynamic row-major layouts,
+reserving `C.Size` words per final carry and `Y.Size` words per emission.
+Empty sequences return their seeds. See `tests/device/test_public_algebra.mojo`
+for a complete example using pair carries.
+
 <!-- api: arrays -->

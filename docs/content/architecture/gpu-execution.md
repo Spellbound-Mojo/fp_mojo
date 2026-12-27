@@ -132,3 +132,23 @@ binding types explicitly. All 24 public expression and rejection checks from
 the preceding pass completed successfully, including package imports.
 
 Both optimization levels passed for the three source clients on the T4.
+
+### 5. Public reductions, prefixes and ordered scan
+
+The optional package exposes the existing algebra witness as
+`ParallelMonoid`. A policy grants regrouping rights. An independent codec
+describes the row layout. Scratch queries share checked schedules with
+the executors. `enqueue_reduce`, `enqueue_prefix` and `enqueue_scan`
+accept the lazy tensor expressions directly. A prefix requires an associative
+policy. An ordered scan requires only a pure non-raising step and separate
+carry and emission encodings. See the [storage requirements](../reference/arrays.md#parallel-algebra-and-ordered-scans).
+
+The public client checks totals, per-position output and final pair carries,
+including zero width, reverse exclusive prefixes and mismatched domains.
+All 12 checks for the preceding batching pass passed. The initial alias
+rejection harness omitted the experiment include directory. The corrected
+run uses the same fixture, diagnostic and compiler settings.
+
+Sixteen first-run cases passed. The corrected alias checks and two additional
+codec rejection clients passed all 12 cases, covering source and package at
+O0 and O3 on the T4.
