@@ -128,3 +128,20 @@ device-length view lives in `experiments/max-graph/compact.mojo`, which now
 owns it. Retain the launch pair and scoped borrow for native encoding.
 A stored expression owns its captures, whereas one-shot submission may only
 borrow them. Copying a user capture to unify the two would be observable.
+
+### 7. Ordinary operations inside kernels
+
+The shared host and direct kernel example now computes 32 outputs for
+each integer from −32 to 32. The additional lanes cover pipeline stages,
+tuple adaptation, split and merge, mapping over identity, optional and
+result values, optional flat mapping, `fori_loop`, `while_loop`, and finite
+range iterators. The iterator cases include captured lambdas, filtering,
+folding, a shorter zip input and `scan_left` consumed by `sum`. The host
+oracle uses simple arithmetic and loops. Each build checks 2,080 values.
+
+`tests/device/test_native_elementwise.mojo` is a smaller integration example.
+MAX owns the two strided views and traversal. A public `flow` computes the
+value at each position for both Int16 and Float32. The host checks every
+written value and all skipped positions. Neither client imports GPU adapters.
+The evidence is limited to the tested specializations and their native
+non-raising callbacks.

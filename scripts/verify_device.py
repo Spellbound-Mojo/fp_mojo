@@ -11,7 +11,8 @@ from fp_tools.runs import RunContext
 from fp_tools.runtime import ROOT, accepted, positive_int, sha, write_json
 
 
-DIRECT = ('docs/examples/device/run.mojo', 'tests/device/test_flat_matching.mojo')
+DIRECT = ('docs/examples/device/run.mojo', 'tests/device/test_flat_matching.mojo',
+          'tests/device/test_native_elementwise.mojo')
 HOST = ('docs/examples/device/host.mojo', 'tests/device/test_row_storage.mojo',
         'tests/device/test_value_codec.mojo')
 
