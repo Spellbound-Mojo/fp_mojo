@@ -7,7 +7,7 @@ from std.testing import assert_equal, assert_true
 from std.memory import ImmPointer
 from fp.algebra import BoolAllMonoid, SIMDSumMonoid
 from fp.algebra._parallel import _ParallelMonoid
-from _fp_gpu._reduction import _ReductionCodec, _ScalarCodec, _ProductCodec, _ordered_reduce
+from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ordered_reduce
 from _fp_gpu._binding import _DeviceBinding, _MappedBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._views import _Pointwise, _Stride
@@ -17,18 +17,7 @@ struct AllExecution(_ParallelMonoid):
     comptime Algebra = BoolAllMonoid
 
 
-struct AllCodec(_ReductionCodec):
-    comptime Execution = AllExecution
-    comptime Word = DType.uint32
-    comptime Size = 1
-
-    @staticmethod
-    def encode(var value: Bool) -> Self.Words:
-        return [UInt32(value)]
-
-    @staticmethod
-    def decode(words: Self.Words) -> Bool:
-        return Bool(words[0])
+comptime AllCodec = _BooleanCodec[AllExecution, .uint32]
 
 
 comptime Layout = row_major[5]()

@@ -425,6 +425,49 @@
         "experiments/iterator-fusion/consumers_gpu.mojo"
       ],
       "gpu_package_sha256": "355c3171a659dd7bc3ed4c9583bdee8fffa16cda8dbe556d718b06e6067b091f"
+    },
+    "p9cpu": {
+      "archive": ".cache/gpu-plan-16f4ca6/p9cpu-record.tgz",
+      "sha256": "166d41b1e94ce9cc435a1def217b7725aed25931ec20db2f6221a413d93e5851",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 24,
+      "executions": 16,
+      "expected_rejections": 8,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/runtime/test_iteration_segments.mojo",
+        "tests/runtime/test_iteration_selection.mojo",
+        "tests/runtime/test_parallel_contract.mojo",
+        "tests/ownership/test_iteration_segments_owned.mojo",
+        "tests/compile_fail/parallel_requires_witness.mojo",
+        "tests/compile_fail/parallel_raising.mojo"
+      ]
+    },
+    "p9device": {
+      "archive": ".cache/gpu-plan-16f4ca6/p9device-record.tgz",
+      "sha256": "7994449c7564007ac3ff55b65a201bd11f38c290bbc9cdeee3e0be2cd75c1644",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+      "gpu": "Tesla T4",
+      "memory_bytes": 54750392320,
+      "checks": 32,
+      "executions": 28,
+      "expected_rejections": 4,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "experiments/max-graph/compact.mojo",
+        "experiments/iterator-fusion/segment_prefixes.mojo",
+        "experiments/iterator-fusion/segments_gpu.mojo",
+        "experiments/iterator-fusion/consumers_gpu.mojo",
+        "tests/device/test_ordered_reduction.mojo",
+        "tests/device/test_selection_workspace.mojo",
+        "tests/device/test_prefix.mojo",
+        "tests/device/rejections/reduction_word_mismatch.mojo"
+      ],
+      "gpu_package_sha256": "80992a03bf579a2775e2b763e9d225876324810a30cb92016c39c578cde24729"
     }
   },
   "graph": {
@@ -626,5 +669,29 @@
       2,
       2
     ]
+  },
+  "compaction_trace": {
+    "archive": ".cache/gpu-plan-16f4ca6/packed.sqlite",
+    "sha256": "34306ad72dac96dc3cfccd1057f1e209e07684891debae767d07f3cd85851f80",
+    "source": "experiments/max-graph/compact.mojo",
+    "optimization": 3,
+    "lengths": [
+      1,
+      31,
+      32,
+      33,
+      129,
+      1025
+    ],
+    "patterns": [
+      "none",
+      "all",
+      "alternating",
+      "periodic"
+    ],
+    "pairs": 24,
+    "copies_between": 0,
+    "synchronizations_between": 0,
+    "stream": 13
   }
 }

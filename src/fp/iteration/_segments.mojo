@@ -39,6 +39,36 @@ struct _AdjacentView[V: _IndexedView, U: Movable & Deinitable,
         return Self.project(left, self.source._read(index + 1))
 
 
+@inline(.always)
+def _starts_run[K: Equatable & Movable & Deinitable, S: Semigroup, V: _IndexedView](
+    source: V, index: Int, current: _Entry[K, S],
+) -> Bool:
+    comptime assert V.Element == _Entry[K, S]
+    if index == 0:
+        return True
+    var previous = rebind_var[_Entry[K, S]](source._read(index - 1))
+    return not _same_run[K, S](previous, current)
+
+
+@fieldwise_init
+struct _Flagged[V: _IndexedView, K: Equatable & Movable & Deinitable, S: Semigroup](_IndexedView):
+    """Expose the same consecutive-key boundary to an independent prefix."""
+    comptime Element = Tuple[Bool, Self.S.Value]
+    var source: Self.V
+
+    def __len__(self) -> Int:
+        return len(self.source)
+
+    def _read(self, index: Int) -> Self.Element:
+        comptime Item = _Entry[Self.K, Self.S]
+        comptime assert Self.V.Element == Item
+        var current = rebind_var[Item](self.source._read(index))
+        var head = _starts_run[Self.K, Self.S](self.source, index, current)
+        var (key, value) = current^
+        _ = key^
+        return (head, value^)
+
+
 @fieldwise_init
 struct _RunHeads[K: Equatable & Movable & Deinitable, S: Semigroup, V: _IndexedView](_IndexedView):
     """One candidate per position. Only the head owns the reduction of a run."""
@@ -53,10 +83,8 @@ struct _RunHeads[K: Equatable & Movable & Deinitable, S: Semigroup, V: _IndexedV
     def _read(self, index: Int) -> Self.Element:
         comptime assert Self.V.Element == Self.Item
         var current = rebind_var[Self.Item](self.source._read(index))
-        if index > 0:
-            var previous = rebind_var[Self.Item](self.source._read(index - 1))
-            if _same_run[Self.K, Self.S](previous, current):
-                return None
+        if not _starts_run[Self.K, Self.S](self.source, index, current):
+            return None
         # A device thread has a bounded domain and no shared cursor. Stop at
         # the same transition as the ordered driver, discarding its lookahead.
         for i in range(index + 1, len(self.source)):

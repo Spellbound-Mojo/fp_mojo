@@ -5,11 +5,12 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from algebra_support.alignment import I4Source, i4_done
 from fp.algebra import IntSumMonoid, StringMonoid
+from fp.algebra._segmented import _Segmented
 from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration._sources import _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration.runs import _reduce_runs
-from fp.iteration._segments import _AdjacentView, _RunHeads, _adjacent
+from fp.iteration._segments import _AdjacentView, _Flagged, _RunHeads, _adjacent
 from fp.iteration._views import _MapView
 from fp.iteration._terminal import _drive
 
@@ -46,6 +47,17 @@ def check(items: List[Int]) raises:
     assert_equal(collect_list(view^._cursor()), edges)
     var keys = _SpanView(Span(items))
     var units = _MapView[type_of(keys), Tuple[Int, Int], counted](keys^)
+    var flags = _Flagged[type_of(units), Int, IntSumMonoid](units.copy())
+    comptime Counts = _Segmented[IntSumMonoid]
+    var summary = Counts.empty()
+    assert_equal(summary, (False, 0))
+    var streak = 0
+    for j in range(n):
+        var head = j == 0 or items[j] != items[j - 1]
+        streak = 1 if head else streak + 1
+        assert_equal(flags[j], (head, 1))
+        summary = Counts.combine(summary^, flags[j])
+        assert_equal(summary, (True, streak))
     var heads = _RunHeads[Int, IntSumMonoid, type_of(units)](units^)
     assert_equal(collect_list(heads^._cursor()), sparse)
     assert_equal(collect_list(run_lengths(items.copy())), groups)

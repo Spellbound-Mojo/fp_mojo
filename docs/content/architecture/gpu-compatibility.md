@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 8 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 9 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -569,6 +569,43 @@ and segments crossing warp and block boundaries. Verify stable order, first
 ties, no evaluation of rejected partial projections, untouched suffixes and
 validation before writes. Feed the length to a second device operation
 without reading it back to the host.
+
+**Boundaries.** The first position starts a run. Every later position
+compares its key with the immediately preceding key using `_same_run`.
+Both the sparse `_RunHeads` reader and the new `_Flagged` reader delegate
+to `_starts_run`. The segmented monoid summarizes an interval by a Boolean
+and the aggregate since its most recent head. If the right interval
+contains a head, its aggregate wins. Otherwise the two payloads combine
+in input order. This rule works across any number of group boundaries.
+The parallel witness requires the underlying operation to admit every
+ordered partial aggregate. The pair codec can now carry that algebra
+without changing the scheduler. Its Boolean leaf uses the other field's
+word type.
+
+**Stable compaction.** A match at input `i` writes slot `count[0..i] - 1`
+with an inclusive count. Only a match can invoke the partial projection.
+A reduction that needs only the masked sum reads the original source
+directly. A downstream `_ValidPrefix` binding consumes the compacted
+storage and the count on the producing stream. It returns an absent
+value beyond the count without reading that slot. The producer must
+establish that count and storage belong together, retain the owners
+and keep both unchanged until completion. The binding checks descriptor
+capacity. It cannot validate an arbitrary external device count on the
+host without waiting.
+
+The native client `experiments/max-graph/compact.mojo` uses the Graph
+example's guarded division. It covers rejected zero divisors, no matches,
+all matches, alternating and periodic runs. A [CUDA trace](gpu-compatibility-validation.json)
+records 24 consecutive scatter and consumer pairs on one stream, with
+no intervening copy or synchronization. This is a fixed-capacity device
+protocol. It makes no claim about dynamic Graph result shapes.
+
+**Result.** Against `de5a774`, 24 host checks, 32 T4 checks and 104
+tooling tests passed. `segment_prefixes.mojo` checks the position and
+value of the first minimum at every prefix, including repeated keys,
+a 4,097-element run and batches of up to 1,048,576 items. The sparse
+head experiment, ownership tests, workspace guards, mismatched words
+and both routes for masked results also passed.
 
 ### Phase 10. Measure fusion across operations
 
