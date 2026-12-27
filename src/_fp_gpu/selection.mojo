@@ -15,9 +15,8 @@ from fp.iteration._exact_addition import _contribution
 from fp.iteration._selection_plan import _SelectionOutput as Operation, _SelectionPlan
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._reduction import _ScalarCodec
-from ._binding import _DeviceBinding, _TensorBinding, _LaunchPair, _LaunchRef, _require_extent
+from ._binding import _DeviceBinding, _TensorBinding, _MappedBinding, _require_extent
 from ._indexed_reduction import _ReductionSchedule, _enqueue_reduction_levels, _reduction_storage_fits
-from fp.iteration._views import _Pointwise
 from fp.algebra._parallel import _ParallelMonoid
 from fp.algebra.monoids import SIMDSumMonoid
 
@@ -45,29 +44,6 @@ def _selected_contribution[T: Movable & Deinitable, R: _SelectionRule](
     comptime assert T == Scalar[R.Input]
     var value = rebind_var[Scalar[R.Input]](item^)
     return _contribution[False](rule, value, rule.matches(value))
-
-
-struct _ContributionBinding[
-    B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
-    R: _SelectionRule, bind_rule: def(A) thin -> R, source_origin: ImmOrigin, rule_origin: ImmOrigin,
-](_DeviceBinding):
-    comptime Args = _LaunchPair[
-        _LaunchRef[Self.B.Args, Self.source_origin], _LaunchRef[Self.A, Self.rule_origin]
-    ]
-    # Keep the existing callback's native A signature. MAX checks recursive
-    # field encoding at enqueue; no host descriptor is reinterpreted here.
-    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
-    comptime View = _Pointwise[
-        Self.B.View, Int64, Self.R, _selected_contribution[Self.B.View.Element, Self.R]
-    ]
-
-    @staticmethod
-    def validate(args: Self.Args, n: Int) raises:
-        Self.B.validate(args.first.value[], n)
-
-    @staticmethod
-    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
-        return Self.View(Self.B.bind(args.first, n), Self.bind_rule(args.second))
 
 
 def _zero_prefix(output: _Buffer[.int64], count: Int32):
@@ -253,12 +229,11 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
             return
 
         comptime if Self.op == .total:
-            comptime Contribution = _ContributionBinding[
-                B, A, R, bind, origin_of(inputs), origin_of(args)
+            comptime Contribution = _MappedBinding[
+                B, A, R, Int64, bind, _selected_contribution[B.View.Element, R],
+                origin_of(inputs), origin_of(args),
             ]
-            var operands = _LaunchPair(
-                _LaunchRef(ImmPointer(to=inputs)), _LaunchRef(ImmPointer(to=args))
-            )
+            var operands = Contribution.operands(ImmPointer(to=inputs), ImmPointer(to=args))
             comptime assert Self.Schedule == _ReductionSchedule
             _enqueue_reduction_levels[_SumCodec, Contribution](
                 ctx, operands, self.scratch, self.answer, rebind[_ReductionSchedule](layout)

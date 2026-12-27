@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 2 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 3 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -237,6 +237,40 @@ operation with different arguments and reject invalid extents, unsupported
 layouts and unsafe captures. Check the existing distinction between a
 native `Int` buffer and a by-value launch operand. Require a lossless
 encoding over the entire admitted domain or decline that operand.
+
+#### Contract for the first Graph client
+
+Use one dense, rank-one input tensor and an equally sized output on the same
+accelerator. Allow signed integer element widths supported by both the rule
+and the MAX graph. The operation uses a positive divisor only on selected
+positions. Its scalar numerator must fit the element type. The result has
+the same dtype and extent as the input. Set rejected positions to zero.
+MAX supplies distinct output storage and its execution context. The native
+caller supplies disjoint buffers, validated lengths and the same lifetime
+guarantees. This contract permits a graph addition before the operation and
+a graph sum afterwards without any data-dependent shape.
+
+Check equal extents and dtype at the adapter, and validate the active
+domain before launch. Refuse unsupported ranks and incompatible operands.
+Use a host-side empty guard where supported. Respect each native tensor's
+layout and origin. The launch borrows last through encoding. The owners
+of the referenced device allocations remain live through execution.
+
+**Result.** `_MappedBinding` replaces the reduction-specific capture
+adapter. It borrows source and argument descriptors during encoding,
+delegates source validation, and builds `_Pointwise` from the encoded
+source and a pure capture. It has no dependency on a lane operation,
+selection or reduction. The native callback keeps its declared argument
+type, including the existing cases with a distinct device representation.
+
+The bound-source client now varies both the tensor contents and the
+captured cap, then consumes the same view through reduction and compaction.
+It rejects a short source even when a predicate proves all positions
+absent. Compile-failure clients reject a rank-two input and a host-only
+owner. The first probe exposed a conditional output type and imprecise
+diagnostic markers in the new fixtures. After correcting those fixtures,
+all 12 host checks, 32 T4 checks and 104 tooling tests passed. The
+[validation record](gpu-compatibility-validation.json) lists the clients.
 
 ### Phase 4. Run one pointwise computation through MAX Graph
 

@@ -5,6 +5,7 @@ from std.builtin.rebind import downcast
 from std.memory import ImmPointer, MutOpaquePointer
 from layout import ImmTileTensor, TensorLayout
 from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Pointwise
 
 
 comptime _DeviceValue[T: AnyType] = (
@@ -84,6 +85,43 @@ trait _DeviceBinding:
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         ...
+
+
+struct _MappedBinding[
+    B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
+    S: Movable & Deinitable, T: Movable & Deinitable,
+    capture: def(A) thin -> S, apply: def(S, var B.View.Element) thin -> T,
+    source_origin: ImmOrigin, argument_origin: ImmOrigin,
+](_DeviceBinding):
+    """Bind one pure operation over a source, keeping both launch borrows scoped.
+
+    The source owns extent and layout checks. The capture must be valid for
+    every admitted operand without reading the source or changing its domain.
+    Like _Pointwise, apply must be defined at every active position.
+    """
+    comptime Args = _LaunchPair[
+        _LaunchRef[Self.B.Args, Self.source_origin], _LaunchRef[Self.A, Self.argument_origin]
+    ]
+    # The shared host/device callback expects A. MAX verifies recursive
+    # encoding at enqueue, including native descriptors with a distinct
+    # device_type. Only the source consumes the encoded device view type.
+    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
+    comptime View = _Pointwise[Self.B.View, Self.T, Self.S, Self.apply]
+
+    @staticmethod
+    def operands(
+        source: ImmPointer[Self.B.Args, Self.source_origin],
+        argument: ImmPointer[Self.A, Self.argument_origin],
+    ) -> Self.Args:
+        return Self.Args(_LaunchRef(source), _LaunchRef(argument))
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        Self.B.validate(args.first.value[], n)
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        return Self.View(Self.B.bind(args.first, n), Self.capture(args.second))
 
 
 def _require_extent(n: Int, capacity: Int) raises:

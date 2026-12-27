@@ -3,12 +3,14 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceBuffer, DeviceContext
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
-from std.memory import ArcPointer, MutOpaquePointer
+from std.memory import ArcPointer, ImmPointer, MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from fp.iteration._views import _Stride, _MapView, _Reindexed, _gather_view
 from fp.iteration._selection import _Greater, _Keep, _Rule, _matching
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from _fp_gpu._binding import _DeviceBinding
+from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
+from fp.iteration._lanes import _Minimum
+from fp.iteration._lane_views import _AtWidth, _lane_one
 from _fp_gpu.selection import Workspace
 
 
@@ -239,10 +241,61 @@ def callback_operands[op: Operation, owned_native: Bool](ctx: DeviceContext) rai
             assert_equal(result[0], Int64(33 * unit if cutoff == 6 else 0))
 
 
+comptime Capped = _AtWidth[_Minimum[.int32], 1]
+
+
+def cap(limit: Int32) -> Capped:
+    return Capped(_Minimum(limit))
+
+
+def captured_tensor(ctx: DeviceContext) raises:
+    # A mapped source feeds both an ordered reduction and stable compaction.
+    # Reuse the launch shape and vary both the bound value and the tensor.
+    comptime n = 33
+    var work = Workspace[.total, .int32].allocate(ctx, n + 1)
+    var compact = Workspace[.compact, .int32].allocate(ctx, n)
+    var input = ctx.enqueue_create_buffer[.int32](n)
+    var layout = row_major(n)
+    var values = TileTensor(input, layout).as_imm()
+    comptime Tensor = _TensorBinding[.int32, type_of(layout), type_of(values).origin]
+    for value in [7, 3]:
+        input.enqueue_fill(Int32(value))
+        for cap_value in [5, 2, 9]:
+            var limit = Int32(cap_value)
+            comptime Source = _MappedBinding[
+                Tensor, Int32, Capped, Int32, cap, _lane_one[Int32, _Minimum[.int32]],
+                origin_of(values), origin_of(limit),
+            ]
+            var args = Source.operands(ImmPointer(to=values), ImmPointer(to=limit))
+            work._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(0), n)
+            compact._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(4), n)
+            ctx.synchronize()
+            var expected = min(cap_value, value)
+            with work.answer.map_to_host() as host:
+                assert_equal(TileTensor(host, row_major[1]())[0], Int64(n * expected))
+            with compact.answer.map_to_host() as host:
+                assert_equal(TileTensor(host, row_major[1]())[0], Int64(n if expected > 4 else 0))
+            if expected > 4:
+                with rebind[DeviceBuffer[DType.int32]](compact.output).map_to_host() as host:
+                    var output = TileTensor(host, row_major(n))
+                    for i in range(n):
+                        assert_equal(output[i], Int32(expected))
+
+            # Capacity suffices but the underlying source is too short.
+            # Validation must still precede the known-empty shortcut.
+            var failed = False
+            try:
+                work._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32.max, n + 1)
+            except:
+                failed = True
+            assert_true(failed)
+
+
 def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
         raise Error("bound source tests require a GPU")
+    captured_tensor(ctx)
     reuse[.total](ctx)
     reuse[.scan](ctx)
     reuse[.compact](ctx)

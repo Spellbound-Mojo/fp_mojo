@@ -256,6 +256,10 @@ class ModuleLayerTests(unittest.TestCase):
         # solely because names from the two packages never meet.
         self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
         self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
+        self.assertIn('fp.iteration._views', graph['_fp_gpu._binding'])
+        self.assertNotIn('fp.iteration._views', graph['_fp_gpu.selection'])
+        self.assertFalse(reachable(graph, '_fp_gpu._binding') & {
+            'fp.iteration._lanes', 'fp.iteration._lane_views'})
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)
