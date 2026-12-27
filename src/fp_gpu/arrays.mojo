@@ -7,7 +7,7 @@ from std.builtin.device_passable import DevicePassable
 from std.memory import ImmPointer
 from fp.callables.protocols import Unary
 from fp.iteration._selection import _guarded, _Guarded
-from _fp_gpu._binding import _TensorBinding, _BoundUnary
+from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu.selection import Workspace
 
@@ -32,6 +32,14 @@ struct CompactWorkspace[dtype: DType, result: DType = dtype](Movable):
     def count(ref self) -> ref[self] DeviceBuffer[.int64]:
         """Borrow the device count buffer. The length occupies position zero."""
         return self._storage.answer
+
+    def _enqueue[
+        B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
+        P: Unary & Copyable, F: Unary & Copyable, build: def(A) thin -> Tuple[P, F],
+    ](mut self, ctx: DeviceContext, source: B.Args, args: A, length: Int) raises:
+        self._storage._enqueue_bound[B, A, _Guarded[P, F], _rule[A, P, F, build]](
+            ctx, source, args, length,
+        )
 
 
 def enqueue_into[
@@ -85,6 +93,4 @@ def enqueue_compact[
     live until queued work completes, including after partial submission.
     """
     comptime B = _TensorBinding[dtype, L, o, E]
-    workspace._storage._enqueue_bound[B, A, _Guarded[P, F], _rule[A, P, F, build]](
-        ctx, source, args, Int(source.dim[0]()),
-    )
+    workspace._enqueue[B, A, P, F, build](ctx, source, args, Int(source.dim[0]()))

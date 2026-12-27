@@ -5,8 +5,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import indexed
 from fp.functions import as_binary
-from fp_gpu._expression import tensor
-from fp_gpu import CompactWorkspace
+from fp_gpu import CompactWorkspace, tensor
 from test_public_arrays import Above, Transform, guarded, shift
 
 

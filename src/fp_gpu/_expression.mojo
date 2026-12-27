@@ -8,11 +8,11 @@ from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
 from fp.iteration._views import _window, _apply_independent
 from fp.iteration._evaluation import _Evaluation
-from fp.iteration._selection import _Guarded
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands
-from _fp_gpu._batch import _Axis, _OnAxis, _ZipBinding
+from _fp_gpu._batch import _Axis, _OnAxis, _ProductBinding, _ZipBinding
+from _fp_gpu._value_codec import _ValueCodec
 from _fp_gpu._materialize import _enqueue_into
-from .arrays import CompactWorkspace, _rule
+from .arrays import CompactWorkspace
 
 
 comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
@@ -71,6 +71,21 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
         var n = min(self._size, len(other))
         return TensorExpr[Z](Z.Args(self._args^, other^._take()), n)
 
+    def pair[R: _DeviceBinding](
+        deinit self, var other: TensorExpr[R],
+    ) -> TensorExpr[_ProductBinding[Self.B, R]]:
+        """Construct a native product. Nested pairs accept nested split stages."""
+        from fp.iteration._views import _pair_fields
+        return self^.zip_with[
+            Tuple[Self.Element, R.View.Element], _pair_fields[Self.Element, R.View.Element]
+        ](other^)
+
+    def enqueue_rows[C: _ValueCodec, L: TensorLayout, E: TensorEngine](
+        self, ctx: DeviceContext, output: MutTileTensor[C.Word, L, _, Engine=E],
+    ) raises:
+        """Write structured values in the field order of the selected encoding."""
+        _enqueue_into[Self.B, C=C](ctx, self._args, output, self._size)
+
     def enqueue_into[dtype: DType, L: TensorLayout, E: TensorEngine](
         self, ctx: DeviceContext, output: MutTileTensor[dtype, L, _, Engine=E],
     ) raises:
@@ -110,9 +125,7 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
         build: def(A) thin -> Tuple[P, F], dtype: DType, result: DType,
     ](self, ctx: DeviceContext, args: A, mut work: CompactWorkspace[dtype, result]) raises:
         """Submit a stable selection. Only matching values reach the projection."""
-        work._storage._enqueue_bound[Self.B, A, _Guarded[P, F], _rule[A, P, F, build]](
-            ctx, self._args, args, self._size,
-        )
+        work._enqueue[Self.B, A, P, F, build](ctx, self._args, args, self._size)
 
 
 def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](

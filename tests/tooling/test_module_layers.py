@@ -276,6 +276,9 @@ class ModuleLayerTests(unittest.TestCase):
         forbidden = {'fp.iteration.' + name for name in (
             '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
         self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
+        self.assertIn('fp_gpu._expression', graph['fp_gpu'])
+        self.assertIn('_fp_gpu._rows', graph['_fp_gpu._materialize'])
+        self.assertIn('_fp_gpu._value_codec', graph['_fp_gpu._materialize'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])
         self.assertIn('_fp_gpu.selection', graph['fp_gpu.arrays'])
         self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])

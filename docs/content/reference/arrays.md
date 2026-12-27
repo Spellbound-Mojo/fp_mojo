@@ -39,4 +39,32 @@ failure. After synchronizing, read element zero of `work.count()` for the
 valid prefix length of `work.output()`. The rest of the buffer can contain
 results from a previous submission.
 
+## Lazy tensor expressions
+
+Import `tensor` from `fp_gpu` and pass an immutable rank-one MAX tensor.
+The returned `TensorExpr` retains tensor descriptors and explicit operands.
+Transformations consume their inputs. Submission borrows the expression,
+so it can feed multiple consumers. Keep every referenced buffer stable and
+disjoint from the outputs until completion.
+
+| Expression | Meaning |
+|---|---|
+| `tensor(x).slice(start, stop, step)` | Take a checked half-open interval with a positive stride. Bounds and stride must fit signed 32-bit launch indices. |
+| `x^.map[A, F, build](args)` | Construct a total non-raising unary stage from device operands. A map may change the element type. |
+| `x^.zip_with[T, combine](y^)` | Apply a pure thin binary function at corresponding positions through the shorter length. |
+| `x^.pair(y^)` | Build a native pair. Nest pairs and use `fp.functions.split` to transform their fields independently. |
+| `x.enqueue_into(ctx, dst)` | Write scalar results to a disjoint rank-one tensor. |
+| `x.enqueue_rows[Encoding](ctx, dst)` | Write one complete encoded row per position. Reserve at least `len(x) * Encoding.Size` words. |
+| `x.enqueue_compact[A, P, F, build](ctx, args, work)` | Apply guarded stable compaction directly to the expression using the same workspace rules as the native call. |
+| `x^.prepare[uses, expensive](ctx, temp)` | Retain the expression for cheap or single-use work. For expensive repeated work, queue a write and return a view over the initialized prefix of `temp`. |
+
+Use `ScalarWords`, `BooleanWords`, `ProductWords`, `OptionalWords` and
+`ResultWords` for native scalar storage and recursively structured values.
+All fields of a row share one word type. Integer leaves can widen losslessly
+with the same signedness. Tagged encodings transport only active values.
+Custom `ValueCodec` implementations must preserve values losslessly and may
+never transport local references or transfer ownership between lanes.
+The public clients in `tests/device/test_expressions.mojo`,
+`test_evaluation.mojo` and `test_tree_map.mojo` show complete submissions.
+
 <!-- api: arrays -->

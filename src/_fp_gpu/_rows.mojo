@@ -1,6 +1,7 @@
 """Native row storage and checked word extents shared by device executors."""
 
-from layout import MutTileTensor, row_major
+from layout import MutTileTensor, TensorLayout, row_major
+from layout.tensor_engine import TensorEngine
 from std.collections import Array
 from fp.iteration._warp_plan import _MaxPositions
 
@@ -55,9 +56,10 @@ def _read_row[dtype: DType, width: Int](
 
 
 @inline(.always)
-def _write_row[dtype: DType, width: Int](
-    words: Array[Scalar[dtype], width], storage: _Rows[dtype], row: Int,
+def _write_row[dtype: DType, width: Int, L: TensorLayout, E: TensorEngine](
+    words: Array[Scalar[dtype], width],
+    storage: MutTileTensor[dtype, L, _, Engine=E], row: Int, step: Int = 1,
 ):
     comptime assert storage.flat_rank == 1
     comptime for k in range(width):
-        storage[row * width + k] = words[k]
+        storage[(row * width + k) * step] = words[k]

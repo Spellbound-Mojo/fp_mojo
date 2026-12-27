@@ -96,3 +96,23 @@ the two-consumer control.
 All 12 T4 cases passed for the prepared and direct paths, composed views and
 strict batch axes. The tests check storage suffixes and early rejection of a
 short intermediate.
+
+### 3. Structured transformation
+
+The product node pairs independent expressions in logical order. Existing
+`fp.functions.split` recursively maps the native product, so a leaf may
+change its own type without knowing how siblings are stored. A product
+codec selects the final layout. Materialization now uses the same row writer
+as reduction and scan. A scalar is the one-word case. Capacity is checked
+in whole rows, with any physical stride accounted for before the launch.
+
+The nested client maps `((Int8, Int16), Int32)` to
+`((Int16, Int32), Int32)` with independent additive and multiplicative
+operations. Both write three words per position. Tests include a destination
+one word short, a preserved suffix and existing inactive-payload cases.
+
+The structured executor passed 24 T4 checks at O0/O3 across both import
+routes. Four CPU split checks passed. After public API approval the three
+expression clients switched to `fp_gpu` imports. All 12 public source and
+rejection checks passed. See [lazy tensor expressions](../reference/arrays.md#lazy-tensor-expressions)
+for the submission and lifetime contracts.
