@@ -54,3 +54,12 @@ host library. The public facade can use native MAX types while launch geometry
 and warp operations remain outside it. Bindings use public native interfaces.
 The design targets the [pinned upstream revision](https://github.com/modular/modular/tree/10bc34d0f7556a865a901890a862fc7d1e4fe06b).
 The existing graph and indexed DAG clients remain experiments.
+
+### 2. Direct kernel qualification
+
+Run `pixi run -e device --locked python scripts/verify_device.py --group direct --output .cache/device-direct --jobs 2`
+in a fresh output directory. This builds only the ordinary `fp` package.
+The shared `docs/examples/device/core.mojo` example has an independent
+host oracle. The direct group passed all eight source and package checks on
+a High-RAM T4. Omit `--group direct` to include host checks, adapter clients and
+expected compiler rejections. Each result records its group and compilation route.
