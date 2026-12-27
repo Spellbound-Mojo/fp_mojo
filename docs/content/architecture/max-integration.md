@@ -80,3 +80,18 @@ takes an implicitly copyable, register-passable closure. General materialization
 uses `DeviceContext.enqueue_function` so MAX encodes scoped host borrows
 into actual device arguments. Capturing the host aggregate directly would
 lose that conversion.
+
+### 4. Ordered and bounded reductions
+
+[The native warp collectives](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/mojo/max/gpu/primitives/warp.mojo)
+accept direct scalar words. With an integer addition algebra and a bound on
+**every subset**, `warp.sum` may merge nonadjacent lanes. Selection proves this
+from its length and projection range. The indexed projection experiment now
+shares the same witness. For the public adjacent-only guarantee, the final
+lane of `warp.prefix_sum` is the total. Alternating positive and negative
+integer maxima distinguish the intermediate bounds. Padded lanes hold zero.
+
+Product encodings, custom codecs, floating-point operations and algebras
+with order-sensitive ties retain their ordered combination. A generic
+butterfly reduction changes their contract. All twelve targeted T4 checks
+passed after the indexed client was given its benchmark include directory.

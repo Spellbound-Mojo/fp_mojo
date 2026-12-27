@@ -7,10 +7,8 @@ from std.math import ceildiv
 from std.sys.info import is_gpu
 from std.testing import assert_equal
 from std.time import perf_counter_ns
-from fp.algebra._parallel import _ParallelMonoid
-from fp.algebra.monoids import SIMDSumMonoid
 from _fp_gpu._binding import _TensorBinding
-from _fp_gpu._reduction import _ScalarCodec
+from _fp_gpu._reduction import _SumCodec
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed
@@ -73,12 +71,6 @@ def check_output(
         assert_equal(outputs[i], sentinel)
 
 
-struct CheckedSum(_ParallelMonoid):
-    # Inputs.view bounds all terms and partial sums before project writes the
-    # read-only buffer. The witness applies only to that checked domain.
-    comptime Algebra = SIMDSumMonoid[.int64, 1]
-
-
 def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
@@ -120,7 +112,8 @@ def main() raises:
         var start = perf_counter_ns()
         var source = values.as_imm()
         comptime Binding = _TensorBinding[.int64, type_of(Values), type_of(source).origin]
-        _enqueue_reduction[_ScalarCodec[CheckedSum, .int64], Binding](ctx, source, scratch, result, n)
+        # Inputs.view bounds every subset sum before the projection.
+        _enqueue_reduction[_SumCodec, Binding](ctx, source, scratch, result, n)
         ctx.synchronize()
         var reduced = perf_counter_ns()
         with result.map_to_host() as mapped:

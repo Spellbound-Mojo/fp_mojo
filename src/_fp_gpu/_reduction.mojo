@@ -52,16 +52,20 @@ comptime _SegmentCodec[C: _ReductionCodec] = _Encoded[
 ]
 
 
-struct _ExactInt64Sum(_ParallelMonoid):
-    """Regroup only after the consumer proves every partial sum fits Int64.
-
-    Each caller supplies its own bound, including for every partial sum.
-    The element type alone cannot establish this property.
-    """
-    comptime Algebra = SIMDSumMonoid[.int64, 1]
+struct _ExactSum[dtype: DType](_ParallelMonoid):
+    """The caller bounds every subset sum, including nonadjacent lanes."""
+    comptime Algebra = SIMDSumMonoid[Self.dtype, 1]
 
 
-comptime _SumCodec = _ScalarCodec[_ExactInt64Sum, .int64]
+comptime _SumCodec = _ScalarCodec[_ExactSum[.int64], .int64]
+
+
+# Direct scalar storage and an integer addition law permit MAX's inclusive
+# adjacent scan. Its butterfly reduction needs the stronger subset proof.
+comptime _ScalarAddition[C: _ReductionCodec] = (
+    C.Word.is_integral() and C.Encoding == _ScalarWords[C.Word]
+    and C.Execution.Algebra == SIMDSumMonoid[C.Word, 1]
+)
 
 
 @inline(.always)
@@ -85,13 +89,20 @@ def _ordered_reduce[C: _ReductionCodec](var words: C.Words
     comptime assert is_gpu() and WARP_SIZE == 32
     comptime assert C.Size > 0
     _check_parallel[C.Execution]()
-    # Keep one copy of the potentially nested algebra in the unoptimized
-    # kernel. The five adjacent merges and their operand order are unchanged.
-    for level in range(5):
-        var step = 1 << level
-        var later = words.copy()
-        comptime for k in range(C.Size):
-            later[k] = warp.shuffle_down(words[k], UInt32(step))
-        if lane_id() % (2 * step) == 0:
-            words = _combine_words[C](words, later)
+    comptime if _ScalarAddition[C] and C.Execution == _ExactSum[C.Word]:
+        words[0] = warp.sum(words[0])
+    elif _ScalarAddition[C]:
+        # The public law permits adjacent groupings only. The final prefix
+        # covers the full group without combining distant lanes first.
+        words[0] = warp.shuffle_idx(warp.prefix_sum(words[0]), UInt32(WARP_SIZE - 1))
+    else:
+        # Keep one copy of the potentially nested algebra in the unoptimized
+        # kernel. The five adjacent merges and their operand order are unchanged.
+        for level in range(5):
+            var step = 1 << level
+            var later = words.copy()
+            comptime for k in range(C.Size):
+                later[k] = warp.shuffle_down(words[k], UInt32(step))
+            if lane_id() % (2 * step) == 0:
+                words = _combine_words[C](words, later)
     return words^

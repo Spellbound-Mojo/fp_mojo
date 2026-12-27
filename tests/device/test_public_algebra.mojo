@@ -11,7 +11,8 @@ from fp_gpu import (
 
 
 struct Bounded(ParallelMonoid):
-    # Every input is in [1, 7] and there are at most 99 of them.
+    # Either at most 99 inputs in [1, 7] or alternating +/- Int32.max.
+    # The latter bounds every contiguous sum, but not arbitrary subsets.
     comptime Algebra = SIMDSumMonoid[.int32, 1]
 
 
@@ -87,10 +88,29 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
     assert_true(failed)
 
 
+def alternating(ctx: DeviceContext) raises:
+    # Distant lanes of equal sign would overflow in a butterfly reduction.
+    comptime n = 65
+    var host = ctx.enqueue_create_host_buffer[.int32](n)
+    var h = TileTensor(host, row_major(n))
+    for i in range(n):
+        h[i] = Int32.max if i % 2 == 0 else -Int32.max
+    var data = ctx.enqueue_create_buffer[.int32](n)
+    ctx.enqueue_copy(data, host)
+    var source = tensor(TileTensor(data, row_major(n)).as_imm())
+    var scratch = ctx.enqueue_create_buffer[.int32](reduction_scratch[Word](n))
+    var answer = ctx.enqueue_create_buffer[.int32](1)
+    enqueue_reduce[Bounded, Word](ctx, source, scratch, answer)
+    ctx.synchronize()
+    with answer.map_to_host() as mapped:
+        assert_equal(TileTensor(mapped, row_major(1))[0], Int32.max)
+
+
 def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
         raise Error("public algebra requires an accelerator")
+    alternating(ctx)
     for n in [0, 1, 33]:
         check[False, False](ctx, n)
         check[True, True](ctx, n)
