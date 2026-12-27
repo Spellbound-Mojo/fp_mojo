@@ -564,6 +564,28 @@
         "tests/ownership/test_pair_projections_ownership.mojo",
         "tests/compile_fail/borrow_factory_projection_value_escape.mojo"
       ]
+    },
+    "p13cpu": {
+      "archive": ".cache/gpu-plan-16f4ca6/p13cpu-record.tgz",
+      "sha256": "1e3b8fa262876e6c448e1b54a580e66b88cadc404cc43567ffded233474121a0",
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "gpu": null,
+      "memory_bytes": 54750392320,
+      "checks": 32,
+      "executions": 16,
+      "expected_rejections": 16,
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "clients": [
+        "tests/runtime/test_match_inline.mojo",
+        "tests/runtime/test_match_single.mojo",
+        "tests/runtime/test_native_sums.mojo",
+        "tests/ownership/test_match_cleanup.mojo",
+        "tests/compile_fail/match_inline_next.mojo",
+        "tests/compile_fail/match_native_union_payload.mojo",
+        "tests/compile_fail/match_guard_only.mojo",
+        "tests/compile_fail/match_unreachable_clause.mojo"
+      ]
     }
   },
   "graph": {
@@ -1165,6 +1187,22 @@
         },
         "tests/device/test_record_fields.mojo": {
           "source_sha256": "0259716ac222908005e15f07642b557a3da12839aac4d662da60511306a17e71",
+          "expected_rejection": false,
+          "checks": 4
+        }
+      }
+    },
+    "p13and14": {
+      "archive": ".cache/gpu-plan-16f4ca6/p13and14-record.tgz",
+      "sha256": "71435983f5597629dc8eb1fa55cf0c9ffbc30e2464ab409d3b60fa6eff08f52b",
+      "target": "sm_75",
+      "memory_bytes": 54750392320,
+      "compiler": "Mojo 1.3.0 (421b1046)",
+      "fp_sha256": "783da3388de1b64f4d63e19495191cb642fa462f93d3b394aae802ee23b6e9bd",
+      "gpu_package_sha256": "07219432429341e6a6e72334cfbb461157ad8904f19d588ad93312d4c1093ba3",
+      "clients": {
+        "tests/device/test_flat_matching.mojo": {
+          "source_sha256": "a5abe8a6da2eb2f008ce0e809ec566ac1422eef7048969c5bee9907232bf9b20",
           "expected_rejection": false,
           "checks": 4
         }

@@ -789,6 +789,24 @@ edges and shared children. Compare work and results with the host traversal.
 Stop at flat matching if preserving shared evaluation needs disproportionate
 storage or changes observable behavior. Document that limit.
 
+**Decision.** Use the existing inline `fp.match` on stored `Result`
+values, with `fp.when` for ordered guards. The native control matches
+a union. The test puts overlapping guards on a successful value, checks
+the fallback and compares both implementations to native host dispatch.
+For 131 rows, the trace records one logical payload read per valid tag
+and zero for negative and unknown tags. Invalid tags are rejected before
+construction. The trace does not count speculative hardware loads.
+
+`Next` requires a smaller `Node`. Flat matching correctly rejects it.
+Host cases exercise the continuation and its short circuit. Keep traversal
+and shared DAG memoization on the host. No workload here needs a device
+node table, and independently expanding each path would repeat shared
+work. No table or new dispatcher was introduced.
+
+**Verification.** The Phase 12 library passed 32 host checks and 104
+tooling tests. All four `sm_75` builds contain two kernel entries.
+T4 execution is pending.
+
 ### Phase 14. Tie asynchronous submission to host resources
 
 Use the lifetime rules from Phase 3 and workloads from Phases 9–12.
