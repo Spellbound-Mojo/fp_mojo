@@ -7,7 +7,7 @@ from std.sys.info import is_gpu
 from fp.algebra._parallel import _ParallelMonoid, _check_parallel
 from fp.algebra._parallel_product import _ParallelProduct
 from fp.algebra._segmented import _ParallelSegments
-from fp.algebra.monoids import BoolAnyMonoid
+from fp.algebra.monoids import BoolAnyMonoid, SIMDSumMonoid
 from std.builtin.rebind import rebind_var
 
 
@@ -48,6 +48,18 @@ struct _ScalarCodec[P: _ParallelMonoid, dtype: DType](_ReductionCodec):
     def decode(words: Self.Words) -> Self.Execution.Algebra.Value:
         comptime assert Self.Execution.Algebra.Value == Scalar[Self.Word]
         return rebind_var[Self.Execution.Algebra.Value](words[0])
+
+
+struct _ExactInt64Sum(_ParallelMonoid):
+    """Regroup only after the consumer proves every partial sum fits Int64.
+
+    Each caller supplies its own bound, including for every partial sum.
+    The element type alone cannot establish this property.
+    """
+    comptime Algebra = SIMDSumMonoid[.int64, 1]
+
+
+comptime _SumCodec = _ScalarCodec[_ExactInt64Sum, .int64]
 
 
 @inline(.always)

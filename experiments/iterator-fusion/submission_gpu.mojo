@@ -7,7 +7,7 @@ from std.testing import assert_equal, assert_true
 from fp.effects import CancellationToken
 from _fp_gpu._binding import _TensorBinding, _require_extent
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
-from _fp_gpu.selection import _SumCodec
+from _fp_gpu._reduction import _SumCodec
 from submission_scope import Submission, submit_and_wait
 
 

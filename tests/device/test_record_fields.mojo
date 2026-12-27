@@ -8,7 +8,7 @@ from _fp_gpu._batch import _BatchPair
 from _fp_gpu._binding import _TensorBinding, _MappedBinding
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
-from _fp_gpu.selection import _SumCodec
+from _fp_gpu._reduction import _SumCodec
 
 
 comptime Row = Tuple[Int32, UInt32]

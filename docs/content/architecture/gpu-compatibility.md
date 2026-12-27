@@ -1,9 +1,9 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 11 of 15 phases complete · device validation pending from Phase 12 · starting revision `16f4ca6` on `main`.**
-The first milestone is one composed computation running through the scalar
-CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
-FP Mojo can share execution and which guarantees each caller must supply.
+**15 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+The guarded projection runs through the scalar CPU, SIMD, native MAX
+and MAX Graph paths. The [support review](#support-and-ownership-review)
+summarizes which operations can share execution and what each caller must supply.
 All new interfaces below are proposals. Existing host calls keep their
 current behavior and dependencies.
 
@@ -163,7 +163,7 @@ still needs a successful binding and a target-specific check.
 [tensor]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/device/test_bound_sources.mojo
 [mismatch]: https://github.com/Spellbound-Mojo/fp_mojo/blob/16f4ca6e8cc52ef0bd8fadc01495ae63a22100cf/tests/device/rejections/selection_output_mismatch.mojo
 
-**Three gaps to address first.** The guarded projection already has
+**Three gaps at the baseline.** The guarded projection already has
 partial-lane and compaction tests. Its fixed-shape Graph path is missing.
 The reduction experiment combines sum, count and stable extrema using a
 handwritten codec. General product transport is missing. Host control tests
@@ -771,8 +771,9 @@ the projection and batch totals with 792 input bytes and 816 output bytes.
 The four `sm_75` builds and four expected width rejections passed after
 removing redundant tensor moves in the rejection fixture. The
 [record](gpu-compatibility-validation.json) separates cross-compilation
-from GPU execution. High-RAM T4 allocation returned HTTP 503. Native
-execution and the accelerator graph are pending.
+from GPU execution. After T4 capacity became available, the Phase 15
+matrix passed all four native executions and all four width rejections.
+The clean Graph run verified both tensor outputs on GPU 0.
 
 ### Phase 13. Evaluate matching and indexed algebraic data
 
@@ -805,7 +806,9 @@ work. No table or new dispatcher was introduced.
 
 **Verification.** The Phase 12 library passed 32 host checks and 104
 tooling tests. All four `sm_75` builds contain two kernel entries.
-T4 execution is pending.
+In the Phase 15 T4 matrix, all four executions agreed on the selected
+payloads for 52 valid tags and zero logical reads for 79 invalid tags.
+The existing host `match_inline_next` diagnostic remains required.
 
 ### Phase 14. Tie asynchronous submission to host resources
 
@@ -835,15 +838,16 @@ No automatic reclamation or cancellation of GPU work is implied.
 `submission_host.mojo` injects validation, submission, partial submission
 and wait failures. A blocked owner retains its workspace while an unrelated
 fiber progresses, a waiter cancels and two others await the same
-`Deferred`. The owner is destroyed once. Blocking a cooperative executor can still stall unrelated work. Use a
-dedicated host thread for a blocking wait. Graph owns its stream and
-does not use this adapter.
+`Deferred`. The owner is destroyed once. Blocking a cooperative executor
+can still stall unrelated work. Use a dedicated host thread for a
+blocking wait. Graph owns its stream and does not use this adapter.
 
 **Verification.** With the same library as `4f41d37`, 24 host checks
 and 104 tooling tests passed. All four `sm_75` builds of
-`submission_gpu.mojo` passed. The native test queues a 1,025-item prefix,
-cancels or rejects a second operation, synchronizes and checks reuse.
-T4 execution is pending. Device failure is simulated on the host only.
+`submission_gpu.mojo` passed. The native test queued a 1,025-item prefix,
+requested cancellation or rejected a second operation, synchronized
+and checked reuse. All four executions passed on the T4 in Phase 15.
+Device failure was simulated on the host only.
 
 ### Phase 15. Review architecture, performance and public contracts
 
@@ -860,6 +864,99 @@ from a clean environment. Review which private mechanisms should remain
 private. Present public proposals with ownership, inference, error and
 migration examples for approval. Keep release qualification a separate
 decision with its own frozen inputs.
+
+#### Support and ownership review
+
+This table describes tested cases. A T4 entry means native MAX 26.8.0
+on the High-RAM Tesla T4 with Mojo 1.3.0 (`421b1046`). Graph entries
+require the separate full MAX lock. The ordinary host package has no
+MAX dependency. All GPU entry points in this plan remain experimental.
+
+| Workload | Target and representation | Work, validation and ownership |
+|---|---|---|
+| Ordered `Iter` and effectful folds | Host, generic elements including move-only values and streams | Pull in source order. Preserve first error, short circuit and destruction order. No speculative reads. |
+| Guarded map | Scalar CPU, SIMD, T4 and custom Graph op. Rank-one `Int16` and `Int32` tensors, scalar capture | Compose the predicate and projection, guard the division and validate matching extents. The caller or Graph supplies distinct output and the stream. |
+| Mask, compact and consume | T4, signed and unsigned 8-, 16- and 32-bit tensors. Compaction also covers `Float32`, `UInt64` and `Int` | Keep the selection plan's checks even for a proven empty result. Scan ranks, scatter in order and guard downstream reads by the live count. Caller retains the workspace through completion. |
+| Product and extrema reduction | T4 independent inputs, common word type. Built-in Graph control for two `Int64` moments | Require a parallel witness, total combination and bounded partial sums. Reject mixed shuffle words and unproved floating sums. Preserve first ties. |
+| Counted and conditional loops | T4, `Int16` and `Int32` bounds, scalar or pair carry | Run the sequential loop per independent index. A caller proves termination. Raising or dependent iterations stay ordered on the host. |
+| Batch and prefix | T4, positive-stride inputs, tested modular affine `UInt32` pairs and bounded `Int64` totals | Validate equal mapped lengths before pairing. Preserve order for forward, reverse, inclusive and exclusive scans. Empty batches get the identity. |
+| Segmented prefix | T4, head flag and common-word product on adjacent runs | Derive heads before ordered merging. Reset at each run, including at warp boundaries. This does not group nonadjacent equal keys. |
+| Optional and stored results | T4, `UInt32` leaves, nested products and same-word errors | Keep local values native. Transport only active fields across the boundaries in Phase 11. No parallel collection of effectful callbacks. |
+| Record projection and totals | T4 packed or separate `Int32` and `UInt32` fields. Built-in Graph on CPU and T4 with columns | Derive axes at binding, reconstruct locally and use the same projection and batch consumer. Require explicit physical conversion for Graph. |
+| Flat matching | Host and T4, two `Int32` alternatives | Reject invalid tags before reading payloads. Try guarded clauses in order. Keep `Node`, `Next` and DAG traversal on the host. |
+| Submission | Linux host with a caller-owned T4 stream and bounded `Int64` prefix | Validate before entering the body. Wait once on exit, including partial submissions. Do not recycle on an inconclusive wait. Graph retains control of its own stream. |
+
+The ordinary import boundary, logical selection rules and executor
+dependencies are checked in `tests/tooling/test_module_layers.py`.
+The three extension examples change only their owners. `Divide` adds
+an operation to the Graph client. `_OptionalCodec` changes payload
+representation without changing the warp merge. `_BatchPair.fields`
+changes storage access without editing projection or scan. The audit
+also moved `_SumCodec` from selection to `_reduction`. Record batches,
+the submission experiment and selection now share the same exact-sum
+witness. Each consumer remains responsible for proving its bound.
+
+**Measured limits.** Keep the 32-lane assumption and `1 << 30` position
+limit in the warp executors. Independent scans use 1–65,535 batches
+within the same total limit. Selection workspaces require a positive
+capacity. Consider explicit materialization for expensive shared work and
+retain the direct path when timings overlap. See the
+[paired measurements](#which-intermediates-to-keep) for sizes and
+dispersion. The host filtered-map gap remains open.
+
+#### Final verification
+
+The [validation record](gpu-compatibility-validation.json) identifies
+the implementation revisions, Git trees, clients, package hashes and
+local archives. The final library tree is `e51c65597091a3e5fb2e8f7de13c6ae3018fcb80`
+under `src/`, based on `bebf64f`. Each Colab host had 51 GiB of RAM.
+The final checks used source and package imports at O0 and O3. All 40
+host checks and 64 T4 checks passed, including eight and 24 expected
+rejections respectively. Both produced the same `fp.mojoc`. Another
+28 cross-compilation checks targeted `sm_75` without running kernels.
+
+The first tooling run misplaced an existing import assertion inside a
+new test. The isolated retry also needed its temporary directory created.
+After restoring the assertion to its original test, the clean run passed
+all 105 tooling tests. The recorded `p15tools.log` supersedes the earlier
+tooling result in the CPU archive. The Mojo sources were unchanged.
+
+Fresh full MAX environments built the three packages with warnings as
+errors. The T4 repeated all 72 guarded executions and the expected type
+rejection, then passed three built-in moments calls and the columnar
+record graph. The CPU ran the record graph independently. To repeat
+these controls, follow the [Graph build](#reproduce-the-max-graph-client)
+and run `pixi run --locked python moments.py 129 2` and
+`pixi run --locked python records.py` in `experiments/max-graph`.
+Pass `--cpu` to `records.py` for the host control.
+
+Across all phases the archived matrices contain 568 executions and 408
+expected rejections, with repeated clients across revisions. These counts
+exclude compile-only runs, tooling and Graph checks. They describe the
+plan's targeted checks and provide no release qualification.
+
+#### Decisions requiring separate approval
+
+1. **A native enqueue API.** A possible call is
+   `enqueue_into(ctx, source, operation, output)`. Infer element type,
+   layout and origins from native operands. Require a total operation
+   with a compatible output type. Reject a short output before enqueue.
+   The caller owns disjoint writes and keeps all buffers alive through
+   explicit completion, including after partial failure. Existing host
+   pipelines would keep working unchanged. Opt in by binding independent
+   storage and supplying an output and context.
+2. **An ordered parallel prefix API.** A possible call is
+   `enqueue_prefix[policy](ctx, source, workspace, output)`. Infer the
+   input type from the source. Select the algebra and arithmetic policy
+   explicitly. Reject an unsupported algebra during compilation and
+   insufficient scratch before launch. Users would migrate only
+   associative, independent scans with a valid partial-result domain.
+   General `scan` would retain its sequential carry and error contract.
+
+Keep launch encoding, axes, transport codecs, plan internals and the
+resource experiment private. Keep the Graph extension as a reference
+client until a workload warrants a maintained operation. Neither proposed
+call is available today. Release qualification requires a separate freeze.
 
 ## Verification and progress
 

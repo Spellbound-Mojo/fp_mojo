@@ -209,6 +209,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('._binding', imports)
         self.assertIn('._reduction', imports)
 
+    def test_prefix_clients_can_sum_without_selection(self):
+        for name in ('tests/device/test_record_fields.mojo',
+                     'experiments/iterator-fusion/submission_gpu.mojo'):
+            imports = declared_imports(ROOT / name)
+            self.assertIn('_fp_gpu._reduction', imports, name)
+            self.assertNotIn('_fp_gpu.selection', imports, name)
+
     def test_source_capabilities_do_not_require_selection(self):
         graph = dependencies(ROOT)
         self.assertFalse(reachable(graph, 'iteration._sources') & {

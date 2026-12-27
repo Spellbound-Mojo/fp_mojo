@@ -13,29 +13,15 @@ from fp.iteration._selection import _SelectionRule
 from fp.iteration._exact_addition import _contribution
 from fp.iteration._selection_plan import _SelectionOutput as Operation, _SelectionPlan
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
-from ._reduction import _ScalarCodec
+from ._reduction import _SumCodec
 from ._binding import _DeviceBinding, _TensorBinding, _MappedBinding, _require_extent
 from ._prefix import _PrefixOutput, _PrefixRows, _PrefixSchedule, _enqueue_prefix_levels
 from ._indexed_reduction import _Rows, _ReductionSchedule, _enqueue_reduction_levels, _reduction_storage_fits
-from fp.algebra._parallel import _ParallelMonoid
-from fp.algebra.monoids import SIMDSumMonoid
-
-
-struct _ExactInt64Sum(_ParallelMonoid):
-    """Regroup only after the consumer proves every partial sum fits Int64.
-
-    Selection proves this with _ExactAddition and its active length; counts
-    are bounded by the same plan. Merely having Int64 inputs is insufficient.
-    """
-    comptime Algebra = SIMDSumMonoid[.int64, 1]
 
 
 # Runtime extents let one kernel serve different allocations and active lengths.
 comptime _Layout = type_of(row_major(Int(1)))
 comptime _Buffer[dtype: DType] = MutTileTensor[dtype, _Layout, MutAnyOrigin]
-
-
-comptime _SumCodec = _ScalarCodec[_ExactInt64Sum, .int64]
 
 
 def _selected_contribution[rank: Bool, T: Movable & Deinitable, R: _SelectionRule](
