@@ -1,14 +1,15 @@
 """Scalar and contiguous CPU traversal of positional selections."""
 
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import rebind_var
 from fp.algebra import SIMDSumMonoid
 from ._queries import _Query, _SelectionStrategy
 from ._selection_count import _selection_count
 from ._selection_plan import _Membership
 from ._selection import _SelectionRule
 from ._exact_addition import _contribution
-from ._packs import _MaxPackWidth
-from ._sources import _ContiguousView, _IndexedView, _SpanView
+from ._packs import _MaxPackWidth, _load, _load_one
+from ._rank import _count_matches
+from ._sources import _IndexedView, _SpanView
 from ._selection_views import _Selection
 from ._view_terminals import _indexed_combine
 
@@ -32,23 +33,6 @@ struct _Batch[dtype: DType, w: SIMDLength](Movable):
     """Keep original values until the consumer decides whether to project."""
     var inputs: SIMD[Self.dtype, Self.w]
     var mask: SIMD[DType.bool, Self.w]
-
-
-@inline(.always)
-def _load_one[V: _IndexedView, dtype: DType](view: V, first: Int) -> Scalar[dtype]:
-    # Each query constructor verifies the view produces this exact type.
-    return rebind_var[Scalar[dtype]](view._read(first))
-
-
-@inline(.always)
-def _load[w: SIMDLength, V: _IndexedView, dtype: DType](
-    view: V, first: Int
-) -> SIMD[dtype, w]:
-    comptime if conforms_to(V, _ContiguousView):
-        return rebind[downcast[V, _ContiguousView]](view)._read_pack[w, dtype](first)
-    else:
-        comptime assert w == 1
-        return _load_one[V, dtype](view, first)
 
 
 struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
@@ -120,14 +104,17 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
 
     @staticmethod
     def reduce[rank: Bool](positions: Self.Positions) -> Int64:
-        comptime Sum = SIMDSumMonoid[DType.int64, Self.w]
-        var body = Self.weights[rank, True](positions)
-        var result = _indexed_combine[Sum](body)
-        comptime if Self.w > 1:
-            var padded = Self.weights[rank](positions)
-            for i in Self._indices[False](positions):
-                result = Sum.combine(result, padded._read(i))
-        return result.reduce_add()
+        comptime if rank:
+            return Int64(_count_matches[Self.w](positions.source, positions.operands))
+        else:
+            comptime Sum = SIMDSumMonoid[DType.int64, Self.w]
+            var body = Self.weights[False, True](positions)
+            var result = _indexed_combine[Sum](body)
+            comptime if Self.w > 1:
+                var padded = Self.weights[False](positions)
+                for i in Self._indices[False](positions):
+                    result = Sum.combine(result, padded._read(i))
+            return result.reduce_add()
 
     @staticmethod
     def first[accepted: Bool](positions: Self.Positions) -> Optional[Self.Item]:

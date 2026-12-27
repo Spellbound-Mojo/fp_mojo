@@ -1,9 +1,12 @@
 """Indexed count execution shared by host queries and device clients."""
 
-from ._accumulation import _CountAccepted
 from ._count_plan import _CountChoices, _CountMethod
+from ._pack_policy import _use_packs
+from ._packs import _pack_width
+from ._rank import _count_matches
+from ._selection import _Equal, _matching
 from ._sources import _IndexedView
-from ._properties import _FactInteger, _HasIntFacts, _IntTest
+from ._properties import _FactInteger, _HasIntFacts, _IntTest, _ScalarDType, _as_int
 from ._selection_plan import _Membership
 from ._view_facts import _facts, _int_at
 
@@ -80,17 +83,30 @@ def _indexed_count[V: _IndexedView](
     return None
 
 
+@inline(.always)
+def _preferred_count[V: _IndexedView](view: V, plan: _Membership) -> Optional[Int]:
+    var choices = _CountChoices(
+        plan, _FactInteger[V.Element] and conforms_to(V, _HasIntFacts)
+    )
+    return _indexed_count(view, plan, choices.preferred(len(view)))
+
+
 def _count_equal[V: _IndexedView](view: V, key: Int) -> Int where _FactInteger[V.Element]:
     """Count an integer in a stable view without invoking a user predicate."""
-    var plan = _Membership(len(view), _facts(view), Optional(_IntTest.equal(key)))
+    # Narrow the key only after proving it fits the original element.
+    comptime dtype = _ScalarDType[V.Element]
+    comptime Item = Scalar[dtype]
+    if key < _as_int(Item.min) or key > _as_int(Item.max):
+        return 0
+    var rule = _matching(_Equal(Item(key)))
+    var plan = _Membership.for_rule(len(view), rule, _facts(view))
     var known = plan.count()
     if known:
         return known.value()
-    var choices = _CountChoices(plan, conforms_to(V, _HasIntFacts))
-    var indexed = _indexed_count(view, plan, choices.preferred(len(view)))
+    var indexed = _preferred_count(view, plan)
     if indexed:
         return indexed.value()
-    var total = _CountAccepted.start()
-    for i in range(len(view)):
-        total = _CountAccepted.combine(total, _int_at(view, i) == key)
-    return total
+    comptime width = _pack_width[V, dtype]()
+    if _use_packs[dtype, width](len(view)):
+        return _count_matches[width](view, rule)
+    return _count_matches[1](view, rule)

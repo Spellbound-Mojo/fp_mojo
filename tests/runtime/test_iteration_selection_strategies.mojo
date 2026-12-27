@@ -4,6 +4,7 @@ from std.memory import ArcPointer
 from std.sys import simd_width_of
 from std.testing import assert_equal, assert_true
 from fp.iteration._cpu_selection import _cpu
+from fp.iteration._indexed_count import _count_equal
 from fp.iteration._masked import _Batches
 from fp.iteration._properties import _HasIntFacts, _IntFacts
 from fp.iteration._queries import _Query, _SelectionStrategy
@@ -188,7 +189,26 @@ def typed_reads[dtype: DType]() raises:
     assert_equal(result[1], Item(3))
 
 
+def frequency_reads() raises:
+    comptime n = 1027
+    var log = ArcPointer(List[Int]())
+    var items = List[Int](length=n, fill=1)
+    items[n - 1] = Int.min
+    var source = Observed(_SpanView(Span(items)), log.copy())
+    assert_equal(_count_equal(source, Int.min), 1)
+    expect(log, n, min(16, simd_width_of[DType.int]()))
+    var bytes = List[UInt8](length=n, fill=0)
+    var narrow = Observed(_SpanView(Span(bytes)), log.copy())
+    # Narrowing the key first could alias a real zero.
+    assert_equal(_count_equal(narrow, 256), 0)
+    assert_equal(_count_equal(narrow, Int.min), 0)
+    expect(log, 0, 1)
+    assert_equal(_count_equal(narrow, 0), n)
+    expect(log, n, min(16, simd_width_of[DType.uint8]()))
+
+
 def main() raises:
+    frequency_reads()
     typed_reads[.int]()
     typed_reads[.uint8]()
     typed_reads[.int16]()

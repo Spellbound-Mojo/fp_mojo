@@ -988,6 +988,22 @@ O3. The first 24 checks covered value domains and rejections. The next
 the actual load widths, final partial groups and output guards across
 six native dtypes, including floating-point values and native `Int`.
 
+### Pass 3. Shared membership counts
+
+Direct integer frequency and selection counts share the same preference
+for indexed searches. A direct key outside the element range returns zero
+before conversion. For linear work both clients use `_rank._count_matches`.
+It adds unit contributions across complete packs, combines the lanes once
+and uses the ordinary scalar counting policy for any suffix. No projection
+or padding enters the count. Search and compaction continue to use the same
+pack loads, and exact projected totals still use the indexed monoid fold.
+
+The 16 focused source checks passed across O0 and O3, including both
+optimization levels of the unchanged frequency benchmark. An initial
+generic test could not prove the signature constraint for direct counting.
+Separate instrumented examples now check native integer endpoints and
+out-of-range unsigned keys. Both passed on rerun.
+
 ## Verification and change control
 
 Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution

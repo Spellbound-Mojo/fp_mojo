@@ -46,7 +46,8 @@ class ModuleLayerTests(unittest.TestCase):
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
                     '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
-        private |= {'iteration.' + name for name in ('_view_facts', '_selection_views', '_profile')}
+        private |= {'iteration.' + name for name in (
+            '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -119,6 +120,17 @@ class ModuleLayerTests(unittest.TestCase):
             self.assertIn('iteration._selection_count', graph[strategy])
         self.assertFalse(reachable(graph, 'iteration._selection_count') & {
             policy, 'iteration._masked', 'iteration._view_terminals', 'iteration.terminals'})
+
+    def test_rank_is_shared_and_independent_of_dispatch(self):
+        graph = dependencies(ROOT)
+        for client in ('iteration._masked', 'iteration._indexed_count'):
+            self.assertIn('iteration._rank', graph[client])
+        self.assertIn('iteration._packs', graph['iteration._rank'])
+        self.assertFalse(reachable(graph, 'iteration._rank') & {
+            'iteration._pack_policy', 'iteration._cpu_selection', 'iteration._masked',
+            'iteration._indexed_count', 'iteration._queries', 'iteration._selection_plan'})
+        self.assertFalse(reachable(graph, 'iteration._queries') & {
+            'iteration._pack_policy', 'iteration._packs', 'iteration._rank'})
 
     def test_device_launch_layout_has_no_storage_or_selection_dependency(self):
         graph = dependencies(ROOT)
