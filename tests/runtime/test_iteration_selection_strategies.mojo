@@ -167,7 +167,34 @@ def profiles() raises:
     expect(log, 512, 1)
 
 
+def typed_reads[dtype: DType]() raises:
+    comptime Item = Scalar[dtype]
+    comptime width = min(16, simd_width_of[dtype]())
+    comptime n = 1027
+    var items = List[Item](length=n + 2, fill=1)
+    items[n] = 0
+    var log = ArcPointer(List[Int]())
+    var source = Observed(_SpanView(Span(items)[1:n + 1]), log.copy())
+    var query = _cpu(_select(source^, _matching(_Equal(Item(0)))))
+    # A zero predicate would count tail padding without a valid-lane mask.
+    assert_equal(query.count(), 1)
+    expect(log, n, width)
+    assert_equal(query.find(), Optional(Item(0)))
+    expect(log, n, width)
+    var result = List[Item](length=n + 1, fill=3)
+    assert_equal(query.compact(result), 1)
+    expect(log, n, width)
+    assert_equal(result[0], Item(0))
+    assert_equal(result[1], Item(3))
+
+
 def main() raises:
+    typed_reads[.int]()
+    typed_reads[.uint8]()
+    typed_reads[.int16]()
+    typed_reads[.uint32]()
+    typed_reads[.float32]()
+    typed_reads[.float64]()
     for n in [64, 127, 129, 132, 255]:
         dispatch(n, 1)
     for n in [128, 256, 257, 511, 512, 513]:

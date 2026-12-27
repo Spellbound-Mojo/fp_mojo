@@ -973,6 +973,21 @@ lossless conversion and the exact addition limit. Only the projected
 value determines that limit. Counts never evaluate a projection, and
 arbitrary iterator callbacks retain their ordered execution.
 
+### Pass 2. SIMD capabilities
+
+The input dtype determines the native lane count. Only a contiguous
+view can load a complete pack, and the existing explicit limit of 16
+lanes also bounds automatic packs. A projected store respects the output
+width. A partial projection runs one item at a time under automatic
+dispatch, while search and count can still use complete packs. Device
+threads and noncontiguous sources retain independent scalar reads.
+
+High-RAM CPU checks passed for both passes with source imports at O0 and
+O3. The first 24 checks covered value domains and rejections. The next
+16 covered dispatch, ownership and layouts. Instrumented views checked
+the actual load widths, final partial groups and output guards across
+six native dtypes, including floating-point values and native `Int`.
+
 ## Verification and change control
 
 Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution

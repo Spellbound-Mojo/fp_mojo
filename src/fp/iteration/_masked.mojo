@@ -7,6 +7,7 @@ from ._selection_count import _selection_count
 from ._selection_plan import _Membership
 from ._selection import _SelectionRule
 from ._exact_addition import _contribution
+from ._packs import _MaxPackWidth
 from ._sources import _ContiguousView, _IndexedView, _SpanView
 from ._selection_views import _Selection
 from ._view_terminals import _indexed_combine
@@ -227,6 +228,6 @@ def _packed[
     """Only span-backed selections have the storage required for a wide load."""
     # Infer native input/output types independently, as in _cpu. Restating
     # their checked equalities preserves origins without numeric conversion.
-    comptime assert 1 <= w <= 16, "masked width must be in 1 through 16"
+    comptime assert 1 <= w <= _MaxPackWidth, "masked width must be in 1 through 16"
     comptime Packs = _Packed[w, o, R]
     return Packs(rebind_var[Packs.S.Positions](positions^))
