@@ -30,8 +30,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | Complete |
 | 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Complete |
 | 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Complete |
-| 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | In progress |
-| 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Pending |
+| 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Complete |
+| 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | In progress |
 | 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Pending |
 | 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Pending |
 | 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Pending |
@@ -179,3 +179,21 @@ speedup or slowdown claim. Timing data is in the CPU archive.
 |---|---|
 | `.cache/abstraction-a5523ce/p4b-evidence.tgz` | `1c006083a1764b6b9f699a7b4aa56b0175c1e40f93c8816e9ae4f0cabd00831c` |
 | `.cache/abstraction-a5523ce/p4deviceb-evidence.tgz` | `70953252231c88bb193be692ef3179dc437fb8becb5bb181ac345af85146cf2e` |
+
+### Pass 5
+
+The two traversal stacks now specialize `adt._stack._PinnedStack`.
+Alignment, inline storage, slot lifetime, origin-preserving borrows and heap
+release have one owner. Capacity above the inline limit identifies an owned
+allocation. The growing policy moves the live prefix on spill. Matching keeps
+the height proof and selects the exact policy, with no growth path in push.
+
+All 28 CPU executions passed with a 1 MiB stack across source/package and
+O0/O3. These cover a million-node match, graph pruning, DAG release, error
+cleanup and the new move-only, aligned and zero-sized slot fixture. In both
+O3 import modes, `nm` and `objdump` showed no stack growth routine or calls
+in the matching and cleanup binaries. The graph binary retained growing
+stacks. All 107 tooling tests passed.
+
+Local evidence is `.cache/abstraction-a5523ce/p5b-evidence.tgz` with SHA-256
+`7cc1eecc128ec98cddda1b1d8198215f1e42b43e01d77b46d75a7025cc8b1c76`.

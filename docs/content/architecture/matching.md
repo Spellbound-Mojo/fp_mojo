@@ -147,7 +147,7 @@ stack space.
 and `structural_eq` (`fp.adt.algorithms`) operate over any `InductiveUnion`
 without depending on `Node`, `Indirect`, or `Owned`. Traversal borrows each node
 through `ChildHandle.deref` using inline small-buffer stacks (`_SmallStack`,
-zero heap allocation for depth ≤ 64) and compact flat cursor frames (16/24 bytes
+up to 64 slots for small values) and compact flat cursor frames (16/24 bytes
 fixed-arity, 24/32 bytes general), single-dispatch leaves, and a leaf-pruned
 resume loop, producing zero reference-count traffic across shared DAGs,
 stack-rooted inline sums, and uniquely-owned move-only trees alike.
@@ -158,6 +158,13 @@ results cleanly; `FoldHandler.fold` takes `mut self` so stateful algebras need
 no interior mutability. `structural_eq` compares active tags and `Equatable`
 non-child fields iteratively and short-circuits equal `Identifiable` handles in
 constant time.
+
+The ADT, graph and matching traversals share `adt._stack._PinnedStack`.
+Its aligned inline storage stays at one address, and the live prefix owns
+every initialized slot. `_SmallStack` checks capacity and moves those slots
+on growth. Matching's `_ExactStack` uses a depth bound from the node height
+to allocate at most once. Its push omits the growth check at compile time.
+Zero-sized values need only a logical length under both policies.
 
 For arena- or context-backed DAGs whose nodes are non-owning handles requiring
 external context and potentially fallible reads, `fp.adt.graph` provides

@@ -1,10 +1,4 @@
-"""Pinned small-buffer stack with inline storage and heap spillover.
-
-Used by `fp.adt.algorithms` and `fp.adt.graph` so small and moderate-depth
-traversals (including leaves and typical expression depths <= 64) perform zero
-heap allocations while deep chains and large graphs grow seamlessly onto the
-heap without fixed depth limits.
-"""
+"""Pinned traversal storage shared by ADT algorithms, graph views and matching."""
 from std.memory.alloc import unsafe_alloc
 from std.sys.info import align_of, size_of
 from fp.adt.protocols import Value
@@ -24,12 +18,13 @@ def _small_inline_cap[T: Value, max_cap: Int = _SMALL_STACK_DEFAULT]() -> Int:
     return 0
 
 
-struct _SmallStack[T: Value, inline_cap: Int = _SMALL_STACK_DEFAULT](Sized):
-    """Pinned small-buffer stack: inline stack slab up to `inline_cap`, growing onto the heap beyond.
+struct _PinnedStack[T: Value, inline_cap: Int, growing: Bool](Sized):
+    """Own the initialized prefix of one aligned slab.
 
-    Non-`Movable` so `_ptr` pointing into `_inline` stays valid for the stack's
-    entire lifetime. `__deinit__` destroys all initialized slots `0.._len` and
-    frees `_ptr` only when spilled onto the heap.
+    The stack cannot move because its pointer can address its own inline
+    storage. Exact callers prove a maximum depth before construction. Only
+    growing callers check capacity on each push. A capacity larger than the
+    inline slab always denotes an owned allocation.
     """
 
     comptime _Align = max(1, align_of[Self.T]())
@@ -41,45 +36,45 @@ struct _SmallStack[T: Value, inline_cap: Int = _SMALL_STACK_DEFAULT](Sized):
     var _ptr: Pointer[Self.T, MutUntrackedOrigin]
     var _len: Int
     var _cap: Int
-    var _heap: Bool
 
     @always_inline
-    def __init__(out self):
+    def __init__(out self) where Self.growing:
+        self = Self(0)
+
+    @always_inline
+    def __init__(out self, max_len: Int):
         self._inline = Array[SIMD[DType.uint8, Self._Align], Self._Words](uninitialized=True)
         self._len = 0
-        self._heap = False
-        comptime if size_of[Self.T]() == 0:
-            self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
-            self._cap = Int.max
-        elif Self.inline_cap > 0:
-            self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
-            self._cap = Self.inline_cap
-        else:
-            self._ptr = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=0)
-            self._cap = 0
+        self._cap = Self.inline_cap
+        self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
+        comptime if size_of[Self.T]() > 0:
+            if max_len > Self.inline_cap:
+                self._ptr = unsafe_alloc[Self.T](max_len, alignment=Self._Align)
+                self._cap = max_len
 
     @always_inline
     def __deinit__(deinit self):
-        for i in range(self._len):
-            self._ptr.unsafe_offset(i).unsafe_deinit_pointee()
-        if self._heap:
+        self.shrink(0)
+        self._free_heap()
+
+    @always_inline
+    def _free_heap(self):
+        if self._cap > Self.inline_cap:
             self._ptr.unsafe_free()
 
     @no_inline
     def _grow(mut self):
         var new_cap = max(32, self._cap * 2)
-        var new_ptr = unsafe_alloc[Self.T](new_cap, alignment=align_of[Self.T]())
+        var new_ptr = unsafe_alloc[Self.T](new_cap, alignment=Self._Align)
         for i in range(self._len):
             new_ptr.unsafe_offset(i).unsafe_write(self._ptr.unsafe_offset(i).unsafe_take_pointee())
-        if self._heap:
-            self._ptr.unsafe_free()
+        self._free_heap()
         self._ptr = new_ptr
         self._cap = new_cap
-        self._heap = True
 
     @always_inline
     def push(mut self, var value: Self.T):
-        comptime if size_of[Self.T]() > 0:
+        comptime if Self.growing and size_of[Self.T]() > 0:
             if self._len == self._cap:
                 self._grow()
         self._ptr.unsafe_offset(self._len).unsafe_write(value^)
@@ -126,3 +121,7 @@ struct _SmallStack[T: Value, inline_cap: Int = _SMALL_STACK_DEFAULT](Sized):
             unsafe_ptr=self._ptr.as_imm().unsafe_origin_cast[origin_of(self)](),
             length=0,
         )
+
+
+comptime _SmallStack[T: Value, inline_cap: Int = _SMALL_STACK_DEFAULT] = _PinnedStack[T, inline_cap, True]
+comptime _ExactStack[T: Value, inline_cap: Int] = _PinnedStack[T, inline_cap, False]

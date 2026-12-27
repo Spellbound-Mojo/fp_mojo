@@ -26,6 +26,12 @@ def reachable(graph, start):
 
 
 class ModuleLayerTests(unittest.TestCase):
+    def test_traversals_share_pinned_storage_below_matching(self):
+        graph = dependencies(ROOT)
+        for user in ('adt.algorithms', 'adt.graph', 'matching._engine'):
+            self.assertIn('adt._stack', graph[user])
+        self.assertFalse(any(m.startswith('matching.') for m in reachable(graph, 'adt._stack')))
+
     def test_all_modules_form_a_dag(self):
         graph = dependencies(ROOT)
         self.assertGreater(len(graph), 50)

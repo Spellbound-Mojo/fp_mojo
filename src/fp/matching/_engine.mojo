@@ -9,11 +9,11 @@ guarded clause keeps the results it had evaluated, so no child is evaluated
 twice for one value.
 """
 from std.memory import MaybeUninit
-from std.memory.alloc import unsafe_alloc
 from std.builtin.rebind import rebind_var, downcast
 from std.os import abort
-from std.sys.info import align_of, size_of
+from std.sys.info import size_of
 from fp._internal.native_collections import _unsafe_drop, _unsafe_pop
+from fp.adt._stack import _ExactStack, _small_inline_cap, _SMALL_STACK_DEFAULT
 from fp.adt.protocols import Data, Value
 from fp.adt._reclaim import _FIELD, _ONE, _MANY, _MAYBE
 from fp.adt._memo import _LazyMemo, _NoMemo
@@ -621,7 +621,6 @@ def _is_leaf_tag[F: Data, C: _ClauseSet, R: Value](tag: Int) -> Bool:
     return False
 
 
-comptime _INLINE_DEPTH = 64
 comptime _PACKED_SECOND_BIT = 8
 comptime _PACKED_TAG_MASK = 7
 
@@ -639,79 +638,9 @@ def _max_folded_arity[F: Data, C: _ClauseSet, R: Value]() -> Int:
 
 def _val_inline_cap[R: Value, max_arity: Int]() -> Int:
     """Inline stack slot count for `_run_fast` values (capped at <= 2 KB on the native stack)."""
-    comptime if max_arity <= 1:
+    comptime if max_arity <= 1 or size_of[R]() == 0:
         return 0
-    comptime sz = size_of[R]()
-    comptime if sz == 0:
-        return 0
-    elif sz <= 32:
-        return _INLINE_DEPTH
-    elif sz <= 2048:
-        return 2048 // sz
-    return 0
-
-
-struct _ExactStack[T: Value, inline_cap: Int]:
-    """Pinned height-bounded stack: inline stack slab when `max_len <= inline_cap`, else one exact heap alloc.
-
-    Because `Node._height()` mathematically bounds both stack depths in `_run_fast`,
-    `push` performs zero capacity checks and zero reallocations. Non-`Movable` so
-    `_ptr` into `_inline` remains valid for the stack's entire lifetime; `__deinit__`
-    destroys all initialized slots `0.._len` and frees `_ptr` if heap-allocated.
-    """
-
-    comptime _Align = max(1, align_of[Self.T]())
-    comptime _ElemStride = max(Self._Align, ((size_of[Self.T]() + Self._Align - 1) // Self._Align) * Self._Align)
-    comptime _Words = max(1, (Self.inline_cap * Self._ElemStride) // Self._Align)
-    var _inline: Array[SIMD[DType.uint8, Self._Align], Self._Words]
-    var _ptr: Pointer[Self.T, MutUntrackedOrigin]
-    var _len: Int
-    var _heap: Bool
-
-    @always_inline
-    def __init__(out self, max_len: Int):
-        self._inline = Array[SIMD[DType.uint8, Self._Align], Self._Words](uninitialized=True)
-        self._len = 0
-        comptime if size_of[Self.T]() == 0:
-            self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
-            self._heap = False
-        else:
-            if max_len <= Self.inline_cap:
-                self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
-                self._heap = False
-            else:
-                self._ptr = unsafe_alloc[Self.T](max_len, alignment=align_of[Self.T]())
-                self._heap = True
-
-    @always_inline
-    def __deinit__(deinit self):
-        for i in range(self._len):
-            self._ptr.unsafe_offset(i).unsafe_deinit_pointee()
-        if self._heap:
-            self._ptr.unsafe_free()
-
-    @always_inline
-    def push(mut self, var value: Self.T):
-        self._ptr.unsafe_offset(self._len).unsafe_write(value^)
-        self._len += 1
-
-    @always_inline
-    def pop(mut self) -> Self.T:
-        self._len -= 1
-        return self._ptr.unsafe_offset(self._len).unsafe_take_pointee()
-
-    @always_inline
-    def drop(mut self):
-        self._len -= 1
-        self._ptr.unsafe_offset(self._len).unsafe_deinit_pointee()
-
-    @always_inline
-    def top(mut self) -> ref[self] Self.T:
-        return self._ptr.unsafe_offset(self._len - 1).unsafe_origin_cast[origin_of(self)]()[]
-
-    @always_inline
-    def __bool__(self) -> Bool:
-        return self._len > 0
+    return _small_inline_cap[R]()
 
 
 struct _FastFrame(Movable):
@@ -1078,7 +1007,7 @@ def _run_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copy
     comptime S = F.Layer[Node[F]]
     comptime max_arity = _max_folded_arity[F, C, R]()
     comptime packed = (not memoize) and S.count <= 8 and max_arity <= 2
-    comptime frame_cap = _INLINE_DEPTH if max_arity > 0 else 0
+    comptime frame_cap = _SMALL_STACK_DEFAULT if max_arity > 0 else 0
     comptime val_cap = _val_inline_cap[R, max_arity]()
     var h = root._height()
     var max_frames = h - 1 if max_arity > 0 else 0
