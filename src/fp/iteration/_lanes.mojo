@@ -1,6 +1,9 @@
 """Pure, lane-local comparisons and projections shared by host and device."""
 
 from std.math import min, max
+from std.builtin.rebind import rebind_var
+from fp.callables.protocols import Unary
+from fp.callables._receiver import _unary_shared_as
 from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
 
 
@@ -33,6 +36,35 @@ trait _LaneOp(Copyable, Deinitable):
 
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         ...
+
+
+@fieldwise_init
+struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](_LaneOp):
+    """Lift an independent scalar stage without promising vector execution.
+
+    Only a total stage may see rejected positions or padding. Native Bool
+    results become mask lanes. Scalar results keep their exact element type.
+    """
+    comptime Input = Self.input
+    comptime Output = Self.output
+    comptime Total = Self.total
+    var stage: Self.F
+
+    @inline(.always)
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        comptime assert Self.F.Error == Never, "lane stages must be non-raising"
+        comptime assert Self.F.Arg == Scalar[Self.Input]
+        var result = SIMD[Self.Output, w]()
+        comptime for i in range(w):
+            var value = _unary_shared_as[Never](self.stage, rebind_var[Self.F.Arg](x[i]))
+            comptime if Self.F.Out == Bool:
+                comptime assert Self.Output == DType.bool
+                # A native Bool and a one-lane SIMD mask are distinct in 1.3.
+                result[i] = rebind[Scalar[Self.Output]](Int(rebind_var[Bool](value^)).ne(0))
+            else:
+                comptime assert Self.F.Out == Scalar[Self.Output]
+                result[i] = rebind_var[Scalar[Self.Output]](value^)
+        return result
 
 
 @fieldwise_init

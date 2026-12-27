@@ -1,12 +1,13 @@
 """Combine lane operations into a membership test and guarded projection."""
 
 from std.builtin.rebind import rebind_var
-from ._properties import _IntFacts, _IntTest, _SelectionInteger
+from fp.callables.protocols import Unary
+from ._properties import _IntFacts, _IntTest, _SelectionInteger, _ScalarDType
 # Keep existing private rule clients working while independent operations
 # and fixed-width callers depend only on the lane contract.
 from ._lanes import (
     _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less,
-    _Maximum, _Minimum, _Then, _Unequal,
+    _Maximum, _Minimum, _ScalarLanes, _Then, _Unequal,
 )
 
 
@@ -117,3 +118,21 @@ def _matching[P: _LaneOp](var predicate: P) -> _Rule[P, _Keep[P.Input]] where (
 ):
     """Keep matching values in the predicate's original input type."""
     return _Rule[P, _Keep[P.Input]](predicate^)
+
+
+# Give both lane adapters the same symbolic input. Mojo checks _Rule before
+# specializing the constructor's equality of the native argument types.
+comptime _Predicate[P: Unary & Copyable] = _ScalarLanes[P, _ScalarDType[P.Arg], .bool, True]
+comptime _Projection[P: Unary & Copyable, F: Unary & Copyable] = _ScalarLanes[
+    F, _ScalarDType[P.Arg], _ScalarDType[F.Out], False
+]
+comptime _Guarded[P: Unary & Copyable, F: Unary & Copyable] = _Rule[_Predicate[P], _Projection[P, F]]
+
+
+def _guarded[P: Unary & Copyable, F: Unary & Copyable](
+    var predicate: P, var projection: F
+) -> _Guarded[P, F] where (
+    P.Arg == F.Arg and P.Error == Never and F.Error == Never and P.Out == Bool
+):
+    """The predicate is total. Only the selected input must admit projection."""
+    return _Guarded[P, F](_Predicate[P](predicate^), _Projection[P, F](projection^))

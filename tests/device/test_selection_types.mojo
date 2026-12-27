@@ -4,7 +4,8 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceBuffer, DeviceContext
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from std.testing import assert_equal
-from fp.iteration._selection import _Greater, _LaneOp, _Rule
+from fp.callables import Unary
+from fp.iteration._selection import _Greater, _LaneOp, _Rule, _Guarded, _guarded
 from _fp_gpu.selection import Workspace
 
 
@@ -25,7 +26,31 @@ def qualify(cutoff: Int32) -> Rule:
     return _Rule(_Greater(cutoff), Half())
 
 
-def check(ctx: DeviceContext, capacity: Int) raises:
+@fieldwise_init
+struct Above(Unary, Copyable):
+    comptime Arg = Int32
+    comptime Out = Bool
+    var cutoff: Int32
+
+    def call(self, var arg: Int32) -> Bool:
+        return arg > self.cutoff
+
+
+@fieldwise_init
+struct Scale(Unary, Copyable):
+    comptime Arg = Int32
+    comptime Out = Float32
+    var factor: Float32
+
+    def call(self, var arg: Int32) -> Float32:
+        return self.factor * Float32(arg)
+
+
+def scalar_rule(cutoff: Int32) -> _Guarded[Above, Scale]:
+    return _guarded(Above(cutoff), Scale(0.5))
+
+
+def check[scalar: Bool](ctx: DeviceContext, capacity: Int) raises:
     comptime Work = Workspace[.compact, .int32, .float32]
     var work = Work.allocate(ctx, capacity, min_output=capacity + 2)
     comptime assert Work.Written == .float32
@@ -49,7 +74,10 @@ def check(ctx: DeviceContext, capacity: Int) raises:
                     count += 1
             rebind[DeviceBuffer[DType.float32]](work.output).enqueue_fill(Float32(91.5))
             work.answer.enqueue_fill(Int64(92))
-            work.enqueue[Int32, Rule, qualify](ctx, inputs, Int32(cutoff), n)
+            comptime if scalar:
+                work.enqueue[Int32, _Guarded[Above, Scale], scalar_rule](ctx, inputs, Int32(cutoff), n)
+            else:
+                work.enqueue[Int32, Rule, qualify](ctx, inputs, Int32(cutoff), n)
             ctx.synchronize()
             with work.answer.map_to_host() as mapped:
                 var result = TileTensor(mapped, row_major[1]())
@@ -100,6 +128,7 @@ def arithmetic[op: Operation](ctx: DeviceContext) raises:
 def main() raises:
     var ctx = DeviceContext()
     for capacity in [1, 31, 32, 33, 1023, 1024, 1025, 32769]:
-        check(ctx, capacity)
+        check[False](ctx, capacity)
+        check[True](ctx, capacity)
     arithmetic[.total](ctx)
     arithmetic[.scan](ctx)

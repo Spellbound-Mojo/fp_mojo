@@ -16,7 +16,7 @@ consumers and demonstrates an end-to-end use case.
 | Phase | Deliverable | Depends on | Status |
 |---|---|---|---|
 | 1 | Shared device-compatible callable and composition contracts | Existing invocation and lane contracts | Complete |
-| 2 | Public indexed array programming API | Phase 1 and public API review | Proposed |
+| 2 | Public indexed array programming API | Phase 1 and public API review | In progress |
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Proposed |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Proposed |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
@@ -260,3 +260,19 @@ Local evidence is in `.cache/model-623058c/` under `p1a-evidence.tgz`,
 logs and source files. The second CPU run includes the disassembly. The new
 raising-stage rejection was tightened to the observed primary diagnostic at
 line 11 and checked against all four logs.
+
+### Phase 2, shared selection
+
+The approved interface covers `fp.arrays.indexed` and optional native
+`fp_gpu` submission. The first pass adapts scalar stages to the existing lane
+contract. One total Boolean predicate and one guarded projection feed the
+same rule on CPU and T4. The adapter converts native Boolean results to mask
+lanes. It never marks the projection total. A host test aborts on any rejected
+or padded input reaching the projection, and the device test compares scalar
+stages and native lane operations against the same ordered output.
+
+Initial builds exposed symbolic input type equality, ownership of the argument
+and conversion of native Boolean results to SIMD masks. The corrected version
+passed 24 CPU checks and eight GPU executions across both optimization levels
+and import routes. See `p2d-evidence.tgz` and `p2ddevice-evidence.tgz` in the
+same local evidence directory.
