@@ -1,0 +1,89 @@
+# Shared contracts and execution boundaries
+
+This plan implements the architecture review of `main` at `a5523ce`.
+The work proceeds in numbered passes, with targeted verification and a local
+commit after each completed pass. The existing GPU and MAX work is described
+in [GPU compatibility](gpu-compatibility.md).
+
+## Contracts
+
+Logical operations own meaning, algebraic laws and required input capabilities.
+Encoding owns lossless value representation. Execution strategies own traversal,
+target cost decisions and launch scheduling. Bindings own native descriptors,
+origins and extent validation. Storage owners control allocation and lifetime.
+Each shared mechanism has one implementation used by its existing consumers.
+
+Element types remain generic. Native ownership, origins, typed errors, ordering,
+short circuit behavior and validation order are part of each migration contract.
+Parallel execution requires an explicit algebra witness and a valid domain for
+every intermediate result. Partial projections execute only on accepted inputs.
+
+The approved scope covers the internal refactors and experimental contracts
+below. Any further public signature or observable behavior change needs its
+own explicit review. Existing qualification assertions and limits apply.
+
+## Passes
+
+| Pass | Shared owner and implementation | Required evidence | Status |
+|---|---|---|---|
+| 1 | Lane operations declare totality. Selection admits total predicates through one check. Standard comparisons and their compositions work as ordinary total maps. | Comparison maps, composed predicates, padding, guarded partial projections, and intended rejection of partial predicates. | Complete |
+| 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | In progress |
+| 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Pending |
+| 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Pending |
+| 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Pending |
+| 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Pending |
+| 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Pending |
+| 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Pending |
+| 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Pending |
+
+Dependency tests evolve with the affected pass. They discover backend modules
+and enforce forbidden dependency directions, while representative consumer tests
+establish that shared mechanisms are actually used. Reduction and prefix depend
+on common row storage. Representation may be used independently of an algebra.
+
+## Verification and commits
+
+Mojo compilation and execution run on Google Colab High-RAM instances with at
+least 40 GiB RAM. GPU checks use T4. The locked compiler is Mojo 1.3.0 and the
+optional device environment pins MAX 26.8.0. Live workspaces and environments
+stay on the VM's local disk. Python tooling and documentation checks may run
+locally.
+
+Each pass records its changed contract, migrated consumers, commands, results
+and remaining limitations here before committing on `main`. Targeted source and
+package checks at O0 and O3 are selected for the affected boundary. Performance
+claims require paired measurements on the same instance. This plan's targeted
+matrix does not replace a release freeze and qualification.
+
+## Results
+
+The initial review passed all 21 module-layer tests. Implementation results
+will be recorded as the passes complete.
+
+### Pass 1
+
+All six standard lane comparisons now declare totality. Both rule constructors
+use the same predicate admission check. The test-only `Toggle` and `Between`
+operations explicitly declare their existing total behavior. Partial projections
+retain guarded execution. A new fixture exercises each comparison as a view,
+a fixed-width callback and a selection, including a composed comparison.
+Two negative fixtures reject a partial predicate and a partial composition.
+
+The High-RAM CPU checked 26 programs or intended rejections with source and
+package imports at O0 and O3. The existing 100 cases passed. The four instances
+of the new positive fixture initially lacked native type evidence in its generic
+helper. After constructing its inputs with the predicate's associated type,
+all four replacement cases passed. The library source was identical between
+those runs. All 12 T4 selection and binding executions passed. Both instances
+had 51 GiB RAM and used Mojo 1.3.0 (421b1046). The T4 used MAX 26.8.0.
+All 105 tooling tests passed on Colab. Strict local documentation checks passed.
+
+The first remote harness attempt lacked Pixi activation and was discarded.
+Tooling also required the pinned Python environment and an existing temporary
+cache directory. The successful records below supersede those harness failures.
+
+| Local evidence archive | SHA-256 | Passing cases |
+|---|---|---|
+| `.cache/abstraction-a5523ce/p1b-evidence.tgz` | `38901ded57ace91ee2853059d2aabc58e8044d701e5bc34082e8ba52880d0322` | 100/104 |
+| `.cache/abstraction-a5523ce/p1device-evidence.tgz` | `7d7b6b1ac51e284a3e334e9b9635e67ea0accc8af977e609980d4d5d7b4e15b6` | 12/12 |
+| `.cache/abstraction-a5523ce/p1d-evidence.tgz` | `3fd4273faf042797c3ee6ca88c4630c713358231e1fa3369ec9dd93354b01dcf` | 4/4 |

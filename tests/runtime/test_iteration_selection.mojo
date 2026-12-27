@@ -15,6 +15,7 @@ from fp.iteration._selection import (
 @fieldwise_init
 struct Toggle(_LaneOp):
     """A test-only projection with a runtime operand and no library support."""
+    comptime Total = True
     comptime Input = DType.int32
     comptime Output = Self.Input
     var bits: Int32

@@ -209,6 +209,7 @@ def equivalent_counts() raises:
 @fieldwise_init
 struct Between(_LaneOp):
     # A new predicate can supply both edges without changing the planner.
+    comptime Total = True
     comptime Input = DType.int32
     comptime Output = DType.bool
     var low: Int32

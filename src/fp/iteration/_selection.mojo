@@ -67,6 +67,11 @@ def _check_selection_type[dtype: DType]():
     comptime assert _SelectionInteger[dtype], "selection requires 8-, 16- or 32-bit integers"
 
 
+@inline(.always)
+def _check_predicate[P: _LaneOp]():
+    comptime assert P.Output == DType.bool and P.Total, "selection requires a total Boolean predicate"
+
+
 struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
     P.Output == DType.bool and P.Input == F.Input
 ):
@@ -79,11 +84,13 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
     var projection: Self.F
 
     def __init__(out self, var predicate: Self.P, var projection: Self.F):
+        _check_predicate[Self.P]()
         _check_selection_type[Self.Input]()
         self.predicate = predicate^
         self.projection = projection^
 
     def __init__(out self, var predicate: Self.P) where Self.F == _Keep[Self.P.Input]:
+        _check_predicate[Self.P]()
         # Membership alone requires only a lane predicate. The existing
         # two-operand integer rule retains its checked input contract.
         self.predicate = predicate^

@@ -85,6 +85,7 @@ struct _Then[A: _LaneOp, B: _LaneOp](_LaneOp) where A.Output == B.Input:
 struct _Less[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
@@ -99,6 +100,7 @@ struct _Less[dtype: DType](_LaneOp):
 struct _AtMost[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
@@ -113,6 +115,7 @@ struct _AtMost[dtype: DType](_LaneOp):
 struct _Equal[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
@@ -127,6 +130,7 @@ struct _Equal[dtype: DType](_LaneOp):
 struct _Unequal[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
@@ -141,6 +145,7 @@ struct _Unequal[dtype: DType](_LaneOp):
 struct _AtLeast[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
@@ -155,6 +160,7 @@ struct _AtLeast[dtype: DType](_LaneOp):
 struct _Greater[dtype: DType](_LaneOp):
     comptime Input = Self.dtype
     comptime Output = DType.bool
+    comptime Total = True
     var operand: Scalar[Self.Input]
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
