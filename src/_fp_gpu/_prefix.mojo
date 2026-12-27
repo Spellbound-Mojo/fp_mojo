@@ -10,7 +10,7 @@ from fp._internal.errors import _propagate_error
 from fp.algebra._parallel import _check_parallel
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._binding import _DeviceBinding
-from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
+from ._rows import _Rows, _read_row, _write_row, _row_storage_fits, _batch_fits, _position
 from ._reduction import _ReductionCodec, _combine_words
 
 
@@ -68,11 +68,6 @@ def _inclusive[C: _ReductionCodec, reverse: Bool](
         if thread_idx.x >= distance:
             words = _join[C, reverse](earlier, words)
     return words^
-
-
-@inline(.always)
-def _position[reverse: Bool](i: Int, n: Int) -> Int:
-    return n - 1 - i if reverse else i
 
 
 def _local_prefixes[C: _ReductionCodec, B: _DeviceBinding, reverse: Bool](
@@ -191,7 +186,7 @@ def _enqueue_prefix[C: _ReductionCodec, B: _DeviceBinding, reverse: Bool, exclus
     """
     # The second grid dimension indexes batches and the flat input must
     # still fit the native binding's count. Check before any multiplication.
-    if not 1 <= batches <= 65535 or not 0 <= n <= _MaxPositions // batches:
+    if not _batch_fits(n, batches):
         raise Error("invalid prefix dimensions")
     B.validate(args, n * batches)
     var plan = _PrefixSchedule(n)

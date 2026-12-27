@@ -18,7 +18,7 @@ consumers and demonstrates an end-to-end use case.
 | 1 | Shared device-compatible callable and composition contracts | Existing invocation and lane contracts | Complete |
 | 2 | Public indexed array programming API | Phase 1 and public API review | Complete |
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
-| 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Proposed |
+| 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Complete |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
 | 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Proposed |
 
@@ -331,3 +331,34 @@ medians were 63, 108 and 110 ns. Empty, one-element and 31/33-element cases
 also agreed. The public and private timings overlap. The gap to a native loop
 remains open. This probe times a host count over existing storage, excluding
 compilation and allocation.
+
+### Phase 4 implementation
+
+`_fp_gpu._scan` uses the existing counted loop, scan carry transitions and value
+codecs for one ordered recurrence per independent sequence. Initial states come
+from composable bindings. Carries and emitted values have separate codecs.
+Caller-owned dense outputs hold final carries and emissions, with validated
+capacity and disjoint output ranges. Submission queues one kernel and allocates
+no workspace or storage inside a step.
+
+The `experiments/max-graph/recurrence.mojo` consumer supplies a bounded,
+non-associative two-state recurrence with scalar emissions. Its native client
+compares every output and final carry with host `scan` for signed 16-bit and
+32-bit values, forward and reverse traversal, varying initial states, empty
+sequences, lengths 1, 31, 32, 33 and 1025, and up to 129 batches. Each launch
+uses a common sequence length. Ragged batches remain outside this contract.
+Existing independent while loops retain divergent termination.
+
+High-RAM T4 source/package checks at O0/O3 passed all 28 cases across
+`p4adevice` and `p4cdevice`, including prefix, loop, row-storage, batch,
+scan and native output-alias rejection. Invalid dimensions and capacity leave
+sentinel outputs untouched. Strict documentation and all 24 module-layer tests
+passed. The first CPU fixture run omitted its test-support include directory.
+The corrected fixture is recorded with the CPU evidence. Logs reside under
+`.cache/model-623058c/`.
+
+
+
+The corrected CPU fixture passed 4/4 checks. Together with the other 20 passing
+CPU checks this covers ordered control flow, owned carry transitions, native
+origins and while loops across source/package imports at O0/O3.

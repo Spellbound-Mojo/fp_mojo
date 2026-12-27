@@ -293,6 +293,10 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('_fp_gpu._prefix', graph['_fp_gpu.selection'])
         self.assertNotIn('_fp_gpu._indexed_reduction', reachable(graph, '_fp_gpu._prefix'))
         self.assertNotIn('_fp_gpu._prefix', reachable(graph, '_fp_gpu._indexed_reduction'))
+        self.assertIn('_fp_gpu._rows', graph['_fp_gpu._scan'])
+        self.assertIn('fp._internal.loops', graph['_fp_gpu._scan'])
+        self.assertFalse(reachable(graph, '_fp_gpu._scan') & {
+            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._reduction'})
         for executor in ('_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
             self.assertIn('_fp_gpu._rows', graph[executor])
         self.assertFalse(reachable(graph, '_fp_gpu._rows') & {

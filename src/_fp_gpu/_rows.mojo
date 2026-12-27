@@ -2,11 +2,22 @@
 
 from layout import MutTileTensor, row_major
 from std.collections import Array
+from fp.iteration._warp_plan import _MaxPositions
 
 
 comptime _Rows[dtype: DType] = MutTileTensor[
     dtype, type_of(row_major(Int(1))), MutUnsafeUntrackedOrigin
 ]
+
+
+def _batch_fits(n: Int, batches: Int) -> Bool:
+    # Check before flattening. The second launch dimension can index batches.
+    return 1 <= batches <= 65535 and 0 <= n <= _MaxPositions // batches
+
+
+@inline(.always)
+def _position[reverse: Bool](i: Int, n: Int) -> Int:
+    return n - 1 - i if reverse else i
 
 
 @fieldwise_init
