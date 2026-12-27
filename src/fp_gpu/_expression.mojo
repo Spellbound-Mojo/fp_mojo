@@ -4,8 +4,10 @@ from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
 from std.builtin.device_passable import DevicePassable
+from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
-from fp.iteration._views import _Stride, _slice, _apply_independent
+from fp.iteration._views import _window, _apply_independent
+from fp.iteration._evaluation import _Evaluation
 from fp.iteration._selection import _Guarded
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands
 from _fp_gpu._batch import _Axis, _OnAxis, _ZipBinding
@@ -43,7 +45,7 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
         _OnAxis[Self.B, False]
     ]:
         """Restrict this domain to a checked half-open interval."""
-        var domain = _slice(_Stride(0, self._size, 1), start, stop, step)
+        var domain = _window(self._size, start, stop, step)
         if stop > Int(Int32.max) or step > Int(Int32.max):
             raise Error("device slice exceeds native index range")
         comptime Axis = _OnAxis[Self.B, False]
@@ -74,6 +76,34 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
     ) raises:
         """Submit one dense logical output per position, disjoint from all inputs."""
         _enqueue_into[Self.B](ctx, self._args, output, self._size)
+
+    def prepare[
+        uses: Int, expensive: Bool, dtype: DType, L: TensorLayout, o: MutOrigin, E: TensorEngine,
+    ](
+        deinit self, ctx: DeviceContext, storage: MutTileTensor[dtype, L, o, Engine=E],
+    ) raises -> TensorExpr[
+        _TensorBinding[dtype, L, origin_of(o), E] if _Evaluation[uses, expensive].Store else Self.B
+    ]:
+        """Stage costly repeated work in caller storage on this stream.
+
+        A single traversal or a cheap operation continues with the original
+        expression. The staged path retains only the initialized prefix.
+        """
+        comptime Plan = _Evaluation[uses, expensive]
+        comptime Ready = TensorExpr[
+            _TensorBinding[dtype, L, origin_of(o), E] if Plan.Store else Self.B
+        ]
+        comptime assert storage.flat_rank == 1 and Self.Element == Scalar[dtype]
+        var plan = Plan(len(self))
+        plan.validate(Int(storage.dim[0]()))
+        comptime if Plan.Store:
+            self.enqueue_into(ctx, storage)
+            return rebind_var[Ready](tensor(storage.as_imm())._prefix(plan.length))
+        else:
+            return rebind_var[Ready](self^)
+
+    def _prefix(deinit self, n: Int) -> Self:
+        return Self(self._args^, n)
 
     def enqueue_compact[
         A: DevicePassable & Copyable & Deinitable, P: Unary & Copyable, F: Unary & Copyable,

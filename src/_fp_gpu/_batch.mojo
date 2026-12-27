@@ -2,7 +2,7 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
-from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _slice
+from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _window
 from ._binding import _DeviceBinding, _LaunchPair
 
 
@@ -30,7 +30,7 @@ struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
         var stop = Int(axis.stop)
         # Check the slice on a logical domain. Only the source knows how
         # to validate the corresponding physical storage and its lifetime.
-        var domain = _slice(_Stride(0, stop, 1), Int(axis.start), stop, Int(axis.step))
+        var domain = _window(stop, Int(axis.start), stop, Int(axis.step))
         if n < 0 or len(domain) < n or (Self.exact and len(domain) != n):
             raise Error("mapped axes must have the batch length")
         Self.B.validate(args.first, stop)

@@ -264,7 +264,8 @@ class ModuleLayerTests(unittest.TestCase):
         forbidden = {'iteration.' + name for name in (
             '_sources', '_views', '_view_facts', '_selection_views', '_profile', '_queries',
             '_masked', '_cpu_selection', '_indexed_count', '_view_terminals', '_warp_plan')}
-        for module in ('_properties', '_selection', '_selection_plan', '_count_plan', '_count_policy', '_exact_addition'):
+        for module in ('_properties', '_selection', '_selection_plan', '_count_plan',
+                       '_count_policy', '_exact_addition', '_evaluation'):
             self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
 
     def test_optional_backend_dependencies_are_checked_transitively(self):

@@ -217,18 +217,27 @@ def _remaining_view[V: _IndexedView](var cursor: _IndexedCursor[V]) -> _Reindexe
     return _Reindexed(cursor^._into_owner(), unread^)
 
 
+def _window_unchecked(start: Int, stop: Int, step: Int) -> _Stride:
+    return _Stride(start, ceildiv(stop - start, step), step)
+
+
+def _window(length: Int, start: Int, stop: Int, step: Int) raises -> _Stride:
+    """Validate a logical domain without first building an identity view."""
+    _check_slice(length, start, stop, step)
+    return _window_unchecked(start, stop, step)
+
+
 def _slice_unchecked[V: _IndexedView](
     var source: V, start: Int, stop: Int, step: Int
 ) -> _Reindexed[V, _Stride]:
-    var count = ceildiv(stop - start, step)
-    return _Reindexed(source^, _Stride(start, count, step))
+    return _Reindexed(source^, _window_unchecked(start, stop, step))
 
 
 def _slice[V: _IndexedView](
     var source: V, start: Int, stop: Int, step: Int = 1
 ) raises -> _Reindexed[V, _Stride]:
-    _check_slice(len(source), start, stop, step)
-    return _slice_unchecked(source^, start, stop, step)
+    var positions = _window(len(source), start, stop, step)
+    return _Reindexed(source^, positions^)
 
 
 def _reverse[V: _IndexedView](var source: V) -> _Reindexed[V, _Stride]:

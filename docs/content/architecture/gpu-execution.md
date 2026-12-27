@@ -77,3 +77,22 @@ type-changing zip against `fp.arrays`. Its four source/package O0/O3 cases,
 16 batch, loop, array and nested-record regressions, eight host cases, the
 layer checks and strict site build passed. Local evidence for these passes
 lives under `.cache/targets-4a6eab0/`.
+
+### 2. Evaluation policy
+
+`_Evaluation` derives a static storage decision and a capacity requirement from
+the declared use count, cost classification and logical length. The user knows
+whether recomputing a stage is costly. The plan introduces no timing threshold.
+The tensor consumer can keep a computation fused or enqueue one materialization
+and rebind only its initialized prefix. A host SIMD client uses the same plan
+to size a shared result for two traversals. Windows now validate bounds and
+compute their stride without constructing a redundant identity view.
+
+The initial conditional result type did not expose expression methods to
+generic callers. The corrected implementation selects the binding inside
+the expression. All 20 host checks passed, including origin rejection and
+the two-consumer control.
+
+All 12 T4 cases passed for the prepared and direct paths, composed views and
+strict batch axes. The tests check storage suffixes and early rejection of a
+short intermediate.
