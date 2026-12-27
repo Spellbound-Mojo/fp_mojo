@@ -1004,6 +1004,32 @@ generic test could not prove the signature constraint for direct counting.
 Separate instrumented examples now check native integer endpoints and
 out-of-range unsigned keys. Both passed on rerun.
 
+### Pass 4. Cost policy
+
+`_pack_policy` chooses whether a legal pack is worthwhile. It knows the
+lane counts and input size, with no dtype switch or dependency on query
+execution. On 32-byte vector targets, use complete packs from 128 values
+and allow a partial pack from 256. For other vector sizes or projected
+results spanning more than two registers, use a conservative 1,024-value
+threshold. Counts consume masks directly. A partial projection and a
+dependent prefix retain their existing scalar policy.
+
+The High-RAM EPYC 7B12 experiment rotated scalar, explicit packed and
+automatic traversal seven times at twelve sizes from 31 to 65,539.
+All 2,268 timed batches per run checked their answers. Across six input
+types, packed counts at 1,027 values took 0.21–0.30× scalar time in the
+final run. For three exact totals the ratios at 129 values were
+1.13–1.50×, falling to 0.38–0.43× at 1,027. The thresholds preserve
+existing short-input choices. Other vector sizes remain unmeasured.
+
+Nine shuffled rounds compared the frozen and current source builds of
+the same shared property benchmark at O3, with three samples per process.
+For 32 queries over 1,048,576 native integers, median plain count time
+fell from 21.73 to 6.48 ms. Native controls measured 17.66 and 17.78 ms.
+The new loop used four-lane comparisons. The frozen scalar loop had the
+unfavorable placement reported above, so the speedup over that binary
+includes its placement cost. Six focused source checks passed at O0 and O3.
+
 ## Verification and change control
 
 Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution

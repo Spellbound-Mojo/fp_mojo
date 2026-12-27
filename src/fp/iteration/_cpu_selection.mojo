@@ -27,9 +27,6 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     comptime Project = (
         min(Self.Membership, simd_width_of[Self.R.Output]()) if Self.R.TotalProjection else 1
     )
-    # Bound the cost of widening a projection to an exact accumulator.
-    comptime Accumulator = _ExactAddition[Self.R.Output].Accumulator
-    comptime Total = Self.Project if Self.Project <= 2 * simd_width_of[Self.Accumulator]() else 1
 
     @staticmethod
     @inline(.always)
@@ -46,8 +43,9 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     @staticmethod
     @inline(.always)
     def reduce[rank: Bool](positions: Self.Positions) -> Int64:
-        comptime width = Self.Membership if rank else Self.Total
-        if _use_packs[Self.R.Input, width](len(positions)):
+        comptime width = Self.Membership if rank else Self.Project
+        comptime result = Self.R.Input if rank else _ExactAddition[Self.R.Output].Accumulator
+        if _use_packs[Self.R.Input, width, result](len(positions)):
             return _Batches[width, Self.V, Self.R].reduce[rank](positions)
         return Self.One.reduce[rank](positions)
 

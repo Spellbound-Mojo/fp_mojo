@@ -207,7 +207,20 @@ def frequency_reads() raises:
     expect(log, n, min(16, simd_width_of[DType.uint8]()))
 
 
+def widened_totals[dtype: DType]() raises:
+    comptime n = 1027
+    var data = List[Scalar[dtype]](length=n, fill=3)
+    var log = ArcPointer(List[Int]())
+    var observed = Observed(_SpanView(Span(data)), log.copy())
+    var query = _cpu(_select(observed^, _matching(_Equal(Scalar[dtype](3)))))
+    assert_equal(query.total(), Int64(n * 3))
+    expect(log, n, min(16, simd_width_of[dtype]()))
+
+
 def main() raises:
+    widened_totals[.uint8]()
+    widened_totals[.int16]()
+    widened_totals[.uint32]()
     frequency_reads()
     typed_reads[.int]()
     typed_reads[.uint8]()
