@@ -8,7 +8,8 @@ from fp.algebra import Monoid
 from fp.algebra._parallel import _ParallelMonoid
 from _fp_gpu._binding import _MappedBinding
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
-from _fp_gpu._reduction import _ReductionCodec
+from _fp_gpu._reduction import _Encoded
+from _fp_gpu._value_codec import _ValueCodec
 from test_bound_sources import Generated
 
 
@@ -31,8 +32,8 @@ struct Composition(_ParallelMonoid):
     comptime Algebra = Affine
 
 
-struct Codec(_ReductionCodec):
-    comptime Execution = Composition
+struct AffineWords(_ValueCodec):
+    comptime Value = Affine.Value
     comptime Word = DType.uint32
     comptime Size = 2
 
@@ -43,6 +44,9 @@ struct Codec(_ReductionCodec):
     @staticmethod
     def decode(words: Self.Words) -> Affine.Value:
         return Affine.Value(words[0], words[1])
+
+
+comptime Codec = _Encoded[Composition, AffineWords]
 
 
 def offset(seed: UInt32) -> UInt32:

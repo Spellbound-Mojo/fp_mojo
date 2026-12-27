@@ -351,7 +351,8 @@ defined. Keep permutation a separate question. Compose lossless
 `_ReductionCodec` implementations for a scalar and a product. Compare
 against the hand-written summary in `experiments/iterator-fusion/consumers_gpu.mojo`.
 Retain a specialized encoding only with an explicit invariant and measured
-benefit.
+benefit. The [shared-contract refactor](abstraction-refactors.md) separates
+value encoding from its reduction binding.
 
 **Exit.** Test identity padding, codec round trips, first-on-tie extrema,
 a noncommutative associative operation and a multi-level reduction. Reject
@@ -361,8 +362,8 @@ must leave traversal and reduction scheduling unchanged.
 
 **Decision.** Use `_ParallelProduct` to combine the permissions of two
 algebras on the same domain. `ProductMonoid` still owns identity, order
-and combination. `_ProductCodec` concatenates the two encodings and
-requires a common shuffle word. This constraint concerns transport.
+and combination. `_ProductCodec` binds that algebra to `_ProductWords`, which
+concatenates two encodings and requires a common shuffle word. This constraint concerns transport.
 The component values can have different types, as in the Boolean and
 unsigned count test. A product with different word types fails to compile.
 No product needs a separate reader, launch schedule or scratch allocator.
@@ -720,7 +721,7 @@ references and unsupported owning payloads before submission.
 **Decision.** Keep `Optional[UInt32]` native for launch. The tested pair
 and `Result[(UInt32, UInt32), UInt32]` are native lane values but do
 not implement `DevicePassable`. Pass the former through `_LaunchPair`
-and the latter through tagged words. `_OptionalCodec` and `_ResultCodec`
+and the latter through tagged words. `_OptionalWords` and `_ResultWords`
 compose the existing payload codecs and copy only active words. Absent
 and present zero remain distinct. The generic optional product replaces
 the custom extrema encoding with the same eight-word layout.
@@ -889,7 +890,7 @@ MAX dependency. All GPU entry points in this plan remain experimental.
 The ordinary import boundary, logical selection rules and executor
 dependencies are checked in `tests/tooling/test_module_layers.py`.
 The three extension examples change only their owners. `Divide` adds
-an operation to the Graph client. `_OptionalCodec` changes payload
+an operation to the Graph client. `_OptionalWords` changes payload
 representation without changing the warp merge. `_BatchPair.fields`
 changes storage access without editing projection or scan. The audit
 also moved `_SumCodec` from selection to `_reduction`. Record batches,

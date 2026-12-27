@@ -12,8 +12,8 @@ from fp.algebra._accumulation import _Combine
 from fp.algebra._result_accumulation import _FirstError, _ResultAccumulator
 from _fp_gpu._binding import _LaunchPair, _MappedBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
-from _fp_gpu._reduction import _ProductCodec
-from _fp_gpu._tagged import _OptionalCodec, _ResultCodec
+from _fp_gpu._reduction import _ProductCodec, _Encoded
+from _fp_gpu._tagged import _OptionalWords, _ResultWords
 from test_bound_sources import Generated
 from test_ordered_reduction import Count
 
@@ -45,8 +45,8 @@ struct Present(_ParallelMonoid):
     comptime Algebra = OptionalMonoid[Count.Execution.Algebra]
 
 
-comptime Maybe = _OptionalCodec[Present, Count]
-comptime Outcome = _ResultCodec[Checked, Pair, Count]
+comptime Maybe = _Encoded[Present, _OptionalWords[Count.Encoding]]
+comptime Outcome = _Encoded[Checked, _ResultWords[Pair.Encoding, Count.Encoding]]
 comptime Summary = _ProductCodec[Maybe, Outcome]
 comptime Value = Summary.Execution.Algebra.Value
 comptime Layout = row_major[Summary.Size]()

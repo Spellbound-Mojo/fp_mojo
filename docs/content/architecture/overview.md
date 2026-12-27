@@ -17,6 +17,9 @@ iteration while keeping device execution explicit.
 The [GPU execution and MAX compatibility plan](gpu-compatibility.md)
 extends that work to control flow, structured data and host effects.
 It tracks native MAX execution and MAX Graph integration separately.
+The [shared contracts and execution boundaries plan](abstraction-refactors.md)
+tracks the subsequent consolidation of capability checks, value encoding,
+storage, execution policy and asynchronous ownership.
 
 ## Packages
 

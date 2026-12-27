@@ -27,8 +27,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | Pass | Shared owner and implementation | Required evidence | Status |
 |---|---|---|---|
 | 1 | Lane operations declare totality. Selection admits total predicates through one check. Standard comparisons and their compositions work as ordinary total maps. | Comparison maps, composed predicates, padding, guarded partial projections, and intended rejection of partial predicates. | Complete |
-| 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | In progress |
-| 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Pending |
+| 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | Complete |
+| 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | In progress |
 | 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Pending |
 | 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Pending |
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Pending |
@@ -87,3 +87,32 @@ cache directory. The successful records below supersede those harness failures.
 | `.cache/abstraction-a5523ce/p1b-evidence.tgz` | `38901ded57ace91ee2853059d2aabc58e8044d701e5bc34082e8ba52880d0322` | 100/104 |
 | `.cache/abstraction-a5523ce/p1device-evidence.tgz` | `7d7b6b1ac51e284a3e334e9b9635e67ea0accc8af977e609980d4d5d7b4e15b6` | 12/12 |
 | `.cache/abstraction-a5523ce/p1d-evidence.tgz` | `3fd4273faf042797c3ee6ca88c4630c713358231e1fa3369ec9dd93354b01dcf` | 4/4 |
+
+### Pass 2
+
+`_ValueCodec` now owns native value and word types and lossless encoding.
+Scalar, Boolean, product, optional and result representations have no algebra
+or execution dependency. `_ReductionCodec` binds an encoding to an admitted
+algebra and verifies exact value equality. Its shared encode/decode adapters
+restate native Array type equality for Mojo 1.3. `_Encoded` and the product
+binding share those adapters. Segmented prefixes use a Boolean representation
+directly, removing the former Boolean monoid witness used only for transport.
+
+The affine prefix and integer summary clients now declare independent encodings.
+The new round-trip fixture transports a move-only native status payload without
+an error algebra and uses one Boolean encoding with both all and any monoids.
+The existing common-word rejection retains its semantic assertion against the
+encoding's word type. A new rejection checks algebra/value disagreement.
+Backend dependency discovery includes every module, and a separate boundary
+check prevents value codecs from reaching reduction or algebra implementations.
+
+All 32 High-RAM T4-host cases passed with source/package imports at O0/O3.
+They include 20 GPU executions, four host codec executions and eight expected
+rejections. Prefix order, tagged payloads, fused consumers and segmented prefixes
+passed. The unchanged `fp` package was reused only after matching every source
+file fingerprint. The backend package was freshly precompiled. All 106 tooling
+tests and strict documentation checks passed. Earlier associated-type diagnostic
+failures were resolved with exact native type restatements.
+
+Evidence is retained at `.cache/abstraction-a5523ce/p2c-evidence.tgz` with SHA-256
+`ea64858022a59dc769aa377b4c25a5e7a8d195b812b7807edc90cf0e2b2f910a`.

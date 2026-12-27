@@ -8,10 +8,11 @@ from indexed_consumers import Extremum, Summary, Observations, observations, che
 from indexed_pairs import Limit, window
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.algebra._parallel import _ParallelMonoid
-from _fp_gpu._reduction import _ProductCodec, _ReductionCodec
+from _fp_gpu._reduction import _ProductCodec, _Encoded
 from fp.algebra import IntSumMonoid
 from _fp_gpu._binding import _DeviceBinding
-from _fp_gpu._tagged import _OptionalCodec
+from _fp_gpu._tagged import _OptionalWords
+from _fp_gpu._value_codec import _ValueCodec, _ProductWords
 
 
 struct TotalExecution(_ParallelMonoid):
@@ -20,8 +21,8 @@ struct TotalExecution(_ParallelMonoid):
     comptime Algebra = IntSumMonoid
 
 
-struct TotalCodec(_ReductionCodec):
-    comptime Execution = TotalExecution
+struct IntegerWords(_ValueCodec):
+    comptime Value = Int
     comptime Word = DType.int64
     comptime Size = 1
 
@@ -35,13 +36,16 @@ struct TotalCodec(_ReductionCodec):
         return Int(words[0])
 
 
+comptime TotalCodec = _Encoded[TotalExecution, IntegerWords]
+
+
 struct ExtremumExecution[minimum: Bool](_ParallelMonoid):
     # Integer keys are totally ordered. Keep the earlier position on ties.
     comptime Algebra = Extremum[Self.minimum]
 
 
-comptime ExtremumCodec[minimum: Bool] = _OptionalCodec[
-    ExtremumExecution[minimum], _ProductCodec[TotalCodec, TotalCodec]
+comptime ExtremumCodec[minimum: Bool] = _Encoded[
+    ExtremumExecution[minimum], _OptionalWords[_ProductWords[IntegerWords, IntegerWords]]
 ]
 
 

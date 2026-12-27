@@ -256,8 +256,8 @@ class ModuleLayerTests(unittest.TestCase):
         tuple(TopologicalSorter(graph).static_order())
         forbidden = {'fp.iteration.' + name for name in (
             '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
-        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', '_tagged', 'selection'):
-            reached = reachable(graph, '_fp_gpu.' + module)
+        for module in sorted(name for name in graph if name.startswith('_fp_gpu.')):
+            reached = reachable(graph, module)
             self.assertFalse(reached & forbidden, module)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
         for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', '_tagged'):
@@ -276,6 +276,16 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertNotIn('fp.iteration._views', graph['_fp_gpu.selection'])
         self.assertFalse(reachable(graph, '_fp_gpu._binding') & {
             'fp.iteration._lanes', 'fp.iteration._lane_views'})
+
+    def test_value_encodings_are_independent_of_execution_algebra(self):
+        graph = {module_name(p, ROOT, qualified=True):
+                 set(module_imports(p, ROOT, qualified=True))
+                 for p in (ROOT / 'src').rglob('*.mojo')}
+        for module in ('_fp_gpu._value_codec', '_fp_gpu._tagged'):
+            reached = reachable(graph, module)
+            self.assertFalse([name for name in reached if
+                              name.startswith(('fp.algebra.', '_fp_gpu._reduction',
+                                               '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'))])
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)

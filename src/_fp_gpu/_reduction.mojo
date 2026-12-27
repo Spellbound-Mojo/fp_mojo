@@ -1,53 +1,55 @@
-"""Native-word transport and ordered lane reduction, independent of sources."""
+"""Bind independent value representations to ordered parallel algebras."""
 
 from max.gpu import lane_id, WARP_SIZE
 from max.gpu.primitives import warp
-from std.collections import Array
 from std.sys.info import is_gpu
+from std.collections import Array
+from std.builtin.rebind import rebind_var
 from fp.algebra._parallel import _ParallelMonoid, _check_parallel
 from fp.algebra._parallel_product import _ParallelProduct
 from fp.algebra._segmented import _ParallelSegments
-from fp.algebra.monoids import BoolAnyMonoid, SIMDSumMonoid
-from std.builtin.rebind import rebind_var
+from fp.algebra.monoids import SIMDSumMonoid
+from ._value_codec import _ValueCodec, _ScalarWords, _BooleanWords, _ProductWords
 
 
 trait _ReductionCodec:
-    """Lossless device transport for the execution witness's admitted values.
-
-    Encode/decode must be pure, repeatable and non-raising, preserving the
-    native value including the identity. Words must be supported by shuffle.
-    They cannot encode references to lane-local storage or transfer ownership
-    between lanes. This boundary transports values, not resource handles.
-    """
+    """Bind a lossless representation to an explicitly admitted parallel algebra."""
     comptime Execution: _ParallelMonoid
-    comptime Word: DType
-    comptime Size: Int
+    comptime Encoding: _ValueCodec
+    comptime Word = Self.Encoding.Word
+    comptime Size = Self.Encoding.Size
     comptime Words = Array[Scalar[Self.Word], Self.Size]
 
+    # Native Array signatures require restating exact associated-type equality.
     @staticmethod
     def encode(var value: Self.Execution.Algebra.Value) -> Self.Words:
-        ...
+        comptime assert Self.Execution.Algebra.Value == Self.Encoding.Value, "encoding and algebra must have the same value type"
+        return rebind_var[Self.Words](Self.Encoding.encode(rebind_var[Self.Encoding.Value](value^)))
 
     @staticmethod
     def decode(words: Self.Words) -> Self.Execution.Algebra.Value:
-        ...
+        comptime assert Self.Execution.Algebra.Value == Self.Encoding.Value, "encoding and algebra must have the same value type"
+        return rebind_var[Self.Execution.Algebra.Value](Self.Encoding.decode(rebind[Array[Scalar[Self.Encoding.Word], Self.Encoding.Size]](words)))
 
 
-struct _ScalarCodec[P: _ParallelMonoid, dtype: DType](_ReductionCodec):
-    """Transport a native scalar without conversion or a new algebra."""
+struct _Encoded[P: _ParallelMonoid, C: _ValueCodec](_ReductionCodec):
     comptime Execution = Self.P
-    comptime Word = Self.dtype
-    comptime Size = 1
+    comptime Encoding = Self.C
 
-    @staticmethod
-    def encode(var value: Self.Execution.Algebra.Value) -> Self.Words:
-        comptime assert Self.Execution.Algebra.Value == Scalar[Self.Word]
-        return [rebind_var[Scalar[Self.Word]](value^)]
 
-    @staticmethod
-    def decode(words: Self.Words) -> Self.Execution.Algebra.Value:
-        comptime assert Self.Execution.Algebra.Value == Scalar[Self.Word]
-        return rebind_var[Self.Execution.Algebra.Value](words[0])
+comptime _ScalarCodec[P: _ParallelMonoid, dtype: DType] = _Encoded[P, _ScalarWords[dtype]]
+comptime _BooleanCodec[P: _ParallelMonoid, dtype: DType] = _Encoded[P, _BooleanWords[dtype]]
+struct _ProductCodec[
+    L: _ReductionCodec, R: _ReductionCodec,
+    P: _ParallelMonoid = _ParallelProduct[L.Execution, R.Execution],
+](_ReductionCodec) where L.Encoding.Word == R.Encoding.Word:
+    comptime Execution = Self.P
+    comptime Encoding = _ProductWords[Self.L.Encoding, Self.R.Encoding]
+
+
+comptime _SegmentCodec[C: _ReductionCodec] = _Encoded[
+    _ParallelSegments[C.Execution], _ProductWords[_BooleanWords[C.Encoding.Word], C.Encoding]
+]
 
 
 struct _ExactInt64Sum(_ParallelMonoid):
@@ -60,82 +62,6 @@ struct _ExactInt64Sum(_ParallelMonoid):
 
 
 comptime _SumCodec = _ScalarCodec[_ExactInt64Sum, .int64]
-
-
-@inline(.always)
-def _copy_words[start: Int, target: Int, size: Int, src: DType, dst: DType, n: Int, m: Int](
-    words: Array[Scalar[src], n], mut result: Array[Scalar[dst], m],
-):
-    # Mojo 1.3 needs native Array parameters to index associated word types.
-    comptime assert src == dst
-    comptime assert size > 0 and 0 <= start <= n - size and 0 <= target <= m - size
-    comptime for i in range(size):
-        result[target + i] = rebind[Scalar[dst]](words[start + i])
-
-
-struct _ProductCodec[
-    L: _ReductionCodec, R: _ReductionCodec,
-    P: _ParallelMonoid = _ParallelProduct[L.Execution, R.Execution],
-](_ReductionCodec) where (
-    L.Word == R.Word
-):
-    """Concatenate two lossless representations without interpreting their fields.
-
-    A device row and each shuffle have a single native word type. Leaf codecs
-    choose that representation independently of their algebra's value type.
-    """
-    # A different algebra can use the exact same physical pair, for example
-    # a segmented prefix where the first field controls the second.
-    comptime Execution = Self.P
-    comptime Pair = Tuple[Self.L.Execution.Algebra.Value, Self.R.Execution.Algebra.Value]
-    comptime Word = Self.L.Word
-    comptime Size = Self.L.Size + Self.R.Size
-
-    @staticmethod
-    def encode(var value: Self.Execution.Algebra.Value) -> Self.Words:
-        comptime assert Self.Execution.Algebra.Value == Self.Pair
-        var (first, second) = rebind_var[Self.Pair](value^)
-        var left = Self.L.encode(first^)
-        var right = Self.R.encode(second^)
-        var words = Self.Words(fill=0)
-        _copy_words[0, 0, Self.L.Size](left, words)
-        _copy_words[0, Self.L.Size, Self.R.Size](right, words)
-        return words^
-
-    @staticmethod
-    def decode(words: Self.Words) -> Self.Execution.Algebra.Value:
-        var left = Array[Scalar[Self.L.Word], Self.L.Size](fill=0)
-        var right = Array[Scalar[Self.R.Word], Self.R.Size](fill=0)
-        _copy_words[0, 0, Self.L.Size](words, left)
-        _copy_words[Self.L.Size, 0, Self.R.Size](words, right)
-        comptime assert Self.Execution.Algebra.Value == Self.Pair
-        return rebind_var[Self.Execution.Algebra.Value]((Self.L.decode(left), Self.R.decode(right)))
-
-
-struct _BooleanCodec[P: _ParallelMonoid, dtype: DType](_ReductionCodec):
-    """Transport a Boolean as zero or one in a partner's native word type."""
-    comptime Execution = Self.P
-    comptime Word = Self.dtype
-    comptime Size = 1
-
-    @staticmethod
-    def encode(var value: Self.Execution.Algebra.Value) -> Self.Words:
-        comptime assert Self.Execution.Algebra.Value == Bool
-        return [Scalar[Self.Word](rebind_var[Bool](value^))]
-
-    @staticmethod
-    def decode(words: Self.Words) -> Self.Execution.Algebra.Value:
-        comptime assert Self.Execution.Algebra.Value == Bool
-        return rebind_var[Self.Execution.Algebra.Value](Bool(words[0]))
-
-
-struct _HasHead(_ParallelMonoid):
-    comptime Algebra = BoolAnyMonoid
-
-
-comptime _SegmentCodec[C: _ReductionCodec] = _ProductCodec[
-    _BooleanCodec[_HasHead, C.Word], C, _ParallelSegments[C.Execution]
-]
 
 
 @inline(.always)
