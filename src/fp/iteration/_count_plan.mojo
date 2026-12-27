@@ -1,6 +1,5 @@
-"""Count eligibility and estimated preference without reading source values."""
+"""Count eligibility without reading source values."""
 
-from std.bit import count_leading_zeros
 from ._selection_plan import _Membership
 
 
@@ -29,15 +28,3 @@ struct _CountChoices(Copyable):
             case .linear: return True
             case .ordered: return self.ordered
             case .unique: return self.unique
-
-    @inline(.always)
-    def preferred(self, length: Int) -> _CountMethod:
-        # Preserve the shared host/device policy: two edge searches and one
-        # equality check must beat a full pass in the worst case. Eligibility
-        # alone does not make an ordered search preferable on a tiny input.
-        var depth = 64 - Int(count_leading_zeros(UInt64(length)))
-        if self.ordered and length > 2 * depth + 1:
-            return .ordered
-        if self.unique:
-            return .unique
-        return .linear

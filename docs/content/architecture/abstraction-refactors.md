@@ -29,8 +29,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | 1 | Lane operations declare totality. Selection admits total predicates through one check. Standard comparisons and their compositions work as ordinary total maps. | Comparison maps, composed predicates, padding, guarded partial projections, and intended rejection of partial predicates. | Complete |
 | 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | Complete |
 | 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Complete |
-| 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | In progress |
-| 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Pending |
+| 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Complete |
+| 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | In progress |
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Pending |
 | 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Pending |
 | 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Pending |
@@ -151,3 +151,31 @@ All 106 tooling tests and strict documentation checks passed.
 |---|---|
 | `.cache/abstraction-a5523ce/p3b-evidence.tgz` | `02618275e8b769c8352cbc206e08d5f886304c59a0ed66fec596a3af38258692` |
 | `.cache/abstraction-a5523ce/p3c-evidence.tgz` | `e1586ac5b49a3ab04563e81c6279cbe6570a789169f44ea3f62739d2077307b5` |
+
+### Pass 4
+
+The query and equality adapters delegate known answers to `_count_known_or`.
+Only default strategies enter `_count_indexed_or`. Eligibility, estimated cost,
+indexed execution and the scalar or packed fallback now have separate owners.
+A borrowed pointer carries the source origin through the equality continuation.
+The module tests caught an early dependency from queries to indexed execution.
+Keeping the known-answer resolver independent restored that boundary.
+
+All 28 CPU and eight T4 cases passed with source and package imports at O0 and
+O3. All 106 tooling tests passed. An incomplete T4 upload was replaced with a
+verified archive before testing. The only subsequent source edits were whitespace
+and module documentation.
+
+For `bench_properties.mojo`, two O3 builds with `FP_BENCH_RAW=1` produced
+byte-identical 36,757-byte machine code sections, SHA-256
+`b7c686d4534799d3ec09bb75c4593e4d625738f062d1f618206b6e531fb1c8b0`.
+After a warmup pair, nine randomized pairs ran on one CPU with three samples
+per process. The plain count medians went from 392 to 406 µs for one query
+and 6.52 to 6.65 ms for 32. Indexed medians went from 640 to 700 ns and
+18.52 to 19.80 µs. The overlapping ranges and identical code support no
+speedup or slowdown claim. Timing data is in the CPU archive.
+
+| Local evidence archive | SHA-256 |
+|---|---|
+| `.cache/abstraction-a5523ce/p4b-evidence.tgz` | `1c006083a1764b6b9f699a7b4aa56b0175c1e40f93c8816e9ae4f0cabd00831c` |
+| `.cache/abstraction-a5523ce/p4deviceb-evidence.tgz` | `70953252231c88bb193be692ef3179dc437fb8becb5bb181ac345af85146cf2e` |

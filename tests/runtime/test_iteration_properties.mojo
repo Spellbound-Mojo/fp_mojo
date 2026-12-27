@@ -9,6 +9,7 @@ from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration._masked import _scalar
 from fp.iteration._cpu_selection import _cpu
+from fp.iteration._count_policy import _preferred_count_method
 from fp.iteration._count_plan import _CountChoices
 from fp.iteration._selection_plan import _Membership
 from fp.iteration._selection import (
@@ -16,7 +17,8 @@ from fp.iteration._selection import (
     _Minimum, _Rule, _Then, _Unequal, _matching,
 )
 from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
-from fp.iteration._indexed_count import _count_equal, _indexed_count
+from fp.iteration._indexed_count import _indexed_count
+from fp.iteration._count_equal import _count_equal
 from fp.iteration._view_terminals import _indexed_combine
 from fp.iteration._profile import _IntegerProfile
 from fp.iteration._view_facts import _facts, _int_at
@@ -114,7 +116,7 @@ def counters() raises:
     var choices = _CountChoices(plan, True)
     assert_true(choices.allows(.ordered))
     assert_true(not choices.allows(.unique))
-    assert_true(choices.preferred(len(tiny)) == .linear)
+    assert_true(_preferred_count_method(choices, len(tiny)) == .linear)
     assert_true(not _indexed_count(tiny, plan, .linear))
     assert_equal(reads[], 0)
     assert_equal(_indexed_count(tiny, plan, .ordered).value(), 1)
@@ -127,7 +129,7 @@ def counters() raises:
     plan.facts = _facts(tiny)
     choices = _CountChoices(plan, True)
     assert_true(choices.allows(.ordered) and choices.allows(.unique))
-    assert_true(choices.preferred(len(tiny)) == .unique)
+    assert_true(_preferred_count_method(choices, len(tiny)) == .unique)
     assert_equal(reads[], 0)
     assert_equal(_count_equal(tiny, 3), 1)
     assert_equal(reads[], 4)
@@ -137,11 +139,11 @@ def counters() raises:
     assert_equal(reads[], 4)
     choices = _CountChoices(plan, False)
     assert_true(not choices.allows(.ordered) and not choices.allows(.unique))
-    assert_true(choices.preferred(1024) == .linear)
+    assert_true(_preferred_count_method(choices, 1024) == .linear)
     plan.test = None
     choices = _CountChoices(plan, True)
     assert_true(not choices.allows(.ordered) and not choices.allows(.unique))
-    assert_true(choices.preferred(1024) == .linear)
+    assert_true(_preferred_count_method(choices, 1024) == .linear)
     reads[] = 0
     v.keep_bounds = False
     assert_equal(_count_equal(v, -1), 0)

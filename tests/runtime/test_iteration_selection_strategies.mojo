@@ -4,7 +4,7 @@ from std.memory import ArcPointer
 from std.sys import simd_width_of
 from std.testing import assert_equal, assert_true
 from fp.iteration._cpu_selection import _cpu
-from fp.iteration._indexed_count import _count_equal
+from fp.iteration._count_equal import _count_equal
 from fp.iteration._masked import _Batches
 from fp.iteration._properties import _HasIntFacts, _IntFacts
 from fp.iteration._queries import _Query, _SelectionStrategy

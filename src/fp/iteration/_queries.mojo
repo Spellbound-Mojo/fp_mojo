@@ -5,6 +5,7 @@ from ._selection_plan import _Membership, _SelectionOutput, _SelectionPlan
 from ._sources import _IndexedView
 from ._selection_views import _Selection
 from ._view_facts import _facts
+from ._count_dispatch import _count_known_or
 
 
 trait _SelectionStrategy:
@@ -42,6 +43,13 @@ trait _SelectionStrategy:
         ...
 
 
+@inline(.always)
+def _count_using[S: _SelectionStrategy](
+    positions: _Selection[S.Source, S.Rule], plan: _Membership,
+) -> Int:
+    return S.count(positions, plan)
+
+
 @fieldwise_init
 struct _Query[S: _SelectionStrategy](Movable):
     """Keep the original owner and borrow it once per query."""
@@ -71,11 +79,9 @@ struct _Query[S: _SelectionStrategy](Movable):
         return Self.S.reduce[False](self.positions)
 
     def count(self) -> Int:
-        var plan = self._membership()
-        var known = plan.count()
-        if known:
-            return known.value()
-        return Self.S.count(self.positions, plan)
+        return _count_known_or[Self.Positions, _count_using[Self.S]](
+            self.positions, self._membership()
+        )
 
     def find(self) -> Optional[Self.Item]:
         if self._membership().rejects_all():

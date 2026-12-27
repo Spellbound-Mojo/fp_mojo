@@ -45,7 +45,8 @@ class ModuleLayerTests(unittest.TestCase):
         private = {'iteration.' + name for name in
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
-                    '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
+                    '_warp_plan', '_count_plan', '_count_policy', '_count_dispatch', '_count_equal',
+                    '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
             '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
             '_lanes', '_lane_views', '_cpu_lanes')}
@@ -107,7 +108,11 @@ class ModuleLayerTests(unittest.TestCase):
     def test_indexed_counting_is_shared_without_host_strategies_or_ordered_folds(self):
         graph = dependencies(ROOT)
         reached = reachable(graph, 'iteration._indexed_count')
-        self.assertIn('iteration._accumulation', reached)
+        self.assertFalse(reached & {'iteration._rank', 'iteration._packs', 'iteration._pack_policy'})
+        for client in ('iteration._count_equal', 'iteration._selection_count'):
+            self.assertIn('iteration._indexed_count', graph[client])
+        for client in ('iteration._count_equal', 'iteration._queries'):
+            self.assertIn('iteration._count_dispatch', graph[client])
         self.assertFalse(reached & {
             'iteration.terminals', 'iteration._terminal', 'iteration._queries',
             'iteration._masked', 'iteration._cpu_selection', 'iteration._view_terminals',
@@ -121,7 +126,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual(graph['iteration._accumulation'], set())
         shared = ROOT / 'experiments/iterator-fusion/indexed_properties.mojo'
         device = ROOT / 'experiments/iterator-fusion/properties_gpu.mojo'
-        self.assertIn('fp.iteration._indexed_count', declared_imports(shared))
+        self.assertIn('fp.iteration._count_equal', declared_imports(shared))
         self.assertIn('indexed_properties', declared_imports(device))
 
     def test_host_strategy_choice_is_outside_the_query_and_pack_loops(self):
@@ -138,7 +143,7 @@ class ModuleLayerTests(unittest.TestCase):
 
     def test_rank_is_shared_and_independent_of_dispatch(self):
         graph = dependencies(ROOT)
-        for client in ('iteration._masked', 'iteration._indexed_count'):
+        for client in ('iteration._masked', 'iteration._count_equal'):
             self.assertIn('iteration._rank', graph[client])
         self.assertIn('iteration._packs', graph['iteration._rank'])
         self.assertFalse(reachable(graph, 'iteration._rank') & {
@@ -246,7 +251,7 @@ class ModuleLayerTests(unittest.TestCase):
         forbidden = {'iteration.' + name for name in (
             '_sources', '_views', '_view_facts', '_selection_views', '_profile', '_queries',
             '_masked', '_cpu_selection', '_indexed_count', '_view_terminals', '_warp_plan')}
-        for module in ('_properties', '_selection', '_selection_plan', '_count_plan', '_exact_addition'):
+        for module in ('_properties', '_selection', '_selection_plan', '_count_plan', '_count_policy', '_exact_addition'):
             self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
 
     def test_optional_backend_dependencies_are_checked_transitively(self):
