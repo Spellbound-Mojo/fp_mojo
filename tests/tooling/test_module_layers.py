@@ -288,6 +288,9 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
         self.assertEqual({m for m in graph['_fp_gpu._batch'] if not m.startswith('std.')},
                          {'_fp_gpu._binding', 'fp.iteration._views'})
+        self.assertIn('_fp_gpu._batch', graph['_fp_gpu._records'])
+        self.assertFalse(reachable(graph, '_fp_gpu._records') & {
+            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._materialize'})
         self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
         self.assertIn('fp.iteration._views', graph['_fp_gpu._binding'])
         self.assertNotIn('fp.iteration._views', graph['_fp_gpu.selection'])

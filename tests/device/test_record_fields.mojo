@@ -1,10 +1,11 @@
 """Read the same typed rows through two columns or an interleaved tensor."""
 
-from layout import ImmTileTensor, TileTensor, row_major
+from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
 from _fp_gpu._batch import _BatchPair
+from _fp_gpu._records import _RecordLayout, _PackedFields, _Columns
 from _fp_gpu._binding import _TensorBinding, _MappedBinding
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
@@ -14,8 +15,10 @@ from _fp_gpu._reduction import _SumCodec
 comptime Row = Tuple[Int32, UInt32]
 
 
-def rebuild(var x: Int32, var y: UInt32) -> Row:
-    return (x, y)
+def rebuild[F: _RecordLayout](var x: F.Left.View.Element, var y: F.Right.View.Element) -> Row:
+    # Mojo checks the callback against the associated types before specialization.
+    comptime assert F.Left.View.Element == Int32 and F.Right.View.Element == UInt32
+    return (rebind_var[Int32](x^), rebind_var[UInt32](y^))
 
 
 def capture(x: Int64) -> Int64:
@@ -32,14 +35,9 @@ comptime count = batches * width
 comptime Layout = type_of(row_major(1))
 
 
-def check[packed: Bool](
-    ctx: DeviceContext, left: ImmTileTensor[.int32, Layout, _],
-    right: ImmTileTensor[.uint32, Layout, _],
-) raises:
-    comptime L = _TensorBinding[.int32, Layout, type_of(left).origin]
-    comptime R = _TensorBinding[.uint32, Layout, type_of(right).origin]
-    comptime Records = _BatchPair[L, R, Row, rebuild]
-    var rows = Records.fields[packed](left.copy(), right.copy(), count)
+def check[F: _RecordLayout, packed: Bool](ctx: DeviceContext, storage: F.Storage) raises:
+    comptime Records = _BatchPair[F.Left, F.Right, Row, rebuild[F]]
+    var rows = F.fields(storage.copy(), count)
     var weight = Int64(7)
     comptime B = _MappedBinding[
         Records, Int64, Int64, Int64, capture, project, origin_of(rows), origin_of(weight),
@@ -72,15 +70,23 @@ def check[packed: Bool](
             assert_equal(values[i], expected)
             assert_equal(partials[i], total)
         assert_equal(answers[batch], total)
-    Records.validate(Records.fields[packed](left.copy(), right.copy(), 0), 0)
-    var tail = Records.fields[packed](left.copy(), right.copy(), count - 1, 2 if packed else 1)
+    Records.validate(F.fields(storage.copy(), 0), 0)
+    var end = count * (2 if packed else 1)
+    Records.validate(F.fields(storage.copy(), 0, end), 0)
+    var beyond = False
+    try:
+        Records.validate(F.fields(storage.copy(), 1, end), 1)
+    except:
+        beyond = True
+    assert_true(beyond)
+    var tail = F.fields(storage.copy(), count - 1, 2 if packed else 1)
     Records.validate(tail, count - 1)
     assert_equal(tail.first.second.start, Int32(2 if packed else 1))
     assert_equal(tail.second.second.start, Int32(3 if packed else 1))
     for start in [-1, 1 if packed else -2, Int(Int32.max)]:
         var rejected = False
         try:
-            _ = Records.fields[packed](left.copy(), right.copy(), 1, start)
+            _ = F.fields(storage.copy(), 1, start)
         except:
             rejected = True
         assert_true(rejected)
@@ -121,8 +127,12 @@ def main() raises:
     ctx.enqueue_copy(second, b)
     ctx.enqueue_copy(records, c)
     var packed = TileTensor(records, row_major(2 * count)).as_imm()
-    check[True](ctx, packed, packed.bitcast[.uint32]())
-    check[False](
-        ctx, TileTensor(first, row_major(count)).as_imm(),
-        TileTensor(second, row_major(count)).as_imm(),
-    )
+    comptime Packed = _PackedFields[.int32, .uint32, Layout, type_of(packed).origin]
+    check[Packed, True](ctx, packed)
+    var left = TileTensor(first, row_major(count)).as_imm()
+    var right = TileTensor(second, row_major(count)).as_imm()
+    comptime Columns = _Columns[
+        _TensorBinding[.int32, Layout, type_of(left).origin],
+        _TensorBinding[.uint32, Layout, type_of(right).origin],
+    ]
+    check[Columns, False](ctx, (left, right))

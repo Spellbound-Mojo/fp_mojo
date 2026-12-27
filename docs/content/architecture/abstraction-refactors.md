@@ -31,8 +31,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Complete |
 | 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Complete |
 | 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Complete |
-| 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | In progress |
-| 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Pending |
+| 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Complete |
+| 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | In progress |
 | 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Pending |
 | 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Pending |
 
@@ -197,3 +197,24 @@ stacks. All 107 tooling tests passed.
 
 Local evidence is `.cache/abstraction-a5523ce/p5b-evidence.tgz` with SHA-256
 `7cc1eecc128ec98cddda1b1d8198215f1e42b43e01d77b46d75a7025cc8b1c76`.
+
+### Pass 6
+
+Physical record layouts now live in `_records`. `_PackedFields` derives both
+typed views from one native tensor after checking equal widths and compatible
+alignment. `_Columns` retains each descriptor's native origin. Both implement
+`_RecordLayout` and delegate offset arithmetic to one helper. `_BatchPair`
+consumes their axes without choosing a physical representation.
+
+The host-only column input is a native tuple, which supports consuming its
+fields. The launch operands continue to use MAX's supported encoding.
+The generic reconstruction fixture explicitly restates associated type equality.
+These changes resolved the initial native ownership and callback diagnostics.
+
+All eight T4 executions and four intended width rejections passed across
+source/package and O0/O3. Existing reconstruction, output and scratch assertions
+remain. New cases cover an empty slice at the storage endpoint and rejection
+beyond it. All 107 tooling tests passed.
+
+Evidence is `.cache/abstraction-a5523ce/p6deviced-evidence.tgz` with SHA-256
+`097dbe025e1695a500677a6eb46508e5b7defb4896fd975c4a126029c12e0ef5`.

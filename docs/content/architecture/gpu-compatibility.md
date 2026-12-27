@@ -748,12 +748,13 @@ without changing the algorithms. Check reconstruction, mixed leaf types,
 unequal extents, misalignment and aliasing. Measure transferred bytes and
 temporary storage. Require an explicit conversion for any physical repacking.
 
-**Decision.** `_BatchPair.fields` derives both axes from one count,
-aligned start and packing choice. The pair's type supplies field order,
-types and reconstruction. For packed input use two immutable views of
-the same unpadded tensor, with equal element widths and a native
-`TileTensor.bitcast` for the unsigned view. The start must be a whole
-record offset. Columns retain separate origins and may differ in width.
+**Decision.** The adapters in `_records` derive both axes from one count
+and an aligned start. `_PackedFields` takes a single immutable tensor of
+unpadded records and uses a native `TileTensor.bitcast` for the second
+view. Both fields have equal widths, compatible alignment and the same
+origin. The start must be a whole record offset. `_Columns` takes two
+descriptors with independent origins and potentially different widths.
+`_BatchPair` validates the axes and applies the reconstruction function.
 Neither route infers alignment from an arbitrary byte pointer. Read-only
 aliasing is intentional. Writes still require distinct disjoint storage.
 
@@ -891,7 +892,7 @@ The ordinary import boundary, logical selection rules and executor
 dependencies are checked in `tests/tooling/test_module_layers.py`.
 The three extension examples change only their owners. `Divide` adds
 an operation to the Graph client. `_OptionalWords` changes payload
-representation without changing the warp merge. `_BatchPair.fields`
+representation without changing the warp merge. `_RecordLayout`
 changes storage access without editing projection or scan. The audit
 also moved `_SumCodec` from selection to `_reduction`. Record batches,
 the submission experiment and selection now share the same exact-sum
