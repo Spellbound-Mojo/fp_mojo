@@ -113,3 +113,18 @@ can be undefined at rejected positions, and preserves the unused output
 suffix. Materializing a projection for every position would break this
 guarantee. Use native tensor operations directly for ordinary dense sums
 or nonzero coordinates.
+
+### 6. Launch bindings and ownership
+
+`fp._internal.levels.LevelLayout` computes offsets from a width, a limit and
+the required intermediate rows. The existing CPU geometry checks exercise
+this arithmetic independently of MAX. Only `_fp_gpu._schedule` binds it to
+the MAX warp width. Ordered iterators and logical selection plans have no
+dependency on either layer. The signed index bounds remain unchanged.
+
+Record arguments come from the same product binding that consumes their
+axes. Paired batches use the ordinary zip binding. The only consumer of the
+device-length view lives in `experiments/max-graph/compact.mojo`, which now
+owns it. Retain the launch pair and scoped borrow for native encoding.
+A stored expression owns its captures, whereas one-shot submission may only
+borrow them. Copying a user capture to unify the two would be observable.

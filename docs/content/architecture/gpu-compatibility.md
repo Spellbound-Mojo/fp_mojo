@@ -480,7 +480,7 @@ describes a positive-stride, half-open slice. The host checks the slice
 and verifies its length against the batch, then asks the underlying
 binding to validate the source prefix. The device composes the existing
 `_Reindexed` view with the bound source. There is no staging copy.
-`_BatchPair` checks both operands before using `_ZipView`.
+`_ZipBinding` checks both operands before using `_ZipView`.
 A shared scalar uses `_MappedBinding` and occupies one launch argument.
 A stream has no independent index and cannot supply this binding.
 
@@ -757,7 +757,7 @@ unpadded records and uses a native `TileTensor.bitcast` for the second
 view. Both fields have equal widths, compatible alignment and the same
 origin. The start must be a whole record offset. `_Columns` takes two
 descriptors with independent origins and potentially different widths.
-`_BatchPair` validates the axes and applies the reconstruction function.
+`_ZipBinding` validates the axes and applies the reconstruction function.
 Neither route infers alignment from an arbitrary byte pointer. Read-only
 aliasing is intentional. Writes still require distinct disjoint storage.
 

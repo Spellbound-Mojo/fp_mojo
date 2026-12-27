@@ -112,7 +112,7 @@ and an equivalent native loop, including empty and boundary extents.
 
 Support nested products, records, optional values and tagged alternatives through
 typed structural decomposition. Reuse `_ValueCodec`, product and tagged codecs,
-`_RecordLayout`, packed and column bindings, `_BatchPair` and checked row storage.
+`_RecordLayout`, packed and column bindings, `_ZipBinding` and checked row storage.
 Value encoding, launch argument transport, memory layout and reduction algebra
 retain separate contracts.
 

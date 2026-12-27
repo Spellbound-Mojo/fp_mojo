@@ -63,11 +63,12 @@ class ModuleLayerTests(unittest.TestCase):
         private = {'iteration.' + name for name in
                    ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
-                    '_warp_plan', '_count_plan', '_count_policy', '_count_dispatch', '_count_equal',
+                    '_count_plan', '_count_policy', '_count_dispatch', '_count_equal',
                     '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
             '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
             '_lanes', '_lane_views', '_cpu_lanes')}
+        private.add('_internal.levels')
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -102,7 +103,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._selection_plan', graph)
         self.assertFalse(reachable(graph, 'iteration._selection_plan') & {
             'iteration._sources', 'iteration._views', 'iteration._queries', 'iteration._masked',
-            'iteration._contiguous', 'iteration._warp_plan', 'iteration._cpu_selection'})
+            'iteration._contiguous', '_internal.levels', 'iteration._cpu_selection'})
 
     def test_exact_addition_policy_is_shared_and_independent_of_execution(self):
         graph = dependencies(ROOT)
@@ -153,7 +154,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._masked', graph[policy])
         self.assertNotIn(policy, reachable(graph, 'iteration._queries'))
         self.assertNotIn(policy, reachable(graph, 'iteration._masked'))
-        self.assertNotIn('iteration._warp_plan', reachable(graph, policy))
+        self.assertNotIn('_internal.levels', reachable(graph, policy))
         for strategy in (policy, 'iteration._masked'):
             self.assertIn('iteration._selection_count', graph[strategy])
         self.assertFalse(reachable(graph, 'iteration._selection_count') & {
@@ -172,11 +173,11 @@ class ModuleLayerTests(unittest.TestCase):
 
     def test_device_launch_layout_has_no_storage_or_selection_dependency(self):
         graph = dependencies(ROOT)
-        self.assertIn('iteration._warp_plan', graph)
-        self.assertFalse(reachable(graph, 'iteration._warp_plan') & {
+        self.assertIn('_internal.levels', graph)
+        self.assertFalse(reachable(graph, '_internal.levels') & {
             'iteration._queries', 'iteration._sources', 'iteration._views', 'iteration._selection',
             'iteration._selection_plan', 'iteration._masked'})
-        source = (ROOT / 'src/fp/iteration/_warp_plan.mojo').read_text()
+        source = (ROOT / 'src/fp/_internal/levels.mojo').read_text()
         self.assertNotIn('from max.', source)
 
     def test_device_backend_is_optional_and_independent_of_benchmarks(self):
@@ -228,7 +229,7 @@ class ModuleLayerTests(unittest.TestCase):
             self.assertFalse([m for m in imports if 'selection' in m or 'queries' in m])
         self.assertIn('fp.iteration._sources', declared_imports(backend / '_binding.mojo'))
         imports = declared_imports(backend / '_indexed_reduction.mojo')
-        self.assertIn('fp.iteration._warp_plan', imports)
+        self.assertIn('._schedule', imports)
         self.assertIn('._binding', imports)
         self.assertIn('._reduction', imports)
 
@@ -275,7 +276,8 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         forbidden = {'iteration.' + name for name in (
             '_sources', '_views', '_view_facts', '_selection_views', '_profile', '_queries',
-            '_masked', '_cpu_selection', '_indexed_count', '_view_terminals', '_warp_plan')}
+            '_masked', '_cpu_selection', '_indexed_count', '_view_terminals')}
+        forbidden.add('_internal.levels')
         for module in ('_properties', '_selection', '_selection_plan', '_count_plan',
                        '_count_policy', '_exact_addition', '_evaluation'):
             self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
@@ -315,6 +317,12 @@ class ModuleLayerTests(unittest.TestCase):
                 'fp.iteration._selection_views'})
         # These are real qualified edges, not disconnected graphs that pass
         # solely because names from the two packages never meet.
+        self.assertNotIn('fp.iteration._warp_plan', graph)
+        self.assertIn('fp._internal.levels', graph['_fp_gpu._schedule'])
+        self.assertEqual({m for m in graph['_fp_gpu._schedule'] if not m.startswith('max.')},
+                         {'fp._internal.levels'})
+        for client in ('_fp_gpu.selection', '_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
+            self.assertIn('_fp_gpu._schedule', graph[client])
         self.assertIn('_fp_gpu._prefix', graph['_fp_gpu.selection'])
         self.assertNotIn('_fp_gpu._indexed_reduction', reachable(graph, '_fp_gpu._prefix'))
         self.assertNotIn('_fp_gpu._prefix', reachable(graph, '_fp_gpu._indexed_reduction'))

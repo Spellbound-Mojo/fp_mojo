@@ -3,7 +3,7 @@
 from layout import MutTileTensor, TensorLayout, row_major
 from layout.tensor_engine import TensorEngine
 from std.collections import Array
-from fp.iteration._warp_plan import _MaxPositions
+from fp._internal.levels import _MaxPositions
 
 
 comptime _Rows[dtype: DType] = MutTileTensor[

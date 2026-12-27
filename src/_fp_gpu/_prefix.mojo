@@ -10,13 +10,13 @@ from std.builtin.rebind import rebind_var
 from std.math import ceildiv
 from fp._internal.errors import _propagate_error
 from fp.algebra._parallel import _check_parallel
-from fp.iteration._warp_plan import WarpPlan, _MaxPositions
+from ._schedule import WarpPlan
 from ._binding import _DeviceBinding
 from ._rows import _Rows, _read_row, _write_row, _row_storage_fits, _batch_fits, _position
 from ._reduction import _ReductionCodec, _ScalarAddition, _combine_words
 
 
-comptime _PrefixSchedule = WarpPlan[WARP_SIZE, _MaxPositions, True]
+comptime _PrefixSchedule = WarpPlan[True]
 
 
 trait _PrefixOutput:

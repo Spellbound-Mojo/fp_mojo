@@ -7,13 +7,14 @@ from std.builtin.rebind import rebind_var
 from std.sys.info import is_gpu
 from fp.algebra._parallel import _check_parallel
 from fp._internal.errors import _propagate_error
-from fp.iteration._warp_plan import WarpPlan, _MaxPositions
+from ._schedule import WarpPlan
+from fp._internal.levels import _MaxPositions
 from ._binding import _DeviceBinding
 from ._reduction import _ReductionCodec, _ordered_reduce
 from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 
 
-comptime _ReductionSchedule = WarpPlan[WARP_SIZE, _MaxPositions, False]
+comptime _ReductionSchedule = WarpPlan[False]
 
 
 def _reduction_schedule(n: Int) raises -> _ReductionSchedule:

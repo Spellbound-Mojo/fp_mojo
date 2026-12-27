@@ -68,11 +68,6 @@ struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
                          _Stride(Int(axis.start), Int(n), Int(axis.step)))
 
 
-comptime _BatchArgs[L: _DeviceBinding, R: _DeviceBinding] = _LaunchPair[
-    _OnAxis[L].Args, _OnAxis[R].Args,
-]
-
-
 struct _ZipBinding[
     L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
     apply: def(var L.View.Element, var R.View.Element) thin -> T,
@@ -92,12 +87,6 @@ struct _ZipBinding[
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         return Self.View(Self.L.bind(args.first, n), Self.R.bind(args.second, n))
-
-
-comptime _BatchPair[
-    L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
-    apply: def(var L.View.Element, var R.View.Element) thin -> T,
-] = _ZipBinding[_OnAxis[L], _OnAxis[R], T, apply]
 
 
 comptime _ProductBinding[L: _DeviceBinding, R: _DeviceBinding] = _ZipBinding[

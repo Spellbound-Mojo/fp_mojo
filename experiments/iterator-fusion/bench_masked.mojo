@@ -11,7 +11,7 @@ from fp.iteration._selection_views import _select
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from indexed_pairs import Limit
 from masked_inputs import Automatic, Guard, Sample, Sentinel, below, shapes
-from fp.iteration._warp_plan import WarpPlan
+from fp._internal.levels import LevelLayout
 
 
 @no_inline
@@ -87,7 +87,7 @@ def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
 def check_levels[prefixes: Bool](n: Int) raises:
     # Check the device-independent launch layout with integer division
     # at each boundary, including an empty input and a single warp.
-    var plan = WarpPlan[32, Limit, prefixes](n)
+    var plan = LevelLayout[32, Limit, prefixes](n)
     var previous = 0
     var source = -1
     var count = n
@@ -118,8 +118,8 @@ def main() raises:
     for n in [0, 1, 2, 31, 32, 33, 1023, 1024, 1025, 32767, 32768, 32769, Limit - 1, Limit]:
         check_levels[False](n)
         check_levels[True](n)
-    assert_equal(WarpPlan[32, Limit, False](Limit).rows, 33824)
-    assert_equal(WarpPlan[32, Limit, True](Limit).rows, 1082400)
+    assert_equal(LevelLayout[32, Limit, False](Limit).rows, 33824)
+    assert_equal(LevelLayout[32, Limit, True](Limit).rows, 1082400)
     var repeats = Int(String(argv()[1])) if len(argv()) > 1 else 1
     assert_true(1 <= repeats <= 9)
     print("Int64 lanes", simd_width_of[DType.int64]())

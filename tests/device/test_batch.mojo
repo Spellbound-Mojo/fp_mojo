@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
-from _fp_gpu._batch import _Axis, _OnAxis, _BatchPair
+from _fp_gpu._batch import _Axis, _OnAxis, _ZipBinding
 from _fp_gpu._records import _Columns
 from _fp_gpu._binding import _TensorBinding, _MappedBinding
 from _fp_gpu._materialize import _enqueue_into
@@ -37,7 +37,7 @@ def check[loop: Bool, columns: Bool = False](ctx: DeviceContext) raises:
     var dst = TileTensor(output, row_major[size]())
     comptime L = _TensorBinding[.int16, type_of(row_major[size]()), type_of(x).origin]
     comptime R = _TensorBinding[.int32, type_of(row_major[size]()), type_of(y).origin]
-    comptime Pair = _BatchPair[L, R, Int32, calculate[loop]]
+    comptime Pair = _ZipBinding[_OnAxis[L], _OnAxis[R], Int32, calculate[loop]]
     comptime sentinel = Int32(-999)
     for n in [0, 1, 31, 32, 33, 129]:
         var args: Pair.Args

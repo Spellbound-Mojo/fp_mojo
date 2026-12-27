@@ -1,6 +1,5 @@
 """Queue typed selection over validated independent device sources."""
 
-from max.gpu import WARP_SIZE
 from max.gpu.host import DeviceBuffer, DeviceContext
 from layout import TileTensor, row_major
 from std.memory import ImmPointer
@@ -10,7 +9,8 @@ from fp.iteration._properties import _IntFacts
 from fp.iteration._selection import _SelectionRule
 from fp.iteration._exact_addition import _contribution
 from fp.iteration._selection_plan import _SelectionOutput as Operation, _SelectionPlan
-from fp.iteration._warp_plan import WarpPlan, _MaxPositions
+from ._schedule import WarpPlan
+from fp._internal.levels import _MaxPositions
 from ._reduction import _SumCodec
 from ._binding import _DeviceBinding, _TensorBinding, _MappedBinding, _require_extent
 from ._prefix import _PrefixOutput, _PrefixRows, _PrefixSchedule, _enqueue_prefix_levels
@@ -76,7 +76,7 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
     the workspace. Keep the input and workspace alive until queued work finishes.
     """
     comptime Plan = _SelectionPlan[Self.op, Self.dtype, Self.output_dtype]
-    comptime Schedule = WarpPlan[WARP_SIZE, _MaxPositions, Self.Plan.HasVector]
+    comptime Schedule = WarpPlan[Self.Plan.HasVector]
     comptime Written = Self.Plan.Written
     comptime Vector = DeviceBuffer[Self.Written] if Self.Plan.HasVector else type_of(None)
     var capacity: Int

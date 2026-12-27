@@ -1,4 +1,4 @@
-"""Host-side layout for ordered launches that reduce one row per warp."""
+"""Row offsets for successive groups of a fixed width."""
 
 from std.collections import Array
 from std.math import ceildiv
@@ -30,12 +30,12 @@ def _depth[width: Int](n: Int) -> Int:
     return depth
 
 
-struct WarpPlan[width: Int, limit: Int, prefixes: Bool](Sized):
-    """Reserve disjoint rows for each level, with no heap-backed launch list.
+struct LevelLayout[width: Int, limit: Int, prefixes: Bool](Sized):
+    """Reserve disjoint rows for each level, with no heap allocation.
 
     A reduction stores one row per group, except for the final answer.
     A scan stores one prefix per input at each level, including the root.
-    Kernel counts and scratch offsets cross the device boundary as Int32.
+    Offsets fit in signed 32-bit indices, including all intermediate rows.
     """
     comptime Depth = _depth[Self.width](Self.limit)
     var levels: Array[Level, Self.Depth]
