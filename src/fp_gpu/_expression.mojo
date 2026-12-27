@@ -67,9 +67,7 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
         apply: def(var Self.Element, var R.View.Element) thin -> T,
     ](deinit self, var other: TensorExpr[R]) -> TensorExpr[_ZipBinding[Self.B, R, T, apply]]:
         """Read corresponding positions through the shorter domain."""
-        comptime Z = _ZipBinding[Self.B, R, T, apply]
-        var n = min(self._size, len(other))
-        return TensorExpr[Z](Z.Args(self._args^, other^._take()), n)
+        return _zip[Self.B, R, T, apply](self^, other^)
 
     def pair[R: _DeviceBinding](
         deinit self, var other: TensorExpr[R],
@@ -126,6 +124,17 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
     ](self, ctx: DeviceContext, args: A, mut work: CompactWorkspace[dtype, result]) raises:
         """Submit a stable selection. Only matching values reach the projection."""
         work._enqueue[Self.B, A, P, F, build](ctx, self._args, args, self._size)
+
+
+def _zip[L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
+         apply: def(var L.View.Element, var R.View.Element) thin -> T](
+    var left: TensorExpr[L], var right: TensorExpr[R],
+) -> TensorExpr[_ZipBinding[L, R, T, apply]]:
+    # Batch lifting preserves element types. Pass both binding types
+    # explicitly so callback inference cannot recover a pre-lift operand.
+    comptime Z = _ZipBinding[L, R, T, apply]
+    var n = min(len(left), len(right))
+    return TensorExpr[Z](Z.Args(left^._take(), right^._take()), n)
 
 
 def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](

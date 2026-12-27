@@ -67,4 +67,26 @@ never transport local references or transfer ownership between lanes.
 The public clients in `tests/device/test_expressions.mojo`,
 `test_evaluation.mojo` and `test_tree_map.mojo` show complete submissions.
 
+## Batch axes
+
+`Batch(batches, width)` describes equal-length sequences laid out one after
+another. The number of sequences must be in 1 through 65,535. Width can be
+zero and the product must fit 2³⁰ positions. A batch binds each operand with
+an explicit `BatchAxis` before mapping a binary function.
+
+| Axis | Required length | Value at sequence `i`, position `j` |
+|---|---:|---|
+| `.item` | `batches * width` | `x[i * width + j]` |
+| `.sequence` | `batches` | `x[i]` |
+| `.position` | `width` | `x[j]` |
+| `.constant` | 1 | `x[0]` |
+
+For example, `batch.vmap[.sequence, .position, T, combine](x^, y^)`
+combines one value per sequence with one value per position. Use
+`batch.axis[.sequence](x^)` to lift just one operand before composing
+other operations. Both return lazy, flattened expressions. Bindings check
+exact source lengths before pairing, even for empty sequences. Broadcast
+reads use the existing repetition views without allocating tiled copies.
+See `tests/device/test_vmap.mojo` for a composed loop example.
+
 <!-- api: arrays -->

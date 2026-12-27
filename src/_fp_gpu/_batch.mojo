@@ -2,8 +2,32 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
-from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _window
+from fp.iteration._views import _Reindexed, _Repetitions, _Stride, _ZipView, _pair_fields, _window
 from ._binding import _DeviceBinding, _LaunchPair
+
+
+struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
+    """Repeat a logical source or each of its positions, without a copy."""
+    comptime Args = _LaunchPair[Self.B.Args, SIMD[DType.int32, 2]]
+    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, SIMD[DType.int32, 2]]
+    comptime View = _Reindexed[Self.B.View, _Repetitions[Self.each]]
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        var size = Int(args.second[0])
+        var times = Int(args.second[1])
+        if size < 0 or times < 0 or n < 0 or n > size * times:
+            raise Error("invalid broadcast extent")
+        Self.B.validate(args.first, size)
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        var size = args.second[0]
+        var divisor = args.second[1] if Self.each else size
+        # A following zip can request a prefix. The original divisor still
+        # determines its source coordinates. Empty domains never read it.
+        return Self.View(Self.B.bind(args.first, size),
+                         _Repetitions[Self.each](Int(n), Int(divisor)))
 
 
 @fieldwise_init

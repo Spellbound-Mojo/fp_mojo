@@ -116,3 +116,19 @@ routes. Four CPU split checks passed. After public API approval the three
 expression clients switched to `fp_gpu` imports. All 12 public source and
 rejection checks passed. See [lazy tensor expressions](../reference/arrays.md#lazy-tensor-expressions)
 for the submission and lifetime contracts.
+
+### 4. Explicit batching
+
+`Batch.axis` and `Batch.vmap` lift item, sequence, position or constant inputs
+into one checked rectangular domain. The operation stays independent of
+axis choice. A source may itself be a strided expression. Existing repetition
+views compute source coordinates. Existing zip and map nodes consume them.
+The batch test composes a two-axis projection with a counted loop, covers
+zero width and lengths around 32 and rejects wrong lengths and invalid shapes.
+
+The initial Mojo encoding inferred the original binary operand from its
+element type after broadcasting. The shared zip constructor now takes both
+binding types explicitly. All 24 public expression and rejection checks from
+the preceding pass completed successfully, including package imports.
+
+Both optimization levels passed for the three source clients on the T4.

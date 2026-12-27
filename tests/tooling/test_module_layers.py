@@ -277,6 +277,9 @@ class ModuleLayerTests(unittest.TestCase):
             '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
         self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
         self.assertIn('fp_gpu._expression', graph['fp_gpu'])
+        self.assertIn('fp_gpu.batching', graph['fp_gpu'])
+        self.assertIn('_fp_gpu._batch', graph['fp_gpu.batching'])
+        self.assertNotIn('_fp_gpu._scan', reachable(graph, 'fp_gpu.batching'))
         self.assertIn('_fp_gpu._rows', graph['_fp_gpu._materialize'])
         self.assertIn('_fp_gpu._value_codec', graph['_fp_gpu._materialize'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])
