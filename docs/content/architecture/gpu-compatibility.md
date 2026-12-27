@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 7 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 8 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -513,6 +513,46 @@ and singleton inputs, tail lanes and multiple levels. Use bounded affine
 composition to detect swapped operands. Test independent batches and
 insufficient scratch. Verify the existing ordered scans retain early exit,
 snapshot ownership, typed length and step errors, and drop order.
+
+**Contract.** In a batch of length `n`, output slot `i` holds the
+ordered combination of a half-open range. Empty ranges use the identity.
+Each batch's answer is the combination of its whole input, including the
+identity for an empty batch.
+
+| Traversal | Inclusive | Exclusive |
+|---|---|---|
+| Forward | `[0, i + 1)` | `[0, i)` |
+| Reverse | `[i, n)` | `[i + 1, n)` |
+
+Suffixes retain input order. For example, with affine functions `a`,
+`b` and `c` applied left to right, the inclusive reverse result at
+position one applies `b` and then `c`. Swapping those operands would
+change the result. A parallel witness must admit all adjacent groupings.
+
+**Implementation.** `_prefix` uses the same `WarpPlan`, row transport,
+identity and `_combine_words` as ordered reduction. A warp emits local
+inclusive prefixes. The next level reads the last active lane of each
+group. On the way down, each group combines with the preceding parent.
+Only the final write shifts for an exclusive result. Each batch has a
+separate scratch region and uses the second grid dimension. The executor
+admits up to 65,535 batches and at most `2^30` total positions. A positive
+workspace capacity still applies to the existing selection adapter.
+
+A writer either stores the packed result at its input position or uses
+the inclusive count to scatter a selected value. The selection adapter
+retains its validation order, arithmetic bounds, no-read decisions and
+typed output. The compiler needs the codec and conditional output types
+restated at the kernel boundary. The host `scan` and `scan_left` drivers
+retain their sequential contracts.
+
+**Result.** Against `1823f7b`, 32 host checks, 32 T4 checks and 104
+tooling tests passed. `test_prefix.mojo` checks affine composition modulo
+251 for all four direction and inclusion combinations, three independent
+batches and eleven lengths from zero through 1,025. It checks every
+coefficient, every batch total, boundary sentinels and rejection of a
+scratch buffer one word short. The existing selection, ordered product,
+typed scan failure, ownership and origin cases also passed. See the
+[run records](gpu-compatibility-validation.json) for the exact clients.
 
 ### Phase 9. Share segment boundaries and stable compaction
 

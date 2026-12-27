@@ -91,6 +91,14 @@ struct _ProductCodec[L: _ReductionCodec, R: _ReductionCodec](_ReductionCodec) wh
 
 
 @inline(.always)
+def _combine_words[C: _ReductionCodec](
+    left: C.Words, right: C.Words,
+) raises C.Execution.Algebra.Error -> C.Words:
+    """Combine two adjacent summaries in input order."""
+    return C.encode(C.Execution.Algebra.combine(C.decode(left), C.decode(right)))
+
+
+@inline(.always)
 def _ordered_reduce[C: _ReductionCodec](var words: C.Words
 ) raises C.Execution.Algebra.Error -> C.Words:
     """Reduce one full 32-lane group; only lane zero holds the final result.
@@ -111,5 +119,5 @@ def _ordered_reduce[C: _ReductionCodec](var words: C.Words
         comptime for k in range(C.Size):
             later[k] = warp.shuffle_down(words[k], UInt32(step))
         if lane_id() % (2 * step) == 0:
-            words = C.encode(C.Execution.Algebra.combine(C.decode(words), C.decode(later)))
+            words = _combine_words[C](words, later)
     return words^
