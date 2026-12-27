@@ -1,0 +1,79 @@
+# Portable indexed execution
+
+This eight-pass plan starts at `4a6eab0` on main. It follows the
+[GPU programming model](gpu-programming-model.md) and the earlier
+[backend measurements](gpu-compatibility.md). Each pass ends with targeted
+verification and a local commit. Results and supported domains follow below.
+
+## Common contract
+
+An indexed expression describes independent, stable positions. A computation
+can skip or repeat reads and can fuse with a consumer. Its operations must be
+pure and non-raising on the domain where they run. A partial projection stays
+behind its predicate. Ordered iterators, typed failures, effects and recursive
+host ownership keep their existing contracts.
+
+The shared representation lives with the indexed views. A binding supplies
+native operands and validates extents. A plan determines the reads and storage
+that a consumer needs. Each executor chooses its schedule. Callers keep
+disjoint storage alive through completion. The optional MAX package is the
+only public entry point for device execution. Ordinary host imports remain
+independent of MAX. New surface area requires public contract review.
+
+## Passes and acceptance criteria
+
+1. **Indexed expressions.** Bind the same lazy slice, map and zip nodes to
+   native tensors. Fuse a composed expression into both materialization and
+   stable compaction. Preserve shorter-input zip, borrows and validation before
+   writes. Compare with host indexed reads, including empty and strided inputs.
+2. **Planning.** Centralize domain and reuse decisions separately from kernel
+   launch. Single-use work can fuse. Repeated expensive work can materialize
+   explicitly into caller-owned storage. Eliminate redundant positional work
+   where lawful. Exercise two consumers, empty domains and capacity failures.
+3. **Structured transformations.** Reuse product and leaf representations for
+   a recursive structure-preserving transformation. Change leaf types without
+   editing traversal, handle nested mixed fields and exercise two independent
+   transformations. Keep inactive alternatives and transport validation intact.
+4. **Batching.** Map one computation across an explicit axis with checked
+   shape and stride. Reuse the expression and binding machinery. Test unequal
+   dimensions, multiple input axes, broadcast, empty batches and invalid axes.
+5. **Algebra and control.** Make an explicit associative policy, reduction,
+   inclusive and exclusive prefixes and ordered carry/output scan usable
+   through optional imports. Share workspace planning, enforce native output
+   capacities and retain ordering and error constraints. Compare every output
+   with CPU references, including reverse traversal and empty sequences.
+6. **MAX Graph.** Lower shared operations through reusable Graph adapters.
+   Derive output types from checked operands and dimensions. Graph owns stream
+   and placement. Check composition, invalid inputs and native equivalence
+   using the full locked environment. Keep unsupported shapes explicit.
+7. **Resource lifetime.** Move the tested submission scope to a reusable owner.
+   Retain validation, cancellation, partial submission and completion failures.
+   Exercise deterministic host failure combinations and real multi-launch
+   work. An inconclusive wait never grants permission to recycle storage.
+8. **Indexed recursion.** Separate topology validation and evaluation from
+   expression-specific node operations. Reuse a validated topology for another
+   workload with a distinct algebra. Compare both with host memoized folds and
+   measure storage, transfer and completed execution costs. Keep recursive
+   ownership, context-sensitive memoization and pruning on the host.
+
+Use source and precompiled package imports at O0 and O3 where applicable.
+Run all Mojo checks on High-RAM Colab CPU or T4 instances with at least
+40 GiB of RAM. Keep diagnostics, assertions and qualification limits intact.
+Record measurement limitations and any failed or skipped checks. The release
+matrix remains a separate freeze.
+
+## Implementation record
+
+### 1. Indexed expressions
+
+The tensor binding builds the same `_Reindexed`, `_Pointwise` and `_ZipView`
+nodes used for independent host reads. It stores launch descriptors until
+submission, preserving native tensor origins. Immediate and deferred map
+bindings share device construction. A slice participating in a shorter zip
+can bind a prefix. Explicit batch axes still require an exact extent.
+
+The new T4 client compares materialization and guarded compaction of a strided,
+type-changing zip against `fp.arrays`. Its four source/package O0/O3 cases,
+16 batch, loop, array and nested-record regressions, eight host cases, the
+layer checks and strict site build passed. Local evidence for these passes
+lives under `.cache/targets-4a6eab0/`.

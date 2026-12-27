@@ -277,6 +277,9 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu.arrays'])
         self.assertIn('_fp_gpu.selection', graph['fp_gpu.arrays'])
+        self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])
+        self.assertIn('_fp_gpu._materialize', graph['fp_gpu._expression'])
+        self.assertNotIn('fp.arrays.indexed', reachable(graph, 'fp_gpu._expression'))
         for module in sorted(name for name in graph if name.startswith(('fp_gpu.', '_fp_gpu.'))):
             reached = reachable(graph, module)
             self.assertFalse(reached & forbidden, module)

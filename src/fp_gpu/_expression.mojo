@@ -1,0 +1,93 @@
+"""Build a typed indexed view from launch operands without reading any positions."""
+
+from layout import ImmTileTensor, MutTileTensor, TensorLayout
+from layout.tensor_engine import TensorEngine
+from max.gpu.host import DeviceContext
+from std.builtin.device_passable import DevicePassable
+from fp.callables.protocols import Unary
+from fp.iteration._views import _Stride, _slice, _apply_independent
+from fp.iteration._selection import _Guarded
+from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands
+from _fp_gpu._batch import _Axis, _OnAxis, _ZipBinding
+from _fp_gpu._materialize import _enqueue_into
+from .arrays import CompactWorkspace, _rule
+
+
+comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
+                F: Unary, build: def(A) thin -> F] = _MapOperands[
+    B, A, F, F.Out, build, _apply_independent[B.View.Element, F]
+]
+
+
+struct TensorExpr[B: _DeviceBinding](Movable, Sized):
+    """Retain immutable tensor descriptors, independent stages and logical extent.
+
+    Keep the referenced owners live and immutable until every queued use
+    completes. Building and transforming a description never submits work.
+    """
+    comptime Element = Self.B.View.Element
+    var _args: Self.B.Args
+    var _size: Int
+
+    def __init__(out self, var operands: Self.B.Args, length: Int):
+        self._args = operands^
+        self._size = length
+
+    def __len__(self) -> Int:
+        return self._size
+
+    def _take(deinit self) -> Self.B.Args:
+        return self._args^
+
+    def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> TensorExpr[
+        _OnAxis[Self.B, False]
+    ]:
+        """Restrict this domain to a checked half-open interval."""
+        var domain = _slice(_Stride(0, self._size, 1), start, stop, step)
+        if stop > Int(Int32.max) or step > Int(Int32.max):
+            raise Error("device slice exceeds native index range")
+        comptime Axis = _OnAxis[Self.B, False]
+        var axis = _Axis(Int32(start), Int32(stop), Int32(step))
+        return TensorExpr[Axis](Axis.Args(self._args^, axis^), len(domain))
+
+    def map[A: DevicePassable & Copyable & Deinitable, F: Unary, build: def(A) thin -> F](
+        deinit self, var args: A,
+    ) -> TensorExpr[_Stage[Self.B, A, F, build]] where (
+        F.Arg == Self.Element and F.Error == Never
+    ):
+        """Build a pure total unary operation from explicit launch parameters."""
+        comptime M = _Stage[Self.B, A, F, build]
+        var n = self._size
+        return TensorExpr[M](M.Args(self._args^, args^), n)
+
+    def zip_with[
+        R: _DeviceBinding, //, T: Movable & Deinitable,
+        apply: def(var Self.Element, var R.View.Element) thin -> T,
+    ](deinit self, var other: TensorExpr[R]) -> TensorExpr[_ZipBinding[Self.B, R, T, apply]]:
+        """Read corresponding positions through the shorter domain."""
+        comptime Z = _ZipBinding[Self.B, R, T, apply]
+        var n = min(self._size, len(other))
+        return TensorExpr[Z](Z.Args(self._args^, other^._take()), n)
+
+    def enqueue_into[dtype: DType, L: TensorLayout, E: TensorEngine](
+        self, ctx: DeviceContext, output: MutTileTensor[dtype, L, _, Engine=E],
+    ) raises:
+        """Submit one dense logical output per position, disjoint from all inputs."""
+        _enqueue_into[Self.B](ctx, self._args, output, self._size)
+
+    def enqueue_compact[
+        A: DevicePassable & Copyable & Deinitable, P: Unary & Copyable, F: Unary & Copyable,
+        build: def(A) thin -> Tuple[P, F], dtype: DType, result: DType,
+    ](self, ctx: DeviceContext, args: A, mut work: CompactWorkspace[dtype, result]) raises:
+        """Submit a stable selection. Only matching values reach the projection."""
+        work._storage._enqueue_bound[Self.B, A, _Guarded[P, F], _rule[A, P, F, build]](
+            ctx, self._args, args, self._size,
+        )
+
+
+def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
+    source: ImmTileTensor[dtype, L, o, Engine=E]
+) -> TensorExpr[_TensorBinding[dtype, L, o, E]]:
+    """Borrow a rank-one tensor without copying its elements."""
+    comptime assert source.flat_rank == 1
+    return TensorExpr[_TensorBinding[dtype, L, o, E]](source.copy(), Int(source.dim[0]()))

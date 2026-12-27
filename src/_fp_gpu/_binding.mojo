@@ -89,6 +89,25 @@ trait _DeviceBinding:
         ...
 
 
+struct _MapOperands[
+    B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
+    S: Movable & Deinitable, T: Movable & Deinitable,
+    capture: def(A) thin -> S, apply: def(S, var B.View.Element) thin -> T,
+](_DeviceBinding):
+    """Retain descriptors by value when a lazy expression outlives its builder."""
+    comptime Args = _LaunchPair[Self.B.Args, Self.A]
+    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
+    comptime View = _Pointwise[Self.B.View, Self.T, Self.S, Self.apply]
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        Self.B.validate(args.first, n)
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        return Self.View(Self.B.bind(args.first, n), Self.capture(args.second))
+
+
 struct _MappedBinding[
     B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
     S: Movable & Deinitable, T: Movable & Deinitable,
@@ -107,8 +126,9 @@ struct _MappedBinding[
     # The shared host/device callback expects A. MAX verifies recursive
     # encoding at enqueue, including native descriptors with a distinct
     # device_type. Only the source consumes the encoded device view type.
-    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
-    comptime View = _Pointwise[Self.B.View, Self.T, Self.S, Self.apply]
+    comptime Operation = _MapOperands[Self.B, Self.A, Self.S, Self.T, Self.capture, Self.apply]
+    comptime DeviceArgs = Self.Operation.DeviceArgs
+    comptime View = Self.Operation.View
 
     @staticmethod
     def operands(
@@ -123,7 +143,7 @@ struct _MappedBinding[
 
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
-        return Self.View(Self.B.bind(args.first, n), Self.capture(args.second))
+        return Self.Operation.bind(args, n)
 
 
 # Construct the independent stage from encoded operands inside the kernel.

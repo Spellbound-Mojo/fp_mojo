@@ -2,7 +2,7 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
-from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _slice, _slice_unchecked
+from fp.iteration._views import _Reindexed, _Stride, _ZipView, _pair_fields, _slice
 from ._binding import _DeviceBinding, _LaunchPair
 
 
@@ -18,7 +18,7 @@ struct _Axis(Copyable, DevicePassable):
         encoder.encode_fields[Self.device_type](self, target)
 
 
-struct _OnAxis[B: _DeviceBinding](_DeviceBinding):
+struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
     """Map a slice of a validated source prefix. No launch or data copy."""
     comptime Args = _LaunchPair[Self.B.Args, _Axis]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, _Axis]
@@ -31,16 +31,17 @@ struct _OnAxis[B: _DeviceBinding](_DeviceBinding):
         # Check the slice on a logical domain. Only the source knows how
         # to validate the corresponding physical storage and its lifetime.
         var domain = _slice(_Stride(0, stop, 1), Int(axis.start), stop, Int(axis.step))
-        if len(domain) != n:
+        if n < 0 or len(domain) < n or (Self.exact and len(domain) != n):
             raise Error("mapped axes must have the batch length")
         Self.B.validate(args.first, stop)
 
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         ref axis = args.second
-        return _slice_unchecked(
-            Self.B.bind(args.first, axis.stop), Int(axis.start), Int(axis.stop), Int(axis.step),
-        )
+        # A zip may consume only a prefix of a lazy slice. Explicit batch
+        # axes still require equal lengths at validation.
+        return Self.View(Self.B.bind(args.first, axis.stop),
+                         _Stride(Int(axis.start), Int(n), Int(axis.step)))
 
 
 comptime _BatchArgs[L: _DeviceBinding, R: _DeviceBinding] = _LaunchPair[

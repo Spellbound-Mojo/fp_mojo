@@ -103,6 +103,7 @@ nav:
       - GPU execution and MAX compatibility plan: architecture/gpu-compatibility.md
       - Shared contracts and execution boundaries: architecture/abstraction-refactors.md
       - GPU programming model and MAX integration plan: architecture/gpu-programming-model.md
+      - Portable indexed execution: architecture/gpu-execution.md
       - Result, Optional and ControlFlow: architecture/data.md
       - Algebraic data and matching: architecture/matching.md
       - Algebra and effects: architecture/algebra.md
