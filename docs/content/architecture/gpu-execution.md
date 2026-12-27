@@ -152,3 +152,19 @@ run uses the same fixture, diagnostic and compiler settings.
 Sixteen first-run cases passed. The corrected alias checks and two additional
 codec rejection clients passed all 12 cases, covering source and package at
 O0 and O3 on the T4.
+
+
+### 6. MAX Graph adapters
+
+The registered native operations now call the public tensor and scan APIs.
+The Python lowering derives output shape, dtype and placement from checked
+operands. Guarded projections accept dynamic lengths. Ordered scans require
+static rectangular dimensions and matching seed columns. Private output
+overrides exist only to exercise the native rejection boundary.
+
+A composed Graph feeds projection into reverse scan and verifies every
+output for three input sets. The full pinned MAX environment passed this
+client, eight guarded configurations, 12 scan configurations, three built-in
+scan controls and four native rejection checks. All 12 native source/package
+O0/O3 checks passed on the T4. These are functional checks and cost probes,
+without a release performance claim.

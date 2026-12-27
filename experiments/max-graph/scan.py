@@ -9,6 +9,7 @@ from max.driver import Accelerator, Buffer, CPU
 from max.dtype import DType
 from max.engine import InferenceSession
 from max.graph import DeviceRef, Graph, TensorType, ops
+from lowering import extensions, scan
 
 
 def reference(source, first, second, width, reverse):
@@ -18,7 +19,7 @@ def reference(source, first, second, width, reverse):
     for batch, row in enumerate(values):
         a, b = int(first[batch]), int(second[batch])
         for i in range(width - 1, -1, -1) if reverse else range(width):
-            a = (a % 251 + (int(row[i]) + 1) % 251) % 251
+            a = (a % 251 + int(row[i]) % 251) % 251
             b = (b % 251 * 17 + a) % 251
             result[batch, i] = b
         final[2 * batch:2 * batch + 2] = a, b
@@ -30,11 +31,12 @@ def load(extension, dtype, width, batches, reverse, *, wrong_dtype=False, wrong_
     target = DeviceRef.from_device(device)
     scalar = TensorType(dtype, [batches], device=target)
     source = TensorType(dtype, [batches * width], device=target)
-    final = TensorType(DType.int32 if wrong_dtype else dtype,
-                       [batches, 2] if wrong_rank else [batches * 2 - int(wrong_size)], device=target)
+    final = None
+    if wrong_dtype or wrong_rank or wrong_size:
+        final = TensorType(DType.int32 if wrong_dtype else dtype,
+                           [batches, 2] if wrong_rank else [batches * 2 - int(wrong_size)], device=target)
     with Graph("fp_batched_scan", input_types=[source, scalar, scalar],
-               custom_extensions=[extension.with_name("fp.mojoc"),
-                                  extension.with_name("_fp_gpu.mojoc"), extension]) as graph:
+               custom_extensions=extensions(extension)) as graph:
         xs, a, b = [x.tensor for x in graph.inputs]
         xs = xs + ops.constant(1, dtype=dtype, device=target)
         if built_in:
@@ -47,10 +49,7 @@ def load(extension, dtype, width, batches, reverse, *, wrong_dtype=False, wrong_
             ends = ops.reshape(ops.stack([a, b], axis=1), [2 * batches])
             emitted = ops.reshape(ops.stack(parts, axis=1), [batches * width]) if width else xs
         else:
-            results = ops.custom("fp_scan", device=target, values=[xs, a, b],
-                                 out_types=[final, source],
-                                 parameters={"width": width, "batches": batches, "reverse": reverse})
-            ends, emitted = [result.tensor for result in results]
+            ends, emitted = scan(xs, a, b, reverse=reverse, _final=final)
         # Both returned buffers participate in subsequent graph execution.
         graph.output(ends + ops.constant(1, dtype=dtype, device=target),
                      emitted + ops.constant(2, dtype=dtype, device=target))
@@ -88,7 +87,7 @@ def main():
                 xs = (np.arange(width * batches) % 37).astype(native)
                 a = (np.arange(batches) + 5).astype(native)
                 b = np.full(batches, 2, dtype=native)
-                expected = reference(xs, a, b, width, reverse)
+                expected = reference(xs + 1, a, b, width, reverse)
                 inputs = [Buffer.from_numpy(x).to(device) for x in (xs, a, b)]
                 elapsed = []
                 for trial in range(4):

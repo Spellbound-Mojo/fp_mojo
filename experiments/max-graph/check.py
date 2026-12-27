@@ -8,30 +8,23 @@ from max.driver import Accelerator, Buffer, CPU
 from max.dtype import DType
 from max.engine import InferenceSession
 from max.graph import DeviceRef, Graph, TensorType, ops
+from lowering import extensions, guarded
 
 
 def projection(values, device, dtype, numerator, output_type):
     incremented = values + ops.constant(1, dtype=dtype, device=device)
-    return ops.custom(
-        name="fp_guarded",
-        device=device,
-        values=[incremented],
-        out_types=[output_type],
-        parameters={"numerator": numerator},
-    )[0].tensor
+    return guarded(incremented, numerator, _output=output_type)
 
 
 def load(extension, dtype, output_dtype, numerator, diagnostic):
     device = Accelerator()
     target = DeviceRef.from_device(device)
     tensor = TensorType(dtype, ["length"], device=target)
-    output = TensorType(output_dtype, ["length"], device=target)
+    output = None if dtype == output_dtype else TensorType(output_dtype, ["length"], device=target)
     with Graph(
         "fp_projection",
         input_types=[tensor],
-        custom_extensions=[
-            extension.with_name("fp.mojoc"), extension.with_name("_fp_gpu.mojoc"), extension
-        ],
+        custom_extensions=extensions(extension),
     ) as graph:
         projected = projection(graph.inputs[0].tensor, target, dtype, numerator, output)
         total = ops.sum(projected)

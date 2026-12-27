@@ -4,10 +4,8 @@ from layout import ImmTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
 from std.sys.info import size_of
-from _fp_gpu._batch import _ProductBinding
-from _fp_gpu._binding import _TensorBinding
-from _fp_gpu._scan import _Dense, _enqueue_scan
-from _fp_gpu._value_codec import _ProductWords, _ScalarWords
+from fp_gpu import Batch, ProductWords, ScalarWords, enqueue_scan, tensor
+from _fp_gpu._scan import _Dense
 
 
 comptime State[dtype: DType] = Tuple[Scalar[dtype], Scalar[dtype]]
@@ -32,11 +30,11 @@ def enqueue[
     final: _Dense[dtype, _], output: _Dense[dtype, _], width: Int, batches: Int,
 ) raises:
     comptime assert dtype.is_integral() and dtype.is_signed() and size_of[Scalar[dtype]]() >= 2
-    comptime Inputs = _TensorBinding[dtype, I, i, A]
-    comptime Seeds = _ProductBinding[_TensorBinding[dtype, L, l, B], _TensorBinding[dtype, R, r, D]]
-    comptime Item = _ScalarWords[dtype]
-    comptime Carry = _ProductWords[Item, Item]
-    var seeds = Seeds.Args(left.copy(), right.copy())
-    _enqueue_scan[Inputs, Seeds, Carry, Item, advance[dtype], reverse](
-        ctx, source, seeds, final, output, width, batches,
-    )
+    var batch = Batch(batches, width)
+    # The native reference client admits an unused suffix. Bind only
+    # the active prefix before entering the exact public shape contract.
+    var items = tensor(source).slice(0, width * batches)
+    var seeds = tensor(left).slice(0, batches).pair(tensor(right).slice(0, batches))
+    comptime Item = ScalarWords[dtype]
+    comptime Carry = ProductWords[Item, Item]
+    enqueue_scan[Carry, Item, advance[dtype], reverse](ctx, items, seeds, batch, final, output)

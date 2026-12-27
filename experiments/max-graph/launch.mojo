@@ -3,10 +3,8 @@
 from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
-from std.memory import ImmPointer
 from fp.iteration._lane_views import _AtWidth
-from _fp_gpu._binding import _TensorBinding, _BoundUnary
-from _fp_gpu._materialize import _enqueue_into
+from fp_gpu import tensor
 from guarded import Guarded, stage
 
 
@@ -21,14 +19,7 @@ def enqueue[
     var n = Int(values.dim[0]())
     if n != Int(output.dim[0]()):
         raise Error("guarded projection requires equal input and output extents")
-    comptime Source = _TensorBinding[dtype, L, o, E]
-    comptime T = Scalar[dtype]
-    comptime F = Guarded[dtype]
-    var tensor = values.copy()
-    var parameter = numerator
-    comptime Mapped = _BoundUnary[
-        Source, T, _AtWidth[F, 1], stage[dtype],
-        origin_of(tensor), origin_of(parameter),
-    ]
-    var args = Mapped.operands(ImmPointer(to=tensor), ImmPointer(to=parameter))
-    _enqueue_into[Mapped](ctx, args, output, n)
+    var projected = tensor(values).map[
+        Scalar[dtype], _AtWidth[Guarded[dtype], 1], stage[dtype]
+    ](numerator)
+    projected.enqueue_into(ctx, output)

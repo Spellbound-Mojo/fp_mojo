@@ -294,7 +294,7 @@ blocker before claiming compatibility or extending the adapter.
 
 Use the isolated Linux lock in `experiments/max-graph` on a High-RAM T4.
 The root `device` environment remains sufficient for `native.mojo`.
-Run the following commands from the repository root. All three precompiled
+Run the following commands from the repository root. All four precompiled
 packages must be visible to MAX's kernel loader. The include path used
 while compiling the extension alone does not establish that visibility.
 
@@ -305,8 +305,11 @@ pixi run --locked bash -ec '
     build=$(mktemp -d)
     mojo precompile --Werror -I ../../src ../../src/fp -o "$build/fp.mojoc"
     mojo precompile --Werror -I "$build" ../../src/_fp_gpu -o "$build/_fp_gpu.mojoc"
+    mojo precompile --Werror -I "$build" ../../src/fp_gpu -o "$build/fp_gpu.mojoc"
     mojo precompile --Werror -I "$build" -I . kernels -o "$build/fp_guarded.mojoc"
     python check.py "$build/fp_guarded.mojoc"
+    python scan.py "$build/fp_guarded.mojoc"
+    python composed.py "$build/fp_guarded.mojoc"
 '
 ```
 
@@ -884,7 +887,8 @@ decision with its own frozen inputs.
 This table describes tested cases. A T4 entry means native MAX 26.8.0
 on the High-RAM Tesla T4 with Mojo 1.3.0 (`421b1046`). Graph entries
 require the separate full MAX lock. The ordinary host package has no
-MAX dependency. All GPU entry points in this plan remain experimental.
+MAX dependency. The current public submissions and experimental boundaries
+are documented in [portable indexed execution](gpu-execution.md).
 
 | Workload | Target and representation | Work, validation and ownership |
 |---|---|---|
@@ -969,8 +973,9 @@ plan's targeted checks and provide no release qualification.
 
 Keep launch encoding, axes, transport codecs, plan internals and the
 resource experiment private. Keep the Graph extension as a reference
-client until a workload warrants a maintained operation. Neither proposed
-call is available today. Release qualification requires a separate freeze.
+client until a workload warrants a maintained operation. The later
+[execution plan](gpu-execution.md) records the approved public surface.
+Release qualification requires a separate freeze.
 
 ## Verification and progress
 

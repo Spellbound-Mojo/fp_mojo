@@ -1,0 +1,61 @@
+"""Reference MAX Graph lowering for the registered FP Mojo operations."""
+
+from pathlib import Path
+
+from max.dtype import DType
+from max.graph import StaticDim, TensorType, ops
+
+
+def extensions(kernel: Path):
+    """Load the host library, native bindings, public submissions and kernels."""
+    return [kernel.with_name(name + ".mojoc") for name in ("fp", "_fp_gpu", "fp_gpu")] + [kernel]
+
+
+def _operand(value, source):
+    if value.rank != 1:
+        raise ValueError("expected a rank-one tensor")
+    if value.dtype != source.dtype or value.device != source.device:
+        raise ValueError("all operands must share dtype and placement")
+
+
+def _extent(value, source):
+    _operand(value, source)
+    if not isinstance(value.shape[0], StaticDim):
+        raise ValueError("scan requires static extents")
+    return int(value.shape[0])
+
+
+def guarded(source, numerator, *, _output=None):
+    """Preserve source shape and placement through a guarded projection."""
+    _operand(source, source)
+    # These signed integer widths support the guarded division client.
+    if source.dtype not in (DType.int16, DType.int32):
+        raise ValueError("unsupported guarded projection dtype")
+    if not 0 < numerator < 1 << (15 if source.dtype == DType.int16 else 31):
+        raise ValueError("numerator must be positive and representable")
+    result = TensorType(source.dtype, source.shape, device=source.device)
+    return ops.custom(
+        name="fp_guarded", device=source.device, values=[source],
+        out_types=[result if _output is None else _output],
+        parameters={"numerator": numerator},
+    )[0].tensor
+
+
+def scan(source, first, second, *, reverse=False, _final=None):
+    """Infer a uniform batch from two seed columns and a flattened source."""
+    count = _extent(source, source)
+    batches = _extent(first, source)
+    if _extent(second, source) != batches:
+        raise ValueError("seed columns must have equal lengths")
+    if not 1 <= batches <= 65535 or count > 1 << 30 or count % batches:
+        raise ValueError("invalid rectangular scan dimensions")
+    if source.dtype not in (DType.int16, DType.int32, DType.int64):
+        raise ValueError("scan requires a signed integer of at least 16 bits")
+    final = TensorType(source.dtype, [2 * batches], device=source.device)
+    output = TensorType(source.dtype, [count], device=source.device)
+    results = ops.custom(
+        name="fp_scan", device=source.device, values=[source, first, second],
+        out_types=[final if _final is None else _final, output],
+        parameters={"width": count // batches, "batches": batches, "reverse": reverse},
+    )
+    return results[0].tensor, results[1].tensor
