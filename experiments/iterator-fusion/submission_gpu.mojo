@@ -63,7 +63,10 @@ def main() raises:
         job.token = CancellationToken()
         var prior = waits[]
         job.items.enqueue_fill(Int64(prior + 1))
-        var outcome = submit_and_wait(job, job.token)
+        var report = submit_and_wait(job, job.token)
+        assert_true(report.state == .completed)
+        assert_true(report.quiescent())
+        var outcome = report^.into_outcome()
         assert_equal(waits[], prior + 1)
         if mode == 1:
             assert_true(not outcome)

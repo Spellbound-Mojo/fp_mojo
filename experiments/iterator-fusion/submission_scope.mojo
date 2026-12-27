@@ -1,6 +1,6 @@
 """One borrowed submission and one masked completion attempt on a host thread."""
 
-from std.memory import ImmPointer
+from std.memory import ImmPointer, ArcPointer
 from fp.effects import CancellationToken, Outcome, delay, lift_resource, resource, run_io
 from fp.callables import OnceThunk, OnceUnary
 
@@ -24,15 +24,40 @@ trait Submission:
         ...
 
 
+enum SubmissionState:
+    """Knowledge about this submission, independent of its typed outcome."""
+    case unsubmitted
+    case unconfirmed
+    case completed
+
+
+@fieldwise_init
+struct SubmissionReport[E: Movable & Deinitable](Movable):
+    var state: SubmissionState
+    var outcome: Outcome[NoneType, Self.E]
+
+    def quiescent(self) -> Bool:
+        """Whether this scope has ruled out outstanding work of its own."""
+        return self.state != .unconfirmed
+
+    def into_outcome(deinit self) -> Outcome[NoneType, Self.E]:
+        return self.outcome^
+
+
 @fieldwise_init
 struct _Validate[T: Submission, o: ImmOrigin](OnceThunk):
     var job: ImmPointer[Self.T, Self.o]
-    comptime Out = ImmPointer[Self.T, Self.o]
+    var state: ArcPointer[SubmissionState]
+    comptime Out = Tuple[ImmPointer[Self.T, Self.o], ArcPointer[SubmissionState]]
     comptime Error = Self.T.Failure
 
     def call_once(deinit self) raises Self.Error -> Self.Out:
         self.job[].validate()
-        return self.job
+        # This cell belongs to one synchronous host run. Its shared owner
+        # crosses acquisition and release without mutable-origin aliasing.
+        # Even a failed first submit may have queued work.
+        self.state[] = .unconfirmed
+        return (self.job, self.state^)
 
 
 @fieldwise_init
@@ -48,18 +73,24 @@ struct _Enqueue[T: Submission, o: ImmOrigin](OnceThunk):
 
 @fieldwise_init
 struct _Complete[T: Submission, o: ImmOrigin](OnceUnary):
-    comptime Arg = ImmPointer[Self.T, Self.o]
+    comptime Arg = _Validate[Self.T, Self.o].Out
     comptime Out = NoneType
     comptime Error = Self.T.Failure
 
-    def call_once(deinit self, var job: Self.Arg) raises Self.Error -> NoneType:
-        job[].complete()
+    def call_once(deinit self, var lease: Self.Arg) raises Self.Error -> NoneType:
+        lease[0][].complete()
+        lease[1][] = .completed
         return None
 
 
-def submit_and_wait[T: Submission](ref job: T, token: CancellationToken) -> Outcome[NoneType, T.Failure]:
-    """Wait explicitly outside Graph. The protected scope borrows the caller's owners."""
+def submit_and_wait[T: Submission](
+    ref job: T, token: CancellationToken,
+) -> SubmissionReport[T.Failure]:
+    """Retain the caller's owners until a successful wait or independent proof."""
+    var state = ArcPointer(SubmissionState.unsubmitted)
     var borrow = ImmPointer(to=job)
-    var lease = resource[T.Failure](_Validate(borrow), _Complete[T, origin_of(job)]())
+    comptime Release = _Complete[T, origin_of(job)]
+    var lease = resource[T.Failure](_Validate(borrow, state.copy()), Release())
     var enqueue = delay[T.Failure](_Enqueue(borrow))
-    return run_io(lift_resource(lease^).surround(enqueue^), token)
+    var outcome = run_io(lift_resource(lease^).surround(enqueue^), token)
+    return SubmissionReport[T.Failure](state[], outcome^)

@@ -20,7 +20,7 @@ struct Queue(Submission):
         self.events[].append(1)
         if self.mode == 1:
             raise 11
-        if self.mode == 2:
+        if self.mode == 2 or self.mode == 9:
             self.token.cancel()
 
     def submit(self) raises Int:
@@ -31,24 +31,32 @@ struct Queue(Submission):
         if self.mode == 4 or self.mode == 7:
             raise 33
         self.events[].append(4)
-        if self.mode == 5:
+        if self.mode == 5 or self.mode == 10:
             self.token.cancel()
 
     def complete(self) raises Int:
         self.events[].append(5)
-        if self.mode == 6 or self.mode == 7:
+        if self.mode == 6 or self.mode == 7 or self.mode >= 9:
             raise 55
         self.events[].append(6)
 
 
 def failures() raises:
-    for mode in range(9):
+    for mode in range(11):
         var events = ArcPointer(List[Int]())
         var token = CancellationToken()
         if mode == 8:
             token.cancel()
         var job = Queue(events.copy(), token.copy(), mode)
-        var outcome = submit_and_wait(job, token)
+        var report = submit_and_wait(job, token)
+        if mode == 1 or mode == 8:
+            assert_true(report.state == .unsubmitted)
+        elif mode == 6 or mode == 7 or mode >= 9:
+            assert_true(report.state == .unconfirmed)
+        else:
+            assert_true(report.state == .completed)
+        assert_equal(report.quiescent(), mode != 6 and mode != 7 and mode < 9)
+        var outcome = report^.into_outcome()
         if mode == 8:
             assert_equal(len(events[]), 0)
         elif mode == 1:
@@ -59,10 +67,12 @@ def failures() raises:
             assert_equal(events[], [1, 2, 5, 6])
         elif mode == 4:
             assert_equal(events[], [1, 2, 3, 5, 6])
-        elif mode == 6:
+        elif mode == 6 or mode == 10:
             assert_equal(events[], [1, 2, 3, 4, 5])
         elif mode == 7:
             assert_equal(events[], [1, 2, 3, 5])
+        elif mode == 9:
+            assert_equal(events[], [1, 5])
         else:
             assert_equal(events[], [1, 2, 3, 4, 5, 6])
         if mode == 2 or mode == 5 or mode == 8:
@@ -72,6 +82,8 @@ def failures() raises:
         else:
             var failed = outcome.take()
             var error = failed^._take_err()
+            if mode >= 9:
+                assert_true(error.canceled)
             var errors = error^.into_errors().into_list()
             if mode == 7:
                 assert_equal(errors, [33, 55])
@@ -123,7 +135,9 @@ struct Owner(OnceThunk):
 
     def call_once(deinit self) raises Int -> NoneType:
         var done = submit_and_wait(self.pending, CancellationToken())
-        var result = done.take()
+        if not done.quiescent():
+            raise 93
+        var result = done.outcome.take()
         if result.is_err():
             raise result._err().value.errors.first()
         return None

@@ -32,8 +32,8 @@ own explicit review. Existing qualification assertions and limits apply.
 | 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Complete |
 | 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Complete |
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Complete |
-| 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | In progress |
-| 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Pending |
+| 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Complete |
+| 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | In progress |
 | 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Pending |
 
 Dependency tests evolve with the affected pass. They discover backend modules
@@ -218,3 +218,28 @@ beyond it. All 107 tooling tests passed.
 
 Evidence is `.cache/abstraction-a5523ce/p6deviced-evidence.tgz` with SHA-256
 `097dbe025e1695a500677a6eb46508e5b7defb4896fd975c4a126029c12e0ef5`.
+
+### Pass 7
+
+The experimental submission boundary returns `SubmissionReport`, retaining
+the exact outcome and a separate `SubmissionState`. A successful wait records
+completion even after submission failure or cancellation. A failed wait keeps
+completion unconfirmed. Validation failure and pre-acquisition cancellation
+record no submission. The result refers only to work within this scope.
+
+The native resource lease carries the job borrow and a shared state cell.
+An attempted mutable-origin state borrow was rejected as aliased across resource
+callbacks. The implementation uses one native `ArcPointer` allocation per
+scope, accessed only by its synchronous host run. Caller ownership of workspace
+storage remains explicit. This experiment adds no scheduler or GPU reclamation.
+
+All four host and four T4 executions passed across source/package and O0/O3.
+The host matrix now includes cancellation combined with a failing completion,
+both before enqueue and after it. Original event order, typed errors, concurrent
+waiters and destruction assertions remain. T4 reuse checks require completed
+status before examining the output. All 107 tooling tests passed.
+
+| Local evidence archive | SHA-256 |
+|---|---|
+| `.cache/abstraction-a5523ce/p7b-evidence.tgz` | `05a130dcc69c4f18d5bd5f47e78982690b10774f0ae432416fbec893aa874b95` |
+| `.cache/abstraction-a5523ce/p7deviceb-evidence.tgz` | `9c58eee57464bf1f940c840f04c96aa49877d8be7ab47d0570cb7b0a76714305` |

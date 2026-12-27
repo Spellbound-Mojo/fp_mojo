@@ -837,6 +837,18 @@ owns all storage. A failed wait is insufficient evidence to reuse or
 free it. Resolve completion separately before releasing the owner.
 No automatic reclamation or cancellation of GPU work is implied.
 
+The experiment returns a `SubmissionReport` with the exact typed outcome
+and independent completion knowledge. Validation rejection or cancellation
+before acquisition leaves it `unsubmitted`. Acquiring the protected scope
+makes it `unconfirmed`, including an attempt that fails after queuing a
+prefix. Only a successful native wait makes it `completed`.
+`quiescent()` concerns work from this scope. It makes no claim about work
+that a caller previously queued on the same stream. After an inconclusive
+wait the caller retains the owners until it establishes completion.
+One native `ArcPointer` cell records the state across acquisition and release.
+Only the synchronous host run accesses that cell. This adds one allocation per
+submission scope and avoids sharing a mutable origin across resource callbacks.
+
 `submission_host.mojo` injects validation, submission, partial submission
 and wait failures. A blocked owner retains its workspace while an unrelated
 fiber progresses, a waiter cancels and two others await the same
