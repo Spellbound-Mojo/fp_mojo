@@ -2,7 +2,7 @@
 
 from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceBuffer, DeviceContext
-from layout import MutTileTensor, TileTensor, row_major
+from layout import TileTensor, row_major
 from std.builtin.rebind import rebind_var
 from std.sys.info import is_gpu
 from fp.algebra._parallel import _check_parallel
@@ -10,39 +10,10 @@ from fp._internal.errors import _propagate_error
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._binding import _DeviceBinding
 from ._reduction import _ReductionCodec, _ordered_reduce
+from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 
 
 comptime _ReductionSchedule = WarpPlan[WARP_SIZE, _MaxPositions, False]
-comptime _Rows[dtype: DType] = MutTileTensor[
-    dtype, type_of(row_major(Int(1))), MutUnsafeUntrackedOrigin
-]
-
-
-def _reduction_storage_fits[C: _ReductionCodec](
-    rows: Int, scratch: Int, answer: Int,
-) -> Bool:
-    comptime assert C.Size > 0
-    # Check multiplication before constructing the physical row extent.
-    return (0 <= rows <= Int.max // C.Size and
-            scratch >= max(1, rows * C.Size) and answer >= C.Size)
-
-
-@inline(.always)
-def _read_row[C: _ReductionCodec](mut words: C.Words, storage: _Rows[C.Word], row: Int):
-    # Keep the associated word array in a native argument signature. Mojo 1.3
-    # cannot index this associated alias as a kernel-local value.
-    comptime assert storage.flat_rank == 1
-    comptime for k in range(C.Size):
-        words[k] = storage[row * C.Size + k]
-
-
-@inline(.always)
-def _write_row[C: _ReductionCodec](words: C.Words, storage: _Rows[C.Word], row: Int):
-    comptime assert storage.flat_rank == 1
-    comptime for k in range(C.Size):
-        storage[row * C.Size + k] = words[k]
-
-
 def _reduce_groups[C: _ReductionCodec, B: _DeviceBinding](
     args: B.DeviceArgs, scratch: _Rows[C.Word], answer: _Rows[C.Word],
     count: Int32, source: Int32, target: Int32,
@@ -63,13 +34,13 @@ def _reduce_groups[C: _ReductionCodec, B: _DeviceBinding](
                 var view = B.bind(args, count)
                 words = C.encode(rebind_var[C.Execution.Algebra.Value](view._read(i)))
             else:
-                _read_row[C](words, scratch, Int(source) + i)
+                _read_row(words, scratch, Int(source) + i)
         words = _ordered_reduce[C](words^)
         if thread_idx.x == 0:
             if grid_dim.x == 1:
-                _write_row[C](words, answer, 0)
+                _write_row(words, answer, 0)
             else:
-                _write_row[C](words, scratch, Int(target) + block_idx.x)
+                _write_row(words, scratch, Int(target) + block_idx.x)
     except error:
         comptime assert type_of(error) == Never
         _propagate_error[Never](error^)
@@ -105,6 +76,6 @@ def _enqueue_reduction[C: _ReductionCodec, B: _DeviceBinding](
         raise Error("device reduction requires a nonempty input within capacity")
     B.validate(args, n)
     var plan = _ReductionSchedule(n)
-    if not _reduction_storage_fits[C](plan.rows, len(scratch), len(answer)):
+    if not _row_storage_fits[C.Size](plan.rows, len(scratch), len(answer)):
         raise Error("device reduction needs more scratch or answer storage")
     _enqueue_reduction_levels[C, B](ctx, args, scratch, answer, plan)

@@ -260,14 +260,20 @@ class ModuleLayerTests(unittest.TestCase):
             reached = reachable(graph, module)
             self.assertFalse(reached & forbidden, module)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
-        for module in ('_batch', '_binding', '_indexed_reduction', '_materialize', '_prefix', '_reduction', '_tagged'):
-            self.assertFalse(reachable(graph, '_fp_gpu.' + module) & {
+        for module in sorted(name for name in graph if name.startswith('_fp_gpu.') and name != '_fp_gpu.selection'):
+            self.assertFalse(reachable(graph, module) & {
                 '_fp_gpu.selection', 'fp.iteration._selection', 'fp.iteration._selection_plan',
                 'fp.iteration._selection_views'})
         # These are real qualified edges, not disconnected graphs that pass
         # solely because names from the two packages never meet.
         self.assertIn('_fp_gpu._prefix', graph['_fp_gpu.selection'])
-        self.assertIn('_fp_gpu._indexed_reduction', graph['_fp_gpu._prefix'])
+        self.assertNotIn('_fp_gpu._indexed_reduction', reachable(graph, '_fp_gpu._prefix'))
+        self.assertNotIn('_fp_gpu._prefix', reachable(graph, '_fp_gpu._indexed_reduction'))
+        for executor in ('_fp_gpu._prefix', '_fp_gpu._indexed_reduction'):
+            self.assertIn('_fp_gpu._rows', graph[executor])
+        self.assertFalse(reachable(graph, '_fp_gpu._rows') & {
+            '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._reduction',
+            '_fp_gpu.selection'})
         self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
         self.assertEqual({m for m in graph['_fp_gpu._batch'] if not m.startswith('std.')},
                          {'_fp_gpu._binding', 'fp.iteration._views'})

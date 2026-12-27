@@ -1,0 +1,52 @@
+"""Native row storage and checked word extents shared by device executors."""
+
+from layout import MutTileTensor, row_major
+from std.collections import Array
+
+
+comptime _Rows[dtype: DType] = MutTileTensor[
+    dtype, type_of(row_major(Int(1))), MutUnsafeUntrackedOrigin
+]
+
+
+@fieldwise_init
+struct _RowRequirements(Copyable):
+    var scratch: Int
+    var answer: Int
+
+    def fits(self, scratch: Int, answer: Int) -> Bool:
+        return scratch >= self.scratch and answer >= self.answer
+
+
+def _row_requirements[words: Int](rows: Int, answers: Int = 1) -> Optional[_RowRequirements]:
+    comptime assert words > 0
+    if not 0 <= rows <= Int.max // words or not 1 <= answers <= Int.max // words:
+        return None
+    # A root-only reduction still needs a valid native scratch descriptor.
+    return Optional(_RowRequirements(max(1, rows * words), answers * words))
+
+
+def _row_storage_fits[words: Int](
+    rows: Int, scratch: Int, answer: Int, answers: Int = 1,
+) -> Bool:
+    var required = _row_requirements[words](rows, answers)
+    return required and required.value().fits(scratch, answer)
+
+
+@inline(.always)
+def _read_row[dtype: DType, width: Int](
+    mut words: Array[Scalar[dtype], width], storage: _Rows[dtype], row: Int,
+):
+    # Native Array parameters retain the word and width evidence at this boundary.
+    comptime assert storage.flat_rank == 1
+    comptime for k in range(width):
+        words[k] = storage[row * width + k]
+
+
+@inline(.always)
+def _write_row[dtype: DType, width: Int](
+    words: Array[Scalar[dtype], width], storage: _Rows[dtype], row: Int,
+):
+    comptime assert storage.flat_rank == 1
+    comptime for k in range(width):
+        storage[row * width + k] = words[k]

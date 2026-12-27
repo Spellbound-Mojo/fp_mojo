@@ -28,8 +28,8 @@ own explicit review. Existing qualification assertions and limits apply.
 |---|---|---|---|
 | 1 | Lane operations declare totality. Selection admits total predicates through one check. Standard comparisons and their compositions work as ordinary total maps. | Comparison maps, composed predicates, padding, guarded partial projections, and intended rejection of partial predicates. | Complete |
 | 2 | Value codecs own scalar, Boolean, product, optional and result encoding. Reduction binds a codec to a parallel algebra with exact value equality. | Existing reduction, tagged transport and segmented prefix clients, multiple algebras over one representation, and type mismatch rejection. | Complete |
-| 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | In progress |
-| 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | Pending |
+| 3 | Device row storage and checked requirements sit below reduction and prefix executors. Workspaces use those same requirements for allocation and submission. | Empty and boundary sizes, storage overflow and insufficient capacity, output sentinels, source/package execution, and dependency direction. | Complete |
+| 4 | One count resolver orders known answers, legal indexed algorithms and strategy fallback. Target traversal cost belongs to its execution adapter. | Frequency count, explicit strategy selection, out-of-range keys, skipped projections, SIMD boundaries and paired optimized timings. | In progress |
 | 5 | ADT pinned storage owns alignment and initialized-slot lifetime. Growing and height-bounded stacks retain their allocation policies. | Move-only destruction, zero-sized and aligned values, spillover, shared DAGs, deep matching, small-stack execution and optimized code review. | Pending |
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Pending |
 | 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Pending |
@@ -116,3 +116,38 @@ failures were resolved with exact native type restatements.
 
 Evidence is retained at `.cache/abstraction-a5523ce/p2c-evidence.tgz` with SHA-256
 `ea64858022a59dc769aa377b4c25a5e7a8d195b812b7807edc90cf0e2b2f910a`.
+
+### Count dispatch contract for pass 4
+
+A membership proof answers a count before any strategy is invoked. For a count
+that requires reads, an explicit strategy retains its choice of algorithm,
+including linear traversal on an ordered source. The default strategy chooses
+an eligible indexed method before its linear fallback. The fallback retains the
+source's contiguous-read capability and the caller's selected pack width.
+Equality counting borrows its original view and validates the key's range before
+narrowing it. Shared continuations must preserve that borrow's native origin and
+must not copy a source or require it to be copyable.
+
+### Pass 3
+
+`_rows` owns native row reads and writes and checked scratch/answer word
+requirements. Reduction and prefix executors both depend on this module.
+Workspace allocation and submission use the same requirements. Prefix storage
+checks explicitly include the answer count for all batches. Allocation minima,
+empty-prefix identity output, validation order and rejection diagnostics retain
+their existing contracts. Dependency checks forbid either executor from reaching
+the other and discover every backend module for selection independence checks.
+
+All 24 existing T4 executions passed with source/package imports at O0/O3.
+The four new host storage checks initially attempted to consume a temporary
+Optional through a mutating method. Giving that Optional a local owner fixed the
+fixture, and all four replacement cases passed. They cover zero and tile-boundary
+row counts, short storage, invalid dimensions and native integer overflow.
+The initial backend precompile also required an explicit ownership transfer for
+the checked allocation requirements. Both fixes use native Optional ownership.
+All 106 tooling tests and strict documentation checks passed.
+
+| Local evidence archive | SHA-256 |
+|---|---|
+| `.cache/abstraction-a5523ce/p3b-evidence.tgz` | `02618275e8b769c8352cbc206e08d5f886304c59a0ed66fec596a3af38258692` |
+| `.cache/abstraction-a5523ce/p3c-evidence.tgz` | `e1586ac5b49a3ab04563e81c6279cbe6570a789169f44ea3f62739d2077307b5` |

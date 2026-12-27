@@ -16,7 +16,8 @@ from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._reduction import _SumCodec
 from ._binding import _DeviceBinding, _TensorBinding, _MappedBinding, _require_extent
 from ._prefix import _PrefixOutput, _PrefixRows, _PrefixSchedule, _enqueue_prefix_levels
-from ._indexed_reduction import _Rows, _ReductionSchedule, _enqueue_reduction_levels, _reduction_storage_fits
+from ._indexed_reduction import _ReductionSchedule, _enqueue_reduction_levels
+from ._rows import _Rows, _row_requirements, _row_storage_fits
 
 
 # Runtime extents let one kernel serve different allocations and active lengths.
@@ -98,20 +99,17 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
     var output: Self.Vector
 
     @staticmethod
-    def _scratch_slots(schedule: Self.Schedule) -> Int:
-        # A single-warp total never accesses scratch. Keep a valid tensor
-        # argument even when there are no intermediate rows.
-        return max(1, schedule.rows)
-
-    @staticmethod
     def allocate(
         ctx: DeviceContext, capacity: Int, *,
         min_scratch: Int = 0, min_answer: Int = 1, min_output: Int = 0,
     ) raises -> Self:
         """Reserve at least the requested slots in each buffer used by this operation."""
-        var rows = Self._scratch_slots(Self.schedule(capacity))
-        var scratch = ctx.enqueue_create_buffer[DType.int64](max(rows, min_scratch))
-        var answer = ctx.enqueue_create_buffer[DType.int64](max(1, min_answer))
+        var requirements = _row_requirements[_SumCodec.Size](Self.schedule(capacity).rows)
+        if not requirements:
+            raise Error("device selection needs more scratch or answer storage")
+        var storage = requirements.take()
+        var scratch = ctx.enqueue_create_buffer[DType.int64](max(storage.scratch, min_scratch))
+        var answer = ctx.enqueue_create_buffer[DType.int64](max(storage.answer, min_answer))
         var output: Self.Vector
         comptime if Self.Plan.HasVector:
             output = ctx.enqueue_create_buffer[Self.Written](max(capacity, min_output))
@@ -165,7 +163,7 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
         var plan = Self.Plan(n, bind(args), _IntFacts.unknown())
         # Preserve physical capacity checks even when no levels will run.
         var layout = Self.Schedule(plan.length)
-        if not _reduction_storage_fits[_SumCodec](layout.rows, len(self.scratch), len(self.answer)):
+        if not _row_storage_fits[_SumCodec.Size](layout.rows, len(self.scratch), len(self.answer)):
             raise Error("device selection needs more scratch or answer storage")
         comptime if Self.Plan.HasVector:
             plan.require_space(len(self.output))

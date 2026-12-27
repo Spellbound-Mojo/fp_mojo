@@ -10,7 +10,7 @@ from fp._internal.errors import _propagate_error
 from fp.algebra._parallel import _check_parallel
 from fp.iteration._warp_plan import WarpPlan, _MaxPositions
 from ._binding import _DeviceBinding
-from ._indexed_reduction import _Rows, _read_row, _write_row, _reduction_storage_fits
+from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 from ._reduction import _ReductionCodec, _combine_words
 
 
@@ -41,7 +41,7 @@ struct _PrefixRows[B: _DeviceBinding, C: _ReductionCodec](_PrefixOutput):
         args: Self.Source.DeviceArgs, output: _Rows[Self.Written],
         n: Int32, index: Int, words: Self.Codec.Words,
     ):
-        _write_row[Self.C](words, output, index)
+        _write_row(words, output, index)
 
 
 @inline(.always)
@@ -93,12 +93,12 @@ def _local_prefixes[C: _ReductionCodec, B: _DeviceBinding, reverse: Bool](
                 words = C.encode(rebind_var[C.Execution.Algebra.Value](view._read(at)))
             else:
                 var end = min((i + 1) * WARP_SIZE, Int(previous))
-                _read_row[C](words, scratch, base + Int(source) + end - 1)
+                _read_row(words, scratch, base + Int(source) + end - 1)
         words = _inclusive[C, reverse](words^)
         if i < Int(count):
-            _write_row[C](words, scratch, base + Int(target) + i)
+            _write_row(words, scratch, base + Int(target) + i)
         if grid_dim.x == 1 and thread_idx.x == WARP_SIZE - 1:
-            _write_row[C](words, answer, block_idx.y)
+            _write_row(words, answer, block_idx.y)
     except e:
         comptime assert type_of(e) == Never
         _propagate_error[Never](e^)
@@ -121,13 +121,13 @@ def _distribute[P: _PrefixOutput, C: _ReductionCodec, reverse: Bool, exclusive: 
         try:
             words = C.encode(C.Execution.Algebra.empty())
             if not shift or i % WARP_SIZE != 0:
-                _read_row[C](words, scratch, base + i - Int(shift))
+                _read_row(words, scratch, base + i - Int(shift))
             if group > 0:
                 var parent = words.copy()
-                _read_row[C](parent, scratch, base + Int(count) + group - 1)
+                _read_row(parent, scratch, base + Int(count) + group - 1)
                 words = _join[C, reverse](parent, words)
             if start > 0:
-                _write_row[C](words, scratch, base + i)
+                _write_row(words, scratch, base + i)
             else:
                 var index = block_idx.y * Int(count) + _position[reverse](i, Int(count))
                 P.write(args, output, Int32(grid_dim.y * Int(count)), index, rebind[P.Codec.Words](words))
@@ -140,7 +140,7 @@ def _empty_answers[C: _ReductionCodec](answer: _Rows[C.Word], batches: Int32):
     var batch = global_idx.x
     if batch < Int(batches):
         try:
-            _write_row[C](C.encode(C.Execution.Algebra.empty()), answer, batch)
+            _write_row(C.encode(C.Execution.Algebra.empty()), answer, batch)
         except e:
             comptime assert type_of(e) == Never
             _propagate_error[Never](e^)
@@ -195,7 +195,7 @@ def _enqueue_prefix[C: _ReductionCodec, B: _DeviceBinding, reverse: Bool, exclus
         raise Error("invalid prefix dimensions")
     B.validate(args, n * batches)
     var plan = _PrefixSchedule(n)
-    if not _reduction_storage_fits[C](plan.rows * batches, len(scratch), len(answer) // batches):
+    if not _row_storage_fits[C.Size](plan.rows * batches, len(scratch), len(answer), batches):
         raise Error("prefix needs more scratch or answer storage")
     if len(output) // C.Size < n * batches:
         raise Error("prefix needs space for every row")
