@@ -4,8 +4,8 @@ from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
-from fp.iteration._lane_views import _AtWidth, _lane_one
-from _fp_gpu._binding import _TensorBinding, _MappedBinding
+from fp.iteration._lane_views import _AtWidth
+from _fp_gpu._binding import _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
 from guarded import Guarded, stage
 
@@ -26,8 +26,8 @@ def enqueue[
     comptime F = Guarded[dtype]
     var tensor = values.copy()
     var parameter = numerator
-    comptime Mapped = _MappedBinding[
-        Source, T, _AtWidth[F, 1], T, stage[dtype], _lane_one[T, F],
+    comptime Mapped = _BoundUnary[
+        Source, T, _AtWidth[F, 1], stage[dtype],
         origin_of(tensor), origin_of(parameter),
     ]
     var args = Mapped.operands(ImmPointer(to=tensor), ImmPointer(to=parameter))

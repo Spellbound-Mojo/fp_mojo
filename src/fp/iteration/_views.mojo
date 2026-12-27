@@ -9,6 +9,8 @@ from std.iter import iter
 from std.math import ceildiv
 from std.os import abort
 from fp._internal.native_collections import _TrivialArrayElement
+from fp.callables.protocols import Unary
+from fp.callables._receiver import _unary_shared_as
 from ._advance import _remaining_count, _shorter
 from ._sources import (
     _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
@@ -53,6 +55,28 @@ struct _Pointwise[
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
         return Self.apply(self.operands, self.source._read(index))
+
+
+@inline(.always)
+def _apply_independent[A: Movable & Deinitable, F: Unary](stage: F, var x: A) -> F.Out:
+    # The thin callback ABI names the source element independently of F.Arg.
+    # Only explicitly independent stages may be bound here. Neither a shared
+    # receiver nor Never implies purity, totality or device compatibility.
+    comptime assert A == F.Arg, "indexed stage requires the exact source element"
+    comptime assert F.Error == Never, "indexed stage must be non-raising"
+    return _unary_shared_as[Never](stage, rebind_var[F.Arg](x^))
+
+
+comptime _UnaryMap[
+    V: _IndexedView, F: Unary, derive: def(V, F) thin -> _IntFacts = _forget[V, F],
+] = _Pointwise[V, F.Out, F, _apply_independent[V.Element, F], derive]
+
+
+def _map_independent[V: _IndexedView, F: Unary](
+    var source: V, var stage: F
+) -> _UnaryMap[V, F] where V.Element == F.Arg and F.Error == Never:
+    """Promise a total, repeatable, effect-free stage on this stable domain."""
+    return _UnaryMap[V, F](source^, stage^)
 
 
 @inline(.always)

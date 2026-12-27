@@ -1,10 +1,9 @@
 """Bind total lane operations to ordinary fixed-width callers and views."""
 
-from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
 from ._lanes import _LaneOp
 from ._sources import _IndexedView
-from ._views import _Pointwise
+from ._views import _UnaryMap
 from ._properties import _FactInteger, _IntFacts
 from ._view_facts import _facts
 
@@ -29,13 +28,6 @@ struct _AtWidth[F: _LaneOp, w: SIMDLength](Unary, Copyable):
         return self.op(arg)
 
 
-@inline(.always)
-def _lane_one[A: Movable & Deinitable, F: _LaneOp](
-    stage: _AtWidth[F, 1], var x: A,
-) -> Scalar[F.Output]:
-    return stage.call(rebind_var[Scalar[F.Input]](x^))
-
-
 def _lane_facts[V: _IndexedView, F: _LaneOp](
     source: V, stage: _AtWidth[F, 1],
 ) -> _IntFacts:
@@ -46,8 +38,8 @@ def _lane_facts[V: _IndexedView, F: _LaneOp](
         return _IntFacts.unknown()
 
 
-comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _Pointwise[
-    V, Scalar[F.Output], _AtWidth[F, 1], _lane_one[V.Element, F], _lane_facts[V, F]
+comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _UnaryMap[
+    V, _AtWidth[F, 1], _lane_facts[V, F]
 ]
 
 

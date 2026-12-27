@@ -8,9 +8,9 @@ from std.testing import assert_equal, assert_true
 from fp.iteration._views import _Stride, _MapView, _Reindexed, _gather_view
 from fp.iteration._selection import _Greater, _Keep, _Rule, _matching
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
+from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding
 from fp.iteration._lanes import _Minimum
-from fp.iteration._lane_views import _AtWidth, _lane_one
+from fp.iteration._lane_views import _AtWidth
 from _fp_gpu.selection import Workspace
 
 
@@ -262,8 +262,8 @@ def captured_tensor(ctx: DeviceContext) raises:
         input.enqueue_fill(Int32(value))
         for cap_value in [5, 2, 9]:
             var limit = Int32(cap_value)
-            comptime Source = _MappedBinding[
-                Tensor, Int32, Capped, Int32, cap, _lane_one[Int32, _Minimum[.int32]],
+            comptime Source = _BoundUnary[
+                Tensor, Int32, Capped, cap,
                 origin_of(values), origin_of(limit),
             ]
             var args = Source.operands(ImmPointer(to=values), ImmPointer(to=limit))

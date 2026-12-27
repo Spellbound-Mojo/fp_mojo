@@ -5,7 +5,8 @@ from cases import expected, sample
 from fp.iteration._sources import _SpanView
 from fp.iteration._lane_views import _map_lanes
 from fp.iteration._cpu_lanes import _write_lanes
-from guarded import operation
+from fp.iteration._views import _map_independent
+from guarded import chain, operation
 
 
 def check[dtype: DType, width: SIMDLength]() raises:
@@ -17,11 +18,16 @@ def check[dtype: DType, width: SIMDLength]() raises:
         for n in [0, 1, 3, 4, 5, 31, 32, 33, 127, 128, 129]:
             var source = _SpanView(Span(values)[:n])
             var op = operation(T(numerator))
+            var composed = _map_independent(
+                source.copy(), chain[dtype, .int64](SIMD[dtype, 2](T(numerator), T(-7)))
+            )
             var view = _map_lanes(source^, op^)
             var output = List[T](length=n + 1, fill=-1)
             _write_lanes[width, type_of(source), type_of(op)](view, output)
             for i in range(n):
                 assert_equal(output[i], T(expected(numerator, i)))
+                assert_equal(composed[i], Int64(expected(numerator, i) - 7))
+            assert_true(not composed.at(n))
             assert_equal(output[n], T(-1))
             if n:
                 var short = List[T](length=n - 1, fill=-1)

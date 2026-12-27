@@ -1,0 +1,262 @@
+# GPU programming model and MAX integration plan
+
+This plan turns the six GPU compatibility priorities into implementation phases.
+It starts from `main` at `623058c`, after the completed
+[GPU execution plan](gpu-compatibility.md) and
+[shared contracts refactor](abstraction-refactors.md).
+The table tracks implementation and the results below record targeted checks.
+
+The goal is a usable programming model for generic computations that can execute
+on CPU, native MAX devices and within MAX Graph. The existing private machinery
+provides the starting point. Each phase extends its canonical owners, migrates
+consumers and demonstrates an end-to-end use case.
+
+## Scope and dependencies
+
+| Phase | Deliverable | Depends on | Status |
+|---|---|---|---|
+| 1 | Shared device-compatible callable and composition contracts | Existing invocation and lane contracts | Complete |
+| 2 | Public indexed array programming API | Phase 1 and public API review | Proposed |
+| 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Proposed |
+| 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Proposed |
+| 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Proposed |
+| 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Proposed |
+
+Proceed in this order. Phase 5 can conclude with documented deferral if the
+workload does not justify a new representation. That decision does not block
+Phase 6. Complete the contract and consumer inventory before each implementation
+pass. Public API or behavior changes require the review specified in `AGENTS.md`.
+The signatures and ownership examples must be concrete before that review.
+
+This plan covers library changes. Compiler and standard-library development are
+outside its scope. Existing host effects, arbitrary streams, recursive ownership
+and general errorful callbacks retain their established execution contracts.
+
+## Architecture carried through every phase
+
+Logical operations own meaning, composition and legal simplifications.
+Capabilities establish which transformations are valid. Target strategies choose
+traversal and scheduling. Bindings describe native storage and validate extents.
+Storage owners govern allocation and lifetime. Executors consume those decisions.
+MAX Graph integration adapts the same operations to Graph-owned execution.
+
+Algorithms remain generic over element and carry types. Add a type through its
+operation, representation or native binding contract. Algorithm bodies must not
+dispatch on names such as `Int32`. Specialization belongs at a measured target
+boundary with a generic path and an explicit supported domain.
+
+Separate repeatable indexed access, known length, contiguity, device transport,
+totality and associative reduction. None implies the others. Preserve native
+origins, ownership, typed errors, ordering and short circuiting. A partial
+projection may run only after its guard succeeds. Parallel reductions require
+an explicit algebra and a valid domain for intermediate values.
+
+Generalization needs independent consumers. For each new shared mechanism,
+exercise two consumers and show that a new operation or layout can use it
+without duplicating execution, validation or lifetime handling. Extend the
+module-layer tests as dependencies change. Keep ordinary `import fp` independent
+of the optional MAX packages.
+
+## Phase 1. Share callable and composition contracts
+
+Make suitable pure computations reusable by ordinary callbacks, indexed views
+and device execution. Start with the existing owners in `fp.callables.invoke`,
+`fp.callables._receiver`, `fp.functions._stages`, `fp.iteration._lanes` and
+`fp.iteration._lane_views`.
+
+1. Inventory native functions, lambdas, callable structs and compositions.
+   Record capture lifetime, invocation effects, totality and device requirements.
+   Keep general callable contracts usable without implementing SIMD machinery.
+2. Share invocation and composition through the lowest suitable existing owner.
+   Use thin native-signature adapters where ownership or function forms differ.
+   Document those boundaries in code.
+3. Bind captured scalars and tensor operands through the existing device binding
+   mechanism. Preserve the distinction between operation code and runtime data.
+   Reject host-owned captures that cannot cross the launch boundary.
+4. Exercise a captured, type-changing transform on CPU and T4. Exercise guarded
+   division through the same composition machinery to prove that rejected values
+   never reach the partial operation.
+
+Completion requires shared semantics across both consumers, preserved typed
+failures and invocation counts on host, intended rejection of unsupported
+captures, and optimized code inspection for added dispatch or allocation.
+Existing predicate totality and padding tests remain part of the targeted gate.
+
+## Phase 2. Expose indexed array programming
+
+Provide a small public route to the existing repeatable indexed computations.
+Begin with `_IndexedView`, `_ContiguousView`, `_views`, `_selection_views` and
+the shared query and count dispatchers. General `Iter` traversal keeps its
+ordered pull semantics.
+
+1. Draft public names, imports and ownership examples for borrowed indexed
+   sources, map, slice, zip, guarded selection and terminals. Specify extent,
+   aliasing, output capacity and error behavior. Review this API before edits.
+2. Make approved public operations delegate to the existing logical nodes.
+   Propagate valid length and access facts through transformations, and discard
+   facts that a transformation cannot preserve.
+3. Connect CPU evaluation and explicit device submission to the same plan.
+   Reuse checked bindings and storage requirements. Device context, buffers and
+   completion remain explicit.
+4. Add public examples for slice → map → guarded selection → count and stable
+   compaction into caller-owned storage. Keep the compacted valid count tied to
+   its output so later consumers cannot read unused capacity.
+
+Completion requires examples with supported imports, CPU/T4 agreement, exact
+ordering and stopping behavior where promised, and rejection before writes for
+invalid storage. Verify streams and stateful callbacks continue through their
+existing paths. Benchmark the public facade against the private implementation
+and an equivalent native loop, including empty and boundary extents.
+
+## Phase 3. Compose structured values and storage layouts
+
+Support nested products, records, optional values and tagged alternatives through
+typed structural decomposition. Reuse `_ValueCodec`, product and tagged codecs,
+`_RecordLayout`, packed and column bindings, `_BatchPair` and checked row storage.
+Value encoding, launch argument transport, memory layout and reduction algebra
+retain separate contracts.
+
+1. Extend the current product composition to nested structures and a record
+   with at least three mixed-width fields. Derive traversal and reconstruction
+   from the shared structure description.
+2. Bind packed and separate-column storage through existing native descriptors.
+   Define field order, strides, alignment, extent and active-payload access.
+   Allow explicit conversion when required by a chosen layout.
+3. Use one structured value in projection and reduction, with more than one
+   algebra using the same representation. Prepare the same structure for the
+   batched carry work in Phase 4.
+
+Completion requires round trips and computations over multiple element types,
+inactive-payload checks, invalid tag and extent rejection, and preserved origins.
+Inspect allocation and transfer behavior for implicit repacking. A new record
+layout must integrate through its layout contract without edits to reduction
+or materialization algorithms. Review any new public representation API first.
+
+## Phase 4. Generalize batched control flow
+
+Extend independent device loops to structured carries and carry/output `scan`.
+Reuse the owners of `fori_loop`, `while_loop`, scan stepping and batch axis
+mapping. Preserve sequential dependence inside each recurrence while distributing
+independent sequences across the device.
+
+1. Define carries, input axes, output axes, final state, output capacity and
+   zero-length behavior. Support a carry type that differs from the output type.
+   State any native restriction before selecting the representation.
+2. Implement through the existing loop bodies and Phase 3 layouts. Keep
+   workspace allocation outside individual steps and make capacity explicit.
+3. Add a batched state recurrence that emits a projection at each step and an
+   independent `while_loop` whose iteration count varies by input. Cover
+   forward and reverse traversal where the existing scan contract supports it.
+4. Retain associative prefix execution as a separately justified algorithm
+   using the existing parallel algebra and prefix implementation.
+
+Completion requires comparison of every output and final carry with ordered CPU
+references, empty and unequal lengths, divergent termination, and sizes around
+warp boundaries. Reject overlapping or undersized outputs before submission.
+Test raising callbacks at the documented boundary and inspect device allocation
+and launch counts. Changes to public loop signatures receive their own review.
+
+## Phase 5. Evaluate immutable indexed ADTs
+
+Select a workload with reusable topology, such as evaluating one expression DAG
+over many input vectors. Compare against the existing `fp.adt.graph` memoized
+CPU algorithms before committing to a public representation.
+
+1. Define immutable node, edge, tag and payload tables with native indices.
+   Specify roots, reachable nodes, stable child order, sharing and cycle checks.
+   Choose a validated topological order or explicit dependency schedule.
+2. Reuse structured layouts and inline matching for payload access. Keep each
+   shared node's result reusable, evaluating it once per input when required by
+   the memoized contract. Retain storage owners until device completion.
+3. Compare chains, branching trees and diamond DAGs. Include duplicate edges,
+   multiple roots, invalid indices, cycles and inactive alternatives.
+4. Measure preparation, transfers, intermediate storage, launches and completed
+   execution. Record the reuse and batch sizes at which device execution helps.
+
+Completion is either a justified internal representation with two representative
+workloads, or a documented deferral explaining its cost. Preserve host `Node`,
+deep recursive ownership, rewrite and `Next` behavior. Review any new public
+index-based API before promotion. Avoid introducing a second host reclamation
+or memoization implementation.
+
+## Phase 6. Integrate reusable operations with MAX Graph
+
+Extend `experiments/max-graph` from the existing pointwise client to operations
+using Phases 1–4. Use the pinned full MAX environment and existing Graph launch
+adapters. Graph owns scheduling, placement and output allocation.
+
+1. Choose a structured, batched recurrence returning final state and outputs,
+   plus a second consumer of the shared representation. Compare equivalent
+   built-in Graph operations where available.
+2. Specify ranks, dtypes, shape inference, output buffers and error behavior.
+   Start with validated fixed shapes. Represent variable valid extents through
+   explicit counts where needed, with documented capacity limits.
+3. Reuse native operation semantics, bindings and validators. Connect the same
+   implementation to Graph-provided execution without a second device context,
+   hidden host readback or implicit synchronization.
+4. Demonstrate composition with surrounding Graph operations and verify stream
+   ordering and owner lifetime. Measure custom and built-in alternatives with
+   equivalent inputs and completed outputs.
+
+Completion requires native CPU, native T4 and Graph results to agree within the
+declared numeric contract, intended shape and dtype rejection, and a documented
+integration example. Keep unsupported dynamic shapes explicit. Review public
+Graph wrappers separately after the shared implementation is demonstrated.
+
+## Verification and completion records
+
+All Mojo compilation and execution use Google Colab High-RAM instances with at
+least 40 GiB RAM. Use CPU instances for host checks and High-RAM T4 instances
+for device checks. Retry T4 availability under the current agreement. Keep live
+environments on VM-local disk and use the locked Mojo 1.3.0 and MAX environments.
+Documentation and Python tooling checks may run locally.
+
+For each phase, run targeted positive, ownership and intended-rejection checks
+as changes land. Cover affected source and package imports at O0 and O3, plus
+the relevant T4 clients. Preserve existing assertions and qualification limits.
+Estimate duration before multi-hour runs and use independent parallel runs where
+appropriate. Targeted phase checks precede a separate release qualification.
+
+Performance evidence must compare equivalent workloads on the same instance.
+Record compilation separately from steady execution, and include preparation,
+transfers, submission, completion, allocations and peak workspace where relevant.
+Report distributions and regressions, including cases where fusion or GPU
+execution costs more. Do not add special cases solely to improve one benchmark.
+
+Update this page after each phase with the contract decision, canonical owners,
+migrated consumers, commands, environment, source revision, evidence locations,
+failures and remaining limits. Run strict documentation and module-layer checks.
+Commit and push only under the applicable user authorization, using `main`.
+
+### Phase 1 results
+
+The shared receiver in `fp.callables._receiver` now handles typed invocation for
+both pipeline stages and independent maps. A named native function or captured
+closure can enter a host map through `as_unary`. Shared callable structs and
+`flow` compositions can enter directly. The caller promises independence and
+totality on the active domain. The compiler checks the exact input, a shared
+receiver and `Never` as the error type. Mutable-only, consuming-only and raising
+stages keep the ordered execution path.
+
+The lane adapter still requires a total standalone operation. It delegates
+invocation to the same map and supplies its additional integer facts. The
+device binding constructs a stage from explicit operands in the kernel, so
+the composition itself needs no launch encoding. The MAX example uses two
+runtime operands, guards division by zero and widens the result before adding
+an offset. The original tensor and scalar borrows remain scoped to submission.
+Callers keep the underlying storage live through completion.
+
+The High-RAM CPU and Tesla T4 each had 51 GiB of RAM. Locked Mojo 1.3.0
+source and package checks with warnings as errors at O0 and O3 passed 52 CPU
+cases and 16 device-environment cases. The latter include eight GPU executions
+and eight intended rejections. The CPU count includes the original and expanded
+guarded client. An O3 disassembly of the isolated composed loop showed zero call
+instructions. The first probe used an invalid list initializer, corrected
+before measurement. After moving two existing assertions back to their test,
+all 24 module-layer checks passed.
+
+Local evidence is in `.cache/model-623058c/` under `p1a-evidence.tgz`,
+`p1b-evidence.tgz` and `p1device-evidence.tgz`. Each includes the case commands,
+logs and source files. The second CPU run includes the disassembly. The new
+raising-stage rejection was tightened to the observed primary diagnostic at
+line 11 and checked against all four logs.

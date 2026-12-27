@@ -8,6 +8,7 @@ binding plan.
 """
 from std.builtin.variadics import TypeList
 from std.builtin.rebind import downcast, rebind_var
+from fp.callables._receiver import _unary_shared_as
 from fp.callables.protocols import (UnaryContract, Unary, MutableUnary, OnceUnary,
     BinaryContract, Binary, MutableBinary, OnceBinary,
     ThunkContract, Thunk, MutableThunk, OnceThunk)
@@ -113,11 +114,8 @@ def _stage_shared[R: Movable & Deinitable, E: Movable & Deinitable,
     comptime assert _Shared[F], "pipeline: a shared call requires a reusable shared stage"
     comptime assert _StageIn[F] == A and _StageOut[F] == R and _ErrorCompatible[E, _StageError[F]]
     comptime U = downcast[F, Unary]
-    try:
-        return rebind_var[R](rebind[U](function).call(rebind_var[U.Arg](value^)))
-    except error:
-        comptime assert _ErrorCompatible[E, type_of(error)]
-        _propagate_error[E](error^)
+    comptime assert _ErrorCompatible[E, U.Error]
+    return rebind_var[R](_unary_shared_as[E](rebind[U](function), rebind_var[U.Arg](value^)))
 
 
 def _stage_mutable[R: Movable & Deinitable, E: Movable & Deinitable,

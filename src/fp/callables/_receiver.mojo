@@ -203,6 +203,15 @@ def _borrow_once_as[E: Movable & Deinitable, F: BorrowCallContract & Movable & D
 
 # Error-adapting forms: a caller combining several callbacks raises one common
 # native error. Evidence for the where clause comes from the caller's assertion.
+@inline(.always)
+def _unary_shared_as[E: Movable & Deinitable, F: Unary](f: F, var arg: F.Arg
+) raises E -> F.Out where _ErrorCompatible[E, F.Error]:
+    try:
+        return f.call(arg^)
+    except error:
+        _propagate_error[E](error^)
+
+
 def _unary_once_as[E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var arg: F.Arg
 ) raises E -> F.Out where _ErrorCompatible[E, F.Error]:
     try:

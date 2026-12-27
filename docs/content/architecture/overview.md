@@ -20,6 +20,9 @@ It tracks native MAX execution and MAX Graph integration separately.
 The [shared contracts and execution boundaries plan](abstraction-refactors.md)
 tracks the subsequent consolidation of capability checks, value encoding,
 storage, execution policy and asynchronous ownership.
+The [GPU programming model and MAX integration plan](gpu-programming-model.md)
+sets the next six phases, from reusable callables and a public indexed API to
+structured control flow and Graph integration.
 
 ## Packages
 

@@ -6,7 +6,8 @@ from std.memory import ImmPointer, MutOpaquePointer
 from layout import ImmTileTensor, TensorLayout
 from layout.tensor_engine import DefaultEngine, TensorEngine
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _Pointwise
+from fp.iteration._views import _Pointwise, _apply_independent
+from fp.callables.protocols import Unary
 
 
 comptime _DeviceValue[T: AnyType] = (
@@ -123,6 +124,18 @@ struct _MappedBinding[
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         return Self.View(Self.B.bind(args.first, n), Self.capture(args.second))
+
+
+# Construct the independent stage from encoded operands inside the kernel.
+# Its storage (including a Composition's tuple) never crosses the launch ABI.
+comptime _BoundUnary[
+    B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
+    F: Unary, capture: def(A) thin -> F,
+    source_origin: ImmOrigin, argument_origin: ImmOrigin,
+] = _MappedBinding[
+    B, A, F, F.Out, capture, _apply_independent[B.View.Element, F],
+    source_origin, argument_origin,
+]
 
 
 def _require_extent(n: Int, capacity: Int) raises:

@@ -252,6 +252,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('def _inspect_ints', (sources / '_profile.mojo').read_text())
         self.assertNotIn('def _inspect_ints', (sources / '_properties.mojo').read_text())
 
+    def test_indexed_stage_invocation_does_not_import_pipelines(self):
+        graph = dependencies(ROOT)
+        for consumer in ('iteration._views', 'functions._stages'):
+            self.assertIn('callables._receiver', graph[consumer])
+        self.assertFalse([m for m in reachable(graph, 'iteration._views')
+                          if m.startswith('functions.')])
+
     def test_logical_rules_and_plans_do_not_depend_on_storage_or_execution(self):
         graph = dependencies(ROOT)
         forbidden = {'iteration.' + name for name in (
