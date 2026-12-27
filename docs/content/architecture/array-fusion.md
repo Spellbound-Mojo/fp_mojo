@@ -1478,11 +1478,14 @@ runs. A noninteger intermediate also ends the proof.
 ### How consumers use the evidence
 
 `_Membership.count()` resolves uniform and empty domains without reading
-values. An unresolved positional count dispatches to `_SelectionStrategy.count`;
-the query does not choose or execute a search. `_count_equal` and the built-in
-selection strategies share `_CountChoices` in `_count_plan` and the execution
-in `_indexed_count`. Ordered search requires proven order. Unique search
-requires proven uniqueness and a single-key test. Those eligibility decisions
+values. Both queries and equality counts delegate this step to
+`_count_known_or` in `_count_dispatch`. An unresolved positional count calls
+`_SelectionStrategy.count`, so an explicit strategy retains its choice of
+algorithm. `_count_equal` and the built-in strategies use `_count_indexed_or`
+in `_indexed_count`. It combines eligibility from `_count_plan`, preference
+from `_count_policy`, indexed execution and the caller's typed fallback.
+Ordered search requires proven order. Unique search requires proven uniqueness
+and a single-key test. Those eligibility decisions
 do not read values and are separate from the estimated preference.
 
 For ordered inputs, binary searches locate the edges of the interval in either direction.

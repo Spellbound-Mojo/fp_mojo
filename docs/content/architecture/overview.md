@@ -107,6 +107,13 @@ Higher packages compose that implementation and add only their own behavior.
 | Exact error compatibility, native error propagation and a callback's normalized error (`_NativeError`, `_forward`) | `_internal.errors` | Invocation, Result folds, match clauses and `when` |
 | Core algebraic and inductive contracts (`Data`, `Cases`, `SumView`, `ChildHandle`, `Identifiable`, `InductiveUnion`, `LayeredInductive`) | `adt.protocols` | `adt.data`, `adt.indirect`, `adt.algorithms`, matching, `Result`, `ControlFlow`, `Ior`, user code |
 | Shared child-shape classification, atomic reference counting and iterative worklist release | `adt._reclaim` | `Node`, `Indirect`, `Owned`, `adt.algorithms`, matching |
+| Pinned aligned storage and initialized-slot lifetime | `adt._stack._PinnedStack` | Growing ADT and graph traversals, height-bounded matching |
+| Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
+| Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
+| Lossless value representation | `_fp_gpu._value_codec` and `_tagged` | Independent transport, reduction bindings and segmented prefixes |
+| Device row storage and checked word counts | `_fp_gpu._rows` | Reduction, prefix execution and workspace allocation |
+| Physical record axes | `_fp_gpu._records` | Packed and columnar inputs consumed by ordinary batch pairing |
+| Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
 | Recognizable recursive handles (`Indirect` shared, `Owned` move-only) | `adt.indirect` | Non-`Layer[R]` recursive structs and sums |
@@ -136,6 +143,19 @@ Borrowed and owned results stay separate because Mojo gives them different
 contracts. Flattening owns an outer/inner state machine; scans own an initial-snapshot
 phase. Merging these into one erased callback or an unconstrained origin
 conversion would hide the rules their correctness depends on.
+
+The independent read contracts remain separate from ordered iterator pulls.
+Count eligibility stays in the logical plan, cost preference stays in an execution
+adapter, and the native binding validates physical extents. Value encoding alone
+does not admit an operation to parallel reduction. Its algebra witness supplies
+that guarantee. Native tensor descriptors retain their types and origins through
+MAX's launch encoding.
+
+The submission experiment composes the existing resource and IO boundaries. Its
+completion report makes uncertain completion visible to the storage owner.
+That owner remains responsible for any further wait after a device failure.
+The append-only memo table and reusable generation-stamped table also retain
+separate policies because stale-value lifetime differs between them.
 
 ## Explanation of behaviors
 

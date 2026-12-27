@@ -5,6 +5,7 @@ from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
 from _fp_gpu._batch import _Axis, _OnAxis, _BatchPair
+from _fp_gpu._records import _Columns
 from _fp_gpu._binding import _TensorBinding, _MappedBinding
 from _fp_gpu._materialize import _enqueue_into
 from test_loop_mapping import expected, recurrence, lower_bound
@@ -17,7 +18,7 @@ def calculate[loop: Bool](var start: Int16, var bound: Int32) -> Int32:
         return bound - Int32(start)
 
 
-def check[loop: Bool](ctx: DeviceContext) raises:
+def check[loop: Bool, columns: Bool = False](ctx: DeviceContext) raises:
     comptime size = 400
     var left = ctx.enqueue_create_buffer[.int16](size)
     var right = ctx.enqueue_create_buffer[.int32](size)
@@ -39,9 +40,13 @@ def check[loop: Bool](ctx: DeviceContext) raises:
     comptime Pair = _BatchPair[L, R, Int32, calculate[loop]]
     comptime sentinel = Int32(-999)
     for n in [0, 1, 31, 32, 33, 129]:
-        var first = _OnAxis[L].Args(x.copy(), _Axis(1, Int32(1 + n * 2), 2))
-        var second = _OnAxis[R].Args(y.copy(), _Axis(2, Int32(2 + n * 3), 3))
-        var args = Pair.Args(first^, second^)
+        var args: Pair.Args
+        comptime if columns:
+            args = _Columns[L, R].fields((x, y), n, 1)
+        else:
+            var first = _OnAxis[L].Args(x.copy(), _Axis(1, Int32(1 + n * 2), 2))
+            var second = _OnAxis[R].Args(y.copy(), _Axis(2, Int32(2 + n * 3), 3))
+            args = Pair.Args(first^, second^)
         output.enqueue_fill(sentinel)
         _enqueue_into[Pair, step=2](ctx, args, dst, n)
         ctx.synchronize()
@@ -50,8 +55,8 @@ def check[loop: Bool](ctx: DeviceContext) raises:
             for i in range(size):
                 var want = sentinel
                 if i % 2 == 0 and i // 2 < n:
-                    var start = Int(a[1 + i])
-                    var upper = Int(b[2 + (i // 2) * 3])
+                    var start = Int(a[1 + (i // 2 if columns else i)])
+                    var upper = Int(b[1 + i // 2 if columns else 2 + (i // 2) * 3])
                     want = Int32(expected(start, upper, True) if loop else upper - start)
                 assert_equal(got[i], want)
         comptime if loop:
@@ -67,7 +72,7 @@ def check[loop: Bool](ctx: DeviceContext) raises:
             with output.map_to_host() as data:
                 var got = TileTensor(data, row_major[size]())
                 for i in range(n):
-                    assert_equal(got[i], Int32(expected(3, Int(b[2 + i * 3]), True)))
+                    assert_equal(got[i], Int32(expected(3, Int(b[1 + i if columns else 2 + i * 3]), True)))
                 assert_equal(got[n], sentinel)
 
     output.enqueue_fill(sentinel)
@@ -106,3 +111,5 @@ def main() raises:
         raise Error("batch test requires a GPU")
     check[False](ctx)
     check[True](ctx)
+    check[False, True](ctx)
+    check[True, True](ctx)

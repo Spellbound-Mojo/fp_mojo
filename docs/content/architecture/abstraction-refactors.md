@@ -34,7 +34,7 @@ own explicit review. Existing qualification assertions and limits apply.
 | 6 | Record binding adapters derive packed field views from one native descriptor and column fields from their separate descriptors. Batch pairing consumes validated axes. | Packed and columnar layouts, offsets, empty records, invalid extents and alignment, native origins and existing record clients. | Complete |
 | 7 | The submission experiment reports completion status alongside the typed operation outcome using existing resource and effect machinery. | Validation rejection, partial submission, cancellation, failed completion, retained owners and established completion before reuse. | Complete |
 | 8 | The async engine shares typed callback invocation and program installation across bind, recovery and masking. Each frame retains its own input and control transition. | Typed failures, cancellation, ownership, async regressions and the existing fiber churn qualification. | Complete |
-| 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | In progress |
+| 9 | Review consumers, remove superseded paths, and finalize architecture documentation and verification evidence. | Automatic backend discovery in dependency tests, targeted combined CPU/T4 matrix and strict documentation checks. | Complete |
 
 Dependency tests evolve with the affected pass. They discover backend modules
 and enforce forbidden dependency directions, while representative consumer tests
@@ -280,3 +280,35 @@ The source snapshot is `.cache/abstraction-a5523ce/p8.tgz`.
 |---|---|
 | `.cache/abstraction-a5523ce/p8-evidence.tgz` | `5d016ed2c3e4f427bad1dfd84254d2be23ea59276098e169c7f6adad11c84706` |
 | `.cache/abstraction-a5523ce/p8deviceasync-evidence.tgz` | `2cd92ed675452848e7d2d02cad8c24b4c4fb328d0612496ca06ab5af047f1f14` |
+
+### Pass 9
+
+The final review traces each shared mechanism through its consumers in the
+architecture overview. Known answers, indexed eligibility, cost preference and
+physical traversal retain distinct responsibilities. Encoding does not depend
+on a reduction algebra. Executors share row requirements, and physical layouts
+delegate to batch pairing. The two memo-table lifetime policies remain separate.
+
+The batch fixture now also uses `_Columns` over native Int16 and Int32 inputs,
+reusing its existing pointwise and recurrence assertions. The original strided
+cases remain. This checks unequal field widths, separate origins, offsets,
+empty input, warp boundaries and untouched output sentinels through the new
+adapter.
+
+The combined matrix passed all 44 High-RAM CPU and 52 T4-host cases with source
+and package imports at O0/O3. Every CPU execution used a 1 MiB stack. The T4-host
+matrix includes 32 GPU executions, eight host codec/storage checks and twelve
+intended rejections. All 107 tooling tests and strict documentation checks passed.
+The tested source bytes match the working tree. Only documentation changed
+afterward. The snapshot is `.cache/abstraction-a5523ce/p9.tgz`.
+
+The plan is complete. These are targeted architectural checks, together with
+the canonical async qualification in pass 8. A release freeze and full release
+qualification remain separate. The experimental completion report adds one
+state allocation per scope. The pinned Mojo upstream unwinding limitation
+still applies to arbitrary user callbacks, as described in native boundaries.
+
+| Local evidence archive | SHA-256 |
+|---|---|
+| `.cache/abstraction-a5523ce/p9-evidence.tgz` | `27322ffa784dde8b374bebd834188e309a58c59bd9c2487506afdb1cc364f0e7` |
+| `.cache/abstraction-a5523ce/p9device-evidence.tgz` | `96adabf91b985e36529c8365bd12cf2fecd3dbedd0626a89b7564ebdc3a8698a` |
