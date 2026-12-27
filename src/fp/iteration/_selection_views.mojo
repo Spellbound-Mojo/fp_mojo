@@ -3,33 +3,8 @@
 from std.builtin.rebind import rebind_var
 from ._sources import _IndexedView
 from ._views import _Pointwise
-from ._selection import _LaneOp, _SelectionRule
-from ._properties import _FactInteger, _IntFacts
-from ._view_facts import _facts
-
-
-@inline(.always)
-def _lane_one[A: Movable & Deinitable, F: _LaneOp](op: F, var x: A) -> Scalar[F.Output]:
-    return op(rebind_var[Scalar[F.Input]](x^))
-
-
-def _lane_facts[V: _IndexedView, F: _LaneOp](source: V, op: F) -> _IntFacts:
-    return op._transfer(_facts(source))
-
-
-comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _Pointwise[
-    V, Scalar[F.Output], F, _lane_one[V.Element, F], _lane_facts[V, F]
-]
-
-
-def _map_lanes[V: _IndexedView, F: _LaneOp](
-    var source: V, var op: F
-) -> _LaneMap[V, F] where (
-    F.Total and V.Element == Scalar[F.Input]
-    and _FactInteger[V.Element] and _FactInteger[Scalar[F.Output]]
-):
-    """Bind evaluation and its proof together. Arbitrary maps forget all facts."""
-    return _LaneMap[V, F](source^, op^)
+from ._selection import _SelectionRule
+from ._lane_views import _LaneMap, _map_lanes
 
 
 @inline(.always)

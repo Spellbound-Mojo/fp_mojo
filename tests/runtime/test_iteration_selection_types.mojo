@@ -11,6 +11,10 @@ from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
 from fp.iteration._profile import _IntegerProfile
 from fp.iteration._selection_views import _select
+from fp.iteration._lane_views import _AtWidth, _map_lanes
+from fp.iteration._lanes import _Maximum, _Minimum
+from fp.iteration._view_facts import _facts
+from fp.functions import flow
 
 
 @fieldwise_init
@@ -183,7 +187,43 @@ def comparison_edges() raises:
     assert_equal(matches.find(), Optional(UInt64.max))
 
 
+def composed_map[w: SIMDLength]() raises:
+    # The same operation supports fixed-width stages, independent positions
+    # and guarded selection without giving a general Unary speculative reads.
+    var project = _Then(Convert[.int32, .float32](), _Minimum(Float32(3)))
+    var values: List[Int32] = [-1, 0, 2, 7]
+    var mapped = _map_lanes(_SpanView(Span(values)), project.copy())
+    var selected = _select(_SpanView(Span(values)), _Rule(_Greater(Int32(0)), project.copy()))
+    var expected: List[Float32] = [-1, 0, 2, 3]
+    for i in range(len(values)):
+        assert_equal(mapped[i], expected[i])
+        if values[i] > 0:
+            assert_equal(selected[i], Optional(expected[i]))
+        else:
+            assert_true(not selected[i])
+
+    var fixed = _AtWidth[type_of(project), w](project^)
+    var floor = _Maximum(Float32(1))
+    var chain = flow(fixed^, _AtWidth[type_of(floor), w](floor^))
+    assert_equal(chain(SIMD[.int32, w](-2)), SIMD[.float32, w](1))
+    assert_equal(chain(SIMD[.int32, w](7)), SIMD[.float32, w](3))
+
+    # Integer reasoning must stop even when the final type is integral.
+    var restored = _map_lanes(mapped^, Convert[.float32, .int32]())
+    var facts = _facts(restored)
+    assert_equal(facts.lower, Int.min)
+    assert_equal(facts.upper, Int.max)
+    assert_equal(restored[3], Int32(3))
+
+    var wide: List[UInt64] = [UInt64.max, 0]
+    var high = _map_lanes(_SpanView(Span(wide)), _Maximum(UInt64(Int.max)))
+    assert_equal(high[0], UInt64.max)
+    assert_equal(high[1], UInt64(Int.max))
+
+
 def main() raises:
+    composed_map[1]()
+    composed_map[4]()
     comparison_edges()
     membership[.float32]()
     membership[.float64]()

@@ -47,7 +47,8 @@ class ModuleLayerTests(unittest.TestCase):
                     '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
                     '_warp_plan', '_count_plan', '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
-            '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank')}
+            '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
+            '_lanes', '_lane_views')}
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
         self.assertFalse(reachable(graph, 'iteration') & private)
@@ -62,6 +63,17 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._selection_plan', graph['iteration._queries'])
         self.assertFalse(reachable(graph, 'iteration._selection') & {
             'iteration._queries', 'iteration._sources', 'iteration._views', 'iteration._masked'})
+
+    def test_lane_operations_are_independent_of_selection_and_storage(self):
+        graph = dependencies(ROOT)
+        self.assertIn('iteration._lanes', graph['iteration._selection'])
+        self.assertIn('iteration._lanes', graph['iteration._lane_views'])
+        self.assertIn('iteration._views', graph['iteration._lane_views'])
+        self.assertFalse(reachable(graph, 'iteration._lane_views') & {
+            'iteration._selection', 'iteration._queries', 'iteration._masked',
+            'iteration._selection_plan', 'iteration._cpu_selection'})
+        self.assertFalse(reachable(graph, 'iteration._lanes') & {
+            'iteration._sources', 'iteration._views', 'iteration._lane_views'})
 
     def test_selection_plan_does_not_depend_on_storage_or_traversal(self):
         graph = dependencies(ROOT)

@@ -1,6 +1,6 @@
 # GPU execution and MAX compatibility plan
 
-**In progress · 1 of 15 phases complete · starting revision `16f4ca6` on `main`.**
+**In progress · 2 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The first milestone is one composed computation running through the scalar
 CPU, SIMD, native MAX and MAX Graph paths. Use it to decide which parts of
 FP Mojo can share execution and which guarantees each caller must supply.
@@ -200,6 +200,28 @@ erase that capability.
 selection. Verify width changes, an intermediate type change and a partial
 projection. Keep shared, mutable, consuming and raising callbacks on their
 legal paths, with exact call counts, errors and destruction order.
+
+**Result.** `_lanes` owns width-polymorphic operations, composition
+and their optional proof methods. `_selection` owns testing and guarded
+projection. In `_lane_views`, `_AtWidth` fixes the argument and result
+types for `Unary`. This lets ordinary `flow` own stage order and invocation.
+The indexed map uses the same adapter at width one. Selection retains the
+ability to call at multiple widths, including scalar calls only on matches.
+
+The original map required integer evidence for both endpoints. It now
+requires a total operation and exact source type agreement. Noninteger and
+wide unsigned paths execute with unknown integer facts. The tests use one
+integer-to-float composition for a map, a selection and a stored pipeline
+at widths one and four. General host callbacks gain no speculation rights.
+
+Mojo resolves the view alias before the caller's constraint is available.
+The fixed-width constructor therefore checks totality. The new rejection
+fixture initially matched the source spelling `Self.F.Total` instead of
+the compiler's reported `F.Total`. After pinning the call site and reported
+constraint, a clean run passed all 60 host checks, 16 T4 checks and 104
+tooling tests. The [validation record](gpu-compatibility-validation.json)
+also identifies the final downloaded Phase 1 device archive after a
+connection retry repacked the same report.
 
 ### Phase 3. Bind captured operands and validate MAX inputs
 
