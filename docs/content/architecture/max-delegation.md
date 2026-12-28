@@ -112,8 +112,8 @@ checks passed.
 
 ### 6. Native reduction rows
 
-The first implementation used MAX `reduce_launch` for the rows of the validated reduction
-plan when the algebra permits permutations and operands support native
+The first implementation used MAX `reduce_launch` for the rows of the
+validated plan when the algebra permits permutations and operands support native
 captures. The representation remains generic across element and word types.
 Separate native sub-buffer descriptors retain the disjoint source and
 destination regions. MAX owns physical launch geometry and row reduction.
@@ -217,8 +217,8 @@ level, binds its input and guards the last partial row. The adapter uses
 the level's group count directly. No dispatch depends on a workload name,
 a timing threshold or a particular element type.
 
-The pinned Mojo package does not expose the graph compiler's
-`builtin_kernels.monoids.ReduceSum` import. The small
+The pinned Mojo package does not expose `ReduceSum` through
+`graph_compiler.builtin_kernels.monoids`. The small
 [`ReduceOp` adapter](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/algorithm/reduce_op.mojo)
 uses the admitted FP sum for its identity and local combination. MAX
 provides both the native scalar collective and the generic collective
@@ -228,3 +228,79 @@ safe captures qualifies. The ordered path retains all other cases.
 The new Int16 and UInt32 checks cover every intermediate row of a
 1,025-element reduction, both partial levels and the untouched suffixes
 of the answer and scratch buffers.
+
+#### Final checks
+
+On December 28, 2026, the [device matrix](max-integration.md#8-qualification)
+passed **140 of 140** checks on a High-RAM Colab Tesla T4 with Mojo
+1.3.0 (`421b1046`) and MAX 26.8.0. The final implementation is
+`659d0e8`. Source and precompiled imports at O0 and O3 covered 12 direct
+kernel runs, 68 adapter runs, 12 host controls and 48 expected compiler
+rejections. The uploaded snapshot matched all 5,316 regular files in that
+commit. The tooling suite passed all 114 tests.
+
+All 24 separate High-RAM CPU configurations passed on the unchanged host
+sources. The three MAX Graph clients passed with the final packages. They
+covered composition, eight guarded projections, twelve scans, three
+built-in comparisons and four invalid declarations.
+
+The [validation record](max-delegation-validation.json) includes the
+complete matrix log, Graph package hashes, timing medians and checksums
+of the retained files in `.cache/max-consolidation-94eb1f1/`. The final
+per-case JSON archive could not be retrieved before the runtime closed.
+The log contains each expected case exactly once and the runner's final
+success status. Individual compiler diagnostics from this run are unavailable.
+
+#### Completion time on T4
+
+The comparison uses `tests/device/test_device_fusion.mojo` built from
+source at O3 with warnings as errors. The baseline is `75b1f18` and the
+rowwise version is `659d0e8`. Both ran on the same High-RAM Colab Tesla
+T4 with driver 580.82.07. Each cell reports median host time in µs from
+submission through stream synchronization. Input upload and result readback
+are excluded. Fused runs read the mapped source directly. Staged runs
+first write that source to device memory.
+
+For each size, run each executable four times with arguments `<size> 40`.
+Alternate which executable runs first. Keep rounds 21 through 40 of each
+run, giving 80 samples per cell. All 24 processes checked their results
+against the host oracle, including the warm-up rounds. Earlier short
+runs showed substantial variation between processes, so small differences
+should be interpreted cautiously.
+
+| Positions | Workload | Fused baseline | Fused final | Staged baseline | Staged final |
+|---:|---|---:|---:|---:|---:|
+| 129 | Moments | 16.03 | 16.18 | 19.92 | 20.17 |
+| 129 | Compaction | 19.67 | 20.83 | 23.32 | 24.48 |
+| 129 | Recurrence total | 19.22 | 20.33 | 22.50 | 23.90 |
+| 129 | Recurrence moments and total | 31.86 | 32.72 | 30.24 | 31.61 |
+| 32,769 | Moments | 26.79 | 25.77 | 32.50 | 31.09 |
+| 32,769 | Compaction | 37.37 | 38.47 | 42.79 | 43.28 |
+| 32,769 | Recurrence total | 39.35 | 37.16 | 44.50 | 42.20 |
+| 32,769 | Recurrence moments and total | 73.28 | 69.29 | 63.89 | 60.58 |
+| 1,048,576 | Moments | 71.25 | 71.01 | 99.30 | 100.38 |
+| 1,048,576 | Compaction | 152.83 | 153.19 | 181.06 | 183.90 |
+| 1,048,576 | Recurrence total | 211.30 | 196.08 | 233.16 | 216.75 |
+| 1,048,576 | Recurrence moments and total | 429.50 | 411.51 | 298.20 | 274.45 |
+
+The largest recurrence total improved by about 7% in both modes. The
+smallest cases took 0.15 to 1.40 µs longer. At the largest size the staged
+compaction took 1.6% longer. The comparison measures the complete set of
+delegation changes. Only workloads with the scalar total use rowwise
+reduction. These observations apply to this device and these inputs.
+
+#### Storage and generated code
+
+The client reported the same scratch capacity in both versions at all
+three sizes. At 1,048,576 positions, the moments, compaction and total
+workspaces held 67,648, 1,082,400 and 33,824 words respectively. These
+counts describe caller-owned storage. They do not measure driver allocations
+or peak device memory.
+
+The O3 executable grew from 303,216 to 502,808 bytes. A single build of
+each version reported compiler peak resident memory of 587,316 and
+1,067,620 KiB respectively. The final assembly build emitted 28 MAX
+elementwise and 44 MAX rowwise PTX entry points. The other six cover FP
+ordered or product reduction and local prefix summaries. The emitted
+variants include several MAX scheduling choices. A single call uses
+only the variants selected for its inputs.
