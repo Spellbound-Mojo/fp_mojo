@@ -10,7 +10,8 @@ from fp._internal.errors import _propagate_error
 from ._schedule import WarpPlan
 from fp._internal.levels import _MaxPositions
 from ._binding import _DeviceBinding
-from ._reduction import _ReductionCodec, _ordered_reduce
+from ._reduction import _ReductionCodec
+from ._collectives import _ordered_reduce
 from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 
 

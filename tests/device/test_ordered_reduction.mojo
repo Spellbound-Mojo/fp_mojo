@@ -7,7 +7,8 @@ from std.testing import assert_equal, assert_true
 from std.memory import ImmPointer
 from fp.algebra import BoolAllMonoid, SIMDSumMonoid
 from fp.algebra._parallel import _ParallelMonoid
-from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ordered_reduce
+from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ExactSum, _PermutableAddition
+from _fp_gpu._collectives import _ordered_reduce
 from _fp_gpu._binding import _DeviceBinding, _MappedBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._views import _Pointwise, _Stride
@@ -62,6 +63,8 @@ struct CountExecution(_ParallelMonoid):
 
 comptime Count = _ScalarCodec[CountExecution, .uint32]
 comptime Statistics = _ProductCodec[AllCodec, Count]
+
+
 
 
 def unit(one: UInt32) -> UInt32:
@@ -135,6 +138,11 @@ def multilevel(ctx: DeviceContext) raises:
 
 
 def main() raises:
+    # Admission is a property of the algebra and its encoded numerical domain.
+    comptime assert not _PermutableAddition[Count]
+    comptime assert not _PermutableAddition[Statistics]
+    comptime assert _PermutableAddition[_ScalarCodec[_ExactSum[.uint32], .uint32]]
+    comptime assert not _PermutableAddition[_ScalarCodec[_ExactSum[.float32], .float32]]
     assert_equal(AllCodec.decode(AllCodec.encode(BoolAllMonoid.empty())), True)
     assert_equal(AllCodec.decode(AllCodec.encode(False)), False)
     var ctx = DeviceContext()

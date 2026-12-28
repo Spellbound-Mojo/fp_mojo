@@ -361,6 +361,15 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse(reachable(graph, '_fp_gpu._binding') & {
             'fp.iteration._lanes', 'fp.iteration._lane_views'})
 
+    def test_reduction_permissions_are_independent_of_collectives(self):
+        graph = {module_name(p, ROOT, qualified=True):
+                 set(module_imports(p, ROOT, qualified=True))
+                 for p in (ROOT / 'src').rglob('*.mojo')}
+        reached = reachable(graph, '_fp_gpu._reduction')
+        self.assertNotIn('_fp_gpu._collectives', reached)
+        self.assertFalse([name for name in reached if name.startswith('max.gpu')])
+        self.assertIn('_fp_gpu._reduction', graph['_fp_gpu._collectives'])
+
     def test_value_encodings_are_independent_of_execution_algebra(self):
         graph = {module_name(p, ROOT, qualified=True):
                  set(module_imports(p, ROOT, qualified=True))

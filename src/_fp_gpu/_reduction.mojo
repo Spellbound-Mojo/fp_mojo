@@ -1,11 +1,8 @@
-"""Bind independent value representations to ordered parallel algebras."""
+"""Lossless representations and permissions for parallel algebras."""
 
-from max.gpu import lane_id, WARP_SIZE
-from max.gpu.primitives import warp
-from std.sys.info import is_gpu
 from std.collections import Array
 from std.builtin.rebind import rebind_var
-from fp.algebra._parallel import _ParallelMonoid, _check_parallel
+from fp.algebra._parallel import _ParallelMonoid
 from fp.algebra._parallel_product import _ParallelProduct
 from fp.algebra._segmented import _ParallelSegments
 from fp.algebra.monoids import SIMDSumMonoid
@@ -68,41 +65,16 @@ comptime _ScalarAddition[C: _ReductionCodec] = (
 )
 
 
+# Unlike adjacent regrouping, butterfly and row reductions can combine
+# nonadjacent positions. Their admission requires every subset to fit.
+comptime _PermutableAddition[C: _ReductionCodec] = (
+    _ScalarAddition[C] and C.Execution == _ExactSum[C.Word]
+)
+
+
 @inline(.always)
 def _combine_words[C: _ReductionCodec](
     left: C.Words, right: C.Words,
 ) raises C.Execution.Algebra.Error -> C.Words:
     """Combine two adjacent summaries in input order."""
     return C.encode(C.Execution.Algebra.combine(C.decode(left), C.decode(right)))
-
-
-@inline(.always)
-def _ordered_reduce[C: _ReductionCodec](var words: C.Words
-) raises C.Execution.Algebra.Error -> C.Words:
-    """Reduce one full 32-lane group; only lane zero holds the final result.
-
-    Every lane must participate, with identity padding for absent inputs.
-    Increasing distances merge adjacent segments left first. Unlike a
-    butterfly or decreasing-distance tree this preserves noncommutative
-    combinations, including first-key extrema on ties.
-    """
-    comptime assert is_gpu() and WARP_SIZE == 32
-    comptime assert C.Size > 0
-    _check_parallel[C.Execution]()
-    comptime if _ScalarAddition[C] and C.Execution == _ExactSum[C.Word]:
-        words[0] = warp.sum(words[0])
-    elif _ScalarAddition[C]:
-        # The public law permits adjacent groupings only. The final prefix
-        # covers the full group without combining distant lanes first.
-        words[0] = warp.shuffle_idx(warp.prefix_sum(words[0]), UInt32(WARP_SIZE - 1))
-    else:
-        # Keep one copy of the potentially nested algebra in the unoptimized
-        # kernel. The five adjacent merges and their operand order are unchanged.
-        for level in range(5):
-            var step = 1 << level
-            var later = words.copy()
-            comptime for k in range(C.Size):
-                later[k] = warp.shuffle_down(words[k], UInt32(step))
-            if lane_id() % (2 * step) == 0:
-                words = _combine_words[C](words, later)
-    return words^

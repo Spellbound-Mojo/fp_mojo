@@ -96,3 +96,16 @@ remain intact. One redundant move annotation was removed because the axis
 descriptor became a native register value in pass 3. Module boundaries admit
 `nn.slice` only in its binding adapter. All 26 layer tests and strict
 documentation checks passed.
+
+### 5. Algebraic admission
+
+Representation and arithmetic permissions now have no GPU execution
+dependencies. MAX warp operations live in the collective adapter. Both
+adjacent addition and addition with a proof for every subset have named
+admission checks, which whole-reduction adapters can reuse.
+
+The ordered reduction, public algebra, prefix and value-codec tests passed
+on T4 at O0. Additional compile-time assertions verify that an adjacent-only
+integer algebra, a product and a floating-point algebra do not acquire
+permission to permute operands. All 27 layer tests and strict documentation
+checks passed.
