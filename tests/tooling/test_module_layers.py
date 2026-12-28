@@ -38,6 +38,16 @@ class ModuleLayerTests(unittest.TestCase):
                 if package == 'fp_gpu':
                     self.assertNotIn('.enqueue_function[', path.read_text(), path)
 
+    def test_physical_launch_owners_are_explicit(self):
+        backend = ROOT / 'src/_fp_gpu'
+        owners = {p.stem for p in backend.rglob('*.mojo')
+                  if '.enqueue_function[' in p.read_text()}
+        self.assertEqual(owners, {'_materialize', '_indexed_reduction', '_prefix', '_scan'})
+        for name in ('_selection_plan', '_evaluation'):
+            module = ROOT / 'src/fp/iteration' / (name + '.mojo')
+            self.assertNotIn('WARP_SIZE', module.read_text())
+            self.assertNotIn('grid_dim', module.read_text())
+
     def test_traversals_share_pinned_storage_below_matching(self):
         graph = dependencies(ROOT)
         for user in ('adt.algorithms', 'adt.graph', 'matching._engine'):

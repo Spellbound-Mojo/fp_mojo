@@ -105,6 +105,7 @@ nav:
       - GPU programming model and MAX integration plan: architecture/gpu-programming-model.md
       - Portable indexed execution: architecture/gpu-execution.md
       - GPU compatibility and MAX integration: architecture/max-integration.md
+      - Delegating GPU execution to MAX: architecture/max-delegation.md
       - Result, Optional and ControlFlow: architecture/data.md
       - Algebraic data and matching: architecture/matching.md
       - Algebra and effects: architecture/algebra.md

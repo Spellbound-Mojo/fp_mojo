@@ -1,0 +1,57 @@
+# Delegating GPU execution to MAX
+
+This plan follows the [first integration pass](max-integration.md) on
+`main` at `75b1f18`. The reference implementation is
+[MAX 26.8.0](https://github.com/modular/modular/tree/10bc34d0f7556a865a901890a862fc7d1e4fe06b)
+with stable Mojo 1.3.0. Each pass has its own local commit.
+
+## Contract
+
+FP owns logical shape, simplifications, evaluation order, callback effects,
+algebraic permissions, ownership and validation. MAX owns physical layouts,
+device memory, streams, traversal, launch geometry and standard collectives.
+Use native MAX operations wherever the invocation and semantics match.
+Keep the existing [public contracts](../reference/arrays.md) and all negative
+tests. Preserve caller storage limits, untouched suffixes, alias rejection,
+no speculative projection and exact operand order where required. Admission
+depends on the operation and its representation. A particular dtype alone
+does not grant permission to reorder work or copy a capture.
+
+## Passes
+
+1. Audit each physical launch, identify its logical contract and pin package boundaries.
+2. Separate safe value captures from operands that require MAX launch encoding.
+3. Delegate independent writes and contiguous device copies.
+4. Lower physical slices and eligible batch axes to native views. Preserve lazy logical indexing.
+5. Centralize arithmetic and order permissions independently of the execution algorithm.
+6. Delegate eligible whole reductions. Check order, scratch, numeric bounds and stream behavior.
+7. Delegate dense additive prefixes and independent prefix distribution. Keep totals and shifts exact.
+8. Delegate traversal across batches. The FP recurrence retains sequential carry semantics.
+9. Investigate native stable selection with partial projections and a device-resident count.
+10. Remove redundant scheduling, workspace and binding machinery after migrating consumers.
+11. Qualify source and package imports, host behavior, MAX Graph, emitted code,
+    memory use and device timings. Report limitations alongside results.
+
+Use High-RAM Colab CPU and T4 environments with at least 40 GiB for Mojo
+builds and runs. A proposed delegation must pass the corresponding host
+oracle and boundary cases. Retain a narrower fallback when a native path
+cannot meet the same contract. No changes to the public API or the compiler
+are part of these passes.
+
+## Pass results
+
+### 1. Launch inventory
+
+| Baseline kernel | FP semantics | MAX candidate | Eligibility |
+|---|---|---|---|
+| `_store` | Independent logical reads and encoded writes | Device copy or elementwise traversal | Exact physical range for copies, safe capture for traversal |
+| `_reduce_groups` | Regroup adjacent segments | Native row reduction | Permutation permitted, compatible representation and workspace |
+| `_local_prefixes` | Inclusive summaries in traversal order | Tensor cumulative sum | Dense input, compatible arithmetic and totals |
+| `_distribute` | Propagate parent summaries and write final results | Elementwise traversal | Intermediate steps only use scratch. Final scatter needs a guarded source |
+| `_scan_batches` | One ordered recurrence per independent batch | Elementwise traversal over batches | Both source and seeds can cross the closure boundary |
+
+Preserve the existing logical owners. `_SelectionPlan` supplies membership
+and required space, `_Evaluation` decides reuse, and `_ParallelMonoid` grants
+adjacent regrouping. Device-specific decisions belong below the public
+adapters. The layer tests enumerate physical launch owners so adding a new
+one requires an explicit review.
