@@ -109,3 +109,23 @@ on T4 at O0. Additional compile-time assertions verify that an adjacent-only
 integer algebra, a product and a floating-point algebra do not acquire
 permission to permute operands. All 27 layer tests and strict documentation
 checks passed.
+
+### 6. Native reduction rows
+
+MAX `reduce_launch` now executes the rows of the existing validated reduction
+plan when the algebra permits permutations and operands support native
+captures. The representation remains generic across element and word types.
+Separate native sub-buffer descriptors retain the disjoint source and
+destination regions. MAX owns physical launch geometry and row reduction.
+
+A single whole-row submission was rejected because it bypassed observable
+scratch writes, and larger native single rows allocate additional buffers.
+Reducing the planned rows preserves every intermediate region and remains
+below that native allocation threshold for every supported input size.
+Adjacent-only, multiword and encoded-operand cases retain their existing
+collective path. No assertions or storage limits were relaxed.
+
+Selection workspace, projected types and bound-source checks passed at O0
+and O3 on T4. Coverage now includes 127, 128 and 129 positions. All 27 layer
+tests and strict documentation checks passed. Performance and emitted-code
+qualification remain in pass 11.

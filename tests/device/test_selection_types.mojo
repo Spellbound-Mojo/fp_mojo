@@ -60,7 +60,7 @@ def check[scalar: Bool](ctx: DeviceContext, capacity: Int) raises:
     for i in range(capacity):
         values[i] = Int32(i % 11 - 5)
     ctx.enqueue_copy(inputs, host)
-    for n in [capacity, 1, 31, 32, 33, capacity]:
+    for n in [capacity, 1, 31, 32, 33, 127, 128, 129, capacity]:
         if n > capacity:
             continue
         # Proved empty, ordinary miss, partial and full membership.

@@ -60,7 +60,7 @@ comptime _SumCodec = _ScalarCodec[_ExactSum[.int64], .int64]
 # Direct scalar storage and an integer addition law permit MAX's inclusive
 # adjacent scan. Its butterfly reduction needs the stronger subset proof.
 comptime _ScalarAddition[C: _ReductionCodec] = (
-    C.Word.is_integral() and C.Encoding == _ScalarWords[C.Word]
+    C.Size == 1 and C.Word.is_integral() and C.Encoding == _ScalarWords[C.Word]
     and C.Execution.Algebra == SIMDSumMonoid[C.Word, 1]
 )
 

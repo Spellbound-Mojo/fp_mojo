@@ -46,7 +46,7 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
     ctx.enqueue_copy(inputs, source)
     # Shrink and grow the active domain. Reuse the allocation and vary the
     # predicate operand independently of the allocation and the launch plan.
-    for n in [capacity, 1, 31, 32, 33, capacity]:
+    for n in [capacity, 1, 31, 32, 33, 127, 128, 129, capacity]:
         if n > capacity:
             continue
         for bits in [0, 0x80000000, 0x80808080, 0xFFFFFFFF]:
