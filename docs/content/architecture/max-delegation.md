@@ -162,3 +162,24 @@ overlap check are preserved.
 Public algebra and the native batched-scan host-oracle comparison passed
 at O0 and O3 on T4, four checks in total. Layer and strict documentation
 checks passed.
+
+### 9. Stable selection compatibility
+
+The device-length consumer now opts into native value capture when both its
+storage and count bindings do. The producer and consumer remain queued on
+one stream. The guarded division and device-count consumer check passed at
+O0 and O3 on T4, with no host read between submissions.
+
+[MAX arg_nonzero](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/arg_nonzero.mojo)
+accepts a materialized tensor and writes coordinates into a shaped output.
+Its GPU implementation allocates its own count buffer. The public operation
+does not accept the existing scratch and device-count destinations or a
+guarded value projection. Its shape helper counts on the host.
+[MAX Graph nonzero](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/python/max/graph/ops/nonzero.py)
+provides a symbolic output dimension within a Graph.
+
+These remain the native owners for coordinate extraction. FP's current
+capacity-sized value output, device-resident length and partial projection
+require the existing logical selection and rank protocol. Its eligible
+scatter traversal now delegates to MAX through pass 7. No additional
+compaction implementation or public API was added.

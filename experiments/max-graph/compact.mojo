@@ -35,6 +35,7 @@ struct _ValidPrefix[B: _DeviceBinding, L: _DeviceBinding](_DeviceBinding):
     and remain unmodified through completion. Validation checks descriptors
     only and never synchronizes to inspect the count.
     """
+    comptime Direct = Self.B.Direct and Self.L.Direct
     comptime Args = _LaunchPair[Self.B.Args, Self.L.Args]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.L.DeviceArgs]
     comptime View = _PrefixItems[Self.B.View]
