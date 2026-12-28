@@ -2,8 +2,27 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
-from fp.iteration._views import _Reindexed, _Repetitions, _Stride, _ZipView, _pair_fields, _window
+from std.utils.coord import Coord
+from layout.layout import Layout
+from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed, _ZipView, _pair_fields, _window
 from ._binding import _DeviceBinding, _LaunchPair
+
+
+@fieldwise_init
+struct _LayoutPositions(_IndexedView, Copyable):
+    """Use a native layout to address a borrowed logical domain."""
+    comptime Element = Int
+    comptime L = type_of(Layout(Coord(Int(1), Int(1)), Coord(Int(1), Int(1))))
+    var count: Int
+    var layout: Self.L
+
+    def __len__(self) -> Int:
+        return self.count
+
+    @inline(.always)
+    def _read(self, index: Int) -> Int:
+        return Int(self.layout(index))
 
 
 struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
@@ -11,7 +30,7 @@ struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
     comptime Direct = Self.B.Direct
     comptime Args = _LaunchPair[Self.B.Args, SIMD[DType.int32, 2]]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, SIMD[DType.int32, 2]]
-    comptime View = _Reindexed[Self.B.View, _Repetitions[Self.each]]
+    comptime View = _Reindexed[Self.B.View, _LayoutPositions]
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
@@ -24,11 +43,13 @@ struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         var size = args.second[0]
-        var divisor = args.second[1] if Self.each else size
-        # A following zip can request a prefix. The original divisor still
-        # determines its source coordinates. Empty domains never read it.
-        return Self.View(Self.B.bind(args.first, size),
-                         _Repetitions[Self.each](Int(n), Int(divisor)))
+        var times = Int(args.second[1])
+        # MAX decomposes a scalar coordinate with its first axis fastest.
+        # The zero-stride dimension describes broadcasting without storage.
+        var shape = Coord(times, Int(size)) if Self.each else Coord(Int(size), times)
+        var stride = Coord(0, 1) if Self.each else Coord(1, 0)
+        var positions = _LayoutPositions(Int(n), Layout(shape, stride))
+        return Self.View(Self.B.bind(args.first, size), positions^)
 
 
 @fieldwise_init
@@ -48,7 +69,7 @@ struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
     comptime Direct = Self.B.Direct
     comptime Args = _LaunchPair[Self.B.Args, _Axis]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, _Axis]
-    comptime View = _Reindexed[Self.B.View, _Stride]
+    comptime View = Self.B.SlicedView
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
@@ -66,8 +87,7 @@ struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
         ref axis = args.second
         # A zip may consume only a prefix of a lazy slice. Explicit batch
         # axes still require equal lengths at validation.
-        return Self.View(Self.B.bind(args.first, axis.stop),
-                         _Stride(Int(axis.start), Int(n), Int(axis.step)))
+        return Self.B.bind_slice(args.first, n, axis.start, axis.stop, axis.step)
 
 
 struct _ZipBinding[

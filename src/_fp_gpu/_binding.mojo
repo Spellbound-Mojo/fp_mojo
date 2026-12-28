@@ -5,11 +5,14 @@ from std.builtin.rebind import downcast, rebind_var
 from std.memory import ImmPointer, MutOpaquePointer
 from max.gpu.host import DeviceBuffer, DeviceContext
 from layout import ImmTileTensor, TensorLayout
+from layout.layout import Layout
 from layout.tensor_engine import DefaultEngine, TensorEngine
 from std.utils.coord import CoordLike
+from layout.coord import DynamicCoord
+from nn.slice import slice_dim_as_view
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _Pointwise, _apply_independent
+from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _apply_independent
 from fp.callables.protocols import Unary
 
 
@@ -94,6 +97,7 @@ trait _DeviceBinding:
     # Opt in only for host descriptors that may be copied into a MAX value
     # closure unchanged. This includes every leaf of a composite binding.
     comptime Direct = False
+    comptime SlicedView: _IndexedView = _Reindexed[Self.View, _Stride]
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
@@ -102,6 +106,12 @@ trait _DeviceBinding:
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         ...
+
+    @staticmethod
+    def bind_slice(args: Self.DeviceArgs, n: Int32, start: Int32, stop: Int32, step: Int32) -> Self.SlicedView:
+        comptime V = _Reindexed[Self.View, _Stride]
+        comptime assert Self.SlicedView == V
+        return rebind_var[Self.SlicedView](V(Self.bind(args, stop), _Stride(Int(start), Int(n), Int(step))))
 
 
 # MAX elementwise closures also require a register-passable value. Keep that
@@ -238,6 +248,14 @@ struct _TensorBinding[
     comptime Direct = Self.E == DefaultEngine[element_width=1]
     comptime Args = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
     comptime View = _TensorView[Self.dtype, Self.L, Self.DeviceArgs.origin, Self.DeviceArgs.Engine]
+    comptime SlicedLayout = Layout[
+        shape_types=DynamicCoord[.int64, Self.DeviceArgs.rank].Ts, stride_types=DynamicCoord[.int64, Self.DeviceArgs.rank].Ts
+    ]
+    comptime SlicedView = _TensorView[
+        Self.dtype, Self.SlicedLayout, Self.DeviceArgs.origin,
+        Self.DeviceArgs.Engine.OffsetResultType[TypeList.Of[Scalar[Self.DeviceArgs.linear_idx_type]]()],
+    ]
+
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
@@ -255,3 +273,10 @@ struct _TensorBinding[
     @staticmethod
     def buffer(ctx: DeviceContext, args: Self.Args) raises -> DeviceBuffer[Self.D]:
         return args.to_device_buffer(ctx)
+
+    @staticmethod
+    def bind_slice(args: Self.DeviceArgs, n: Int32, start: Int32, stop: Int32, step: Int32) -> Self.SlicedView:
+        # The logical owner has already rejected invalid bounds. Native
+        # normalization therefore preserves the requested domain exactly.
+        var sliced = slice_dim_as_view[Self.dtype, 0](args, Int(start), Int(stop), Int(step))
+        return Self.SlicedView(sliced, Int(n))

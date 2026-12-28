@@ -203,6 +203,9 @@ class ModuleLayerTests(unittest.TestCase):
             for name in declared_imports(path):
                 if name.startswith('.'):
                     continue
+                if name == 'nn.slice':
+                    self.assertEqual(path.name, '_binding.mojo')
+                    continue
                 self.assertIn(name.split('.')[0], {'std', 'fp', 'layout', 'max', '_fp_gpu'},
                               f'{path} imports {name}')
                 self.assertNotEqual(name, 'std.testing', path)
@@ -347,7 +350,8 @@ class ModuleLayerTests(unittest.TestCase):
             '_fp_gpu.selection'})
         self.assertIn('_fp_gpu._binding', graph['_fp_gpu._indexed_reduction'])
         self.assertEqual({m for m in graph['_fp_gpu._batch'] if not m.startswith('std.')},
-                         {'_fp_gpu._binding', 'fp.iteration._views'})
+                         {'_fp_gpu._binding', 'fp.iteration._views',
+                          'fp.iteration._sources', 'layout.layout'})
         self.assertIn('_fp_gpu._batch', graph['_fp_gpu._records'])
         self.assertFalse(reachable(graph, '_fp_gpu._records') & {
             '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._materialize'})

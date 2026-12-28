@@ -81,3 +81,18 @@ storage, untouched suffixes, composite captures and observable ownership.
 The bound-source test also checks capture eligibility at compile time.
 The module layer tests and strict documentation checks passed. Source and
 package qualification remains part of pass 11.
+
+### 4. Physical views
+
+Tensor-backed slices lower through MAX `slice_dim_as_view` after the existing
+logical validation. The binding retains the native tensor origin and offset
+engine. Computed expressions use the shared logical reindexing implementation.
+A zero-stride MAX layout now maps broadcast coordinates, including truncated
+zips. No temporary device storage or additional launch is introduced.
+
+Evaluation, expression, batch, vmap and record-field checks passed at O0 and
+O3 on T4, ten checks in total. Existing rejection and sentinel assertions
+remain intact. One redundant move annotation was removed because the axis
+descriptor became a native register value in pass 3. Module boundaries admit
+`nn.slice` only in its binding adapter. All 26 layer tests and strict
+documentation checks passed.

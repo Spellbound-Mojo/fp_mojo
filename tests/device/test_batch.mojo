@@ -78,7 +78,7 @@ def check[loop: Bool, columns: Bool = False](ctx: DeviceContext) raises:
     output.enqueue_fill(sentinel)
     for bad in [_Axis(0, 32, 1), _Axis(0, 34, 1), _Axis(0, 33, 0), _Axis(369, 402, 1)]:
         var args = Pair.Args(
-            _OnAxis[L].Args(x.copy(), _Axis(0, 33, 1)), _OnAxis[R].Args(y.copy(), bad^),
+            _OnAxis[L].Args(x.copy(), _Axis(0, 33, 1)), _OnAxis[R].Args(y.copy(), bad),
         )
         var failed = False
         try:
