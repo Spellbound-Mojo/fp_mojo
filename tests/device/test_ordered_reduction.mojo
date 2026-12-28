@@ -9,7 +9,7 @@ from fp.algebra import BoolAllMonoid, SIMDSumMonoid
 from fp.algebra._parallel import _ParallelMonoid
 from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ExactSum, _PermutableAddition
 from _fp_gpu._collectives import _ordered_reduce
-from _fp_gpu._binding import _DeviceBinding, _MappedBinding
+from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._views import _Pointwise, _Stride
 
@@ -137,6 +137,38 @@ def multilevel(ctx: DeviceContext) raises:
         assert_equal(result[0], UInt32(91))
 
 
+def exact_rows[dtype: DType](ctx: DeviceContext) raises:
+    # Every subset of 1025 ones fits the tested scalar types. The last row
+    # is partial at two levels, and each intermediate has a known total.
+    comptime n = 1025
+    comptime C = _ScalarCodec[_ExactSum[dtype], dtype]
+    var layout = row_major(n)
+    var inputs = ctx.enqueue_create_buffer[dtype](n)
+    var plan = _ReductionSchedule(n)
+    var scratch = ctx.enqueue_create_buffer[dtype](plan.rows + 1)
+    var answer = ctx.enqueue_create_buffer[dtype](2)
+    inputs.enqueue_fill(Scalar[dtype](1))
+    scratch.enqueue_fill(Scalar[dtype](91))
+    answer.enqueue_fill(Scalar[dtype](91))
+    var source = TileTensor(inputs, layout).as_imm()
+    comptime B = _TensorBinding[dtype, type_of(layout), type_of(source).origin]
+    _enqueue_reduction[C, B](ctx, source, scratch, answer, n)
+    ctx.synchronize()
+    with answer.map_to_host() as mapped:
+        var result = TileTensor(mapped, row_major[2]())
+        assert_equal(result[0], Scalar[dtype](n))
+        assert_equal(result[1], Scalar[dtype](91))
+    with scratch.map_to_host() as mapped:
+        var rows = TileTensor(mapped, row_major(len(scratch)))
+        var span = 1
+        for i in range(len(plan) - 1):
+            ref level = plan.levels[i]
+            span *= WARP_SIZE
+            for j in range(level.groups):
+                assert_equal(rows[level.target + j], Scalar[dtype](min(span, n - j * span)))
+        assert_equal(rows[plan.rows], Scalar[dtype](91))
+
+
 def main() raises:
     # Admission is a property of the algebra and its encoded numerical domain.
     comptime assert not _PermutableAddition[Count]
@@ -167,3 +199,5 @@ def main() raises:
                 assert_equal(result[4], UInt32(91))
     multilevel(ctx)
     product(ctx)
+    exact_rows[.uint32](ctx)
+    exact_rows[.int16](ctx)

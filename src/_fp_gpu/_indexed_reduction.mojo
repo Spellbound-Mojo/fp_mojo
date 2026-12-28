@@ -73,9 +73,7 @@ def _enqueue_reduction_levels[C: _ReductionCodec, B: _DeviceBinding](
         ref level = plan.levels[i]
         comptime if _PermutableAddition[C] and _ValueCapture[B]:
             comptime A = downcast[B.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
-            _enqueue_native_sum[C, B](
-                ctx, rebind[A](args), scratch, answer, level.count, level.source, level.target
-            )
+            _enqueue_native_sum[C, B](ctx, rebind[A](args), scratch, answer, level)
         else:
             ctx.enqueue_function[_reduce_groups[C, B]](
                 args, partials, result, Int32(level.count), Int32(level.source), Int32(level.target),

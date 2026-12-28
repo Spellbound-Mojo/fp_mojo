@@ -206,6 +206,9 @@ class ModuleLayerTests(unittest.TestCase):
                 if name == 'nn.slice':
                     self.assertEqual(path.name, '_binding.mojo')
                     continue
+                if name in {'algorithm', 'algorithm.reduce_op'}:
+                    self.assertEqual(path.name, '_native_reduction.mojo')
+                    continue
                 self.assertIn(name.split('.')[0], {'std', 'fp', 'layout', 'max', '_fp_gpu'},
                               f'{path} imports {name}')
                 self.assertNotEqual(name, 'std.testing', path)

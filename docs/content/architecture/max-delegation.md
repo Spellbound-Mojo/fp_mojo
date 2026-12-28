@@ -112,7 +112,7 @@ checks passed.
 
 ### 6. Native reduction rows
 
-MAX `reduce_launch` now executes the rows of the existing validated reduction
+The first implementation used MAX `reduce_launch` for the rows of the validated reduction
 plan when the algebra permits permutations and operands support native
 captures. The representation remains generic across element and word types.
 Separate native sub-buffer descriptors retain the disjoint source and
@@ -128,7 +128,7 @@ collective path. No assertions or storage limits were relaxed.
 Selection workspace, projected types and bound-source checks passed at O0
 and O3 on T4. Coverage now includes 127, 128 and 129 positions. All 27 layer
 tests and strict documentation checks passed. Performance and emitted-code
-qualification remain in pass 11.
+qualification follow in pass 11, which replaces this launch with MAX `rowwise`.
 
 ### 7. Prefix distribution
 
@@ -201,3 +201,30 @@ All three packages and five representative clients also cross-compiled for
 T4 on a High-RAM CPU instance. All 27 layer tests and strict documentation
 checks passed. Session losses interrupted earlier GPU runs. Their incomplete
 results are excluded from qualification.
+
+### 11. Qualification and reduction correction
+
+The first 140 checks passed at `9e31b46`. The timing comparison exposed
+a problem with the native row reduction chosen in pass 6. At 1,048,576
+positions the fused recurrence total took 351.5 µs against 210.8 µs at
+`75b1f18` in a balanced comparison. The reduction has many short rows.
+`reduce_launch` used a block for each one.
+
+[MAX rowwise](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/algorithm/rowwise.mojo)
+can process several short rows per block. It owns traversal, cooperation
+and the choice of a single writer. FP supplies the existing validated
+level, binds its input and guards the last partial row. The adapter uses
+the level's group count directly. No dispatch depends on a workload name,
+a timing threshold or a particular element type.
+
+The pinned Mojo package does not expose the graph compiler's
+`builtin_kernels.monoids.ReduceSum` import. The small
+[`ReduceOp` adapter](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/algorithm/reduce_op.mojo)
+uses the admitted FP sum for its identity and local combination. MAX
+provides both the native scalar collective and the generic collective
+for other word sizes. Only exact, permutation-safe scalar addition with
+safe captures qualifies. The ordered path retains all other cases.
+
+The new Int16 and UInt32 checks cover every intermediate row of a
+1,025-element reduction, both partial levels and the untouched suffixes
+of the answer and scratch buffers.

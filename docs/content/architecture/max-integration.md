@@ -83,17 +83,19 @@ expected compiler rejections. Each result records its group and compilation rout
 MAX `create_sub_buffer` and `enqueue_memset` clear just the active prefix of
 a reusable workspace. For empty batches, `max.algorithm.elementwise` writes
 the algebra's encoded identity, including multiword and nonzero identities.
-A bounded mutable sub-buffer supplies the output origin. The scan experiment
-uses [MAX physical views](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/slice.mojo)
+A bounded mutable sub-buffer supplies the output origin. Tensor-backed
+slices and the scan experiment use [MAX physical views](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/kernels/src/nn/slice.mojo)
 after validating the bounds. MAX normalizes out-of-range indices.
 
 Two limits matter here. A slice after a zip or a map addresses a computed
 domain and must still reject invalid bounds. It need not have a physical
 tensor to slice. Also, [MAX elementwise](https://github.com/modular/modular/blob/10bc34d0f7556a865a901890a862fc7d1e4fe06b/max/mojo/max/algorithm/backend/gpu/elementwise.mojo)
-takes an implicitly copyable, register-passable closure. General materialization
-uses `DeviceContext.enqueue_function` so MAX encodes scoped host borrows
-into actual device arguments. Capturing the host aggregate directly would
-lose that conversion.
+takes an implicitly copyable, register-passable closure. The
+[follow-on delegation passes](max-delegation.md) use this path for safe
+value captures and native device copies for contiguous tensors. Operands
+that require conversion still use `DeviceContext.enqueue_function`, which
+encodes scoped host borrows into their actual device arguments. Capturing
+such a host aggregate directly would lose that conversion.
 
 ### 4. Ordered and bounded reductions
 
