@@ -32,7 +32,7 @@ struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
 
 
 @fieldwise_init
-struct _Axis(Copyable, DevicePassable):
+struct _Axis(TrivialRegisterPassable, DevicePassable):
     """A positive-stride slice in the source's logical coordinates."""
     comptime device_type = Self
     var start: Int32

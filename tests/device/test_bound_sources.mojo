@@ -8,7 +8,7 @@ from std.testing import assert_equal, assert_true
 from fp.iteration._views import _Stride, _MapView, _Reindexed, _gather_view
 from fp.iteration._selection import _Greater, _Keep, _Rule, _matching
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding
+from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding, _ValueCapture
 from fp.iteration._lanes import _Minimum
 from fp.iteration._lane_views import _AtWidth
 from _fp_gpu.selection import Workspace
@@ -268,6 +268,7 @@ def captured_tensor(ctx: DeviceContext) raises:
                 origin_of(values), origin_of(limit),
             ]
             comptime assert Source.Direct
+            comptime assert _ValueCapture[Source]
             var args = Source.operands(ImmPointer(to=values), ImmPointer(to=limit))
             work._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(0), n)
             compact._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(4), n)

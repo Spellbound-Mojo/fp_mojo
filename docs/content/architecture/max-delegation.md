@@ -65,3 +65,19 @@ that a user-defined encoder is a no-op. The scoped borrow remains in use
 for such operands and for owners with observable copies or destruction.
 The expression, public array and bound-source checks passed at O0 on T4,
 including copy counters and a noncopyable device representation.
+
+### 3. Independent materialization
+
+Contiguous native tensors use MAX device copies with both operands bounded
+to the active prefix. Safe value operands use MAX elementwise traversal.
+A named native type parameter preserves composite closure captures in Mojo
+1.3. The existing encoded launch remains available for custom encoders and
+noncopyable device representations. Both traversal routes share the same
+position writer and validation.
+
+The T4 evaluation, expression, public array and bound-source checks passed
+at O0 and O3, eight checks in total. They cover strided sources, staged
+storage, untouched suffixes, composite captures and observable ownership.
+The bound-source test also checks capture eligibility at compile time.
+The module layer tests and strict documentation checks passed. Source and
+package qualification remains part of pass 11.

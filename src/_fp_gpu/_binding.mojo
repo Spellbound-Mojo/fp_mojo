@@ -3,6 +3,7 @@
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.builtin.rebind import downcast, rebind_var
 from std.memory import ImmPointer, MutOpaquePointer
+from max.gpu.host import DeviceBuffer, DeviceContext
 from layout import ImmTileTensor, TensorLayout
 from layout.tensor_engine import DefaultEngine, TensorEngine
 from std.utils.coord import CoordLike
@@ -28,6 +29,8 @@ comptime _NativeScalar[T: AnyType] = (
 struct _LaunchPair[A: AnyType, B: AnyType](
     Deinitable where conforms_to(A, Deinitable) and conforms_to(B, Deinitable),
     Movable where conforms_to(A, Movable) and conforms_to(B, Movable),
+    RegisterPassable where conforms_to(A, RegisterPassable) and conforms_to(B, RegisterPassable),
+    ImplicitlyCopyable where conforms_to(A, ImplicitlyCopyable) and conforms_to(B, ImplicitlyCopyable),
     Copyable where conforms_to(A, Copyable) and conforms_to(B, Copyable),
     DevicePassable where conforms_to(A, DevicePassable) and conforms_to(B, DevicePassable),
 ):
@@ -99,6 +102,13 @@ trait _DeviceBinding:
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         ...
+
+
+# MAX elementwise closures also require a register-passable value. Keep that
+# ABI requirement separate from the semantic permission to copy operands.
+comptime _ValueCapture[B: _DeviceBinding] = B.Direct and conforms_to(
+    B.Args, ImplicitlyCopyable & RegisterPassable & Deinitable
+)
 
 
 struct _MapOperands[
@@ -207,10 +217,24 @@ struct _TensorView[
         return rebind[Self.Element](self.tensor[index])
 
 
+trait _PhysicalTensor(_DeviceBinding):
+    """Borrow a dense native region only after proving unit stride."""
+    comptime D: DType
+
+    @staticmethod
+    def contiguous(args: Self.Args) -> Bool:
+        ...
+
+    @staticmethod
+    def buffer(ctx: DeviceContext, args: Self.Args) raises -> DeviceBuffer[Self.D]:
+        ...
+
+
 struct _TensorBinding[
     dtype: DType, L: TensorLayout, origin: ImmOrigin,
     E: TensorEngine = DefaultEngine[element_width=1],
-](_DeviceBinding):
+](_PhysicalTensor):
+    comptime D = Self.dtype
     comptime Direct = Self.E == DefaultEngine[element_width=1]
     comptime Args = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
     comptime View = _TensorView[Self.dtype, Self.L, Self.DeviceArgs.origin, Self.DeviceArgs.Engine]
@@ -223,3 +247,11 @@ struct _TensorBinding[
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
         return Self.View(args.copy(), Int(n))
+
+    @staticmethod
+    def contiguous(args: Self.Args) -> Bool:
+        return Int(args.dynamic_stride(0)) == 1
+
+    @staticmethod
+    def buffer(ctx: DeviceContext, args: Self.Args) raises -> DeviceBuffer[Self.D]:
+        return args.to_device_buffer(ctx)

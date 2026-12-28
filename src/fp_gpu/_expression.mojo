@@ -50,7 +50,7 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
             raise Error("device slice exceeds native index range")
         comptime Axis = _OnAxis[Self.B, False]
         var axis = _Axis(Int32(start), Int32(stop), Int32(step))
-        return TensorExpr[Axis](Axis.Args(self._args^, axis^), len(domain))
+        return TensorExpr[Axis](Axis.Args(self._args^, axis), len(domain))
 
     def map[A: DevicePassable & Copyable & Deinitable, F: Unary, build: def(A) thin -> F](
         deinit self, var args: A,
