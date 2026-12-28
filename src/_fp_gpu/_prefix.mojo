@@ -130,16 +130,13 @@ def _distribute_position[
     so: MutOrigin, oo: MutOrigin,
 ](
     args: P.Source.DeviceArgs, scratch: _Rows[C.Word, so], output: _Rows[P.Written, oo],
-    count: Int, start: Int, rows: Int, batches: Int, i: Int, batch: Int,
+    count: Int, rows: Int, batches: Int, i: Int, batch: Int,
 ):
     comptime assert C == P.Codec
     try:
-        var words = _distribution_words[C, reverse, exclusive](scratch, count, start, rows, i, batch)
-        if start > 0:
-            _write_row(words, scratch, batch * rows + start + i)
-        else:
-            var index = batch * count + _position[reverse](i, count)
-            P.write(args, output, Int32(batches * count), index, rebind[P.Codec.Words](words))
+        var words = _distribution_words[C, reverse, exclusive](scratch, count, 0, rows, i, batch)
+        var index = batch * count + _position[reverse](i, count)
+        P.write(args, output, Int32(batches * count), index, rebind[P.Codec.Words](words))
     except e:
         comptime assert type_of(e) == Never
         _propagate_error[Never](e^)
@@ -147,12 +144,12 @@ def _distribute_position[
 
 def _distribute[P: _PrefixOutput, C: _ReductionCodec, reverse: Bool, exclusive: Bool](
     args: P.Source.DeviceArgs, scratch: _Rows[C.Word], output: _Rows[P.Written],
-    count: Int32, start: Int32, rows: Int32,
+    count: Int32, rows: Int32,
 ):
     var i = global_idx.x
     if i < Int(count):
         _distribute_position[P, C, reverse, exclusive](
-            args, scratch, output, Int(count), Int(start), Int(rows), grid_dim.y, i, block_idx.y
+            args, scratch, output, Int(count), Int(rows), grid_dim.y, i, block_idx.y
         )
 
 
@@ -181,7 +178,7 @@ def _enqueue_distribution[
     A: ImplicitlyCopyable & RegisterPassable & Deinitable,
 ](
     ctx: DeviceContext, args: A, scratch: DeviceBuffer[C.Word], output: DeviceBuffer[P.Written],
-    count: Int, start: Int, rows: Int, batches: Int,
+    count: Int, rows: Int, batches: Int,
 ) raises:
     comptime assert A == P.Source.DeviceArgs
     var storage = scratch.create_sub_buffer[C.Word](0, len(scratch))
@@ -192,7 +189,7 @@ def _enqueue_distribution[
     def distribute[width: Int, alignment: Int = 1](index: Coord) {var}:
         _distribute_position[P, C, reverse, exclusive](
             rebind[P.Source.DeviceArgs](args), partials, result,
-            count, start, rows, batches, Int(index[1]), Int(index[0])
+            count, rows, batches, Int(index[1]), Int(index[0])
         )
 
     elementwise[1](distribute, Coord(batches, count), ctx)
@@ -245,11 +242,11 @@ def _enqueue_prefix_levels[P: _PrefixOutput, reverse: Bool, exclusive: Bool](
             comptime if _ValueCapture[P.Source]:
                 comptime A = downcast[P.Source.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
                 _enqueue_distribution[P, C, reverse, exclusive](
-                    ctx, rebind[A](args), scratch, output, level.count, level.target, plan.rows, batches
+                    ctx, rebind[A](args), scratch, output, level.count, plan.rows, batches
                 )
             else:
                 ctx.enqueue_function[_distribute[P, C, reverse, exclusive]](
-                    args, partials, dst, Int32(level.count), Int32(level.target), Int32(plan.rows),
+                    args, partials, dst, Int32(level.count), Int32(plan.rows),
                     grid_dim=(ceildiv(level.count, 128), batches), block_dim=128,
                 )
 

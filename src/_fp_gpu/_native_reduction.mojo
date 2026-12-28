@@ -8,28 +8,17 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from std.utils.coord import Coord
 from std.utils.static_tuple import StaticTuple
 from std.builtin.rebind import rebind_var
-from ._binding import _DeviceBinding
+from ._binding import _DeviceBinding, _TensorBinding
+from ._rows import _Rows
 from ._reduction import _ReductionCodec, _PermutableAddition
 
 
-def _enqueue_native_sum[
+def _enqueue_value_rows[
     C: _ReductionCodec, B: _DeviceBinding,
-    A: ImplicitlyCopyable & RegisterPassable & Deinitable,
-](
-    ctx: DeviceContext, args: A, scratch: DeviceBuffer[C.Word], answer: DeviceBuffer[C.Word],
-    n: Int, source: Int, target: Int,
-) raises:
+    A: ImplicitlyCopyable & RegisterPassable & Deinitable, o: MutOrigin,
+](ctx: DeviceContext, args: A, result: _Rows[C.Word, o], n: Int) raises:
     comptime assert _PermutableAddition[C] and A == B.DeviceArgs
     var groups = ceildiv(n, WARP_SIZE)
-    # The validated level layout keeps these regions disjoint. Separate
-    # native descriptors preserve their origins across MAX's two closures.
-    var input_storage = scratch.create_sub_buffer[C.Word](max(source, 0), n if source >= 0 else 1)
-    var output_storage = (
-        answer.create_sub_buffer[C.Word](0, 1) if groups == 1
-        else scratch.create_sub_buffer[C.Word](target, groups)
-    )
-    var partials = TileTensor(input_storage, row_major(len(input_storage))).as_imm()
-    var result = TileTensor(output_storage, row_major(len(output_storage)))
 
     def read[dtype: DType, width: Int](index: Coord) {var} -> SIMD[dtype, width]:
         var values = SIMD[dtype, width](0)
@@ -37,11 +26,8 @@ def _enqueue_native_sum[
         comptime for k in range(width):
             var i = Int(index[0]) * WARP_SIZE + Int(index[1]) + k
             if i < n:
-                if source < 0:
-                    var value = rebind_var[Scalar[C.Word]](view._read(i))
-                    values[k] = value.cast[dtype]()
-                else:
-                    values[k] = partials[i].cast[dtype]()
+                var value = rebind_var[Scalar[C.Word]](view._read(i))
+                values[k] = value.cast[dtype]()
         return values
 
     def write[dtype: DType, width: SIMDLength](
@@ -63,3 +49,27 @@ def _enqueue_native_sum[
     reduce_launch[reduce_dim=1](
         Coord(groups, min(n, WARP_SIZE)), StaticTuple[Scalar[C.Word], 1](0), read, write, add, ctx
     )
+
+
+def _enqueue_native_sum[
+    C: _ReductionCodec, B: _DeviceBinding,
+    A: ImplicitlyCopyable & RegisterPassable & Deinitable,
+](
+    ctx: DeviceContext, args: A, scratch: DeviceBuffer[C.Word], answer: DeviceBuffer[C.Word],
+    n: Int, source: Int, target: Int,
+) raises:
+    var groups = ceildiv(n, WARP_SIZE)
+    # The validated level layout keeps these regions disjoint. Native
+    # descriptors retain their origins across MAX's input and output closures.
+    var output_storage = (
+        answer.create_sub_buffer[C.Word](0, 1) if groups == 1
+        else scratch.create_sub_buffer[C.Word](target, groups)
+    )
+    var result = TileTensor(output_storage, row_major(len(output_storage)))
+    if source < 0:
+        _enqueue_value_rows[C, B](ctx, args, result, n)
+    else:
+        var input_storage = scratch.create_sub_buffer[C.Word](source, n)
+        var values = TileTensor(input_storage, row_major(n)).as_imm()
+        comptime Stored = _TensorBinding[C.Word, type_of(row_major(n)), type_of(values).origin]
+        _enqueue_value_rows[C, Stored](ctx, values, result, n)

@@ -12,7 +12,7 @@ from max.gpu import global_idx
 from fp.adt.graph import GraphView, GraphFoldHandler
 from fp.iteration._sources import _IndexedView
 from _fp_gpu._binding import _DeviceBinding
-from _fp_gpu._scan import _Dense
+from _fp_gpu._rows import _Rows as _Dense
 
 
 def read_node[V: _IndexedView](view: V, i: Int) -> Tuple[Int32, Int32]:

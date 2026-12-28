@@ -8,7 +8,8 @@ from _fp_gpu._rows import _row_requirements
 from _fp_gpu._reduction import _Encoded
 from _fp_gpu._indexed_reduction import _enqueue_reduction, _reduction_schedule
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
-from _fp_gpu._scan import _Dense, _enqueue_scan
+from _fp_gpu._scan import _enqueue_scan
+from _fp_gpu._rows import _Rows as _Dense
 from ._expression import TensorExpr
 from .batching import Batch
 

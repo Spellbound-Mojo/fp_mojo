@@ -1,6 +1,5 @@
 """Sequential carry/output recurrences over independent, equal-length rows."""
 
-from layout import MutTileTensor, row_major
 from max.algorithm import elementwise
 from std.utils.coord import Coord
 from max.gpu import global_idx
@@ -95,18 +94,13 @@ def _enqueue_scan_values[
     elementwise[1](scan_row, Coord(Int(batches)), ctx)
 
 
-comptime _Dense[dtype: DType, o: MutOrigin] = MutTileTensor[
-    dtype, type_of(row_major(Int(1))), o
-]
-
-
 def _enqueue_scan[
     B: _DeviceBinding, S: _DeviceBinding, C: _ValueCodec, Y: _ValueCodec,
     step: def(var C.Value, var B.View.Element) thin -> Tuple[C.Value, Y.Value],
     reverse: Bool,
 ](
     ctx: DeviceContext, inputs: B.Args, seeds: S.Args,
-    final: _Dense[C.Word, _], output: _Dense[Y.Word, _], n: Int, batches: Int,
+    final: _Rows[C.Word, _], output: _Rows[Y.Word, _], n: Int, batches: Int,
 ) raises:
     """Queue one sequential scan per batch with caller-owned contiguous outputs.
 

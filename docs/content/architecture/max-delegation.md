@@ -183,3 +183,21 @@ capacity-sized value output, device-resident length and partial projection
 require the existing logical selection and rank protocol. Its eligible
 scatter traversal now delegates to MAX through pass 7. No additional
 compaction implementation or public API was added.
+
+### 10. Shared bindings and storage
+
+Reduction levels now bind intermediate tensor rows through the existing
+tensor binding. The same native row-reduction invocation handles original
+expressions and stored summaries. This removes the per-element source-kind
+branch and the unused input descriptor for a leaf.
+
+The row-storage alias has one owner. Public adapters and experiments import
+it from storage, and the indexed DAG no longer imports sequential scan code
+just to name a tensor. Final prefix distribution no longer carries the
+intermediate-row write branch or its unused offset argument.
+
+Public algebra, projected selection and the indexed DAG passed on T4 at O3.
+All three packages and five representative clients also cross-compiled for
+T4 on a High-RAM CPU instance. All 27 layer tests and strict documentation
+checks passed. Session losses interrupted earlier GPU runs. Their incomplete
+results are excluded from qualification.

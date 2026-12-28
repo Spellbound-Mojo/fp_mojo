@@ -7,7 +7,7 @@ from nn.slice import slice_dim_as_view
 from fp.iteration._sources import _check_slice
 from std.sys.info import size_of
 from fp_gpu import Batch, ProductWords, ScalarWords, enqueue_scan, tensor
-from _fp_gpu._scan import _Dense
+from _fp_gpu._rows import _Rows as _Dense
 
 
 comptime State[dtype: DType] = Tuple[Scalar[dtype], Scalar[dtype]]
