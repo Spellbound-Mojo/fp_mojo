@@ -150,3 +150,15 @@ and bound sources. Prefix, selection and bound-source checks also passed at
 O3. Reverse and exclusive prefixes, products, noncommutative operations and
 untouched suffixes retain their assertions. Layer and strict documentation
 checks passed.
+
+### 8. Independent scan batches
+
+MAX elementwise owns traversal across batches when source and seed operands
+can be captured by value. Native and encoded invocations share one row
+recurrence. Carry evaluation stays sequential, including reverse traversal,
+empty rows and multiword carry values. Output origins and the existing
+overlap check are preserved.
+
+Public algebra and the native batched-scan host-oracle comparison passed
+at O0 and O3 on T4, four checks in total. Layer and strict documentation
+checks passed.

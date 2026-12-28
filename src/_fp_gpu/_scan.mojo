@@ -1,14 +1,16 @@
 """Sequential carry/output recurrences over independent, equal-length rows."""
 
 from layout import MutTileTensor, row_major
+from max.algorithm import elementwise
+from std.utils.coord import Coord
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
 from std.math import ceildiv
 from std.sys.info import size_of
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
 from fp._internal.loops import _indexed
 from fp.callables._scan import _Carry
-from ._binding import _DeviceBinding
+from ._binding import _DeviceBinding, _ValueCapture
 from ._rows import _Rows, _batch_fits, _position, _write_row
 from ._value_codec import _ValueCodec
 
@@ -17,11 +19,11 @@ from ._value_codec import _ValueCodec
 struct _Sequence[
     B: _DeviceBinding, C: _ValueCodec, Y: _ValueCodec,
     step: def(var C.Value, var B.View.Element) thin -> Tuple[C.Value, Y.Value],
-    reverse: Bool,
+    reverse: Bool, output_origin: MutOrigin,
 ](Movable):
     """Borrow one domain and write each output at its original position."""
     var source: Self.B.View
-    var output: _Rows[Self.Y.Word]
+    var output: _Rows[Self.Y.Word, Self.output_origin]
     var start: Int
     var width: Int
 
@@ -35,6 +37,29 @@ struct _Sequence[
         return carry^
 
 
+@inline(.always)
+def _scan_row[
+    B: _DeviceBinding, S: _DeviceBinding, C: _ValueCodec, Y: _ValueCodec,
+    step: def(var C.Value, var B.View.Element) thin -> Tuple[C.Value, Y.Value],
+    reverse: Bool,
+    fo: MutOrigin, oo: MutOrigin,
+](
+    inputs: B.DeviceArgs, seeds: S.DeviceArgs,
+    final: _Rows[C.Word, fo], output: _Rows[Y.Word, oo],
+    width: Int32, batches: Int32, batch: Int,
+):
+    comptime assert S.View.Element == C.Value
+    var initial = S.bind(seeds, batches)
+    var carry = _Carry[C.Value](rebind_var[C.Value](initial._read(batch)))
+    if width:
+        comptime Seq = _Sequence[B, C, Y, step, reverse, oo]
+        var sequence = Seq(B.bind(inputs, width * batches), output, batch * Int(width), Int(width))
+        carry = _indexed[_Carry[C.Value], Seq, Never, Seq.advance, 1](
+            0, Int(width), sequence, carry^
+        )
+    _write_row(C.encode(carry.take()), final, batch)
+
+
 def _scan_batches[
     B: _DeviceBinding, S: _DeviceBinding, C: _ValueCodec, Y: _ValueCodec,
     step: def(var C.Value, var B.View.Element) thin -> Tuple[C.Value, Y.Value],
@@ -44,18 +69,30 @@ def _scan_batches[
     width: Int32, batches: Int32,
 ):
     var batch = global_idx.x
-    if batch >= Int(batches):
-        return
-    comptime assert S.View.Element == C.Value
-    var initial = S.bind(seeds, batches)
-    var carry = _Carry[C.Value](rebind_var[C.Value](initial._read(batch)))
-    if width:
-        comptime Seq = _Sequence[B, C, Y, step, reverse]
-        var sequence = Seq(B.bind(inputs, width * batches), output, batch * Int(width), Int(width))
-        carry = _indexed[_Carry[C.Value], Seq, Never, Seq.advance, 1](
-            0, Int(width), sequence, carry^
+    if batch < Int(batches):
+        _scan_row[B, S, C, Y, step, reverse](inputs, seeds, final, output, width, batches, batch)
+
+
+def _enqueue_scan_values[
+    B: _DeviceBinding, S: _DeviceBinding, C: _ValueCodec, Y: _ValueCodec,
+    step: def(var C.Value, var B.View.Element) thin -> Tuple[C.Value, Y.Value],
+    reverse: Bool,
+    A: ImplicitlyCopyable & RegisterPassable & Deinitable,
+    Seeds: ImplicitlyCopyable & RegisterPassable & Deinitable,
+    fo: MutOrigin, oo: MutOrigin,
+](
+    ctx: DeviceContext, inputs: A, seeds: Seeds,
+    final: _Rows[C.Word, fo], output: _Rows[Y.Word, oo], length: Int32, batches: Int32,
+) raises:
+    comptime assert A == B.DeviceArgs and Seeds == S.DeviceArgs
+
+    def scan_row[width: Int, alignment: Int = 1](index: Coord) {var}:
+        _scan_row[B, S, C, Y, step, reverse](
+            rebind[B.DeviceArgs](inputs), rebind[S.DeviceArgs](seeds),
+            final, output, length, batches, Int(index[0])
         )
-    _write_row(C.encode(carry.take()), final, batch)
+
+    elementwise[1](scan_row, Coord(Int(batches)), ctx)
 
 
 comptime _Dense[dtype: DType, o: MutOrigin] = MutTileTensor[
@@ -95,8 +132,15 @@ def _enqueue_scan[
             b < a and (a - b) // size_of[Scalar[Y.Word]]() < count * Y.Size
         ):
             raise Error("scan output and final carries overlap")
-    comptime threads = 128
-    ctx.enqueue_function[_scan_batches[B, S, C, Y, step, reverse]](
-        inputs, seeds, final, output, Int32(n), Int32(batches),
-        grid_dim=ceildiv(batches, threads), block_dim=threads,
-    )
+    comptime if _ValueCapture[B] and _ValueCapture[S]:
+        comptime A = downcast[B.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
+        comptime Seeds = downcast[S.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
+        _enqueue_scan_values[B, S, C, Y, step, reverse](
+            ctx, rebind[A](inputs), rebind[Seeds](seeds), final, output, Int32(n), Int32(batches)
+        )
+    else:
+        comptime threads = 128
+        ctx.enqueue_function[_scan_batches[B, S, C, Y, step, reverse]](
+            inputs, seeds, final, output, Int32(n), Int32(batches),
+            grid_dim=ceildiv(batches, threads), block_dim=threads,
+        )
