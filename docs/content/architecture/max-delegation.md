@@ -129,3 +129,24 @@ Selection workspace, projected types and bound-source checks passed at O0
 and O3 on T4. Coverage now includes 127, 128 and 129 positions. All 27 layer
 tests and strict documentation checks passed. Performance and emitted-code
 qualification remain in pass 11.
+
+### 7. Prefix distribution
+
+MAX elementwise now traverses independent intermediate prefix rows and
+eligible final outputs. Prefix combination remains shared across native
+and encoded invocations. Row storage and output adapters retain each native
+origin. Guarded compaction still evaluates its projection only after the
+predicate accepts a position.
+
+The general dense cumulative-sum candidate remains deferred. MAX's
+dispatcher can allocate internal chunk storage and does not populate this
+API's intermediate scratch rows. The existing summary path already uses
+the native warp prefix primitive when arithmetic permissions allow it.
+Copying MAX's private scheduling decisions would introduce another owner
+for those policies.
+
+Four O0 T4 checks passed for prefixes, public algebra, projected selection
+and bound sources. Prefix, selection and bound-source checks also passed at
+O3. Reverse and exclusive prefixes, products, noncommutative operations and
+untouched suffixes retain their assertions. Layer and strict documentation
+checks passed.

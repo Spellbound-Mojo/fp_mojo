@@ -55,8 +55,8 @@ struct _Scatter[
     comptime Written = Self.R.Output
 
     @staticmethod
-    def write(
-        args: Self.Source.DeviceArgs, output: _Rows[Self.Written],
+    def write[o: MutOrigin](
+        args: Self.Source.DeviceArgs, output: _Rows[Self.Written, o],
         n: Int32, index: Int, words: Self.Codec.Words,
     ):
         comptime assert Self.B.View.Element == Scalar[Self.R.Input]

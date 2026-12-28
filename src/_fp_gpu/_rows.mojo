@@ -6,8 +6,8 @@ from std.collections import Array
 from fp._internal.levels import _MaxPositions
 
 
-comptime _Rows[dtype: DType] = MutTileTensor[
-    dtype, type_of(row_major(Int(1))), MutUnsafeUntrackedOrigin
+comptime _Rows[dtype: DType, o: MutOrigin = MutUnsafeUntrackedOrigin] = MutTileTensor[
+    dtype, type_of(row_major(Int(1))), o
 ]
 
 
@@ -46,8 +46,8 @@ def _row_storage_fits[words: Int](
 
 
 @inline(.always)
-def _read_row[dtype: DType, width: Int](
-    mut words: Array[Scalar[dtype], width], storage: _Rows[dtype], row: Int,
+def _read_row[dtype: DType, width: Int, o: MutOrigin](
+    mut words: Array[Scalar[dtype], width], storage: _Rows[dtype, o], row: Int,
 ):
     # Native Array parameters retain the word and width evidence at this boundary.
     comptime assert storage.flat_rank == 1
