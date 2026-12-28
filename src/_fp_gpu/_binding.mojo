@@ -1,10 +1,12 @@
 """Validated launch operands for existing independently readable views."""
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
-from std.builtin.rebind import downcast
+from std.builtin.rebind import downcast, rebind_var
 from std.memory import ImmPointer, MutOpaquePointer
 from layout import ImmTileTensor, TensorLayout
 from layout.tensor_engine import DefaultEngine, TensorEngine
+from std.utils.coord import CoordLike
+from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Pointwise, _apply_independent
 from fp.callables.protocols import Unary
@@ -13,6 +15,13 @@ from fp.callables.protocols import Unary
 comptime _DeviceValue[T: AnyType] = (
     downcast[T, DevicePassable].device_type
     if conforms_to(T, DevicePassable) else T
+)
+
+
+# An arbitrary DevicePassable may encode a different value even when its
+# device_type equals Self. Only native scalar operands bypass that encoding.
+comptime _NativeScalar[T: AnyType] = (
+    T == Scalar[_ScalarDType[T]] if conforms_to(T, CoordLike) else False
 )
 
 
@@ -79,6 +88,9 @@ trait _DeviceBinding:
     # host descriptors as kernel operands or erase their native representation.
     comptime DeviceArgs = _DeviceValue[Self.Args]
     comptime View: _IndexedView
+    # Opt in only for host descriptors that may be copied into a MAX value
+    # closure unchanged. This includes every leaf of a composite binding.
+    comptime Direct = False
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
@@ -95,6 +107,7 @@ struct _MapOperands[
     capture: def(A) thin -> S, apply: def(S, var B.View.Element) thin -> T,
 ](_DeviceBinding):
     """Retain descriptors by value when a lazy expression outlives its builder."""
+    comptime Direct = Self.B.Direct and _NativeScalar[Self.A]
     comptime Args = _LaunchPair[Self.B.Args, Self.A]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
     comptime View = _Pointwise[Self.B.View, Self.T, Self.S, Self.apply]
@@ -120,13 +133,15 @@ struct _MappedBinding[
     every admitted operand without reading the source or changing its domain.
     Like _Pointwise, apply must be defined at every active position.
     """
-    comptime Args = _LaunchPair[
+    comptime Borrowed = _LaunchPair[
         _LaunchRef[Self.B.Args, Self.source_origin], _LaunchRef[Self.A, Self.argument_origin]
     ]
     # The shared host/device callback expects A. MAX verifies recursive
     # encoding at enqueue, including native descriptors with a distinct
     # device_type. Only the source consumes the encoded device view type.
     comptime Operation = _MapOperands[Self.B, Self.A, Self.S, Self.T, Self.capture, Self.apply]
+    comptime Direct = Self.Operation.Direct
+    comptime Args = Self.Operation.Args if Self.Direct else Self.Borrowed
     comptime DeviceArgs = Self.Operation.DeviceArgs
     comptime View = Self.Operation.View
 
@@ -135,11 +150,17 @@ struct _MappedBinding[
         source: ImmPointer[Self.B.Args, Self.source_origin],
         argument: ImmPointer[Self.A, Self.argument_origin],
     ) -> Self.Args:
-        return Self.Args(_LaunchRef(source), _LaunchRef(argument))
+        comptime if Self.Direct:
+            return rebind_var[Self.Args](Self.Operation.Args(source[].copy(), argument[].copy()))
+        else:
+            return rebind_var[Self.Args](Self.Borrowed(_LaunchRef(source), _LaunchRef(argument)))
 
     @staticmethod
     def validate(args: Self.Args, n: Int) raises:
-        Self.B.validate(args.first.value[], n)
+        comptime if Self.Direct:
+            Self.Operation.validate(rebind[Self.Operation.Args](args), n)
+        else:
+            Self.B.validate(rebind[Self.Borrowed](args).first.value[], n)
 
     @staticmethod
     def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
@@ -190,6 +211,7 @@ struct _TensorBinding[
     dtype: DType, L: TensorLayout, origin: ImmOrigin,
     E: TensorEngine = DefaultEngine[element_width=1],
 ](_DeviceBinding):
+    comptime Direct = Self.E == DefaultEngine[element_width=1]
     comptime Args = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
     comptime View = _TensorView[Self.dtype, Self.L, Self.DeviceArgs.origin, Self.DeviceArgs.Engine]
 

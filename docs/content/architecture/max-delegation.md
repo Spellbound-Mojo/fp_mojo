@@ -55,3 +55,13 @@ and required space, `_Evaluation` decides reuse, and `_ParallelMonoid` grants
 adjacent regrouping. Device-specific decisions belong below the public
 adapters. The layer tests enumerate physical launch owners so adding a new
 one requires an explicit review.
+
+### 2. Operand representation
+
+Bindings default to encoded launches. A native default-engine tensor, its
+axes and a product of safe bindings can travel by value. A map also requires
+a native scalar capture. Equality of host and device types alone cannot prove
+that a user-defined encoder is a no-op. The scoped borrow remains in use
+for such operands and for owners with observable copies or destruction.
+The expression, public array and bound-source checks passed at O0 on T4,
+including copy counters and a noncopyable device representation.

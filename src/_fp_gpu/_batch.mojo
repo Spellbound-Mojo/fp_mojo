@@ -8,6 +8,7 @@ from ._binding import _DeviceBinding, _LaunchPair
 
 struct _Broadcast[B: _DeviceBinding, each: Bool](_DeviceBinding):
     """Repeat a logical source or each of its positions, without a copy."""
+    comptime Direct = Self.B.Direct
     comptime Args = _LaunchPair[Self.B.Args, SIMD[DType.int32, 2]]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, SIMD[DType.int32, 2]]
     comptime View = _Reindexed[Self.B.View, _Repetitions[Self.each]]
@@ -44,6 +45,7 @@ struct _Axis(Copyable, DevicePassable):
 
 struct _OnAxis[B: _DeviceBinding, exact: Bool = True](_DeviceBinding):
     """Map a slice of a validated source prefix. No launch or data copy."""
+    comptime Direct = Self.B.Direct
     comptime Args = _LaunchPair[Self.B.Args, _Axis]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, _Axis]
     comptime View = _Reindexed[Self.B.View, _Stride]
@@ -73,6 +75,7 @@ struct _ZipBinding[
     apply: def(var L.View.Element, var R.View.Element) thin -> T,
 ](_DeviceBinding):
     """Read two independently validated inputs at the same logical position."""
+    comptime Direct = Self.L.Direct and Self.R.Direct
     comptime Args = _LaunchPair[Self.L.Args, Self.R.Args]
     comptime DeviceArgs = _LaunchPair[Self.L.DeviceArgs, Self.R.DeviceArgs]
     comptime View = _ZipView[Self.L.View, Self.R.View, Self.T, Self.apply]

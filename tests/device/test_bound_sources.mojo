@@ -195,6 +195,7 @@ struct OwnedSource(_DeviceBinding):
 
 
 def ownership(ctx: DeviceContext, events: ArcPointer[SIMD[.int64, 2]]) raises:
+    comptime assert not OwnedSource.Direct
     var args = Counted(Int64(-7), events.copy())
     var work = Workspace[.total, .int32].allocate(ctx, 33, min_answer=2, min_scratch=4)
     exercise[OwnedSource, .total](ctx, work, args, 33, -7, 1)
@@ -266,6 +267,7 @@ def captured_tensor(ctx: DeviceContext) raises:
                 Tensor, Int32, Capped, cap,
                 origin_of(values), origin_of(limit),
             ]
+            comptime assert Source.Direct
             var args = Source.operands(ImmPointer(to=values), ImmPointer(to=limit))
             work._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(0), n)
             compact._enqueue_bound[Source, Int32, Rule, qualify](ctx, args, Int32(4), n)
