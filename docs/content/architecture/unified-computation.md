@@ -673,6 +673,257 @@ configurations. These results cover standard operations. The custom
 extension and the repository-wide host suite were outside this targeted
 run. All 114 tooling tests passed, as did the strict documentation check.
 
+## Execution context and placement plan
+
+Start from `a83d051`. Keep the explicit host and queued APIs, native
+origins and typed stages. Each pass gets its own tests and local commit.
+The host package stays independent of MAX. MAX owns storage primitives, launches and fusion.
+
+### 17. Separate planning from execution
+
+Explain eligibility, exclusions, costs, transfer bytes, synchronization
+and storage without allocation, submission or a wait. Have execution
+consume the same planner decision. Verify forced paths and invalid input.
+
+#### Implementation
+
+`fp_gpu.explain` accepts the existing `execute` arguments by borrow. The
+report includes candidate exclusions, optional estimates, transfer bytes,
+input residency and scratch. Execution takes its decision from this same
+function. Slice nodes report their original index requirement without
+forming or transferring a device input. The forced denial, untouched
+output and selected route checks passed on M2 Max at O0 and O3 and
+cross-compiled for T4.
+
+### 18. Manage execution resources
+
+Offer a reusable executor for ordinary host inputs. Manage staging and
+output with MAX buffers. Allocate only for a chosen device route and
+define the ownership, completion and failure contracts. Preserve manual
+resource control and test reuse and recovery.
+
+#### Implementation
+
+`Executor(ctx)` retains a native context and grows MAX buffer pairs on
+demand. Its synchronous dense method owns only the reusable staging.
+The result is an independent list. Failed or pending device work blocks
+reuse until a successful finish. The M2 Max ran zero-staging CPU and
+growing, shrinking and repeated GPU cases at O0 and O3. The explicit
+buffer API remains available.
+
+### 19. Generalize input binding
+
+Bind multiple heterogeneous slots, account for each distinct input once,
+handle shorter domains and support mixed residency. Check repeated slots,
+invalid bounds and actual results on both host and device.
+
+#### Implementation
+
+Use `ex.run(job, Dense(), source(xs), source(ys, mirror))` for a mix of
+ordinary storage and a current MAX buffer on the same stream. The caller
+guarantees identical contents through completion. Slot identity determines
+reuse. Each referenced slot is staged at most once, even across branches.
+An unused argument contributes no transfer or device constraint. The
+heterogeneous case cross-compiled for T4 and passed on M2 Max at O0
+and O3 after the Mac reconnected.
+
+### 20. Place all terminals
+
+Extend the policy to count, compact, reduction, prefix and scan alongside
+dense writes. Reuse the existing consumer, validation and workspace owners.
+Test empty and guarded inputs, order, row semantics and exact capacities.
+
+#### Implementation
+
+The executor accepts `source(xs)` slots for all six terminals. A guarded
+count returns an integer and compact returns only the valid prefix. Its
+download estimate is a capacity bound. An exact count read precedes the
+optional prefix download. Reduction returns a scalar. Prefix and scan
+return a pair of owned lists with row totals or final states first. Pass
+the seed list after the scan request. These managed methods use native
+scalar words. Use explicit codecs for structured states.
+
+The executor validates shapes before submission, and leaves empty
+selection and row jobs on the host. A forced ineligible backend fails.
+The arrays and selection host tests and T4 cross-builds passed. This
+device module requires an accelerator target at compile time and a MAX
+runtime at execution. The ordinary host package remains independent.
+
+### 21. Chain resident computations
+
+Allow completed or queued producers to feed later jobs on one stream.
+Keep owners and intermediate counts on device where possible. Check
+that only the requested result crosses the boundary. Preserve explicit
+completion and never replay a partially submitted job.
+
+#### Implementation
+
+`ex.upload(xs)` queues a snapshot. Bind a native result again with
+`resident(buffer)` and pass it to `ex.submit(job, Dense(), ...)`.
+Count and compact return native workspaces. For example,
+`resident(work.count())` supplies a one-element input for another dense
+job. Only the counted prefix of a compact output is valid. A consumer
+requiring its host length still needs an explicit count read.
+
+`ex.read(buffer)` downloads only that buffer and finishes the stream.
+`ex.finish()` alone performs no download. The executor retains submitted
+outputs and upload storage through completion, including after an
+interrupted enqueue. External owners must stay live and unchanged. The
+queue refuses further submission after an error until finish succeeds.
+The snapshot, dense, compact and device-count chain cross-compiled for T4
+at O0 and O3.
+
+### 22. Extend logical simplification
+
+Use the existing facts and demand semantics for slices, zips, predicates,
+projections, constants and shared work. Test skipped reads, validation,
+partial functions and expensive reuse. Preserve ordered iterator effects.
+
+#### Implementation
+
+Adjacent restrictions now compose across independent maps. Binding
+validates all original intervals, including the longer side of a zip
+with an empty operand. Dense count observes only the validated shape.
+The managed selector uses the existing membership proof to avoid all
+staging for a known count or a proven empty projection. An explicit
+eligible traversal override still takes precedence for guarded jobs.
+
+The host checks cover a single normalized window, a shorter zip,
+no calls on a length-only query and one evaluation per demanded item
+with `prepare[2, True]`. The T4 cross-build includes a zero-transfer
+proof and a count through a partial arithmetic control. No ordered
+iterator or arbitrary callback is examined for equivalence.
+
+### 23. Bridge standard operations to MAX Graph
+
+Connect recognized typed expressions to MAX's standard graph operations.
+Verify shapes, native arithmetic, guard safety and reduction contracts.
+Keep opaque callbacks on the native path. Avoid a second graph interpreter
+and keep the optional graph dependency isolated.
+
+#### Implementation
+
+The optional `experiments/max-graph/bridge.mojo` recognizes one complete
+typed plan and bounded sum, including each thin function's identity.
+It forwards the actual interval, shift and numerator to the existing
+MAX Graph adapter. Other callbacks return no lowering. The graph keeps
+the checked guard, widening and nonempty sum bound. Its dense zeros on
+rejection preserve positions. The separate graph environment ran six
+comparisons with the very same native plan on CPU, plus the existing
+graph suite.
+
+Build `check_bridge.mojo` with `mojo build -I src` in the locked graph
+environment, then execute the binary from the repository root. An
+additional `--gpu` argument selects the accelerator. Direct `mojo run`
+aborted while importing MAX because LLVM registered an option twice.
+A standalone executable avoids that loader conflict. No dependency
+on Python or graph construction enters either library package.
+
+### 24. Calibrate and qualify
+
+Measure operation families at several sizes, widths, residency and reuse
+levels. Keep defaults conservative where evidence is inconclusive.
+Qualify source and precompiled imports on Linux, M2 Max and High-RAM T4.
+Investigate the three known Metal O0 link failures inside library scope.
+Record exact coverage, skips, failures and performance limits.
+
+#### Metal diagnosis and fixes
+
+With the pinned toolchain, the O0 Metal output contained indirect calls
+through error forwarding for both device loops. Inlining that boundary
+removed all eight such sites across the loop kernels and all 16 in
+the batch kernels. On the M2 Max both programs then linked and ran at
+O0. The predicate still borrows its carry and the step still consumes it.
+
+Flat matching needed a second change. Clause sets contain only thin
+function pointers. Passing the set by register and inlining construction,
+lookup and forwarding eliminated all three indirect calls in the O0
+matching kernels. The previously failing O0 binary linked.
+At execution it exposed incorrect payloads
+in both the native union control and the FP path. For example, the
+first success returned zero instead of −7 while its read trace was
+correct. Inlining the common test payload read alone fixed both results
+with the original cases, sentinels and trace assertions. This is a
+workaround at that call site. It gives no guarantee for general dynamic
+function pointers or separately compiled payload readers on Metal.
+
+#### Measurement contract
+
+`experiments/max-graph/managed.mojo` forces scalar, SIMD, GPU with
+upload and GPU with a current mirror. It uses 16-bit and 32-bit signed
+inputs, 257, 8,193 and 65,537 positions, and groups of one and eight
+completed calls. Each combination runs three times after warmup. The
+program verifies every dense value, count and compacted prefix. The
+dense operation emits zero for nonpositive inputs. The selection keeps
+positive values and projects the same quotient. The times include
+owned result construction and completion. A current mirror excludes
+the initial snapshot cost. Every other GPU call pays for its own upload.
+
+Median microseconds per completed call at 65,537 positions, measured
+in groups of eight with O3. The T4 rows use the Colab worker's CPU
+for the two host columns. The Mac measurements were repeated after
+other compilation jobs finished.
+
+| Machine | Input | Request | Scalar | SIMD | GPU with upload | GPU with mirror |
+|---|---|---|---:|---:|---:|---:|
+| M2 Max | Int16 | Dense | 59.38 | 56.62 | 247.38 | 220.12 |
+| M2 Max | Int16 | Count | 21.25 | 5.00 | 301.50 | 255.50 |
+| M2 Max | Int16 | Compact | 76.12 | 100.50 | 531.50 | 525.75 |
+| M2 Max | Int32 | Dense | 51.25 | 56.38 | 242.62 | 227.88 |
+| M2 Max | Int32 | Count | 21.12 | 9.75 | 261.62 | 260.12 |
+| M2 Max | Int32 | Compact | 69.88 | 68.88 | 498.38 | 512.00 |
+| T4 | Int16 | Dense | 235.77 | 244.37 | 58.76 | 43.39 |
+| T4 | Int16 | Count | 47.27 | 9.72 | 57.58 | 33.69 |
+| T4 | Int16 | Compact | 430.92 | 343.55 | 97.98 | 85.58 |
+| T4 | Int32 | Dense | 236.53 | 248.61 | 105.60 | 62.18 |
+| T4 | Int32 | Count | 51.50 | 10.69 | 75.62 | 33.49 |
+| T4 | Int32 | Compact | 467.79 | 382.68 | 136.48 | 92.21 |
+
+The smaller sizes change the decision. At 257 Int32 positions,
+T4 dense execution took 16.77 µs with upload and the worker's scalar
+path took 0.91 µs. At 8,193 the mirror reduced the corresponding
+GPU cost from 37.24 to 20.07 µs against 27.27 µs for scalar. At
+65,537 even one dense call with upload favored the T4, 108.65 µs
+against 258.67 µs. SIMD remained the fastest measured count at that
+size on both workers. Some small host intervals on the Mac fell below
+timer resolution. Three samples per setting cannot establish stable
+crossovers. No device-independent threshold or universal rates were
+installed.
+
+#### Final matrix
+
+Each device run covers the 25 accelerator programs in `tests/device`
+using source and precompiled imports at O0 and O3. Warnings were errors.
+The M2 Max ran the programs directly. The Linux workstation built the
+T4 binaries for `x86-64-v3` and `nvidia:sm_75`. The High-RAM Colab worker
+verified the hashes and ran the binaries with the pinned environment,
+Mojo 1.3.0, MAX 26.8.0 and driver 580.82.07.
+
+| Check | Passed | Total |
+|---|---:|---:|
+| Linux device-runner host controls | 20 | 20 |
+| Linux targeted runtime and example runs | 80 | 80 |
+| Linux array, matching and device rejection checks | 160 | 160 |
+| Linux T4 cross-builds | 100 | 100 |
+| M2 Max host controls | 32 | 32 |
+| M2 Max device executions | 100 | 100 |
+| High-RAM T4 device executions | 100 | 100 |
+| Python tooling | 114 | 114 |
+
+An additional M2 Max check supplied the right input of the original
+guarded job as a current mirror. Changing only the rates switched the
+same plan between scalar and GPU execution. Both counted two and
+returned `[20, 12]` with all four build configurations. The full host
+suite, other accelerator families and custom graph extensions were
+outside this targeted qualification.
+
+The standalone graph bridge matched the native typed plan on all six
+cases on both Linux CPU and T4. The existing MAX Graph checks passed
+on both targets with 12 binary input combinations and eight guarded
+configurations each. These comparisons verify values, output placement
+and the standard operations before optimization. They do not measure
+or prescribe MAX's fusion decisions.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

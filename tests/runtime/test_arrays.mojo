@@ -1,7 +1,7 @@
 """Only public imports are needed for independent positions and guarded queries."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import Expression, indexed, slot, Count, run, prepare
+from fp.arrays import Expression, indexed, slot, stage, Count, Dense, run, prepare
 from fp.callables import Unary
 from observations import Counter, count
 from fp.functions import as_unary, flow
@@ -9,6 +9,10 @@ from fp.functions import as_unary, flow
 
 def twice(var x: Int16) -> Int16:
     return x * 2
+
+
+def plus(var x: Int16, var y: Int16) -> Int16:
+    return x + y
 
 
 def positive(var x: Int16) -> Bool:
@@ -144,3 +148,42 @@ def check_plan() raises:
     except:
         failed = True
     assert_true(failed)
+    var calls = Counter(0)
+    var copies = Counter(0)
+    var through = slot[0]().slice(1, 8, 2).map(Observed(calls, copies)).slice(1, 4, 2)
+    var normalized = through.bind(indexed(Span(xs)))
+    var single = slot[0]().map(Observed(calls, copies)).slice(3, 8, 4).bind(indexed(Span(xs)))
+    comptime assert type_of(normalized) == type_of(single)
+    assert_equal(len(normalized), len(single))
+    assert_equal(run(normalized, Count()), 2)
+    assert_equal(calls[], 0)
+    var scratch = List[Int16](length=2, fill=-1)
+    var reused = prepare[2, True](normalized^, Span(scratch))
+    var output = List[Int16](length=2, fill=-1)
+    for _ in range(2):
+        run(reused, Dense(), output)
+    assert_equal(calls[], 2)
+    assert_equal(output[0], 3)
+    assert_equal(output[1], 7)
+    failed = False
+    try:
+        _ = slot[0]().slice(0, 9).map(flow[Int16]()).slice(0, 0).bind(indexed(Span(xs)))
+    except:
+        failed = True
+    assert_true(failed)
+
+    # The shorter branch bounds demand but cannot hide invalid windows.
+    var left = slot[0]().slice(1, 8, 2).map(Observed(calls, copies)).slice(1, 4, 2)
+    var zipped = left^.zip_with(slot[1](), stage[plus]())
+    var bound = zipped.bind(indexed(Span(xs)), indexed(Span(xs)[:1]))
+    run(bound, Dense(), output)
+    assert_equal(output[0], 3)
+    assert_equal(output[1], 7)
+    assert_equal(calls[], 3)
+    failed = False
+    try:
+        _ = zipped.bind(indexed(Span(xs)[:7]), indexed(Span(xs)[:0]))
+    except:
+        failed = True
+    assert_true(failed)
+    assert_equal(calls[], 3)

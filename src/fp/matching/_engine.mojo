@@ -31,7 +31,7 @@ trait _Signature:
     comptime Third: AnyType
     comptime Out: Value
     comptime Err: Value
-    comptime Fn: ImplicitlyCopyable & Deinitable
+    comptime Fn: TrivialRegisterPassable
 
 
 struct _Absent(ImplicitlyCopyable):
@@ -71,7 +71,10 @@ struct _Sig3[A: AnyType, B: AnyType, C: AnyType, O: Value, E: Value](_Signature)
     comptime Fn = def(Self.A, Self.B, Self.C) raises Self.E thin -> Self.O
 
 
-trait _ClauseSet(Movable, Deinitable):
+# Only thin function pointers are stored. Passing them by value and
+# inlining construction and lookup keeps known targets direct on Metal,
+# including at O0. Subject and payload borrows are unchanged.
+trait _ClauseSet(TrivialRegisterPassable):
     """Clauses in order: their signatures, and the function of clause `j`."""
 
     comptime count: Int
@@ -102,13 +105,16 @@ struct _Cons[S: _Signature, Rest: _ClauseSet](_ClauseSet):
     var head: Self.S.Fn
     var rest: Self.Rest
 
-    def __init__(out self, head: Self.S.Fn, var rest: Self.Rest):
+    @inline(.always)
+    def __init__(out self, head: Self.S.Fn, rest: Self.Rest):
         self.head = head
-        self.rest = rest^
+        self.rest = rest
 
+    @inline(.always)
     def function[j: Int](self) -> Self.Sig[j].Fn:
         return self._function_as[j, Self.Sig[j].Fn]()
 
+    @inline(.always)
     def _function_as[j: Int, Fn: ImplicitlyCopyable & Deinitable](self) -> Fn:
         # Bind the exact function type before refining the conditional signature.
         comptime if j == 0:
@@ -117,16 +123,19 @@ struct _Cons[S: _Signature, Rest: _ClauseSet](_ClauseSet):
             return rebind[Fn](self.rest.function[j - 1]())
 
 
+@inline(.always)
 def _call[C: _ClauseSet, j: Int, E: Value](clauses: C, a: C.Sig[j].First) raises E -> C.Sig[j].Out:
     comptime T = C.Sig[j]
     return _forward[E](rebind[def(T.First) raises T.Err thin -> T.Out](clauses.function[j]()), a)
 
 
+@inline(.always)
 def _call[C: _ClauseSet, j: Int, E: Value](clauses: C, a: C.Sig[j].First, b: C.Sig[j].Second) raises E -> C.Sig[j].Out:
     comptime T = C.Sig[j]
     return _forward[E](rebind[def(T.First, T.Second) raises T.Err thin -> T.Out](clauses.function[j]()), a, b)
 
 
+@inline(.always)
 def _call[C: _ClauseSet, j: Int, E: Value](
     clauses: C, a: C.Sig[j].First, b: C.Sig[j].Second, c: C.Sig[j].Third
 ) raises E -> C.Sig[j].Out:

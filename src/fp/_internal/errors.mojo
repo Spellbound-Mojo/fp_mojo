@@ -56,7 +56,10 @@ def _propagate_error[E: Movable & Deinitable, Actual: Movable & Deinitable](
 
 # Call a plain function and raise its error as `E`. The function's error is
 # inferred as `AnyType` and normalized (see `_NativeError`) before the `try`.
+# Keep static loop and clause targets visible through normalization. A
+# separate helper leaves an indirect function call in O0 Metal kernels.
 
+@inline(.always)
 def _forward[E: Movable & Deinitable, A: AnyType, O: Movable & Deinitable, X: AnyType](
     function: def(A) raises X thin -> O, a: A
 ) raises E -> O:
@@ -69,6 +72,7 @@ def _forward[E: Movable & Deinitable, A: AnyType, O: Movable & Deinitable, X: An
         _propagate_error[E](error^)
 
 
+@inline(.always)
 def _forward[E: Movable & Deinitable, A: AnyType, B: AnyType, O: Movable & Deinitable, X: AnyType](
     function: def(A, B) raises X thin -> O, a: A, b: B
 ) raises E -> O:
@@ -81,6 +85,7 @@ def _forward[E: Movable & Deinitable, A: AnyType, B: AnyType, O: Movable & Deini
         _propagate_error[E](error^)
 
 
+@inline(.always)
 def _forward[E: Movable & Deinitable, A: AnyType, B: AnyType, C: AnyType, O: Movable & Deinitable, X: AnyType](
     function: def(A, B, C) raises X thin -> O, a: A, b: B, c: C
 ) raises E -> O:

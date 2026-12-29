@@ -3,7 +3,7 @@
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Dense, slot, stage
-from fp_gpu import Backend, DenseCosts, execute
+from fp_gpu import Backend, DenseCosts, execute, explain
 from test_expression_host import offset_by
 
 
@@ -18,9 +18,21 @@ def main() raises:
         source.as_span()[i] = Int16(i)
     var job = slot[0]().map(stage[offset_by](Int32(7)))
     var rates = DenseCosts(8, 4, 1, 0.1, 0.1, 20, 10)
+    result.as_span()[0] = -91
+    var denied = explain(ctx, job, Dense(), source, result, x, y, force=Optional(Backend.device))
+    assert_true(denied.device == .transfer and denied.decision.backend == .unavailable)
+    assert_true(not denied.waits() and not denied.device_cost)
+    var info = explain(ctx, job, Dense(), source, result, x, y,
+        allow_transfer=True, allow_wait=True, costs=Optional(rates.copy()))
+    assert_true(info.waits() and info.device == .eligible)
+    assert_equal(info.upload_bytes, 2*n)
+    assert_equal(info.download_bytes, 4*n)
+    assert_equal(info.scratch_bytes, 0)
+    assert_equal(info.simd_cost.value(), Float64(n)*4)
+    assert_equal(result.as_span()[0], Int32(-91))
     var selected = execute(ctx, job, Dense(), source, result, x, y,
         allow_transfer=True, allow_wait=True, costs=Optional(rates.copy()))
-    assert_true(selected.backend == .device)
+    assert_true(info.decision.backend == selected.backend and selected.backend == .device)
     for i in range(n):
         assert_equal(result.as_span()[i], Int32(i + 7))
     assert_true(selected.reason == .estimates)

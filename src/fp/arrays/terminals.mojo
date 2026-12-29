@@ -17,6 +17,8 @@ from fp.iteration._selection import _SelectionRule
 from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width
 from ._expression import Expression
+from fp.iteration._cpu_selection import _CPU
+from fp.iteration._queries import _Query
 from .indexed import Indexed, Selection, indexed
 
 
@@ -84,14 +86,24 @@ def run[V: _IndexedView, P: ParallelMonoid](
     job: Expression[Indexed[V]], request: Reduction[P],
 ) raises -> P.Algebra.Value where V.Element == P.Algebra.Value:
     """Combine a nonempty expression without rearranging operands."""
-    _check_parallel[P]()
-    if not len(job):
+    return _reduce(job, request)
+
+
+def _require_reduction(n: Int) raises:
+    if not n:
         raise Error("reduction requires a nonempty expression")
+
+
+def _reduce[V: _IndexedView, P: ParallelMonoid](
+    job: Expression[Indexed[V]], request: Reduction[P], backend: _Backend = .unavailable,
+) raises -> P.Algebra.Value where V.Element == P.Algebra.Value:
+    _check_parallel[P]()
+    _require_reduction(len(job))
     try:
         comptime if _NativeScalar[V.Element]:
             comptime dtype = _ScalarDType[V.Element]
             comptime width = _pack_width[V, dtype]()
-            if _use_packs[dtype, width](job._binding._view):
+            if backend == .simd or (backend == .unavailable and _use_packs[dtype, width](job._binding._view)):
                 return _indexed_combine[P.Algebra, V, width](job._binding._view)
         return _indexed_combine[P.Algebra](job._binding._view)
     except error:
@@ -197,3 +209,17 @@ def prepare[
         return rebind_var[Ready](Expression(indexed(storage[:plan.length])))
     else:
         return rebind_var[Ready](job^)
+
+
+def _selection[V: _IndexedView, R: _SelectionRule, //, route: _Backend, compact: Bool](
+    job: Selection[V, R], mut output: List[Scalar[R.Output]],
+) raises -> Int:
+    comptime Query = _Query[_CPU[V, R, route]]
+    comptime if compact:
+        return Query._compact(job._positions, output)
+    else:
+        return Query._count(job._positions)
+
+
+def _selection_width[V: _IndexedView, R: _SelectionRule, compact: Bool]() -> SIMDLength:
+    return _CPU[V, R].Compact if compact else _CPU[V, R].Membership

@@ -285,6 +285,58 @@ expression and needs no slots. The tensor counterpart is
 
 ## Automatic dense execution
 
+For a portable scalar job, use `var executor = Executor(ctx)` from
+`fp_gpu`. Inspect `executor.explain(job, Dense(), xs)` and call
+`executor.run(job, Dense(), xs)` with a native scalar list. The returned
+list belongs to the caller. A synchronous run authorizes staging and a
+wait only if placement selects the device. The executor retains the
+context and reuses MAX buffers across runs. Set `executor.costs` or
+`executor.force` to tune placement. After a submission error keep it
+alive and call `executor.finish()` successfully before reuse.
+
+### Multiple slots and terminal results
+
+Import `source` from `fp_gpu`. For the guarded two-input plan above,
+`executor.run(job, Compact(), source(xs), source(ys))` returns a new
+list in input order. The same arguments work with `executor.explain`.
+Use `source(ys, mirror)` to supply a current device copy on this stream.
+Keep both copies identical and stable. A repeated slot shares its upload.
+Two distinct slots remain independent even when supplied the same list.
+
+| Managed request | Result |
+|---|---|
+| `Dense()` | A list with one entry per position |
+| `Count()` | The length or the number of matches, without projection |
+| `Compact()` | A list containing just the matching projections |
+| `Reduction[P]()` | One scalar |
+| `Prefix[P](rows)` | A pair of lists containing row totals and prefixes |
+| `Scan[C, X, Y, step](rows)` | A pair of lists containing final carries and emissions |
+
+For scan, pass the seed list between the request and the first slot.
+Use explicit codecs and `enqueue` for structured device words.
+Row terminals traverse each host row in order. For a compact result,
+`download_bytes` includes the count and the maximum possible prefix.
+The executor reads the count before transferring the valid prefix.
+If a proof supplies the answer, `known_count` reports it. A dense count
+requires only valid shapes.
+
+### Continue on the device
+
+Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,
+then `var y = executor.submit(job, Dense(), resident(x))`. Pass
+`resident(y)` to another job on this stream. A submitted `Count()` or
+`Compact()` returns a workspace. If you name it `work`,
+`resident(work.count())` can feed a one-element job directly. Only the counted prefix of `work.output()`
+is valid after compaction.
+
+`executor.read(y)` requests the complete buffer as an owned list and
+waits. Use `executor.finish()` for completion alone. Queued submissions
+keep results on device and never fall back to a CPU after an error.
+External buffer owners must stay live and unchanged until completion.
+See `tests/device/test_chain.mojo` for a complete example.
+
+### Caller-owned transfer buffers
+
 For a portable one-input plan and a synchronous host result, import
 `execute`, `Backend` and `DenseCosts` from `fp_gpu`. Use
 `execute(ctx, job, Dense(), source, output, staged, destination, allow_transfer=True, allow_wait=True, costs=Optional(rates))`.
@@ -292,6 +344,13 @@ The first two buffers are MAX host buffers. The last two are matching
 device buffers. Keep all four disjoint and live. The source must be ready
 for host reads. Use exactly one output slot per result. The job must
 specialize for both bindings.
+
+Use `explain` with the same arguments to inspect a request before any
+submission. Its `Report` gives the first exclusion for each route, the
+decision, logical length, estimated scalar, SIMD and device costs, and
+the byte counts for the device candidate. Missing rates give absent
+estimates. A denied override reports `.unavailable`. Execution raises
+before touching the output in that case.
 
 The returned decision has `backend` and `reason` fields. A capability
 constraint, an explicit override, a cost comparison or residence can

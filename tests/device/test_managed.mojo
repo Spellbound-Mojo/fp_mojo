@@ -1,0 +1,73 @@
+"""Exercise placement and guarded projection through owned host results."""
+
+from std.testing import assert_equal, assert_true
+from max.gpu.host import DeviceContext
+from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, Scan
+from fp_gpu import Backend, Executor, source
+from test_expression_host import divide_into
+from test_public_algebra import Bounded
+
+
+def step(var a: Int32, var b: Int32) -> Tuple[Int32, Int16]:
+    return (a*2 + b, Int16(a))
+
+
+def main() raises:
+    var ctx = DeviceContext()
+    var ex = Executor(ctx)
+    var xs: List[Int16] = [0, 2, 0, 3, 4]
+    var job = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
+    var empty = List[Int16]()
+    assert_equal(ex.run(job, Count(), source(empty)), 0)
+    assert_equal(len(ex.run(job, Compact(), source(empty))), 0)
+    for backend in [Backend.scalar, Backend.device]:
+        ex.force = backend
+        assert_equal(ex.explain(job, Count(), source(xs)).download_bytes, 8)
+        assert_equal(ex.run(job, Count(), source(xs)), 3)
+        var values = ex.run(job, Compact(), source(xs))
+        assert_equal(len(values), 3)
+        assert_equal(values[0], 30)
+        assert_equal(values[1], 20)
+        assert_equal(values[2], 15)
+
+        var ys: List[Int32] = [1, 2, 3, 4, 5, 6]
+        var plain = slot[0]()
+        var reduction = Reduction[Bounded]()
+        assert_true(ex.explain(plain, reduction, source(ys)).scratch_bytes > 0)
+        assert_equal(ex.run(plain, reduction, source(ys)), 21)
+        var prefix = Prefix[Bounded, True, True](2)
+        var (totals, ranks) = ex.run(plain, prefix, source(ys))
+        assert_equal(totals[1], 15)
+        assert_equal(ranks[0], 5)
+        assert_equal(ranks[5], 0)
+        var scan = Scan[Int32, Int32, Int16, step](2)
+        var starts: List[Int32] = [1, 2]
+        var (finals, output) = ex.run(plain, scan, starts, source(ys))
+        assert_equal(finals[0], 19)
+        assert_equal(finals[1], 48)
+        assert_equal(output[4], 8)
+        var failed = False
+        try:
+            _ = ex.explain(plain, Prefix[Bounded](4), source(ys))
+        except:
+            failed = True
+        assert_true(failed)
+
+    var many = List[Int16](length=1025, fill=2)
+    ex.force = Backend.simd
+    assert_equal(ex.run(job, Count(), source(many)), len(many))
+    assert_equal(ex.run(job, Compact(), source(many))[1024], 30)
+    ex.force = Backend.scalar
+    var none = List[Int32]()
+    var (zeros, no_ranks) = ex.run(slot[0](), Prefix[Bounded](2), source(none))
+    assert_equal(zeros[0], 0)
+    assert_equal(len(no_ranks), 0)
+
+    ex.force = None
+    var never = slot[0]().select(Above[.int16](Int16.max), stage[divide_into](Int32(60)))
+    var plan = ex.explain(never, Compact(), source(many))
+    assert_equal(plan.known_count.value(), 0)
+    assert_equal(plan.upload_bytes + plan.download_bytes + plan.scratch_bytes, 0)
+    assert_equal(len(ex.run(never, Compact(), source(many))), 0)
+    var shape = slot[0]().slice(0, 5).map(stage[divide_into](Int32(1))).slice(1, 4, 2)
+    assert_equal(ex.run(shape, Count(), source(xs)), 2)

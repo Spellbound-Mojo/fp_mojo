@@ -10,6 +10,11 @@ from ._expression import ArrayBinding, Expression
 trait _Node(Movable, Deinitable):
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
     comptime Root: _Node
+    comptime Uses[i: Int]: Bool
+
+    def _index_limit(self) -> Int:
+        """Largest original slice operand, including discarded strides."""
+        ...
 
     def _window[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs],
@@ -24,8 +29,12 @@ trait _Node(Movable, Deinitable):
 
 @fieldwise_init
 struct _Input[index: Int](_Node):
+    comptime Uses[i: Int] = i == Self.index
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
+
+    def _index_limit(self) -> Int:
+        return 0
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         return Expression(args[Self.index].copy())
@@ -33,12 +42,16 @@ struct _Input[index: Int](_Node):
 
 @fieldwise_init
 struct _Slice[N: _Node](_Node):
+    comptime Uses[i: Int] = Self.N.Uses[i]
     comptime Root = Self.N.Root
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.Root.Bound[*Bs].Sliced
     var parent: Self.N
     var start: Int
     var stop: Int
     var step: Int
+
+    def _index_limit(self) -> Int:
+        return max(self.parent._index_limit(), max(self.stop, self.step))
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         var (root, domain) = self._window[*Bs](args)
@@ -59,30 +72,47 @@ struct _Slice[N: _Node](_Node):
 
 @fieldwise_init
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
-    comptime Root = Self
+    comptime Uses[i: Int] = Self.N.Uses[i]
+    comptime Root = _Map[Self.N.Root, Self.F]
     comptime Skip = Self.F == Identity[Self.F.Arg]
-    comptime Bound[*Bs: ArrayBinding & Copyable] = (
-        Self.N.Bound[*Bs] if Self.Skip else Self.N.Bound[*Bs].Mapped[Self.F]
-    )
+    comptime Applied[B: ArrayBinding] = B if Self.Skip else B.Mapped[Self.F]
+    comptime Bound[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Bound[*Bs]]
     var parent: Self.N
     var stage: Self.F
 
-    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
-        var operand = self.parent._bind[*Bs](args)
+    def _index_limit(self) -> Int:
+        return self.parent._index_limit()
+
+    def _apply[B: ArrayBinding](self, var operand: Expression[B]) -> Expression[Self.Applied[B]]:
         comptime if Self.Skip:
-            comptime assert Self.N.Bound[*Bs].Element == Self.F.Arg, "identity input type mismatch"
-            return rebind_var[Expression[Self.Bound[*Bs]]](operand^)
+            comptime assert B.Element == Self.F.Arg, "identity input type mismatch"
+            return rebind_var[Expression[Self.Applied[B]]](operand^)
         else:
-            return rebind_var[Expression[Self.Bound[*Bs]]](operand^.map(self.stage.copy()))
+            return rebind_var[Expression[Self.Applied[B]]](operand^.map(self.stage.copy()))
+
+    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
+        return self._apply(self.parent._bind[*Bs](args))
+
+    def _window[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs],
+    ) raises -> Tuple[Expression[Self.Root.Bound[*Bs]], _Stride]:
+        # An independent map preserves positions. Compose restrictions
+        # across it without evaluating any of the intervening elements.
+        var (root, domain) = self.parent._window[*Bs](args)
+        return (self._apply(root^), domain^)
 
 
 @fieldwise_init
 struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
+    comptime Uses[i: Int] = Self.N.Uses[i] or Self.R.Uses[i]
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.N.Bound[*Bs].Zipped[Self.R.Bound[*Bs], Self.F]
     var left: Self.N
     var right: Self.R
     var stage: Self.F
+
+    def _index_limit(self) -> Int:
+        return max(self.left._index_limit(), self.right._index_limit())
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         return self.left._bind[*Bs](args).zip_with(self.right._bind[*Bs](args), self.stage.copy())

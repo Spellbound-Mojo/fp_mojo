@@ -110,3 +110,36 @@ def guarded_differences(left, right, offset, numerator, *, start, stop, step=1):
     differences = ops.cast(xs, DType.int32) + bias - ops.cast(ys, DType.int32)
     quotients = guarded(differences, numerator)
     return quotients, ops.sum(quotients)
+
+
+def compile_difference(length, other, offset, numerator, start, stop, step, *, cpu):
+    """Compile the recognized scalar-capture plan from bridge.mojo."""
+    import numpy as np
+    from max.driver import Accelerator, Buffer, CPU
+    from max.engine import InferenceSession
+    from max.graph import DeviceRef, Graph
+
+    device = CPU() if cpu else Accelerator()
+    target = DeviceRef.from_device(device)
+    inputs = [TensorType(DType.int16, [n], device=target) for n in (length, other)]
+    with Graph("fp_typed_difference", input_types=inputs) as graph:
+        x, y = (v.tensor for v in graph.inputs)
+        bias = ops.constant(np.array([offset], dtype=np.int16), DType.int16, target)
+        graph.output(*guarded_differences(
+            x, y, bias, numerator, start=start, stop=stop, step=step
+        ))
+    ir = str(graph)
+    assert "custom" not in ir and "transfer" not in ir
+    assert ir.index("rmo.select") < ir.index("rmo.div")
+    session = InferenceSession(devices=[device])
+    model = session.load(graph)
+
+    def execute(xs, ys):
+        if len(xs) != length or len(ys) != other:
+            raise ValueError("input lengths differ from the bound slots")
+        arrays = [Buffer.from_numpy(np.array(x, dtype=np.int16)).to(device) for x in (xs, ys)]
+        values, total = model.execute(*arrays)
+        assert values.device == total.device == device
+        return values.to(CPU()).to_numpy().tolist(), total.to(CPU()).to_numpy().item()
+
+    return execute

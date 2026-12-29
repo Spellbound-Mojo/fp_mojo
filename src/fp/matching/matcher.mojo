@@ -24,25 +24,28 @@ from fp._internal.errors import _NativeError, _CommonError
 # Each arity has its own name: nested calls to an overloaded function are
 # resolved by backtracking, which takes time exponential in the clause count.
 
+@inline(.always)
 def _push1[A: AnyType, O: Value, E: AnyType, Rest: _ClauseSet](
-    clause: def(A) raises E thin -> O, var rest: Rest
+    clause: def(A) raises E thin -> O, rest: Rest
 ) -> _Cons[_Sig1[A, O, _NativeError[E]], Rest]:
     comptime S = _Sig1[A, O, _NativeError[E]]
-    return _Cons[S, Rest](rebind[S.Fn](clause), rest^)
+    return _Cons[S, Rest](rebind[S.Fn](clause), rest)
 
 
+@inline(.always)
 def _push2[A: AnyType, B: AnyType, O: Value, E: AnyType, Rest: _ClauseSet](
-    clause: def(A, B) raises E thin -> O, var rest: Rest
+    clause: def(A, B) raises E thin -> O, rest: Rest
 ) -> _Cons[_Sig2[A, B, O, _NativeError[E]], Rest]:
     comptime S = _Sig2[A, B, O, _NativeError[E]]
-    return _Cons[S, Rest](rebind[S.Fn](clause), rest^)
+    return _Cons[S, Rest](rebind[S.Fn](clause), rest)
 
 
+@inline(.always)
 def _push3[A: AnyType, B: AnyType, C: AnyType, O: Value, E: AnyType, Rest: _ClauseSet](
-    clause: def(A, B, C) raises E thin -> O, var rest: Rest
+    clause: def(A, B, C) raises E thin -> O, rest: Rest
 ) -> _Cons[_Sig3[A, B, C, O, _NativeError[E]], Rest]:
     comptime S = _Sig3[A, B, C, O, _NativeError[E]]
-    return _Cons[S, Rest](rebind[S.Fn](clause), rest^)
+    return _Cons[S, Rest](rebind[S.Fn](clause), rest)
 
 
 # Each entry checks the clauses first and compiles the run only when they are

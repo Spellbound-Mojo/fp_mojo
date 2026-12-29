@@ -40,6 +40,9 @@ comptime Input = type_of(row_major[3 * count]())
 comptime Output = type_of(row_major[2 * count]())
 
 
+# Keep the payload access at the use site. In a separate function O0
+# Metal returned zeros for both the native and FP payloads on M2 Max.
+@inline(.always)
 def read(
     src: ImmTileTensor[.int32, Input, _], i: Int, field: Int, mut trace: Int64,
 ) -> Int32:

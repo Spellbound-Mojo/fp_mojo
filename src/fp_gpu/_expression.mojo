@@ -1,8 +1,8 @@
 """Build a typed indexed view from launch operands without reading any positions."""
 
-from layout import ImmTileTensor, MutTileTensor, TensorLayout
+from layout import TileTensor, row_major, ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
-from max.gpu.host import DeviceContext
+from max.gpu.host import DeviceContext, DeviceBuffer
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.native_collections import _TrivialArrayElement
@@ -23,6 +23,10 @@ comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
                 F: Unary, build: def(A) thin -> F] = _MapOperands[
     B, A, F, F.Out, build, _apply_independent[B.View.Element, F]
 ]
+
+
+def _fits_axis(limit: Int) -> Bool:
+    return limit <= Int(Int32.max)
 
 
 struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
@@ -55,7 +59,7 @@ struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
     @staticmethod
     def _domain(length: Int, start: Int, stop: Int, step: Int) raises -> _Stride:
         var domain = _window(length, start, stop, step)
-        if stop > Int(Int32.max) or step > Int(Int32.max):
+        if not _fits_axis(max(stop, step)):
             raise Error("device slice exceeds native index range")
         return domain^
 
@@ -238,3 +242,13 @@ struct TensorSelection[B: _DeviceBinding, P: Unary & Copyable, F: Unary & Copyab
         self._source.enqueue_compact[
             _Operands[Self.P, Self.F], Self.P, Self.F, _stages[Self.P, Self.F]
         ](ctx, self._stages, work)
+
+
+def resident[dtype: DType](
+    buffer: DeviceBuffer[dtype],
+) -> type_of(tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())):
+    """Borrow a complete MAX buffer as a rank-one immutable input.
+
+    Keep its owner unchanged and live on the submitting stream until finish.
+    """
+    return tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())

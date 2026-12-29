@@ -2,6 +2,7 @@
 
 from std.builtin.rebind import rebind_var
 from std.sys import simd_width_of
+from ._placement import _Backend
 from ._pack_policy import _use_packs
 from ._exact_addition import _ExactAddition
 from ._masked import _Batches
@@ -14,7 +15,7 @@ from ._sources import _IndexedView
 from ._selection_views import _Selection
 
 
-struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
+struct _CPU[V: _IndexedView, R: _SelectionRule, route: _Backend = .unavailable](_SelectionStrategy):
     """Choose separately for each consumer of the same borrowed positions."""
     comptime Source = Self.V
     comptime Rule = Self.R
@@ -46,7 +47,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     def reduce[rank: Bool](positions: Self.Positions) -> Int64:
         comptime width = Self.Membership if rank else Self.Project
         comptime result = Self.R.Input if rank else _ExactAddition[Self.R.Output].Accumulator
-        if _use_packs[Self.R.Input, width, result](positions.source):
+        if Self.route == .simd or (Self.route == .unavailable and _use_packs[Self.R.Input, width, result](positions.source)):
             return _Batches[width, Self.V, Self.R].reduce[rank](positions)
         return Self.One.reduce[rank](positions)
 
@@ -59,7 +60,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     @staticmethod
     @inline(.always)
     def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
-        if _use_packs[Self.R.Input, Self.Compact, Self.R.Output](positions.source):
+        if Self.route == .simd or (Self.route == .unavailable and _use_packs[Self.R.Input, Self.Compact, Self.R.Output](positions.source)):
             return _Batches[Self.Compact, Self.V, Self.R].compact(positions, output)
         return Self.One.compact(positions, output)
 
