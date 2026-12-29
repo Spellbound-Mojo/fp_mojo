@@ -2,6 +2,8 @@
 
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.builtin.rebind import downcast, rebind_var
+from max.gpu.memory import AddressSpace
+from std.sys.info import is_apple_gpu
 from std.memory import ImmPointer, MutOpaquePointer
 from max.gpu.host import DeviceBuffer, DeviceContext
 from layout import ImmTileTensor, TensorLayout
@@ -10,7 +12,7 @@ from layout.tensor_engine import DefaultEngine, TensorEngine
 from std.utils.coord import CoordLike
 from layout.coord import DynamicCoord
 from nn.slice import slice_dim_as_view
-from fp.iteration._properties import _ScalarDType
+from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _apply_independent
 from fp.callables.protocols import Unary
@@ -19,13 +21,6 @@ from fp.callables.protocols import Unary
 comptime _DeviceValue[T: AnyType] = (
     downcast[T, DevicePassable].device_type
     if conforms_to(T, DevicePassable) else T
-)
-
-
-# An arbitrary DevicePassable may encode a different value even when its
-# device_type equals Self. Only native scalar operands bypass that encoding.
-comptime _NativeScalar[T: AnyType] = (
-    T == Scalar[_ScalarDType[T]] if conforms_to(T, CoordLike) else False
 )
 
 
@@ -121,13 +116,21 @@ comptime _ValueCapture[B: _DeviceBinding] = B.Direct and conforms_to(
 )
 
 
+# Native two-lane SIMD captures carry the same bits on both sides of
+# MAX's launch boundary. Do not infer this from a custom device_type.
+comptime _NativeCapture[T: AnyType] = (
+    (_NativeScalar[T] or T == SIMD[_ScalarDType[T], 2]) if conforms_to(T, CoordLike) else False
+)
+
+
 struct _MapOperands[
     B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
     S: Movable & Deinitable, T: Movable & Deinitable,
     capture: def(A) thin -> S, apply: def(S, var B.View.Element) thin -> T,
 ](_DeviceBinding):
     """Retain descriptors by value when a lazy expression outlives its builder."""
-    comptime Direct = Self.B.Direct and _NativeScalar[Self.A]
+    # A custom encoder can change the value even with device_type == Self.
+    comptime Direct = Self.B.Direct and _NativeCapture[Self.A]
     comptime Args = _LaunchPair[Self.B.Args, Self.A]
     comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.A]
     comptime View = _Pointwise[Self.B.View, Self.T, Self.S, Self.apply]
@@ -206,7 +209,10 @@ def _require_extent(n: Int, capacity: Int) raises:
         raise Error("device selection exceeds input or workspace capacity")
 
 
-@fieldwise_init
+# Metal requires the storage space to survive nesting in a read or write view.
+comptime _BoundSpace[space: AddressSpace] = AddressSpace.global if is_apple_gpu() else space
+
+
 struct _TensorView[
     dtype: DType, L: TensorLayout, origin: ImmOrigin,
     E: TensorEngine = DefaultEngine[element_width=1],
@@ -214,8 +220,17 @@ struct _TensorView[
     """A borrowed device tensor read through the existing independent contract."""
     comptime Element = Scalar[Self.dtype]
     comptime Tensor = ImmTileTensor[Self.dtype, Self.L, Self.origin, Engine=Self.E]
-    var tensor: Self.Tensor
+    # An input bound at launch resides in device memory. Metal cannot
+    # recover that address space after a generic descriptor is stored in
+    # a nested view. Preserve the native layout, engine and borrow.
+    comptime Space = _BoundSpace[Self.Tensor.address_space]
+    var tensor: Self.Tensor.AddressSpaceCastType[Self.Space]
     var count: Int
+
+    @inline(.always)
+    def __init__(out self, var tensor: Self.Tensor, count: Int):
+        self.tensor = tensor.address_space_cast[Self.Space]()
+        self.count = count
 
     def __len__(self) -> Int:
         return self.count

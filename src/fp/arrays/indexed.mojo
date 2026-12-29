@@ -1,12 +1,14 @@
 """Build typed indexed expressions and adapt them to the shared host executor."""
 
+from std.builtin.rebind import downcast, rebind_var
+from ._expression import ArrayBinding, _MapStage, _ZipStage, _SelectionStages
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled, tupled
-from fp.iteration._cpu_selection import _CPU, _cpu
+from fp.iteration._cpu_selection import _CPU
 from fp.iteration._queries import _Query
 from fp.iteration._selection import _Guarded, _SelectionRule, _guarded
-from fp.iteration._selection_views import _select
+from fp.iteration._selection_views import _Selection, _select
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._views import (
     _Reindexed, _Stride, _UnaryMap, _ZipView, _map_independent, _pair_fields, _slice,
@@ -21,7 +23,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         V: The inferred expression type.
         R: The inferred predicate and projection rule.
     """
-    var _query: _Query[_CPU[Self.V, Self.R]]
+    var _positions: _Selection[Self.V, Self.R]
 
     def count(self) -> Int:
         """Count matches without invoking the projection.
@@ -29,7 +31,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         Returns:
             The number of positions where the predicate holds.
         """
-        return self._query.count()
+        return _Query[_CPU[Self.V, Self.R]]._count(self._positions)
 
     def compact(self, mut output: List[Scalar[Self.R.Output]]) raises -> Int:
         """Write matching projections in input order and preserve the suffix.
@@ -43,7 +45,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         Raises:
             Error: The list is too short. Validation precedes all writes.
         """
-        return self._query.compact(output)
+        return _Query[_CPU[Self.V, Self.R]]._compact(self._positions, output)
 
 
 comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
@@ -52,7 +54,7 @@ comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
 
 
 @fieldwise_init
-struct Indexed[V: _IndexedView](Movable, Sized):
+struct Indexed[V: _IndexedView](ArrayBinding):
     """An expression with stable length and independent reads.
 
     Transformations consume the expression and retain its borrows. Callbacks
@@ -63,6 +65,14 @@ struct Indexed[V: _IndexedView](Movable, Sized):
     Parameters:
         V: The inferred representation of the expression.
     """
+    comptime _Source = Self.V
+    comptime Element = Self.V.Element
+    comptime Sliced = Indexed[_Reindexed[Self.V, _Stride]]
+    comptime Mapped[F: Unary] = Indexed[_UnaryMap[Self.V, F]]
+    comptime Zipped[R: ArrayBinding, F: Binary] = Indexed[_UnaryMap[
+        _Pairs[Self.V, downcast[R._Source, _IndexedView]], Tupled[F]
+    ]]
+    comptime Selected[P: Unary & Copyable, F: Unary & Copyable] = Selection[Self.V, _Guarded[P, F]]
     var _view: Self.V
 
     def __len__(self) -> Int:
@@ -162,7 +172,26 @@ struct Indexed[V: _IndexedView](Movable, Sized):
         comptime R = _Guarded[P, F]
         comptime assert Self.V.Element == Scalar[R.Input]
         var positions = _select(self._view^, _guarded(predicate^, projection^))
-        return Selection[Self.V, R](_cpu(positions^))
+        return Selection[Self.V, R](positions^)
+
+    def _map[F: Unary](deinit self, var stage: F) -> Self.Mapped[F]:
+        comptime assert _MapStage[Self, F], "map requires a matching non-raising stage"
+        return self^.map(stage^)
+
+    def _zip_with[R: ArrayBinding, F: Binary](
+        deinit self, var other: R, var stage: F,
+    ) -> Self.Zipped[R, F]:
+        comptime assert _ZipStage[Self, R, F], "zip_with requires a matching non-raising stage"
+        # The generic right operand retains the exact view and its origin.
+        comptime W = downcast[R._Source, _IndexedView]
+        comptime assert R == Indexed[W] and W.Element == F.Second
+        return self^.zip_with(rebind_var[Indexed[W]](other^), stage^)
+
+    def _select[P: Unary & Copyable, F: Unary & Copyable](
+        deinit self, var predicate: P, var projection: F,
+    ) -> Self.Selected[P, F]:
+        comptime assert _SelectionStages[Self, P, F], "select requires matching non-raising stages"
+        return self^.select(predicate^, projection^)
 
 
 def indexed[T: Copyable & Deinitable, o: ImmOrigin](

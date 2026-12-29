@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
-from _fp_gpu._binding import _BoundUnary, _TensorBinding
+from _fp_gpu._binding import _BoundUnary, _TensorBinding, _ValueCapture
 from _fp_gpu._materialize import _enqueue_into
 from guarded import Chain, chain
 from cases import expected, sample
@@ -34,6 +34,7 @@ def check[dtype: DType](ctx: DeviceContext) raises:
                 Source, type_of(operands), Chain[dtype, .int64], chain[dtype, .int64],
                 origin_of(src), origin_of(operands),
             ]
+            comptime assert _ValueCapture[Mapped]
             var args = Mapped.operands(ImmPointer(to=src), ImmPointer(to=operands))
             wide.enqueue_fill(Int64(-99))
             _enqueue_into[Mapped](ctx, args, TileTensor(wide, row_major(capacity)), n)

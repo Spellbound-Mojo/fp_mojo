@@ -9,7 +9,7 @@ from fp.callables.protocols import Unary
 from fp.iteration._selection import _guarded, _Guarded
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
-from _fp_gpu.selection import Workspace
+from _fp_gpu.selection import Workspace, Operation
 
 
 @fieldwise_init
@@ -36,8 +36,11 @@ struct CompactWorkspace[dtype: DType, result: DType = dtype](Movable):
     def _enqueue[
         B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
         P: Unary & Copyable, F: Unary & Copyable, build: def(A) thin -> Tuple[P, F],
+        request: Operation = .compact, allow_empty: Bool = False,
     ](mut self, ctx: DeviceContext, source: B.Args, args: A, length: Int) raises:
-        self._storage._enqueue_bound[B, A, _Guarded[P, F], _rule[A, P, F, build]](
+        self._storage._enqueue_bound[
+            B, A, _Guarded[P, F], _rule[A, P, F, build], request, allow_empty,
+        ](
             ctx, source, args, length,
         )
 

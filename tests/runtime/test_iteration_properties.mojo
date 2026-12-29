@@ -189,7 +189,7 @@ def equivalent_counts() raises:
                 var expected = copies if key == 50 else 0
                 assert_equal(_count_equal(measured, key), expected)
                 var direct = reads[]
-                if bounded and expected == 0:
+                if bounded and (expected == 0 or unique):
                     assert_equal(direct, 0)
                 elif ordered:
                     assert_true(0 < direct <= 23)
@@ -552,7 +552,32 @@ def projected() raises:
     assert_equal(_count_equal(mutable, Int.max), 1)
 
 
+def dense_domain() raises:
+    # The interval is complete even when no ordering fact is present.
+    for lo in [Int.min, -2, Int.max - 4]:
+        var hi = lo + 4
+        for negated in [False, True]:
+            var test = _IntTest(lo + 1, hi - 1, negated)
+            var facts = _IntFacts(.unknown, True, lo, hi)
+            var plan = _Membership(5, facts^, Optional(test^))
+            assert_equal(plan.count().value(), 2 if negated else 3)
+            # Losing either coverage or uniqueness invalidates the proof.
+            plan.length = 4
+            assert_true(not plan.count())
+            plan.length = 5
+            plan.facts.unique = False
+            assert_true(not plan.count())
+    var reads = ArcPointer(0)
+    var source = Measured(_Stride(0, 33, 1), reads.copy(), False, True, True)
+    assert_equal(_count_equal(source, 18), 1)
+    assert_equal(reads[], 0)
+    source.keep_unique = False
+    assert_equal(_count_equal(source, 18), 1)
+    assert_equal(reads[], 33)
+
+
 def main() raises:
+    dense_domain()
     equivalent_counts()
     comparisons()
     tighter_bounds()

@@ -3,35 +3,8 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.callables import Unary
 from fp_gpu import CompactWorkspace, enqueue_compact, enqueue_into
-
-
-@fieldwise_init
-struct Above(Unary, Copyable):
-    comptime Arg = Int16
-    comptime Out = Bool
-    var cutoff: Int16
-
-    def call(self, var arg: Int16) -> Bool:
-        return arg > self.cutoff
-
-
-@fieldwise_init
-struct Transform[divide: Bool](Unary, Copyable):
-    comptime Arg = Int16
-    comptime Out = Int32
-    var value: Int32
-
-    def call(self, var arg: Int16) -> Int32:
-        comptime if Self.divide:
-            return self.value // Int32(arg)
-        else:
-            return self.value + Int32(arg)
-
-
-def shift(x: Int32) -> Transform[False]:
-    return Transform[False](x)
+from test_expression_host import Above, Transform, shift
 
 
 def guarded(x: Int32) -> Tuple[Above, Transform[True]]:

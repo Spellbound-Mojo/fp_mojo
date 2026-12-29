@@ -162,13 +162,17 @@ operands. Guarded projections accept dynamic lengths. Ordered scans require
 static rectangular dimensions and matching seed columns. Private output
 overrides exist only to exercise the native rejection boundary.
 
-A composed Graph feeds projection into reverse scan and verifies every
+The original composed Graph fed projection into reverse scan and verified every
 output for three input sets. The full pinned MAX environment passed this
 client, eight guarded configurations, 12 scan configurations, three built-in
 scan controls and four native rejection checks. All 12 native source/package
 O0/O3 checks passed on the T4. These are functional checks and cost probes,
 without a release performance claim.
 
+
+The [standard Graph lowering](unified-computation.md#4-lower-supported-work-to-max)
+now exposes that particular projection as native MAX operations. The
+registered callback remains available for comparison.
 
 ### 7. Submission ownership
 

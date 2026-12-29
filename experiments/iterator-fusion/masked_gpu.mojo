@@ -59,20 +59,20 @@ def run[
     comptime Work = Workspace[op, DType.int32]
     # The root of a sum writes only the answer. Check its unused scratch
     # slot in addition to the guard region after that slot.
-    comptime guard_rows = Guard + Int(op == .total)
+    comptime guard_rows = Guard + Int(not Work.Plan.HasVector)
     comptime slots = Work.Schedule(Limit).rows + guard_rows
     var plan = Work.schedule(n)
     assert_true(plan.rows + guard_rows <= slots)
     for i in range(len(plan)):
         ref level = plan.levels[i]
-        var used = level.groups if op == .total else level.count
+        var used = level.groups if not Work.Plan.HasVector else level.count
         assert_true(level.target + used <= slots - Guard)
     var work = Work.allocate(
         ctx, Limit, min_scratch=slots, min_answer=1 + Guard, min_output=Capacity,
     )
     assert_equal(len(work.scratch), slots)
     assert_equal(len(work.answer), 1 + Guard)
-    comptime if op != .total:
+    comptime if Work.Plan.HasVector:
         assert_equal(len(work.output), Capacity)
     else:
         comptime assert type_of(work.output) == type_of(None)
@@ -83,7 +83,7 @@ def run[
         src[i] = data.values[i] if i < n else Int32(Sentinel)
     work.scratch.enqueue_fill(Int64(Sentinel))
     work.answer.enqueue_fill(Int64(Sentinel))
-    comptime if op != .total:
+    comptime if Work.Plan.HasVector:
         work.output.enqueue_fill(Scalar[Work.Written](Sentinel))
     ctx.synchronize()
     var begin = perf_counter_ns()
@@ -95,7 +95,7 @@ def run[
     var end = perf_counter_ns()
     var readable: type_of(end)
     with work.answer.map_to_host() as mapped:
-        comptime if op != .total:
+        comptime if Work.Plan.HasVector:
             with work.output.map_to_host() as result:
                 readable = perf_counter_ns()
                 var output = TileTensor(result, Data)
@@ -107,7 +107,7 @@ def run[
         else:
             readable = perf_counter_ns()
         var answer = TileTensor(mapped, Result)
-        var expected = Int64(data.count) if op == .compact else data.total
+        var expected = Int64(data.count) if Work.Plan.Rank else data.total
         assert_equal(answer[0], expected)
         for i in range(1, 1 + Guard):
             assert_equal(answer[i], Int64(Sentinel))

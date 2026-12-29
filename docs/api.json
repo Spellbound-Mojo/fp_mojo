@@ -17043,8 +17043,472 @@
    "provider": "algebra/operations",
    "summary": ""
   },
-  "arrays.Indexed": {
+  "arrays.Above": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Input"
+    },
+    {
+     "description": "",
+     "name": "Arg"
+    },
+    {
+     "description": "",
+     "name": "Out"
+    },
+    {
+     "description": "",
+     "name": "device_type"
+    },
+    {
+     "description": "",
+     "name": "Output"
+    },
+    {
+     "description": "",
+     "name": "Total"
+    },
+    {
+     "description": "The error type; `Never` for a callable that does not raise.",
+     "name": "Error"
+    }
+   ],
+   "description": "",
+   "fields": [
+    {
+     "description": "",
+     "name": "operand",
+     "type": "Scalar[Above[dtype].Input]"
+    }
+   ],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [
+    {
+     "description": "The input and threshold dtype.",
+     "inferred": false,
+     "name": "dtype",
+     "type": "DType",
+     "variadic": false
+    }
+   ],
+   "provider": "iteration/_lanes",
+   "signature": "struct Above[dtype: DType](_Comparison)",
+   "summary": "Keep values strictly greater than the native scalar operand.",
+   "traits": [
+    "CallContract",
+    "Copyable",
+    "DevicePassable",
+    "Unary",
+    "UnaryContract",
+    "_Comparison",
+    "_LaneOp"
+   ]
+  },
+  "arrays.ArrayBinding": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Element"
+    },
+    {
+     "description": "",
+     "name": "Sliced"
+    },
+    {
+     "description": "",
+     "name": "Mapped"
+    },
+    {
+     "description": "",
+     "name": "Zipped"
+    },
+    {
+     "description": "",
+     "name": "Selected"
+    }
+   ],
+   "description": "Use this bound for the inputs of a generic job. Its associated types\nretain the exact stages and storage origins through each transformation.\nA binding must support independent, repeatable reads. All transformations\nconsume their inputs and must neither read elements nor submit work.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "First position to include.",
+        "name": "start",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Exclusive upper bound.",
+        "name": "stop",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Positive distance between positions.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "Error: Invalid bounds, stride or native index range.",
+      "returns": {
+       "doc": "The restricted binding with the original origins.",
+       "type": "Self.Sliced"
+      },
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Self.Sliced",
+      "summary": "Retain the positions in a checked half-open interval."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "arrays/_expression",
+   "signature": "trait ArrayBinding(Movable, Deinitable, Sized)",
+   "summary": "The native representation retained by a lazy array expression.",
+   "traits": [
+    "Sized"
+   ]
+  },
+  "arrays.AtLeast": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Input"
+    },
+    {
+     "description": "",
+     "name": "Arg"
+    },
+    {
+     "description": "",
+     "name": "Out"
+    },
+    {
+     "description": "",
+     "name": "device_type"
+    },
+    {
+     "description": "",
+     "name": "Output"
+    },
+    {
+     "description": "",
+     "name": "Total"
+    },
+    {
+     "description": "The error type; `Never` for a callable that does not raise.",
+     "name": "Error"
+    }
+   ],
+   "description": "",
+   "fields": [
+    {
+     "description": "",
+     "name": "operand",
+     "type": "Scalar[AtLeast[dtype].Input]"
+    }
+   ],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [
+    {
+     "description": "The input and threshold dtype.",
+     "inferred": false,
+     "name": "dtype",
+     "type": "DType",
+     "variadic": false
+    }
+   ],
+   "provider": "iteration/_lanes",
+   "signature": "struct AtLeast[dtype: DType](_Comparison)",
+   "summary": "Keep values greater than or equal to the native scalar operand.",
+   "traits": [
+    "CallContract",
+    "Copyable",
+    "DevicePassable",
+    "Unary",
+    "UnaryContract",
+    "_Comparison",
+    "_LaneOp"
+   ]
+  },
+  "arrays.Compact": {
    "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_terminals",
+   "signature": "struct Compact(Copyable)",
+   "summary": "Request the stable prefix of guarded projections and its length.",
+   "traits": [
+    "Copyable"
+   ]
+  },
+  "arrays.Count": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_terminals",
+   "signature": "struct Count(Copyable)",
+   "summary": "Request just the number of matches, without evaluating any projection.",
+   "traits": [
+    "Copyable"
+   ]
+  },
+  "arrays.Dense": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_terminals",
+   "signature": "struct Dense(Copyable)",
+   "summary": "Request one output per input position in the original order.",
+   "traits": [
+    "Copyable"
+   ]
+  },
+  "arrays.Expression": {
+   "aliases": [],
+   "description": "Wrap an existing binding with `Expression(indexed(span))` or\n`Expression(tensor(source))`. Each step consumes its inputs. The job owns\nits stages and retains all borrows. Keep the backing storage live and\nimmutable through the last use, including queued work.\n\nStages must be pure, repeatable, shared and non-raising. Each argument\nmust exactly match its input element type. Reads may be skipped or\nrepeated. Construction takes constant work per step and performs no\nelement reads, allocation of results, submission, transfer or wait.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "into_binding": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The binding with all stages and borrows intact.",
+       "type": "Self.B"
+      },
+      "signature": "def into_binding(deinit self) -> Self.B",
+      "summary": "Move the dense expression to its native consumer."
+     }
+    ],
+    "map": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A total shared unary callable.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy expression with the same length and the new element type.",
+       "type": "Expression[Self.B.Mapped[F]]"
+      },
+      "signature": "def map[F: Unary](deinit self, var stage: F) -> Expression[Self.B.Mapped[F]]",
+      "summary": "Apply an independent operation to each requested value."
+     }
+    ],
+    "select": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned test, defined even on SIMD padding.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The owned operation, defined on matches.",
+        "name": "projection",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A total Boolean predicate.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "A shared projection returning a native scalar.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable selection with the binding's native completion contract.",
+       "type": "Self.B.Selected[P, F]"
+      },
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable](deinit self, var predicate: P, var projection: F,) -> Self.B.Selected[P, F]",
+      "summary": "Retain a guarded projection over 8-, 16- or 32-bit integer inputs."
+     }
+    ],
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "First position to include.",
+        "name": "start",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Exclusive upper bound.",
+        "name": "stop",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Positive distance between positions.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "Error: Invalid bounds, stride or native index range.",
+      "returns": {
+       "doc": "A possibly empty expression over the selected positions.",
+       "type": "Expression[Self.B.Sliced]"
+      },
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Expression[Self.B.Sliced]",
+      "summary": "Restrict the domain without visiting its elements."
+     }
+    ],
+    "zip_with": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The right input, consumed with this one.",
+        "name": "other",
+        "type": "Expression[R]",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The owned operation on left and right values.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A second compatible binding.",
+        "inferred": false,
+        "name": "R",
+        "type": "ArrayBinding",
+        "variadic": false
+       },
+       {
+        "description": "A total shared binary callable.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy expression retaining both borrows.",
+       "type": "Expression[Self.B.Zipped[R, F]]"
+      },
+      "signature": "def zip_with[R: ArrayBinding, F: Binary](deinit self, var other: Expression[R], var stage: F,) -> Expression[Self.B.Zipped[R, F]]",
+      "summary": "Combine corresponding elements through the shorter length."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The inferred binding, including the native storage origins.",
+     "inferred": false,
+     "name": "B",
+     "type": "ArrayBinding",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/_expression",
+   "signature": "struct Expression[B: ArrayBinding](Movable, Sized)",
+   "summary": "A lazy job over a borrowed span or a MAX tensor.",
+   "traits": [
+    "Sized"
+   ]
+  },
+  "arrays.Indexed": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Element"
+    },
+    {
+     "description": "",
+     "name": "Sliced"
+    },
+    {
+     "description": "",
+     "name": "Mapped"
+    },
+    {
+     "description": "",
+     "name": "Zipped"
+    },
+    {
+     "description": "",
+     "name": "Selected"
+    }
+   ],
    "description": "Transformations consume the expression and retain its borrows. Callbacks\nmust be pure, repeatable and defined at every position where they run.\nEvaluation can skip or repeat reads. Keep borrowed data stable until the\nlast read.",
    "fields": [],
    "kind": "struct",
@@ -17246,10 +17710,148 @@
     }
    ],
    "provider": "arrays/indexed",
-   "signature": "struct Indexed[V: _IndexedView](Movable, Sized)",
+   "signature": "struct Indexed[V: _IndexedView](ArrayBinding)",
    "summary": "An expression with stable length and independent reads.",
    "traits": [
+    "ArrayBinding",
     "Sized"
+   ]
+  },
+  "arrays.ParallelMonoid": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Algebra"
+    }
+   ],
+   "description": "On the caller's admitted domain, empty and combine must be pure,\nrepeatable and non-raising. Every ordered regrouping must be defined and\nproduce the same native value. Validation must cover all intermediate\nresults, not just the final result. No permutation is permitted.\n\nThis adds no implementation of identity or combination. Unsupported\nalgebras retain their ordinary ordered fold and native error type.\nDevice executors additionally require device-compatible code and transport.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {},
+   "parameters": [],
+   "provider": "algebra/_parallel",
+   "signature": "trait ParallelMonoid",
+   "summary": "A law witness, not automatic admission for every Monoid.",
+   "traits": []
+  },
+  "arrays.Prefix": {
+   "aliases": [],
+   "description": "Empty rows produce the identity. Suffixes preserve operand order.",
+   "fields": [
+    {
+     "description": "",
+     "name": "rows",
+     "type": "Int"
+    }
+   ],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [
+    {
+     "description": "Permission for adjacent regrouping of the supplied monoid.",
+     "inferred": false,
+     "name": "P",
+     "type": "ParallelMonoid",
+     "variadic": false
+    },
+    {
+     "description": "Traverse from the end of each row.",
+     "inferred": false,
+     "name": "reverse",
+     "type": "Bool",
+     "variadic": false
+    },
+    {
+     "description": "Emit before incorporating the current element.",
+     "inferred": false,
+     "name": "exclusive",
+     "type": "Bool",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/_terminals",
+   "signature": "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](Copyable)",
+   "summary": "Request a prefix at each position and a total per equal-length row.",
+   "traits": [
+    "Copyable"
+   ]
+  },
+  "arrays.Reduction": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [
+    {
+     "description": "Permission for adjacent regrouping of the supplied monoid.",
+     "inferred": false,
+     "name": "P",
+     "type": "ParallelMonoid",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/_terminals",
+   "signature": "struct Reduction[P: ParallelMonoid](Copyable)",
+   "summary": "Request one nonempty ordered reduction.",
+   "traits": [
+    "Copyable"
+   ]
+  },
+  "arrays.Scan": {
+   "aliases": [],
+   "description": "Supply one seed per row at execution. Empty rows keep their seed.\nEmitted values retain their original positions in either direction.",
+   "fields": [
+    {
+     "description": "",
+     "name": "rows",
+     "type": "Int"
+    }
+   ],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [
+    {
+     "description": "Carry type.",
+     "inferred": false,
+     "name": "C",
+     "type": "Movable & Deinitable",
+     "variadic": false
+    },
+    {
+     "description": "Input type.",
+     "inferred": false,
+     "name": "X",
+     "type": "Movable & Deinitable",
+     "variadic": false
+    },
+    {
+     "description": "Emitted type.",
+     "inferred": false,
+     "name": "Y",
+     "type": "Movable & Deinitable",
+     "variadic": false
+    },
+    {
+     "description": "Pure non-raising transition consuming the carry and input.",
+     "inferred": false,
+     "name": "step",
+     "type": "def(var C, var X) thin -> Tuple[C, Y]",
+     "variadic": false
+    },
+    {
+     "description": "Traverse from the end of each row.",
+     "inferred": false,
+     "name": "reverse",
+     "type": "Bool",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/_terminals",
+   "signature": "struct Scan[ C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](Copyable)",
+   "summary": "Request a sequential carry and emission per item in each row.",
+   "traits": [
+    "Copyable"
    ]
   },
   "arrays.Selection": {
@@ -17363,6 +17965,360 @@
     }
    ],
    "provider": "arrays/indexed",
+   "summary": ""
+  },
+  "arrays.run": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "A borrowed host job.",
+       "name": "job",
+       "type": "Selection[V, R]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "The logical result to produce.",
+       "name": "request",
+       "type": "Count",
+       "variadic": false
+      }
+     ],
+     "description": "Selections return their valid length. Dense writes, prefixes and scans\npreserve the suffix of every output. A reduction returns its value.\nKeep the source stable and all destinations disjoint. Row operations\nrequire one final slot per row and one output slot per input.",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The inferred host view.",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "The inferred selection rule.",
+       "inferred": false,
+       "name": "R",
+       "type": "_SelectionRule",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "The number of matches for a count request.",
+      "type": "Int"
+     },
+     "signature": "def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int",
+     "summary": "Evaluate a terminal synchronously using caller-owned host storage."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Selection[V, R]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Compact",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "output",
+       "type": "List[Scalar[R.Output]]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "R",
+       "type": "_SelectionRule",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Int"
+     },
+     "signature": "def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Compact, mut output: List[Scalar[R.Output]],) raises -> Int",
+     "summary": "Compact into a full-capacity list and return the number written."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Dense",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "output",
+       "type": "List[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": null,
+     "signature": "def run[V: _IndexedView](job: Expression[Indexed[V]], request: Dense, mut output: List[V.Element],) raises",
+     "summary": "Materialize the dense domain after checking destination capacity."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Reduction[P]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "P",
+       "type": "ParallelMonoid",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "P.Algebra.Value"
+     },
+     "signature": "def run[V: _IndexedView, P: ParallelMonoid](job: Expression[Indexed[V]], request: Reduction[P],) raises -> P.Algebra.Value where V.Element == P.Algebra.Value",
+     "summary": "Combine a nonempty expression without rearranging operands."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Prefix[P, reverse, exclusive]",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "final",
+       "type": "List[V.Element]",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "output",
+       "type": "List[V.Element]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "P",
+       "type": "ParallelMonoid",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "reverse",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "exclusive",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": null,
+     "signature": "def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](job: Expression[Indexed[V]], request: Prefix[P, reverse, exclusive], mut final: List[V.Element], mut output: List[V.Element],) raises where V.Element == P.Algebra.Value and conforms_to(V.Element, Copyable)",
+     "summary": "Write every inclusive or exclusive prefix and each complete row total."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Scan[C, X, Y, step, reverse]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "seeds",
+       "type": "Expression[Indexed[S]]",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "final",
+       "type": "List[C]",
+       "variadic": false
+      },
+      {
+       "convention": "mut",
+       "description": "",
+       "name": "output",
+       "type": "List[Y]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "S",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "C",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "X",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "Y",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "step",
+       "type": "def(var C, var X) thin -> Tuple[C, Y]",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "reverse",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "",
+     "returns": null,
+     "signature": "def run[ V: _IndexedView, S: _IndexedView, C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, ](job: Expression[Indexed[V]], request: Scan[C, X, Y, step, reverse], seeds: Expression[Indexed[S]], mut final: List[C], mut output: List[Y],) raises where S.Element == C and V.Element == X",
+     "summary": "Write one ordered emission per input and the final carry per row."
+    }
+   ],
+   "provider": "arrays/terminals",
    "summary": ""
   },
   "callables.Binary": {

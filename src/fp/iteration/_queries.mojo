@@ -60,17 +60,23 @@ struct _Query[S: _SelectionStrategy](Movable):
     def _into_positions(deinit self) -> Self.Positions:
         return self.positions^
 
+    @staticmethod
     @inline(.always)
-    def _membership(self) -> _Membership:
+    def _membership(positions: Self.Positions) -> _Membership:
         return _Membership.for_rule(
-            len(self.positions), self.positions.operands, _facts(self.positions.source)
+            len(positions), positions.operands, _facts(positions.source)
+        )
+
+    @staticmethod
+    @inline(.always)
+    def _plan_for[op: _SelectionOutput](positions: Self.Positions) raises -> _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output]:
+        return _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output](
+            len(positions), positions.operands, _facts(positions.source)
         )
 
     @inline(.always)
     def _plan[op: _SelectionOutput](self) raises -> _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output]:
-        return _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output](
-            len(self.positions), self.positions.operands, _facts(self.positions.source)
-        )
+        return Self._plan_for[op](self.positions)
 
     def total(self) raises -> Int64:
         var plan = self._plan[.total]()
@@ -79,12 +85,16 @@ struct _Query[S: _SelectionStrategy](Movable):
         return Self.S.reduce[False](self.positions)
 
     def count(self) -> Int:
+        return Self._count(self.positions)
+
+    @staticmethod
+    def _count(positions: Self.Positions) -> Int:
         return _count_known_or[Self.Positions, _count_using[Self.S]](
-            self.positions, self._membership()
+            positions, Self._membership(positions)
         )
 
     def find(self) -> Optional[Self.Item]:
-        if self._membership().rejects_all():
+        if Self._membership(self.positions).rejects_all():
             return None
         var first = Self.S.first[True](self.positions)
         if not first:
@@ -92,13 +102,13 @@ struct _Query[S: _SelectionStrategy](Movable):
         return Optional(self.positions.operands.project(first.unsafe_take()))
 
     def any(self) -> Bool:
-        var known = self._membership().count()
+        var known = Self._membership(self.positions).count()
         if known:
             return known.value() != 0
         return Bool(Self.S.first[True](self.positions))
 
     def all(self) -> Bool:
-        var known = self._membership().count()
+        var known = Self._membership(self.positions).count()
         if known:
             return known.value() == len(self.positions)
         return not Self.S.first[False](self.positions)
@@ -115,8 +125,12 @@ struct _Query[S: _SelectionStrategy](Movable):
 
     def compact(self, mut output: List[Self.Item]) raises -> Int:
         """Write matches in order and leave all later positions untouched."""
-        var plan = self._plan[.compact]()
+        return Self._compact(self.positions, output)
+
+    @staticmethod
+    def _compact(positions: Self.Positions, mut output: List[Self.Item]) raises -> Int:
+        var plan = Self._plan_for[.compact](positions)
         plan.require_space(len(output))
         if not plan.needs_input:
             return 0
-        return Self.S.compact(self.positions, output)
+        return Self.S.compact(positions, output)

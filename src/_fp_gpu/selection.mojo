@@ -30,11 +30,14 @@ def _selected_contribution[rank: Bool, T: Movable & Deinitable, R: _SelectionRul
     return _contribution[rank](rule, value, rule.matches(value))
 
 
-def _enqueue_zeros(ctx: DeviceContext, buffer: DeviceBuffer[.int64], n: Int) raises:
+def _enqueue_fill(ctx: DeviceContext, buffer: DeviceBuffer[.int64], n: Int, value: Int64) raises:
     # Leave the live suffix of a reused workspace untouched.
     if n:
         var active = buffer.create_sub_buffer[.int64](0, n)
-        ctx.enqueue_memset(active, Int64(0))
+        if value:
+            active.enqueue_fill(value)
+        else:
+            ctx.enqueue_memset(active, Int64(0))
 
 
 comptime _Contributions[
@@ -51,12 +54,13 @@ struct _Scatter[
 ](_PrefixOutput):
     """Emit selected values at the zero-based rank of their inclusive count."""
     comptime Source = _Contributions[True, Self.B, Self.A, Self.R, Self.bind, Self.src, Self.arg]
+    comptime Arguments = Self.Source.DeviceArgs
     comptime Codec = _SumCodec
     comptime Written = Self.R.Output
 
     @staticmethod
     def write[o: MutOrigin](
-        args: Self.Source.DeviceArgs, output: _Rows[Self.Written, o],
+        args: Self.Arguments, output: _Rows[Self.Written, o],
         n: Int32, index: Int, words: Self.Codec.Words,
     ):
         comptime assert Self.B.View.Element == Scalar[Self.R.Input]
@@ -100,7 +104,7 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
         comptime if Self.Plan.HasVector:
             output = ctx.enqueue_create_buffer[Self.Written](max(capacity, min_output))
         else:
-            output = None
+            output = rebind_var[Self.Vector](None)
         return Self(capacity, scratch^, answer^, output^)
 
     @staticmethod
@@ -135,46 +139,52 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
     def _enqueue_bound[
         B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
         R: _SelectionRule, bind: def(A) thin -> R,
+        request: Operation = Self.op, allow_empty: Bool = False,
     ](
         mut self, ctx: DeviceContext, inputs: B.Args, args: A, n: Int,
     ) raises:
         """Bind a validated independent source without changing the public adapter."""
         comptime assert R.Input == Self.dtype and R.Output == Self.output_dtype
-        Self._check_size(n)
+        # A compact workspace also has room for the smaller rank reduction.
+        comptime assert request == Self.op or (request == .count and Self.op == .compact)
+        comptime Plan = _SelectionPlan[request, Self.dtype, Self.output_dtype]
+        comptime Schedule = WarpPlan[Plan.HasVector]
+        if n or not allow_empty:
+            Self._check_size(n)
         _require_extent(n, self.capacity)
         comptime assert B.View.Element == Scalar[Self.dtype]
         B.validate(inputs, n)
         # A mutable buffer has no cached host bounds. Rebind the actual launch
         # operands on every submission, even when reusing the same workspace.
-        var plan = Self.Plan(n, bind(args), _IntFacts.unknown())
+        var plan = Plan(n, bind(args), _IntFacts.unknown())
         # Preserve physical capacity checks even when no levels will run.
-        var layout = Self.Schedule(plan.length)
+        var layout = Schedule(plan.length)
         if not _row_storage_fits[_SumCodec.Size](layout.rows, len(self.scratch), len(self.answer)):
             raise Error("device selection needs more scratch or answer storage")
-        comptime if Self.Plan.HasVector:
-            plan.require_space(len(self.output))
+        comptime if Plan.HasVector:
+            plan.require_space(len(rebind[DeviceBuffer[Self.Written]](self.output)))
         if not plan.needs_input:
-            _enqueue_zeros(ctx, self.answer, 1)
-            comptime if Self.Plan.WritesPrefixes:
+            _enqueue_fill(ctx, self.answer, 1, Int64(plan.known_count.value()))
+            comptime if Plan.WritesPrefixes:
                 # Restate the conditional vector type at the MAX boundary.
                 ref prefix = rebind[DeviceBuffer[DType.int64]](self.output)
-                _enqueue_zeros(ctx, prefix, plan.zero_prefix())
+                _enqueue_fill(ctx, prefix, plan.zero_prefix(), 0)
             return
 
         comptime Contribution = _Contributions[
-            Self.Plan.Rank, B, A, R, bind, origin_of(inputs), origin_of(args),
+            Plan.Rank, B, A, R, bind, origin_of(inputs), origin_of(args),
         ]
         var operands = Contribution.operands(ImmPointer(to=inputs), ImmPointer(to=args))
-        comptime if Self.op == .total:
-            comptime assert Self.Schedule == _ReductionSchedule
+        comptime if not Plan.HasVector:
+            comptime assert Schedule == _ReductionSchedule
             _enqueue_reduction_levels[_SumCodec, Contribution](
                 ctx, operands, self.scratch, self.answer, rebind[_ReductionSchedule](layout)
             )
         else:
-            comptime assert Self.Schedule == _PrefixSchedule
+            comptime assert Schedule == _PrefixSchedule
             comptime Sink = (
                 _Scatter[B, A, R, bind, origin_of(inputs), origin_of(args)]
-                if Self.Plan.Rank else _PrefixRows[Contribution, _SumCodec]
+                if Plan.Rank else _PrefixRows[Contribution, _SumCodec]
             )
             # Restate the native descriptor types across this compile-time
             # choice of writer. Both paths share the launch and validation.

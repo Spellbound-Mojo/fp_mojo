@@ -1,7 +1,7 @@
 """Explicit MAX submissions for independent positions on a caller-owned stream."""
 
 from .arrays import CompactWorkspace, enqueue_compact, enqueue_into
-from ._expression import TensorExpr, tensor
+from ._expression import TensorExpr, TensorSelection, tensor
 from .batching import Batch, BatchAxis
 from fp.algebra._parallel import _ParallelMonoid as ParallelMonoid
 from .algebra import (
@@ -16,3 +16,4 @@ from _fp_gpu._tagged import _OptionalWords as OptionalWords, _ResultWords as Res
 from fp.effects._submission import (
     Submission, SubmissionState, SubmissionReport, submit_and_wait,
 )
+from .terminals import enqueue

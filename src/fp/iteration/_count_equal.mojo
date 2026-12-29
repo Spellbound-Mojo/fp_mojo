@@ -19,7 +19,7 @@ def _linear_count[V: _IndexedView, R: _SelectionRule, o: ImmOrigin](
 ) -> Int:
     ref view = operands[0][]
     comptime width = _pack_width[V, R.Input]()
-    if _use_packs[R.Input, width](len(view)):
+    if _use_packs[R.Input, width](view):
         return _count_matches[width](view, operands[1])
     return _count_matches[1](view, operands[1])
 

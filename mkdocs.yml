@@ -106,6 +106,7 @@ nav:
       - Portable indexed execution: architecture/gpu-execution.md
       - GPU compatibility and MAX integration: architecture/max-integration.md
       - Delegating GPU execution to MAX: architecture/max-delegation.md
+      - Unified computation and backend selection plan: architecture/unified-computation.md
       - Result, Optional and ControlFlow: architecture/data.md
       - Algebraic data and matching: architecture/matching.md
       - Algebra and effects: architecture/algebra.md

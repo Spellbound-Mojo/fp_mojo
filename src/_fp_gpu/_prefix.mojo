@@ -22,12 +22,13 @@ comptime _PrefixSchedule = WarpPlan[True]
 trait _PrefixOutput:
     """Write one finalized prefix without changing its computation."""
     comptime Source: _DeviceBinding
+    comptime Arguments: AnyType
     comptime Codec: _ReductionCodec
     comptime Written: DType
 
     @staticmethod
     def write[o: MutOrigin](
-        args: Self.Source.DeviceArgs, output: _Rows[Self.Written, o],
+        args: Self.Arguments, output: _Rows[Self.Written, o],
         n: Int32, index: Int, words: Self.Codec.Words,
     ):
         ...
@@ -35,12 +36,13 @@ trait _PrefixOutput:
 
 struct _PrefixRows[B: _DeviceBinding, C: _ReductionCodec](_PrefixOutput):
     comptime Source = Self.B
+    comptime Arguments = type_of(None)
     comptime Codec = Self.C
     comptime Written = Self.C.Word
 
     @staticmethod
     def write[o: MutOrigin](
-        args: Self.Source.DeviceArgs, output: _Rows[Self.Written, o],
+        args: Self.Arguments, output: _Rows[Self.Written, o],
         n: Int32, index: Int, words: Self.Codec.Words,
     ):
         _write_row(words, output, index)
@@ -129,7 +131,7 @@ def _distribute_position[
     P: _PrefixOutput, C: _ReductionCodec, reverse: Bool, exclusive: Bool,
     so: MutOrigin, oo: MutOrigin,
 ](
-    args: P.Source.DeviceArgs, scratch: _Rows[C.Word, so], output: _Rows[P.Written, oo],
+    args: P.Arguments, scratch: _Rows[C.Word, so], output: _Rows[P.Written, oo],
     count: Int, rows: Int, batches: Int, i: Int, batch: Int,
 ):
     comptime assert C == P.Codec
@@ -143,7 +145,7 @@ def _distribute_position[
 
 
 def _distribute[P: _PrefixOutput, C: _ReductionCodec, reverse: Bool, exclusive: Bool](
-    args: P.Source.DeviceArgs, scratch: _Rows[C.Word], output: _Rows[P.Written],
+    args: P.Arguments, scratch: _Rows[C.Word], output: _Rows[P.Written],
     count: Int32, rows: Int32,
 ):
     var i = global_idx.x
@@ -180,7 +182,7 @@ def _enqueue_distribution[
     ctx: DeviceContext, args: A, scratch: DeviceBuffer[C.Word], output: DeviceBuffer[P.Written],
     count: Int, rows: Int, batches: Int,
 ) raises:
-    comptime assert A == P.Source.DeviceArgs
+    comptime assert A == P.Arguments
     var storage = scratch.create_sub_buffer[C.Word](0, len(scratch))
     var target = output.create_sub_buffer[P.Written](0, len(output))
     var partials = TileTensor(storage, row_major(len(storage)))
@@ -188,7 +190,7 @@ def _enqueue_distribution[
 
     def distribute[width: Int, alignment: Int = 1](index: Coord) {var}:
         _distribute_position[P, C, reverse, exclusive](
-            rebind[P.Source.DeviceArgs](args), partials, result,
+            rebind[P.Arguments](args), partials, result,
             count, rows, batches, Int(index[1]), Int(index[0])
         )
 
@@ -239,7 +241,13 @@ def _enqueue_prefix_levels[P: _PrefixOutput, reverse: Bool, exclusive: Bool](
         if level.target > 0:
             _enqueue_propagation[C, reverse](ctx, scratch, level.count, level.target, plan.rows, batches)
         else:
-            comptime if _ValueCapture[P.Source]:
+            # A dense prefix is complete in scratch. Only a guarded
+            # scatter needs the original source and its launch ABI.
+            comptime if P.Arguments == type_of(None):
+                _enqueue_distribution[P, C, reverse, exclusive](
+                    ctx, None, scratch, output, level.count, plan.rows, batches
+                )
+            elif _ValueCapture[P.Source]:
                 comptime A = downcast[P.Source.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
                 _enqueue_distribution[P, C, reverse, exclusive](
                     ctx, rebind[A](args), scratch, output, level.count, plan.rows, batches

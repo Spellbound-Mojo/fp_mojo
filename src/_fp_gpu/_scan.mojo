@@ -9,7 +9,7 @@ from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.loops import _indexed
 from fp.callables._scan import _Carry
-from ._binding import _DeviceBinding, _ValueCapture
+from ._binding import _DeviceBinding, _ValueCapture, _BoundSpace
 from ._rows import _Rows, _batch_fits, _position, _write_row
 from ._value_codec import _ValueCodec
 
@@ -22,7 +22,9 @@ struct _Sequence[
 ](Movable):
     """Borrow one domain and write each output at its original position."""
     var source: Self.B.View
-    var output: _Rows[Self.Y.Word, Self.output_origin]
+    comptime Output = _Rows[Self.Y.Word, Self.output_origin]
+    comptime Space = _BoundSpace[Self.Output.address_space]
+    var output: Self.Output.AddressSpaceCastType[Self.Space]
     var start: Int
     var width: Int
 
@@ -52,7 +54,10 @@ def _scan_row[
     var carry = _Carry[C.Value](rebind_var[C.Value](initial._read(batch)))
     if width:
         comptime Seq = _Sequence[B, C, Y, step, reverse, oo]
-        var sequence = Seq(B.bind(inputs, width * batches), output, batch * Int(width), Int(width))
+        var sequence = Seq(
+            B.bind(inputs, width * batches), output.address_space_cast[Seq.Space](),
+            batch * Int(width), Int(width),
+        )
         carry = _indexed[_Carry[C.Value], Seq, Never, Seq.advance, 1](
             0, Int(width), sequence, carry^
         )

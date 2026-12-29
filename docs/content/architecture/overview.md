@@ -25,6 +25,9 @@ tracks six phases, from reusable callables and a public indexed API to
 structured control flow and Graph integration.
 The [current MAX integration contract](max-integration.md) defines the boundary
 between functional operations, native execution and optional adapters.
+The [unified computation and backend selection plan](unified-computation.md)
+describes how to write one indexed job and choose scalar CPU, SIMD or MAX
+execution when the inputs and requested result are known.
 
 ## Packages
 

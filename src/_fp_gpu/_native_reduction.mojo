@@ -100,11 +100,17 @@ def _enqueue_native_sum[
         else scratch.create_sub_buffer[C.Word](level.target, level.groups)
     )
     var result = TileTensor(output_storage, row_major(len(output_storage)))
-    if level.source < 0:
-        _enqueue_value_rows[C, B](ctx, args, result, level.count)
-    else:
-        var input_storage = scratch.create_sub_buffer[C.Word](level.source, level.count)
-        var layout = row_major(level.count)
-        var values = TileTensor(input_storage, layout).as_imm()
-        comptime Stored = _TensorBinding[C.Word, type_of(layout), type_of(values).origin]
-        _enqueue_value_rows[C, Stored](ctx, values, result, level.count)
+    _enqueue_value_rows[C, B](ctx, args, result, level.count)
+
+
+def _enqueue_stored_sum[C: _ReductionCodec](
+    ctx: DeviceContext, scratch: DeviceBuffer[C.Word], answer: DeviceBuffer[C.Word],
+    level: Level,
+) raises:
+    # Stored levels have their own direct native binding, even when the
+    # original positions required a custom operand encoder.
+    var input_storage = scratch.create_sub_buffer[C.Word](level.source, level.count)
+    var layout = row_major(level.count)
+    var values = TileTensor(input_storage, layout).as_imm()
+    comptime Stored = _TensorBinding[C.Word, type_of(layout), type_of(values).origin]
+    _enqueue_native_sum[C, Stored](ctx, values, scratch, answer, level)

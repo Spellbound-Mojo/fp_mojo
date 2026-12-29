@@ -21,7 +21,7 @@ class DocumentationContractTests(unittest.TestCase):
 
     def test_complete_reviewed_inventory(self):
         result = docs_contract.audit_docs()
-        self.assertEqual(result['exports'], 536)
+        self.assertEqual(result['exports'], 548)
         self.assertEqual(result['modules'], 13)
         self.assertEqual(result['examples'], 143)
 

@@ -1,5 +1,7 @@
 """Observe the actual scalar and packed reads made after logical planning."""
 
+from fp.arrays import Dense, Expression, Indexed, run
+from fp.callables import Unary
 from std.memory import ArcPointer
 from std.sys import simd_width_of
 from std.testing import assert_equal, assert_true
@@ -14,7 +16,7 @@ from fp.iteration._sources import _ContiguousView, _SpanView
 from fp.iteration._profile import _IntegerProfile
 from fp.iteration._selection_views import _Selection, _select
 from fp.iteration._view_facts import _facts
-from fp.iteration._views import _reverse
+from fp.iteration._views import _reverse, _slice, _map_independent
 
 
 @fieldwise_init
@@ -217,7 +219,43 @@ def widened_totals[dtype: DType]() raises:
     expect(log, n, min(16, simd_width_of[dtype]()))
 
 
+@fieldwise_init
+struct Widen(Unary):
+    comptime Arg = Int16
+    comptime Out = Int32
+
+    def call(self, var arg: Int16) -> Int32:
+        return Int32(arg) + 17
+
+
+def slices() raises:
+    comptime width = min(16, simd_width_of[DType.int32]())
+    for n in [1024, 1025, 1024 + width - 1]:
+        var data = List[Int16]()
+        for i in range(n * 4 + 10):
+            data.append(Int16(i % 19))
+        for step in [1, 2]:
+            var log = ArcPointer(List[Int]())
+            var input = Observed(_SpanView(Span(data)), log.copy())
+            var sub = _slice(_slice(input^, 1, len(data), step), 1, n+1, 1)
+            var mapped = _map_independent(sub^, Widen())
+            var expr = Expression(Indexed(mapped^))
+            var output = List[Int32](length=n+1, fill=-91)
+            run(expr, Dense(), output)
+            expect(log, n, width if step == 1 else 1)
+            var matches = 0
+            for i in range(n):
+                var x = Int32(data[1 + (i+1)*step]) + 17
+                assert_equal(output[i], x)
+                matches += Int(x < 24)
+            assert_equal(output[n], Int32(-91))
+            var query = _cpu(_select(expr^.into_binding()._into_view(), _matching(_Less(Int32(24)))))
+            assert_equal(query.count(), matches)
+            expect(log, n, width if step == 1 else 1)
+
+
 def main() raises:
+    slices()
     widened_totals[.uint8]()
     widened_totals[.int16]()
     widened_totals[.uint32]()

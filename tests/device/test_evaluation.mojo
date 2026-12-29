@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp_gpu import tensor
-from test_public_arrays import shift, Transform
+from test_expression_host import shift, Transform
 
 
 def check[uses: Int, costly: Bool](ctx: DeviceContext, n: Int) raises:

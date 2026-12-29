@@ -3,14 +3,9 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import indexed
-from fp.functions import as_binary
-from fp_gpu import CompactWorkspace, tensor
-from test_public_arrays import Above, Transform, guarded, shift
-
-
-def difference(var a: Int32, var b: Int16) -> Int16:
-    return Int16(a - Int32(b))
+from fp.arrays import Above, AtLeast, Compact, Count, Dense, Expression, indexed, run
+from fp_gpu import CompactWorkspace, enqueue, tensor
+from test_expression_host import Transform, difference, job, shift
 
 
 def main() raises:
@@ -29,16 +24,34 @@ def main() raises:
     var dst = ctx.enqueue_create_buffer[.int16](35)
     var work = CompactWorkspace[.int16, .int32].allocate(ctx, 35)
     for length in [0, 1, 31, 32, 33]:
+        var host_job = job(
+            Expression(indexed(Span(xs))), Expression(indexed(Span(xs)).slice(0, length)), 2, 60
+        )
+        var device_job = job(
+            Expression(tensor(src)), Expression(tensor(src).slice(0, length)), 2, 60
+        )
+        var expected = List[Int32](length=35, fill=-11)
+        var matches = run(host_job, Compact(), expected)
+        assert_equal(run(host_job, Count()), matches)
+
+        # Keep coverage of explicit launch builders and the original dense
+        # zip. Check both forms against independent scalar arithmetic below.
         var left = tensor(src).slice(1, 70, 2).map[Int32, Transform[False], shift](Int32(2))
         var expr = left^.zip_with[Int16, difference](tensor(src).slice(0, length))
-        var reference = indexed(Span(xs)).slice(1, 70, 2).map(shift(2)).zip_with(
-            indexed(Span(xs)).slice(0, length), as_binary(difference)
-        )
-        assert_equal(len(expr), len(reference))
+        assert_equal(len(expr), length)
         dst.enqueue_fill(-77)
-        expr.enqueue_into(ctx, TileTensor(dst, row_major(35)))
-        if length:
-            expr.enqueue_compact[Int32, Above, Transform[True], guarded](ctx, Int32(60), work)
+        work.output().enqueue_fill(-11)
+        enqueue(ctx, Expression(expr^), Dense(), TileTensor(dst, row_major(35)))
+        work.count().enqueue_fill(-1)
+        enqueue(ctx, device_job, Count(), work)
+        ctx.synchronize()
+        with work.count().map_to_host() as size:
+            assert_equal(TileTensor(size, row_major(1))[0], Int64(matches))
+        with work.output().map_to_host() as unused:
+            for i in range(35):
+                assert_equal(TileTensor(unused, row_major(35))[i], Int32(-11))
+        work.count().enqueue_fill(-1)
+        enqueue(ctx, device_job, Compact(), work)
         ctx.synchronize()
         var count = 0
         with dst.map_to_host() as values:
@@ -46,18 +59,53 @@ def main() raises:
                 var written = TileTensor(values, row_major(35))
                 var kept = TileTensor(packed, row_major(35))
                 for i in range(length):
-                    var want = reference.at(i).value()
+                    var want = xs[2 * i + 1] + 2 - xs[i]
                     assert_equal(written[i], want)
                     if want > 0:
                         assert_equal(kept[count], Int32(60) // Int32(want))
+                        assert_equal(kept[count], expected[count])
                         count += 1
+                assert_equal(matches, count)
+                for i in range(count, 35):
+                    assert_equal(kept[i], Int32(-11))
                 assert_equal(written[length], Int16(-77))
-        if length:
-            with work.count().map_to_host() as size:
-                assert_equal(TileTensor(size, row_major(1))[0], Int64(count))
+        with work.count().map_to_host() as size:
+            assert_equal(TileTensor(size, row_major(1))[0], Int64(count))
+        if not length:
+            var failed = False
+            try:
+                device_job.enqueue_compact(ctx, work)
+            except:
+                failed = True
+            assert_true(failed)
+    # The source can change between submissions. Only type bounds are
+    # permanent. Full/empty counts should never touch reduction scratch.
+    work._storage.scratch.enqueue_fill(91)
+    work.output().enqueue_fill(-11)
+    for n in [1, 33]:
+        var all_items = Expression(tensor(src)).slice(0, n).select(
+            AtLeast(Int16.min), Transform[True](60)
+        )
+        enqueue(ctx, all_items, Count(), work)
+        ctx.synchronize()
+        with work.count().map_to_host() as size:
+            assert_equal(TileTensor(size, row_major(1))[0], Int64(n))
+        var none = Expression(tensor(src)).slice(0, n).select(
+            Above(Int16.max), Transform[True](60)
+        )
+        enqueue(ctx, none, Compact(), work)
+        ctx.synchronize()
+        with work.count().map_to_host() as size:
+            assert_equal(TileTensor(size, row_major(1))[0], Int64(0))
+        with work._storage.scratch.map_to_host() as scratch:
+            for i in range(len(scratch)):
+                assert_equal(TileTensor(scratch, row_major(len(scratch)))[i], Int64(91))
+        with work.output().map_to_host() as out:
+            for i in range(35):
+                assert_equal(TileTensor(out, row_major(35))[i], Int32(-11))
     var rejected = False
     try:
-        _ = tensor(src).slice(0, 71)
+        _ = Expression(tensor(src)).slice(0, 71)
     except:
         rejected = True
     assert_true(rejected)

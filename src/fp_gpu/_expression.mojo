@@ -4,11 +4,15 @@ from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
 from std.builtin.device_passable import DevicePassable
-from std.builtin.rebind import rebind_var
-from fp.callables.protocols import Unary
+from std.builtin.rebind import downcast, rebind_var
+from fp._internal.native_collections import _TrivialArrayElement
+from fp.arrays._expression import ArrayBinding, _MapStage, _SelectionStages, _ZipStage
+from fp.callables.protocols import Binary, Unary
+from fp.functions.tupled import Tupled, tupled
+from fp.iteration._selection import _Guarded, _check_selection_type
 from fp.iteration._views import _window, _apply_independent
 from fp.iteration._evaluation import _Evaluation
-from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands
+from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands, _LaunchPair
 from _fp_gpu._batch import _Axis, _OnAxis, _ProductBinding, _ZipBinding
 from _fp_gpu._value_codec import _ValueCodec
 from _fp_gpu._materialize import _enqueue_into
@@ -21,13 +25,20 @@ comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
 ]
 
 
-struct TensorExpr[B: _DeviceBinding](Movable, Sized):
+struct TensorExpr[B: _DeviceBinding](ArrayBinding):
     """Retain immutable tensor descriptors, independent stages and logical extent.
 
     Keep the referenced owners live and immutable until every queued use
     completes. Building and transforming a description never submits work.
     """
+    comptime _Source = Self.B
     comptime Element = Self.B.View.Element
+    comptime Sliced = TensorExpr[_OnAxis[Self.B, False]]
+    comptime Mapped[F: Unary] = TensorExpr[_Stage[Self.B, _Arg[F], F, _capture[F]]]
+    comptime Zipped[R: ArrayBinding, F: Binary] = TensorExpr[_Stage[
+        _ProductBinding[Self.B, downcast[R._Source, _DeviceBinding]], _Arg[F], Tupled[F], _tupled[F]
+    ]]
+    comptime Selected[P: Unary & Copyable, F: Unary & Copyable] = TensorSelection[Self.B, P, F]
     var _args: Self.B.Args
     var _size: Int
 
@@ -126,6 +137,29 @@ struct TensorExpr[B: _DeviceBinding](Movable, Sized):
         work._enqueue[Self.B, A, P, F, build](ctx, self._args, args, self._size)
 
 
+    def _map[F: Unary](deinit self, var stage: F) -> Self.Mapped[F]:
+        comptime assert _MapStage[Self, F], "map requires a matching non-raising stage"
+        return self^.map[_Arg[F], F, _capture[F]](_operand(stage^))
+
+    def _zip_with[R: ArrayBinding, F: Binary](
+        deinit self, var other: R, var stage: F,
+    ) -> Self.Zipped[R, F]:
+        comptime assert _ZipStage[Self, R, F], "zip_with requires a matching non-raising stage"
+        comptime W = downcast[R._Source, _DeviceBinding]
+        comptime assert R == TensorExpr[W] and W.View.Element == F.Second
+        return _map_pair(self^.pair(rebind_var[TensorExpr[W]](other^)), stage^)
+
+    def _select[P: Unary & Copyable, F: Unary & Copyable](
+        deinit self, var predicate: P, var projection: F,
+    ) -> Self.Selected[P, F]:
+        comptime assert _SelectionStages[Self, P, F], "select requires matching non-raising stages"
+        comptime Rule = _Guarded[P, F]
+        comptime assert Self.Element == Scalar[Rule.Input] and F.Out == Scalar[Rule.Output]
+        _check_selection_type[Rule.Input]()
+        var stages = _Operands[P, F](_operand(predicate^), _operand(projection^))
+        return Self.Selected[P, F](self^, stages^)
+
+
 def _zip[L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
          apply: def(var L.View.Element, var R.View.Element) thin -> T](
     var left: TensorExpr[L], var right: TensorExpr[R],
@@ -143,3 +177,59 @@ def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
     """Borrow a rank-one tensor without copying its elements."""
     comptime assert source.flat_rank == 1
     return TensorExpr[_TensorBinding[dtype, L, o, E]](source.copy(), Int(source.dim[0]()))
+
+
+# Only the MAX binding needs a native launch representation. Stored stages
+# move into the descriptor. MAX encodes each field, even when device_type is
+# Self. Rebuilding a stage from borrowed device arguments must be unobservable.
+comptime _Arg[F: AnyType] = downcast[F, DevicePassable & Copyable & Deinitable]
+
+
+def _operand[F: Movable & Deinitable](var stage: F) -> _Arg[F]:
+    comptime assert conforms_to(F, DevicePassable), "stored tensor stages must be DevicePassable"
+    comptime assert _TrivialArrayElement[F] and F == _Arg[F].device_type, (
+        "stored tensor stages must be trivially copyable and destructible with device_type == Self"
+    )
+    return rebind_var[_Arg[F]](stage^)
+
+
+def _capture[F: Movable & Deinitable](stage: _Arg[F]) -> F:
+    return rebind_var[F](stage.copy())
+
+
+def _tupled[F: Binary](stage: _Arg[F]) -> Tupled[F]:
+    return tupled(_capture[F](stage))
+
+
+def _map_pair[B: _DeviceBinding, F: Binary](
+    var pairs: TensorExpr[B], var stage: F,
+) -> TensorExpr[_Stage[B, _Arg[F], Tupled[F], _tupled[F]]]:
+    # The typed pair binding makes the tuple equality visible to Mojo
+    # across the associated View and Tupled aliases.
+    comptime assert Tupled[F].Arg == B.View.Element and Tupled[F].Error == Never
+    return pairs^.map[_Arg[F], Tupled[F], _tupled[F]](_operand(stage^))
+
+
+comptime _Operands[P: Unary, F: Unary] = _LaunchPair[_Arg[P], _Arg[F]]
+
+
+def _stages[P: Unary & Copyable, F: Unary & Copyable](
+    args: _Operands[P, F],
+) -> Tuple[P, F]:
+    return (_capture[P](args.first), _capture[F](args.second))
+
+
+@fieldwise_init
+struct TensorSelection[B: _DeviceBinding, P: Unary & Copyable, F: Unary & Copyable](Movable):
+    """A guarded job retaining native launch operands until submission."""
+    comptime Rule = _Guarded[Self.P, Self.F]
+    var _source: TensorExpr[Self.B]
+    var _stages: _Operands[Self.P, Self.F]
+
+    def enqueue_compact(
+        self, ctx: DeviceContext, mut work: CompactWorkspace[Self.Rule.Input, Self.Rule.Output],
+    ) raises:
+        """Queue stable compaction. Keep all buffer owners alive through completion."""
+        self._source.enqueue_compact[
+            _Operands[Self.P, Self.F], Self.P, Self.F, _stages[Self.P, Self.F]
+        ](ctx, self._stages, work)

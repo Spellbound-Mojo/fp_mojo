@@ -24,9 +24,10 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     # Search and rank only inspect membership. A partial projection can
     # still use them. Projecting a mixed pack can require a scalar loop.
     comptime Membership = _pack_width[Self.V, Self.R.Input]()
-    comptime Project = (
-        min(Self.Membership, simd_width_of[Self.R.Output]()) if Self.R.TotalProjection else 1
-    )
+    # Compaction already checks every mixed mask before projecting.
+    # A sum uses scalar contributions for a partial projection.
+    comptime Compact = min(Self.Membership, simd_width_of[Self.R.Output]())
+    comptime Project = Self.Compact if Self.R.TotalProjection else 1
 
     @staticmethod
     @inline(.always)
@@ -36,7 +37,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     @staticmethod
     @inline(.always)
     def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.Input]]:
-        if _use_packs[Self.R.Input, Self.Membership](len(positions)):
+        if _use_packs[Self.R.Input, Self.Membership](positions.source):
             return _Batches[Self.Membership, Self.V, Self.R].first[accepted](positions)
         return Self.One.first[accepted](positions)
 
@@ -45,7 +46,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     def reduce[rank: Bool](positions: Self.Positions) -> Int64:
         comptime width = Self.Membership if rank else Self.Project
         comptime result = Self.R.Input if rank else _ExactAddition[Self.R.Output].Accumulator
-        if _use_packs[Self.R.Input, width, result](len(positions)):
+        if _use_packs[Self.R.Input, width, result](positions.source):
             return _Batches[width, Self.V, Self.R].reduce[rank](positions)
         return Self.One.reduce[rank](positions)
 
@@ -58,8 +59,8 @@ struct _CPU[V: _IndexedView, R: _SelectionRule](_SelectionStrategy):
     @staticmethod
     @inline(.always)
     def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
-        if _use_packs[Self.R.Input, Self.Project](len(positions)):
-            return _Batches[Self.Project, Self.V, Self.R].compact(positions, output)
+        if _use_packs[Self.R.Input, Self.Compact, Self.R.Output](positions.source):
+            return _Batches[Self.Compact, Self.V, Self.R].compact(positions, output)
         return Self.One.compact(positions, output)
 
 

@@ -7,6 +7,7 @@ from ._selection import _SelectionRule
 
 enum _SelectionOutput:
     """Result requested by a consumer that visits the entire selection."""
+    case count
     case compact
     case total
     case scan
@@ -38,13 +39,24 @@ struct _Membership(Copyable):
 
     @inline(.always)
     def count(self) -> Optional[Int]:
-        """Exact count when the whole input domain has one answer."""
+        """Exact count from a uniform decision or a fully populated integer interval."""
         if self.length == 0:
             return Optional(0)
         if self.test:
             var uniform = self.test.value().uniform(self.facts)
             if uniform:
                 return Optional(self.length if uniform.value() else 0)
+            # Distinct integers filling the enclosing interval cover every
+            # value exactly once, even if their order was lost. Check the
+            # span without subtracting two potentially distant endpoints.
+            var first = self.facts.lower
+            var span = self.length - 1
+            if self.facts.unique and first <= Int.max - span and first + span == self.facts.upper:
+                ref test = self.test.value()
+                var lo = max(first, test.lower)
+                var hi = min(self.facts.upper, test.upper)
+                var hits = hi - lo + 1 if lo <= hi else 0
+                return Optional(self.length - hits if test.negated else hits)
         return None
 
     @inline(.always)
@@ -58,15 +70,17 @@ struct _SelectionPlan[
 ](Copyable):
     """Decide the required reads and writes before choosing a traversal.
 
-    When no input is needed the scalar result is zero. Only a positional
-    scan must still write a prefix of zeroes. Compaction writes nothing.
+    An exact count can answer a rank request. Other consumers still
+    need values unless the selection is empty. A positional scan then
+    writes one zero per position while compaction writes nothing.
     """
-    comptime Rank = Self.op == .compact
-    comptime HasVector = Self.op != .total
+    comptime Rank = (Self.op == .compact) | (Self.op == .count)
+    comptime HasVector = (Self.op == .compact) | (Self.op == .scan)
     comptime WritesPrefixes = Self.op == .scan
     comptime Accumulator = _ExactAddition[Self.output].Accumulator
     comptime Written = Self.output if Self.Rank else Self.Accumulator
     var length: Int
+    var known_count: Optional[Int]
     var needs_input: Bool
 
     @inline(.always)
@@ -76,7 +90,10 @@ struct _SelectionPlan[
         comptime if not Self.Rank:
             _ExactAddition[Self.output].check_length(Int64(n))
         self.length = n
-        self.needs_input = not _Membership.for_rule(n, rule, facts^).rejects_all()
+        self.known_count = _Membership.for_rule(n, rule, facts^).count()
+        self.needs_input = not self.known_count or (
+            Self.op != .count and self.known_count.value() != 0
+        )
 
     def required_space(self) -> Int:
         """The vector capacity contract holds even for a known empty result."""

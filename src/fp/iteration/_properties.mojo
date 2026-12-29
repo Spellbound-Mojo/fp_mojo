@@ -10,6 +10,11 @@ from std.utils.coord import CoordLike
 comptime _ScalarDType[T: AnyType] = downcast[T, CoordLike].DTYPE
 
 
+comptime _NativeScalar[T: AnyType] = (
+    T == Scalar[_ScalarDType[T]] if conforms_to(T, CoordLike) else False
+)
+
+
 # Mojo 1.3 cannot evaluate size_of in a where clause. Keep the native
 # integer profile's documented domain at this signature boundary only.
 # Execution and SIMD eligibility do not depend on having an integer proof.

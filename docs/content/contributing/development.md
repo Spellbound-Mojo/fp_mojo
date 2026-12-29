@@ -19,6 +19,118 @@ Mojo shares one compile cache per environment under
 so measure compile time only with an empty `MODULAR_CACHE_DIR` (the measurement
 tooling does this for you).
 
+## Choosing a machine
+
+Keep the working tree and routine compilation on the Linux workstation.
+Use the same source snapshot and lockfiles for each comparison. Keep remote
+jobs in isolated directories so they leave other checkouts and builds alone.
+
+| Work | Where to run it | What to verify |
+|---|---|---|
+| Precompilation, host tests, rejections, x86 SIMD and tooling | Local Linux workstation | Use the locked compiler and check the expected diagnostic for each rejection |
+| GPU cross-compilation | Local Linux workstation | Set the accelerator explicitly and record the host CPU target |
+| ARM CPU and Apple GPU tests | Apple silicon Mac | Check host results separately from Metal execution |
+| NVIDIA execution and timings | High-RAM Colab T4 | Verify the device, completed results and transfer costs |
+| Full MAX Graph clients | Linux with the separate Graph lock | Run GPU clients on the T4 and record the extension build |
+
+Mojo needs a C compiler for linking. On a Linux workstation without one,
+an isolated Pixi workspace avoids changes to system packages or FP's locks.
+For a fresh directory, run the first two commands once. Set the path in
+each build shell that needs this toolchain.
+
+```sh
+pixi init --format pixi .cache/host-cc
+pixi add --manifest-path .cache/host-cc/pixi.toml gcc_linux-64 gcc gxx 'sysroot_linux-64=2.34'
+export PATH="$PWD/.cache/host-cc/.pixi/envs/default/bin:$PATH"
+```
+
+Start with a few representative jobs before choosing parallelism. On a
+16-core Ryzen 9 9950X3D with 60 GiB RAM, 12 small host clients built at O3
+with two compiler threads per build in 5.64 seconds with eight concurrent
+jobs and 5.27 seconds with twelve. Each run used a fresh Mojo cache.
+These single observations at `94c9b73` give a starting range for similar
+clients. Check memory and throughput again for larger specializations.
+
+### Checking a GPU target
+
+Check `pixi run -e device --locked mojo build --print-supported-accelerators`
+against the exact device architecture. Driver detection alone cannot establish
+compiler support. For example, ROCm identified a Radeon Pro 5500M as
+`gfx1012`, which Mojo 1.3.0 rejected when compiling the native elementwise
+test. The same check rejected the integrated Radeon 610M target `gfx1036`.
+
+On Apple silicon, verify `xcrun --find metal` and `xcrun --find metallib`.
+If they fail, check the selected Xcode installation and install the
+[Metal Toolchain component](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components).
+Run a client that checks its outputs and rejects CPU fallback on the Mac.
+
+```sh
+pixi run -e device --locked mojo run --Werror -O3 -I src -I tests/device \
+    tests/device/test_expressions.mojo
+```
+
+On December 29, 2026 the M2 Max ran macOS 26.6.2, Xcode 27.3 and Apple
+Metal 32023.928. With Mojo 1.3.0 and MAX 26.8.0, the shared expression,
+public array and evaluation clients passed at O0 and O3 with both source
+and package imports. The following two cases have distinct causes.
+
+- **Nested tensor views.** The original `94c9b73` expression emitted an
+  aggregate with a generic pointer field receiving a device pointer.
+  Apple’s AIR reader reported an aggregate type mismatch and the linker
+  crashed. Inlining could hide the mismatch at O3 while O0 still read
+  incorrect values. The adapter now uses MAX’s
+  [native address-space cast](https://github.com/modular/modular/blob/main/max/kernels/src/layout/tile_tensor.mojo)
+  to retain the GPU address space when storing a device input. The tensor
+  layout, origin and engine stay intact.
+- **Plain functions stored in a composition.** The unchanged
+  `tests/device/test_native_elementwise.mojo` still fails when Apple’s
+  `air-lld` links the AIR generated for `flow(shift, square)`. Running
+  `xcrun metal` on one emitted file reproduces the crash independently.
+  `xcrun metal-opt -S` reports a load/store type mismatch. A small Mojo
+  kernel with no FP imports reproduced the failure when a struct holding
+  a thin function pointer was stored in an `Optional`. The same kernel
+  passed with direct storage. Both original strided computations passed
+  with `flow` over `Unary` stages whose functions were compile-time
+  parameters. Keep the plain-function case as a separate regression test.
+
+To isolate the link step, emit one AIR file per kernel with
+`mojo build --target-accelerator=apple-m2 --emit air` in the device
+environment. Inspect each file separately. A successful IR build alone
+does not verify execution or output values.
+
+### Building locally for a T4
+
+Use a host CPU target supported by the worker. The following
+[cross-compilation](https://mojolang.org/docs/tools/compilation/) builds a
+Linux executable with embedded T4 code. Run from the repository root.
+
+```sh
+mkdir -p .cache/t4
+pixi run -e device --locked mojo build --Werror -O3 -j2 -I src \
+    --target-cpu=x86-64-v3 --target-accelerator=nvidia:sm_75 \
+    tests/device/test_native_elementwise.mojo -o .cache/t4/elementwise-t4
+sha256sum .cache/t4/elementwise-t4 pixi.toml pixi.lock
+```
+
+For a remote execution check, transfer the executable and the two environment
+files together. Verify the hashes and executable permission. In the fresh
+worker directory, install the locked runtime and point the dynamic loader
+at its libraries.
+
+```sh
+pixi install --locked -e device
+export LD_LIBRARY_PATH="$PWD/.pixi/envs/device/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+ldd ./elementwise-t4
+pixi run -e device --locked ./elementwise-t4
+```
+
+At `94c9b73`, the executable built with Mojo 1.3.0 (`421b1046`) and MAX
+26.8.0 passed unchanged on a Colab Tesla T4 with driver 580.82.07 and
+glibc 2.39. Both Int16 and Float32 strided computations ran. This checks
+one executable. Keep the [full device matrix](../architecture/max-integration.md#8-qualification)
+and independent clean builds for qualification. Report compilation and
+actual execution separately.
+
 ## Mojo 1.3 migration
 
 See the [Mojo 1.3 implementation plan](../architecture/mojo-13.md) for

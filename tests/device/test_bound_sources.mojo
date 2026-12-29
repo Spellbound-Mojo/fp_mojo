@@ -76,7 +76,7 @@ def exercise[B: _DeviceBinding, op: Operation](
         for i in range(n):
             var value = start + i * step
             if value > cutoff:
-                comptime if op == .compact:
+                comptime if Workspace[op, .int32].Plan.Rank:
                     expected[written] = Int64(value)
                     written += 1
                     total += 1
@@ -86,7 +86,7 @@ def exercise[B: _DeviceBinding, op: Operation](
                 expected[i] = total
         work.answer.enqueue_fill(Int64(91))
         work.scratch.enqueue_fill(Int64(91))
-        comptime if op != .total:
+        comptime if Workspace[op, .int32].Plan.HasVector:
             work.output.enqueue_fill(Scalar[Workspace[op, .int32].Written](91))
         work._enqueue_bound[B, Int32, Rule, qualify](ctx, args, Int32(cutoff), n)
         ctx.synchronize()
@@ -102,7 +102,7 @@ def exercise[B: _DeviceBinding, op: Operation](
             if cutoff == Int(Int32.max):
                 for i in range(active):
                     assert_equal(rows[i], Int64(91))
-        comptime if op != .total:
+        comptime if Workspace[op, .int32].Plan.HasVector:
             with work.output.map_to_host() as mapped:
                 var result = TileTensor(mapped, row_major(len(work.output)))
                 for i in range(len(expected)):
@@ -238,7 +238,7 @@ def callback_operands[op: Operation, owned_native: Bool](ctx: DeviceContext) rai
         ctx.synchronize()
         with work.answer.map_to_host() as mapped:
             var result = TileTensor(mapped, row_major[1]())
-            var unit = 1 if op == .compact else 7
+            var unit = 1 if Workspace[op, .int32].Plan.Rank else 7
             assert_equal(result[0], Int64(33 * unit if cutoff == 6 else 0))
 
 
@@ -299,6 +299,7 @@ def main() raises:
     if ctx.api() == "cpu":
         raise Error("bound source tests require a GPU")
     captured_tensor(ctx)
+    reuse[.count](ctx)
     reuse[.total](ctx)
     reuse[.scan](ctx)
     reuse[.compact](ctx)
@@ -307,6 +308,7 @@ def main() raises:
     ownership(ctx, events)
     assert_equal(events[], SIMD[.int64, 2](0, 1))
     comptime for i in range(2):
+        callback_operands[.count, Bool(i)](ctx)
         callback_operands[.total, Bool(i)](ctx)
         callback_operands[.scan, Bool(i)](ctx)
         callback_operands[.compact, Bool(i)](ctx)

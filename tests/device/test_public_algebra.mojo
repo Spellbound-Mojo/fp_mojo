@@ -3,10 +3,11 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
+from fp.arrays import Expression, Prefix, Reduction, Scan
 from fp.algebra import SIMDSumMonoid
 from fp_gpu import (
     Batch, ParallelMonoid, ProductWords, ScalarWords, tensor,
-    enqueue_reduce, enqueue_prefix, enqueue_scan, reduction_scratch, prefix_scratch,
+    enqueue_reduce, enqueue_prefix, enqueue, reduction_scratch, prefix_scratch,
 )
 
 
@@ -35,8 +36,8 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
         h[i] = Int32(i%7 + 1)
     ctx.enqueue_copy(data, host)
     var input = TileTensor(data, row_major(100)).as_imm()
-    var source = tensor(input).slice(0, count)
-    var starts = tensor(input).slice(0, 3).pair(tensor(input).slice(3, 6))
+    var source = Expression(tensor(input).slice(0, count))
+    var starts = Expression(tensor(input).slice(0, 3).pair(tensor(input).slice(3, 6)))
     var scratch = ctx.enqueue_create_buffer[.int32](prefix_scratch[Word](shape))
     var answer = ctx.enqueue_create_buffer[.int32](3)
     var prefix = ctx.enqueue_create_buffer[.int32](count+1)
@@ -44,9 +45,10 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
     var output = ctx.enqueue_create_buffer[.int32](count+1)
     prefix.enqueue_fill(-1)
     output.enqueue_fill(-2)
-    enqueue_prefix[Bounded, Word, reverse, exclusive](ctx, source, shape, scratch, answer, prefix)
-    enqueue_scan[Carry, Word, advance, reverse](
-        ctx, source, starts, shape, TileTensor(final, row_major(6)), TileTensor(output, row_major(count+1)),
+    enqueue[Word](ctx, source, Prefix[Bounded, reverse, exclusive](3), scratch, answer, prefix)
+    var scan = Scan[Tuple[Int32, Int32], Int32, Int32, advance, reverse](3)
+    enqueue[Carry, Word](
+        ctx, source, scan, starts, TileTensor(final, row_major(6)), TileTensor(output, row_major(count+1)),
     )
     ctx.synchronize()
     var total = Int32(0)
@@ -76,13 +78,13 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
     if count:
         var needed = reduction_scratch[Word](count)
         var temp = ctx.enqueue_create_buffer[.int32](needed)
-        enqueue_reduce[Bounded, Word](ctx, source, temp, answer)
+        enqueue[Word](ctx, source, Reduction[Bounded](), temp, answer)
         ctx.synchronize()
         with answer.map_to_host() as sums:
             assert_equal(TileTensor(sums, row_major(3))[0], total)
     var failed = False
     try:
-        enqueue_prefix[Bounded, Word](ctx, source, Batch(3, n+1), scratch, answer, prefix)
+        enqueue_prefix[Bounded, Word](ctx, tensor(input).slice(0, count), Batch(3, n+1), scratch, answer, prefix)
     except:
         failed = True
     assert_true(failed)

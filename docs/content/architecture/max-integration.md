@@ -160,7 +160,13 @@ MAX owns the two strided views and traversal. A public `flow` computes the
 value at each position for both Int16 and Float32. The host checks every
 written value and all skipped positions. Neither client imports GPU adapters.
 The evidence is limited to the tested specializations and their native
-non-raising callbacks.
+non-raising callbacks. The [M2 Max results](../contributing/development.md#checking-a-gpu-target)
+distinguish the plain-function linking failure from the working
+[shared expression](../reference/arrays.md#one-job-over-spans-and-tensors).
+
+The [fixed-size computation checks](unified-computation.md#8-qualify-additional-pure-computations)
+cover local Reader, State and Writer values and distinguish the Metal
+optimization levels for guarded flat matching.
 
 ### 8. Qualification
 

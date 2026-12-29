@@ -1,3 +1,8 @@
 """Lazy computations over independently readable positions."""
 
+from ._expression import ArrayBinding, Expression
 from .indexed import Indexed, Selection, indexed
+from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan
+from .terminals import run
+from fp.algebra._parallel import ParallelMonoid
+from fp.iteration._lanes import Above, AtLeast

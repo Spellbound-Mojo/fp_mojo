@@ -4,7 +4,7 @@ Only explicitly independent operations belong here. Their types enforce
 ownership and effects, but cannot establish purity. Ordinary lazy pipelines
 continue to use the ordered callback and traversal drivers.
 """
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
 from std.iter import iter
 from std.math import ceildiv
 from std.os import abort
@@ -14,9 +14,9 @@ from fp.callables._receiver import _unary_shared_as
 from fp.callables._transforms import _Pair
 from ._advance import _remaining_count, _shorter
 from ._sources import (
-    _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
+    _PackView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
 )
-from ._properties import _HasIntFacts, _IntFacts, _stride_facts
+from ._properties import _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts
 from ._view_facts import _facts, _int_at
 
 
@@ -29,11 +29,32 @@ struct _Pointwise[
     V: _IndexedView, T: Movable & Deinitable, S: Movable & Deinitable,
     apply: def(S, var V.Element) thin -> T,
     derive: def(V, S) thin -> _IntFacts = _forget[V, S],
-](_IndexedView, _HasIntFacts, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable)):
+](
+    _IndexedView, _HasIntFacts, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable),
+    _PackView where conforms_to(V, _PackView) and _NativeScalar[V.Element] and _NativeScalar[T],
+):
     """Transform one source value at the same position, borrowing the operands."""
     comptime Element = Self.T
     var source: Self.V
     var operands: Self.S
+
+    @inline(.always)
+    def _can_pack(self) -> Bool:
+        return rebind[downcast[Self.V, _PackView]](self.source)._can_pack()
+
+    @inline(.always)
+    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
+        # Apply the exact scalar callback only to a complete pack. No
+        # assumption that an opaque function accepts a wider argument.
+        comptime Input = _ScalarDType[Self.V.Element]
+        comptime assert Self.T == Scalar[dtype] and Self.V.Element == Scalar[Input]
+        ref src = rebind[downcast[Self.V, _PackView]](self.source)
+        var inputs = src._read_pack[w, Input](first)
+        var result = SIMD[dtype, w]()
+        comptime for i in range(w):
+            var x = rebind_var[Self.V.Element](inputs[i])
+            result[i] = rebind_var[Scalar[dtype]](Self.apply(self.operands, x^))
+        return result
 
     def _int_facts(self) -> _IntFacts:
         return Self.derive(self.source, self.operands)
@@ -128,11 +149,27 @@ struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
 
 
 @fieldwise_init
-struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](_IndexedView, _HasIntFacts):
+struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](
+    _IndexedView, _HasIntFacts,
+    _PackView where conforms_to(V, _PackView) and I == _Stride and not recheck,
+):
     """Use only with positions validated against this source before construction."""
     comptime Element = Self.V.Element
     var source: Self.V
     var positions: Self.I
+
+    @inline(.always)
+    def _can_pack(self) -> Bool:
+        return rebind[_Stride](self.positions).step == 1 and (
+            rebind[downcast[Self.V, _PackView]](self.source)._can_pack()
+        )
+
+    @inline(.always)
+    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
+        comptime assert Self.I == _Stride and not Self.recheck
+        debug_assert(self._can_pack() and first >= 0 and first + w <= len(self))
+        ref src = rebind[downcast[Self.V, _PackView]](self.source)
+        return src._read_pack[w, dtype](rebind[_Stride](self.positions).start + first)
 
     def __len__(self) -> Int:
         return len(self.positions)

@@ -1,7 +1,9 @@
 """Pure, lane-local comparisons and projections shared by host and device."""
 
 from std.math import min, max
-from std.builtin.rebind import rebind_var
+from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
+from std.memory import MutOpaquePointer
+from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
 from fp.callables._receiver import _unary_shared_as
 from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
@@ -50,10 +52,21 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
     comptime Total = Self.total
     var stage: Self.F
 
+    def _test(self, source: _IntFacts) -> Optional[_IntTest]:
+        comptime if conforms_to(Self.F, _Comparison):
+            return rebind[downcast[Self.F, _Comparison]](self.stage)._test(source)
+        return None
+
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         comptime assert Self.F.Error == Never, "lane stages must be non-raising"
         comptime assert Self.F.Arg == Scalar[Self.Input]
+        comptime if conforms_to(Self.F, _Comparison):
+            comptime P = downcast[Self.F, _Comparison]
+            comptime assert P.Input == Self.Input and P.Output == Self.Output
+            return rebind[SIMD[Self.Output, w]](
+                rebind[P](self.stage)(rebind[SIMD[P.Input, w]](x))
+            )
         var result = SIMD[Self.Output, w]()
         comptime for i in range(w):
             var value = _unary_shared_as[Never](self.stage, rebind_var[Self.F.Arg](x[i]))
@@ -173,9 +186,28 @@ struct _Unequal[dtype: DType](_LaneOp):
         return x.ne(self.operand)
 
 
+trait _Comparison(_LaneOp, Unary, DevicePassable):
+    """Expose one native mask comparison as a shared scalar stage."""
+
+    @inline(.always)
+    def call(self, var arg: Scalar[Self.Input]) -> Bool:
+        return Bool(self(arg))
+
+    def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
+        encoder.encode_fields[Self](self, target)
+
+
 @fieldwise_init
-struct _AtLeast[dtype: DType](_LaneOp):
+struct AtLeast[dtype: DType](_Comparison):
+    """Keep values greater than or equal to the native scalar operand.
+
+    Parameters:
+        dtype: The input and threshold dtype.
+    """
     comptime Input = Self.dtype
+    comptime Arg = Scalar[Self.Input]
+    comptime Out = Bool
+    comptime device_type = Self
     comptime Output = DType.bool
     comptime Total = True
     var operand: Scalar[Self.Input]
@@ -189,8 +221,16 @@ struct _AtLeast[dtype: DType](_LaneOp):
 
 
 @fieldwise_init
-struct _Greater[dtype: DType](_LaneOp):
+struct Above[dtype: DType](_Comparison):
+    """Keep values strictly greater than the native scalar operand.
+
+    Parameters:
+        dtype: The input and threshold dtype.
+    """
     comptime Input = Self.dtype
+    comptime Arg = Scalar[Self.Input]
+    comptime Out = Bool
+    comptime device_type = Self
     comptime Output = DType.bool
     comptime Total = True
     var operand: Scalar[Self.Input]
@@ -201,6 +241,10 @@ struct _Greater[dtype: DType](_LaneOp):
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x.gt(self.operand)
+
+
+comptime _AtLeast = AtLeast
+comptime _Greater = Above
 
 
 @fieldwise_init

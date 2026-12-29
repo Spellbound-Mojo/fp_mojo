@@ -13,6 +13,96 @@ every position and leaves the unused suffix intact.
 
 <!-- example: docs/examples/indexed_arrays.mojo -->
 
+## One job over spans and tensors
+
+Import `ArrayBinding` and `Expression` from `fp.arrays`. Bind each input
+once with `Expression(indexed(span))` or, in a MAX client,
+`Expression(tensor(source))`. Use two bindings of the same kind. Each
+can have its own length, element type and storage origin.
+
+The generic job in `tests/device/test_expression_host.mojo` takes every
+other left value starting at position one, widens it and adds an offset.
+It subtracts the corresponding right value and keeps positive differences.
+The projection can safely divide by each retained value.
+
+The function takes `left: Expression[L]` and `right: Expression[R]`,
+with `L: ArrayBinding` and `R: ArrayBinding`. Its body builds
+`left^.slice(1, stop, 2).map(shift(offset)).zip_with(right^, Difference()).select(Above(Int16(0)), Transform[True](numerator))`.
+The same function runs in the GPU client in
+`tests/device/test_expressions.mojo`.
+
+The return type records the stages and borrows. For a dense result,
+`into_binding()` moves the expression to the native reader or writer.
+After `select`, a span job provides `count()` and `compact(output)`.
+A tensor job provides `enqueue_compact(ctx, work)`. The tensor consumer
+requires a positive length and retains the existing workspace and completion
+rules below. Construction never transfers data or waits.
+
+Use pure shared `Unary` and `Binary` stages with the exact input types
+and no raised errors. Tensor stages must also be trivially copyable and
+destructible, implement Mojo's `DevicePassable` with `device_type` equal
+to the stage type, and be valid on the target. MAX encodes their fields at
+submission. The explicit builders below remain available when a stage is
+constructed from a different launch representation. Host jobs can still use
+ordinary `as_unary` and `as_binary` adapters.
+
+`Above(Int16(0))` and `AtLeast(Int16(0))` are shared stages for strict and
+inclusive thresholds. The typed operand fixes the input dtype. They use the
+same comparison for scalar and packed inputs. The planner can use exact
+integer bounds without invoking a stage. An ordinary user predicate remains
+opaque. For instance, counting `AtLeast(Int16.min)` needs only the input
+length. Compacting that selection still needs all its values.
+
+## Shared terminals
+
+Describe the result with a value from `fp.arrays`. For example, use
+`request = Compact()` with the selection above. On a span,
+`run(job, request, output)` returns the number written. On a tensor,
+`fp_gpu.enqueue(ctx, job, request, work)` queues the writes on the supplied
+stream. A CPU context is rejected before submission. The count stays on the device. The caller owns completion and
+keeps every source, destination and workspace alive until then.
+
+| Request | Host arguments after the request | MAX arguments after the request |
+|---|---|---|
+| `Count()` | None. Returns an `Int` | `work`. Writes only the count and any scratch |
+| `Compact()` | Full-capacity output list | `work`. Writes the stable prefix and count |
+| `Dense()` | Output list | Mutable output tensor |
+| `Reduction[P]()` | None. Returns the combined value | Scratch and answer buffers |
+| `Prefix[P, reverse, exclusive](rows)` | Totals and prefixes | Scratch, totals and prefixes |
+| `Scan[C, X, Y, step, reverse](rows)` | Seed expression, final carries and emissions | Seed expression and two mutable tensors for carries and emissions |
+
+The last four requests consume a dense `Expression`. Use `enqueue[Words]`
+for reduction and prefix, and `enqueue[CarryWords, OutputWords]` for scan.
+For a dense structured result, use `enqueue[Words](ctx, job, Dense(), dst)`.
+Reserve `Words.Size` consecutive words per logical item. The codec must
+describe the complete result type. Scalar output infers its own codec.
+Only the MAX submission needs word codecs. The host uses lists of native
+values. Both imports of `ParallelMonoid` refer to the same permission for
+ordered regrouping. See [parallel algebra](#parallel-algebra-and-ordered-scans)
+for the associated laws and buffer sizes.
+
+Count never projects. Shared count and compact accept zero elements and
+write a zero length without touching output. Allocate the device workspace
+with a positive capacity even then. Reduction requires a nonempty input.
+A positive row count must divide the input length. Empty rows produce the
+identity for prefix and the seed for scan. Each output keeps its unused
+suffix. Keep the source and result storage disjoint.
+
+## Fixed-size local computations
+
+`tests/device/test_pure_host.mojo` defines a shared stage called `Local`.
+It reads the current element as an environment, modifies a local state
+and combines two log entries. The result is a nested pair containing the
+read value, final state, log and computed value. No state is shared between
+positions. The captured offset is one Int32.
+
+The host uses `run(job, Dense(), output)` with a list of pairs.
+`tests/device/test_pure_arrays.mojo` uses the same expression and
+`Dense()` request with nested `ProductWords`. It compares all four
+fields and checks a short destination before the successful submission.
+The [device qualification](../architecture/unified-computation.md#8-qualify-additional-pure-computations)
+lists the tested specializations.
+
 ## Native MAX submission
 
 The optional `fp_gpu` package runs independent stages over rank-one MAX

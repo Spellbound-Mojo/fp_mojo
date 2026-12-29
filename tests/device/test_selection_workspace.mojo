@@ -33,7 +33,7 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
     var work = Work.allocate(ctx, capacity)
     assert_equal(len(work.answer), 1)
     assert_equal(len(work.scratch), max(1, Work.schedule(capacity).rows))
-    comptime if op != .total:
+    comptime if Work.Plan.HasVector:
         assert_equal(len(work.output), capacity)
     else:
         comptime assert type_of(work.output) == type_of(None)
@@ -57,7 +57,7 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
             for i in range(n):
                 var x = Int64(reading[dtype](i))
                 if x >= Int64(cutoff):
-                    comptime if op == .compact:
+                    comptime if Work.Plan.Rank:
                         output[written] = x
                         written += 1
                         expected += 1
@@ -65,7 +65,7 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
                         expected += x
                 comptime if op == .scan:
                     output[i] = expected
-            comptime if op != .total:
+            comptime if Work.Plan.HasVector:
                 work.output.enqueue_fill(Scalar[Work.Written](91))
             work.enqueue[Scalar[operand], Rule[dtype], qualify[dtype, operand]](
                 ctx, inputs, UInt32(bits).cast[operand](), n
@@ -74,7 +74,7 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
             with work.answer.map_to_host() as mapped:
                 var answer = TileTensor(mapped, row_major[1]())
                 assert_equal(answer[0], expected)
-            comptime if op != .total:
+            comptime if Work.Plan.HasVector:
                 with work.output.map_to_host() as mapped:
                     var result = TileTensor(mapped, row_major(capacity))
                     for i in range(capacity):
@@ -93,13 +93,13 @@ def decisions[op: Operation](ctx: DeviceContext, capacity: Int, answers: Int) ra
         inputs.enqueue_fill(UInt32(pair[1]))
         work.answer.enqueue_fill(Int64(91))
         work.scratch.enqueue_fill(Int64(91))
-        comptime if op != .total:
+        comptime if Work.Plan.HasVector:
             work.output.enqueue_fill(Scalar[Work.Written](91))
         work.enqueue[UInt32, Capped, capped](ctx, inputs, UInt32(pair[0]), 33)
         ctx.synchronize()
         with work.answer.map_to_host() as mapped:
             var answer = TileTensor(mapped, row_major(answers))
-            var unit = 1 if op == .compact else pair[1]
+            var unit = 1 if Work.Plan.Rank else pair[1]
             assert_equal(answer[0], Int64(33 * unit if hit else 0))
             for i in range(1, answers):
                 assert_equal(answer[i], Int64(91))
@@ -109,7 +109,7 @@ def decisions[op: Operation](ctx: DeviceContext, capacity: Int, answers: Int) ra
             with work.scratch.map_to_host() as mapped:
                 var rows = TileTensor(mapped, row_major(len(work.scratch)))
                 assert_true(rows[0] != 91)
-        comptime if op != .total:
+        comptime if Work.Plan.HasVector:
             with work.output.map_to_host() as mapped:
                 var values = TileTensor(mapped, row_major(capacity))
                 for i in range(capacity):
@@ -193,6 +193,7 @@ def main() raises:
     # Full-buffer fills and bounded writes into larger allocations.
     for sizes in [(33, 1), (65, 3)]:
         decisions[.total](ctx, sizes[0], sizes[1])
+        decisions[.count](ctx, sizes[0], sizes[1])
         decisions[.compact](ctx, sizes[0], sizes[1])
         decisions[.scan](ctx, sizes[0], sizes[1])
     print("device workspace: ok")

@@ -2272,9 +2272,98 @@
    ],
    "provider": "algebra/operations"
   },
+  "arrays.Above": {
+   "declarations": [
+    "struct Above[dtype: DType](_Comparison):"
+   ],
+   "kind": "type or alias",
+   "provider": "iteration/_lanes"
+  },
+  "arrays.ArrayBinding": {
+   "declarations": [
+    "trait ArrayBinding(Movable, Deinitable, Sized):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "slice": [
+     {
+      "sha256": "3952c7b5076d6119762b51a09bfe797d6c0ba636245601e27bf87de32a472a14",
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Self.Sliced:"
+     }
+    ]
+   },
+   "provider": "arrays/_expression"
+  },
+  "arrays.AtLeast": {
+   "declarations": [
+    "struct AtLeast[dtype: DType](_Comparison):"
+   ],
+   "kind": "type or alias",
+   "provider": "iteration/_lanes"
+  },
+  "arrays.Compact": {
+   "declarations": [
+    "struct Compact(Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
+  "arrays.Count": {
+   "declarations": [
+    "struct Count(Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
+  "arrays.Dense": {
+   "declarations": [
+    "struct Dense(Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
+  "arrays.Expression": {
+   "declarations": [
+    "struct Expression[B: ArrayBinding](Movable, Sized):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "into_binding": [
+     {
+      "sha256": "11fdbdf0463964136754551cd23cdfa88713cf1de833faba35a13829ac252f20",
+      "signature": "def into_binding(deinit self) -> Self.B:"
+     }
+    ],
+    "map": [
+     {
+      "sha256": "4e01549c70430d251daf711e674538611ec41b5095b35dc1c924be0bd70c52c5",
+      "signature": "def map[F: Unary](deinit self, var stage: F) -> Expression[Self.B.Mapped[F]]:"
+     }
+    ],
+    "select": [
+     {
+      "sha256": "613843efb71da526890ed58168ab4b3702fd9610736048c1e7cfe8d708d3d6e3",
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable]( deinit self, var predicate: P, var projection: F, ) -> Self.B.Selected[P, F]:"
+     }
+    ],
+    "slice": [
+     {
+      "sha256": "b0f5523d5da68fb4f7b3e18428a61fed87e54dbc337defc5a57ff7c852a66995",
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Expression[Self.B.Sliced]:"
+     }
+    ],
+    "zip_with": [
+     {
+      "sha256": "a837b8ab10163f1c682deed038fd705d7c2d525a0b8d2a5a0aeb0c8710895903",
+      "signature": "def zip_with[R: ArrayBinding, F: Binary]( deinit self, var other: Expression[R], var stage: F, ) -> Expression[Self.B.Zipped[R, F]]:"
+     }
+    ]
+   },
+   "provider": "arrays/_expression"
+  },
   "arrays.Indexed": {
    "declarations": [
-    "struct Indexed[V: _IndexedView](Movable, Sized):"
+    "struct Indexed[V: _IndexedView](ArrayBinding):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2311,6 +2400,34 @@
    },
    "provider": "arrays/indexed"
   },
+  "arrays.ParallelMonoid": {
+   "declarations": [
+    "trait ParallelMonoid:"
+   ],
+   "kind": "type or alias",
+   "provider": "algebra/_parallel"
+  },
+  "arrays.Prefix": {
+   "declarations": [
+    "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
+  "arrays.Reduction": {
+   "declarations": [
+    "struct Reduction[P: ParallelMonoid](Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
+  "arrays.Scan": {
+   "declarations": [
+    "struct Scan["
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_terminals"
+  },
   "arrays.Selection": {
    "declarations": [
     "struct Selection[V: _IndexedView, R: _SelectionRule](Movable):"
@@ -2341,6 +2458,36 @@
     }
    ],
    "provider": "arrays/indexed"
+  },
+  "arrays.run": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "87e90e6c9de0b136bf584ac98c6fe02186f38a1922acfa4b5d03c8507c763bc2",
+     "signature": "def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int:"
+    },
+    {
+     "sha256": "a3269112e23ce129c135eef7bb45d5320e33a4805b04acf90e4e2cc112855da6",
+     "signature": "def run[V: _IndexedView, R: _SelectionRule]( job: Selection[V, R], request: Compact, mut output: List[Scalar[R.Output]], ) raises -> Int:"
+    },
+    {
+     "sha256": "e87ca2cd7be9489f4ceff5e745991bace38dcb5db865c2ee8b0f61284c5408ba",
+     "signature": "def run[V: _IndexedView]( job: Expression[Indexed[V]], request: Dense, mut output: List[V.Element], ) raises:"
+    },
+    {
+     "sha256": "2ff6df51dc02a2b579c87a5321c2b9e649cf4338c61c5914fa1a69a2ce2ab723",
+     "signature": "def run[V: _IndexedView, P: ParallelMonoid]( job: Expression[Indexed[V]], request: Reduction[P], ) raises -> P.Algebra.Value where V.Element == P.Algebra.Value:"
+    },
+    {
+     "sha256": "56373f00a3b3941f5320c33a45449d0cace8ae2c1c6451c9bb95cab4ef15faa8",
+     "signature": "def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool]( job: Expression[Indexed[V]], request: Prefix[P, reverse, exclusive], mut final: List[V.Element], mut output: List[V.Element], ) raises where V.Element == P.Algebra.Value and conforms_to(V.Element, Copyable):"
+    },
+    {
+     "sha256": "c46680c82f7099de7fbf7d77c1a37d4e5aad63c19e27acf28f9508a2b43b5e56",
+     "signature": "def run[ V: _IndexedView, S: _IndexedView, C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, ]( job: Expression[Indexed[V]], request: Scan[C, X, Y, step, reverse], seeds: Expression[Indexed[S]], mut final: List[C], mut output: List[Y], ) raises where S.Element == C and V.Element == X:"
+    }
+   ],
+   "provider": "arrays/terminals"
   },
   "callables.Binary": {
    "declarations": [

@@ -1,7 +1,9 @@
 """Only public imports are needed for independent positions and guarded queries."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import indexed
+from fp.arrays import Expression, indexed
+from fp.callables import Unary
+from observations import Counter, count
 from fp.functions import as_unary, flow
 
 
@@ -17,7 +19,50 @@ def divide(var x: Int16) -> Int32:
     return 60 // Int32(x)
 
 
+@fieldwise_init
+struct Observed(Unary, Copyable):
+    comptime Arg = Int16
+    comptime Out = Int16
+    var calls: Counter
+    var copies: Counter
+
+    def __init__(out self, *, copy: Self):
+        count(copy.copies)
+        self.calls = copy.calls
+        self.copies = copy.copies
+
+    def call(self, var arg: Int16) -> Int16:
+        count(self.calls)
+        return arg
+
+
+def check_borrows() raises:
+    var xs: List[Int16] = [0, 2, 3]
+    var maps = Counter(0)
+    var projections = Counter(0)
+    var copies = Counter(0)
+    var job = Expression(indexed(Span(xs))).map(Observed(maps, copies)).select(
+        as_unary(positive), Observed(projections, copies)
+    )
+    assert_equal(maps[], 0)
+    assert_equal(projections[], 0)
+    assert_equal(copies[], 0)
+    assert_equal(job.count(), 2)
+    assert_equal(projections[], 0)
+    var result = List[Int16](length=3, fill=-1)
+    assert_equal(job.compact(result), 2)
+    assert_equal(job.count(), 2)
+    assert_equal(projections[], 2)
+    assert_equal(copies[], 0)
+    var expected: List[Int16] = [2, 3, -1]
+    assert_equal(result, expected)
+    var dense = Expression(indexed(Span(xs))).map(Observed(maps, copies)).into_binding()
+    assert_equal(dense.at(1).value(), Int16(2))
+    assert_equal(copies[], 0)
+
+
 def main() raises:
+    check_borrows()
     var values: List[Int16] = [0, 9, 2, 9, -1, 9, 3]
     var shift = Int16(1)
     def subtract(var x: Int16) {shift} -> Int16:

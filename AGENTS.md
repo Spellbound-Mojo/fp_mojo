@@ -39,7 +39,11 @@ or error semantics.
   limitations rather than emulating another language.
 - Test as you go with targeted runs instead of waiting for full-suite baselines.
   Estimate durations before multi-hour jobs and prefer parallel runs.
+- Use the local Linux workstation for routine builds, host tests and GPU
+  cross-compilation. Use Apple silicon for ARM and Metal checks and a
+  High-RAM Colab T4 for NVIDIA execution. Follow the machine selection
+  guidance in `docs/content/contributing/development.md`.
 - Report failures and skipped steps plainly.
 - Document design decisions in the MkDocs site (`docs/content/`), not in loose
   notes elsewhere in the repository. `docs/content/contributing/development.md`
-  lists the environment, verification gates and Mojo 1.1 practices.
+  lists the environment, verification gates and Mojo 1.3 practices.

@@ -128,15 +128,26 @@ trait _ContiguousCursor(Iterator, _Remaining):
         return Optional(len(self._suffix()))
 
 
-trait _ContiguousView(_IndexedView):
+trait _PackView(_IndexedView):
+    """Read full packs when the current layout permits native loading."""
+
+    def _can_pack(self) -> Bool:
+        ...
+
+    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
+        ...
+
+
+trait _ContiguousView(_PackView):
     """Read a complete pack of scalar elements in increasing index order.
 
     The pack must agree with independent reads and require no staging.
     A span keeps its original origin and a list borrows its owner. Return
     values so neither borrow needs to escape through a common span type.
     """
-    def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
-        ...
+    @inline(.always)
+    def _can_pack(self) -> Bool:
+        return True
 
 
 @inline(.always)

@@ -4,14 +4,14 @@ from max.gpu import global_idx, thread_idx, block_idx, grid_dim, WARP_SIZE
 from max.gpu.host import DeviceBuffer, DeviceContext
 from layout import TileTensor, row_major
 from std.builtin.rebind import downcast, rebind_var
-from std.sys.info import is_gpu
+from std.sys.info import CompilationTarget, is_gpu
 from fp.algebra._parallel import _check_parallel
 from fp._internal.errors import _propagate_error
 from ._schedule import WarpPlan
 from fp._internal.levels import _MaxPositions
 from ._binding import _DeviceBinding, _ValueCapture
 from ._reduction import _ReductionCodec, _PermutableAddition
-from ._native_reduction import _enqueue_native_sum
+from ._native_reduction import _enqueue_native_sum, _enqueue_stored_sum
 from ._collectives import _ordered_reduce
 from ._rows import _Rows, _read_row, _write_row, _row_storage_fits
 
@@ -67,11 +67,19 @@ def _enqueue_reduction_levels[C: _ReductionCodec, B: _DeviceBinding](
     shared physical-capacity check. Owners remain live through completion.
     """
     _check_parallel[C.Execution]()
+    # This choice is made in the host submission function. On macOS
+    # the pinned MAX rowwise closures produce invalid Metal calls at O0.
+    # Keep MAX warp collectives there, including on stored levels.
+    comptime use_rows = _PermutableAddition[C] and not CompilationTarget.is_macos()
     var partials = TileTensor(scratch, row_major(len(scratch)))
     var result = TileTensor(answer, row_major(len(answer)))
     for i in range(len(plan)):
         ref level = plan.levels[i]
-        comptime if _PermutableAddition[C] and _ValueCapture[B]:
+        comptime if use_rows:
+            if level.source >= 0:
+                _enqueue_stored_sum[C](ctx, scratch, answer, level)
+                continue
+        comptime if use_rows and _ValueCapture[B]:
             comptime A = downcast[B.Args, ImplicitlyCopyable & RegisterPassable & Deinitable]
             _enqueue_native_sum[C, B](ctx, rebind[A](args), scratch, answer, level)
         else:

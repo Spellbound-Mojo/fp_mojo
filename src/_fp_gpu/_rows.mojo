@@ -1,8 +1,10 @@
 """Native row storage and checked word extents shared by device executors."""
 
 from layout import MutTileTensor, TensorLayout, row_major
+from max.gpu.memory import AddressSpace
 from layout.tensor_engine import TensorEngine
 from std.collections import Array
+from fp.arrays._terminals import _position
 from fp._internal.levels import _MaxPositions
 
 
@@ -14,11 +16,6 @@ comptime _Rows[dtype: DType, o: MutOrigin = MutUnsafeUntrackedOrigin] = MutTileT
 def _batch_fits(n: Int, batches: Int) -> Bool:
     # Check before flattening. The second launch dimension can index batches.
     return 1 <= batches <= 65535 and 0 <= n <= _MaxPositions // batches
-
-
-@inline(.always)
-def _position[reverse: Bool](i: Int, n: Int) -> Int:
-    return n - 1 - i if reverse else i
 
 
 @fieldwise_init
@@ -56,9 +53,9 @@ def _read_row[dtype: DType, width: Int, o: MutOrigin](
 
 
 @inline(.always)
-def _write_row[dtype: DType, width: Int, L: TensorLayout, E: TensorEngine](
+def _write_row[dtype: DType, width: Int, L: TensorLayout, E: TensorEngine, space: AddressSpace, index: DType](
     words: Array[Scalar[dtype], width],
-    storage: MutTileTensor[dtype, L, _, Engine=E], row: Int, step: Int = 1,
+    storage: MutTileTensor[dtype, L, _, address_space=space, linear_idx_type=index, Engine=E], row: Int, step: Int = 1,
 ):
     comptime assert storage.flat_rank == 1
     comptime for k in range(width):

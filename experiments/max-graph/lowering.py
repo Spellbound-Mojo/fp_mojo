@@ -1,4 +1,4 @@
-"""Reference MAX Graph lowering for the registered FP Mojo operations."""
+"""Standard MAX Graph operations and native FP Mojo callback controls."""
 
 from pathlib import Path
 
@@ -25,14 +25,31 @@ def _extent(value, source):
     return int(value.shape[0])
 
 
-def guarded(source, numerator, *, _output=None):
-    """Preserve source shape and placement through a guarded projection."""
+def _validate_guarded(source, numerator):
     _operand(source, source)
     # These signed integer widths support the guarded division client.
     if source.dtype not in (DType.int16, DType.int32):
         raise ValueError("unsupported guarded projection dtype")
     if not 0 < numerator < 1 << (15 if source.dtype == DType.int16 else 31):
         raise ValueError("numerator must be positive and representable")
+
+
+def guarded(source, numerator):
+    """Expose this particular total masked integer expression to MAX Graph."""
+    _validate_guarded(source, numerator)
+    # Graph select may evaluate both branches. Form a valid denominator
+    # before division, even when the rejected input is zero or signed min.
+    zero = ops.constant(0, source.dtype, source.device)
+    one = ops.constant(1, source.dtype, source.device)
+    amount = ops.constant(numerator, source.dtype, source.device)
+    accepted = source > zero
+    safe = ops.where(accepted, source, one)
+    return ops.where(accepted, ops.floor_div(amount, safe), zero)
+
+
+def guarded_callback(source, numerator, *, _output=None):
+    """Keep a native callback control for the same guarded projection."""
+    _validate_guarded(source, numerator)
     result = TensorType(source.dtype, source.shape, device=source.device)
     return ops.custom(
         name="fp_guarded", device=source.device, values=[source],

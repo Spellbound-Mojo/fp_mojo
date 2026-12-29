@@ -3,7 +3,7 @@
 from .protocols import Monoid
 
 
-trait _ParallelMonoid:
+trait ParallelMonoid:
     """A law witness, not automatic admission for every Monoid.
 
     On the caller's admitted domain, empty and combine must be pure,
@@ -16,6 +16,9 @@ trait _ParallelMonoid:
     Device executors additionally require device-compatible code and transport.
     """
     comptime Algebra: Monoid
+
+
+comptime _ParallelMonoid = ParallelMonoid
 
 
 @inline(.always)
