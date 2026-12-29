@@ -1,5 +1,7 @@
 """Standard MAX Graph operations and native FP Mojo callback controls."""
 
+from functools import partial
+import operator
 from pathlib import Path
 
 from max.dtype import DType
@@ -112,8 +114,54 @@ def guarded_differences(left, right, offset, numerator, *, start, stop, step=1):
     return quotients, ops.sum(quotients)
 
 
-def compile_difference(length, other, offset, numerator, start, stop, step, *, cpu):
-    """Compile the recognized scalar-capture plan from bridge.mojo."""
+def input_at(i):
+    return lambda slots: slots[i]
+
+
+def restricted(parent, start, stop, step):
+    return lambda slots: window(parent(slots), start, stop, step)
+
+
+def widened(parent):
+    return lambda slots: ops.cast(parent(slots), DType.int32)
+
+
+def broadcast(function, parent, value):
+    def apply(slots):
+        x = parent(slots)
+        return function(x, ops.constant(value, x.dtype, x.device))
+    return apply
+
+
+def combined(function, left, right):
+    return lambda slots: function(*paired(left(slots), right(slots)))
+
+
+add_pair = partial(combined, operator.add)
+subtract_pair = partial(combined, operator.sub)
+multiply_pair = partial(combined, operator.mul)
+add_value = partial(broadcast, operator.add)
+subtract_value = partial(broadcast, operator.sub)
+multiply_value = partial(broadcast, operator.mul)
+
+
+def squared(parent):
+    def apply(slots):
+        x = parent(slots)
+        return x * x
+    return apply
+
+
+def magnitude(parent):
+    return lambda slots: ops.abs(parent(slots))
+
+
+def projected(parent, numerator):
+    return lambda slots: guarded(parent(slots), numerator)
+
+
+def compile_plan(length, other, expression, total, *, cpu):
+    """Emit the recognized expression once inside the MAX graph scope."""
     import numpy as np
     from max.driver import Accelerator, Buffer, CPU
     from max.engine import InferenceSession
@@ -122,15 +170,16 @@ def compile_difference(length, other, offset, numerator, start, stop, step, *, c
     device = CPU() if cpu else Accelerator()
     target = DeviceRef.from_device(device)
     inputs = [TensorType(DType.int16, [n], device=target) for n in (length, other)]
-    with Graph("fp_typed_difference", input_types=inputs) as graph:
-        x, y = (v.tensor for v in graph.inputs)
-        bias = ops.constant(np.array([offset], dtype=np.int16), DType.int16, target)
-        graph.output(*guarded_differences(
-            x, y, bias, numerator, start=start, stop=stop, step=step
-        ))
+    with Graph("fp_array_job", input_types=inputs) as graph:
+        result = expression([v.tensor for v in graph.inputs])
+        if total:
+            graph.output(result, ops.sum(result))
+        else:
+            graph.output(result)
     ir = str(graph)
     assert "custom" not in ir and "transfer" not in ir
-    assert ir.index("rmo.select") < ir.index("rmo.div")
+    if "rmo.div" in ir:
+        assert ir.index("rmo.select") < ir.index("rmo.div")
     session = InferenceSession(devices=[device])
     model = session.load(graph)
 
@@ -138,8 +187,11 @@ def compile_difference(length, other, offset, numerator, start, stop, step, *, c
         if len(xs) != length or len(ys) != other:
             raise ValueError("input lengths differ from the bound slots")
         arrays = [Buffer.from_numpy(np.array(x, dtype=np.int16)).to(device) for x in (xs, ys)]
-        values, total = model.execute(*arrays)
-        assert values.device == total.device == device
-        return values.to(CPU()).to_numpy().tolist(), total.to(CPU()).to_numpy().item()
+        outputs = model.execute(*arrays)
+        assert all(v.device == device for v in outputs)
+        values = outputs[0].to(CPU()).to_numpy().tolist()
+        if total:
+            return values, outputs[1].to(CPU()).to_numpy().item()
+        return values
 
     return execute

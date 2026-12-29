@@ -1,17 +1,18 @@
-"""Synchronous placement with caller-owned or managed MAX buffers."""
+"""MAX-specific requirements and submissions for the shared array executor."""
 
+from std.collections import Array
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceBuffer, DeviceContext, HostBuffer
-from std.math import isfinite
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding, Expression
-from fp.arrays._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _width
+from fp.arrays._terminals import Count, Compact, Dense, _width
+from fp.arrays._execution import (
+    DenseCosts, Tuning, Report, Exclusion, _describe, _write_host, _Source, _Operand,
+    _Action, _Needs, _Targets, _Write, _Fork, _Select, _Reduce, _Prefix, _Scan, Execution, _Settings,
+)
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
-from fp.iteration._selection import _Guarded, _guarded
-from fp.iteration._selection_plan import _SelectionPlan
-from fp.iteration._view_facts import _facts
 from fp._internal.levels import _MaxPositions
 from _fp_gpu._rows import _batch_fits
 from _fp_gpu._value_codec import _ScalarWords
@@ -20,132 +21,15 @@ from _fp_gpu.selection import Operation
 from .algebra import reduction_scratch, prefix_scratch, enqueue_scan
 from .batching import Batch
 from fp.arrays.indexed import Indexed, indexed
-from fp.iteration._sources import _IndexedView, _SpanView
+from fp.iteration._views import _Stride
+from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
-from ._buffers import _Buffers, _Pair
+from ._buffers import _Buffers, _Pair, _Traffic
 from _fp_gpu._binding import _DeviceBinding
 from fp.arrays._plan import Plan, _Node, _Query
-from fp.arrays.terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
-from fp.iteration._placement import _Backend, _Cost, _Decision, _Placement
-from fp.iteration._pack_policy import _prefer_packs
-from fp.iteration._packs import _pack_width, _can_pack
-from ._expression import TensorExpr, TensorSelection, tensor, _fits_axis, resident as _resident
+from fp.iteration._placement import _Backend, _Decision
+from ._expression import TensorExpr, TensorSelection, tensor, resident as _resident
 from .terminals import enqueue, _require_device
-
-
-@fieldwise_init
-struct DenseCosts(Copyable):
-    """Measured costs in one time unit. Execution rates are per result.
-
-    Movement rates are per byte. Submission and completion are fixed costs
-    for this operation, including the fixed overhead of any transfers.
-    """
-    var scalar: Float64
-    var simd: Float64
-    var device: Float64
-    var upload: Float64
-    var download: Float64
-    var submit: Float64
-    var wait: Float64
-
-    def _validate(self) raises:
-        var fields = (self.scalar, self.simd, self.device, self.upload, self.download, self.submit, self.wait)
-        comptime for i in range(7):
-            var x = fields[i]
-            if x < 0 or not isfinite(x):
-                raise Error("expected finite nonnegative costs")
-
-
-enum Exclusion:
-    """First failed prerequisite for one implementation."""
-    case eligible
-    case layout
-    case empty
-    case context
-    case storage
-    case index_range
-    case transfer
-    case wait
-    case residency
-    case known
-
-
-@fieldwise_init
-struct Report(Copyable):
-    """One immutable-by-convention inspection of a synchronous request.
-
-    Byte counts describe the device candidate. Estimates are absent when
-    no rates were supplied. For compaction, download bytes give the upper
-    bound including the count. Only the chosen device path moves data or waits.
-    """
-    var decision: _Decision
-    var scalar: Exclusion
-    var simd: Exclusion
-    var device: Exclusion
-    var length: Int
-    var upload_bytes: Int
-    var download_bytes: Int
-    var scratch_bytes: Int
-    var resident: Bool
-    var scalar_cost: Optional[Float64]
-    var simd_cost: Optional[Float64]
-    var device_cost: Optional[Float64]
-    var known_count: Optional[Int]
-
-    def waits(self) -> Bool:
-        """Whether successful execution of this decision requires completion."""
-        return self.decision.backend == .device
-
-    def _require(self) raises -> _Decision:
-        if self.decision.backend == .unavailable:
-            raise Error("requested execution is unavailable")
-        return self.decision.copy()
-
-
-def _describe(
-    n: Int, *, packs: Bool, var prefer: Bool, accelerator: Bool, storage: Bool,
-    limit: Int, upload: Int, download: Int, resident: Bool, scratch: Int = 0,
-    allow_transfer: Bool, allow_wait: Bool,
-    costs: Optional[DenseCosts], force: Optional[_Backend],
-) raises -> Report:
-    var exclusion = Exclusion.eligible
-    if not n:
-        exclusion = .empty
-    elif not accelerator:
-        exclusion = .context
-    elif not storage:
-        exclusion = .storage
-    elif not _fits_axis(limit):
-        exclusion = .index_range
-    elif not allow_transfer:
-        exclusion = .transfer
-    elif not allow_wait:
-        exclusion = .wait
-    var options = _Placement(
-        device_input=False, device_output=False, queued=False, host=True,
-        packs=packs, accelerator=exclusion == .eligible,
-        allow_transfer=allow_transfer, allow_wait=allow_wait,
-    )
-    var cpu = Optional[_Cost]()
-    var gpu = Optional[_Cost]()
-    var scalar_cost = Optional[Float64]()
-    var simd_cost = Optional[Float64]()
-    var device_cost = Optional[Float64]()
-    if costs:
-        ref rate = costs.value()
-        rate._validate()
-        scalar_cost = rate.scalar * Float64(n)
-        simd_cost = rate.simd * Float64(n)
-        prefer = rate.simd < rate.scalar
-        var local = simd_cost.value() if options.simd and prefer else scalar_cost.value()
-        cpu = _Cost(0, 0, local, 0, 0)
-        gpu = _Cost(rate.upload * Float64(upload), rate.submit, rate.device * Float64(n),
-                    rate.wait, rate.download * Float64(download))
-        device_cost = gpu.value().total(1)
-    var decision = options.decide(prefer, cpu_cost=cpu, device_cost=gpu, force=force)
-    return Report(decision^, .eligible, Exclusion.eligible if packs else Exclusion.layout,
-                  exclusion, n, upload, download, scratch, resident,
-                  scalar_cost^, simd_cost^, device_cost^, None)
 
 
 def _describe_dense[V: _IndexedView, //, result: DType](
@@ -224,175 +108,92 @@ def execute[N: _Node, dtype: DType, result: DType](
     return decision^
 
 
-def _write_host[B: ArrayBinding, dtype: DType, o: MutOrigin](
-    host: Expression[B], target: Span[Scalar[dtype], o], backend: _Backend,
-) raises:
-    # Plan specialization hides the native view behind an associated
-    # binding. Verify both equalities before restoring the span signature.
-    comptime V = downcast[B._Source, _IndexedView]
-    comptime assert B == Indexed[V] and V.Element == Scalar[dtype]
-    _dense(rebind[Expression[Indexed[V]]](host), rebind[Span[V.Element, o]](target), backend)
-
-
-trait _Source(Movable, Deinitable, Sized):
-    comptime Host: ArrayBinding & Copyable
-    comptime D: DType
-
-    def _host(self) -> Self.Host: ...
-    def _resident(self) -> Bool: ...
-    def _device(self, mut store: _Buffers, i: Int) raises -> DeviceBuffer[Self.D]: ...
-
-
-@fieldwise_init
-struct _Operand[dtype: DType, o: ImmOrigin](_Source):
-    comptime Host = Indexed[_SpanView[Scalar[Self.dtype], Self.o]]
-    comptime D = Self.dtype
-    var data: Span[Scalar[Self.dtype], Self.o]
-    var mirror: Optional[DeviceBuffer[Self.dtype]]
-
-    def __len__(self) -> Int:
-        return len(self.data)
-
-    def _host(self) -> Self.Host:
-        return indexed(self.data)
-
-    def _resident(self) -> Bool:
-        return Bool(self.mirror)
-
-    def _device(self, mut store: _Buffers, i: Int) raises -> DeviceBuffer[Self.D]:
-        if self.mirror:
-            return self.mirror.value().copy()
-        return store.upload(i, self.data)
-
-
-def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:
-    """Borrow a host list as one slot in a heterogeneous job."""
+def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0]), DeviceBuffer[dtype]]:
+    """Borrow one ordinary host slot."""
     return _Operand(Span(xs), Optional[DeviceBuffer[dtype]]())
 
 
 def source[dtype: DType](
     xs: List[Scalar[dtype]], mirror: DeviceBuffer[dtype],
-) raises -> _Operand[dtype, origin_of(xs[0])]:
+) raises -> _Operand[dtype, origin_of(xs[0]), DeviceBuffer[dtype]]:
     """Borrow host data with an identical, up-to-date copy on this stream."""
     if len(xs) != len(mirror):
         raise Error("device mirror must match host length")
     return _Operand(Span(xs), Optional(mirror.copy()))
 
 
-comptime _Host[X: _Source]: ArrayBinding & Copyable = X.Host
+trait _Terminal:
+    comptime Action: _Action
 
+    @staticmethod
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+        pass
 
-@fieldwise_init
-struct _Needs(Copyable):
-    var packs: Bool
-    var prefer: Bool
-    var fits: Bool
-    var upload: Int
-    var download: Int
-    var scratch: Int
-    var known: Optional[Int]
-
-
-def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dtype](
-    view: V, download: Int, scratch: Int = 0, fits: Bool = True, upload: Int = 0,
-) -> _Needs:
-    var n = len(view)
-    return _Needs(w > 1 and n >= w and _can_pack(view), _prefer_packs[dtype, w, result](n),
-                  fits, upload, download, scratch, None)
-
-
-trait _Action(Movable, Deinitable):
-    comptime Out: Movable & Deinitable
-
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs: ...
-
-    def known(self, n: Int) raises -> Self.Out:
-        raise Error("expected a selection proof")
-
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out: ...
-
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out: ...
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out: ...
 
 
-@fieldwise_init
-struct _Write[dtype: DType](_Action):
-    comptime Out = List[Scalar[Self.dtype]]
+struct _GPUWrite[dtype: DType](_Terminal):
+    comptime Action = _Write[Self.dtype]
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        return _needs[Self.dtype, _pack_width[V, Self.dtype]()](view, len(view) * size_of[Scalar[Self.dtype]]())
-
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        var out = Self.Out(length=len(job), fill=0)
-        _write_host(job, Span(out), backend)
-        return out^
-
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out:
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
         var output = store.device[Self.dtype](i, len(job))
         enqueue(store.ctx, job, Dense(), TileTensor(output, row_major(len(job))))
         return store.read(i, output)
 
 
-@fieldwise_init
-struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action):
-    comptime Rule = _Guarded[Self.P, Self.F]
-    comptime D = Self.Rule.Input
-    comptime Y = Self.Rule.Output
-    comptime Out = List[Scalar[Self.Y]] if Self.compact else Int
+struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Terminal):
+    comptime Action = _Fork[Self.L, Self.R, Self.expensive]
+
+    @staticmethod
+    def _outputs[B: _DeviceBinding](
+        action: Self.Action, mut store: _Buffers, binding: TensorExpr[B], i: Int,
+    ) raises -> Self.Action.Out:
+        var a = store.device[Self.Action.A](i, len(binding))
+        var b = store.device[Self.Action.B](i+1, len(binding))
+        enqueue(store.ctx, Expression(binding.copy()).map(action.left.copy()), Dense(),
+                TileTensor(a, row_major(len(binding))))
+        enqueue(store.ctx, Expression(binding.copy()).map(action.right.copy()), Dense(),
+                TileTensor(b, row_major(len(binding))))
+        return store.read_pair(i, a, b)
+
+    @staticmethod
+    def device[B: _DeviceBinding](
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
+        comptime if Self.Action.Policy.Store:
+            var temp = store.device[Self.Action.D](i, len(job))
+            var ready = job^.into_binding().prepare[2, Self.expensive](
+                store.ctx, TileTensor(temp, row_major(len(temp))),
+            )
+            return Self._outputs(action, store, ready, i+1)
+        else:
+            return Self._outputs(action, store, job._binding, i)
+
+
+struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Terminal):
+    comptime Action = _Select[Self.P, Self.F, Self.compact]
+    comptime D = Self.Action.D
+    comptime Y = Self.Action.Y
     comptime Work = _SelectionWorkspace[
         Operation.compact if Self.compact else Operation.count, Self.D, Self.Y if Self.compact else Self.D,
     ]
-    var pred: Self.P
-    var project: Self.F
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        comptime w = _selection_width[V, Self.Rule, Self.compact]()
-        var n = len(view)
-        var fits = n <= _MaxPositions
-        var scratch = Self.Work.requirements(n).scratch if fits and n else 0
-        var bytes = 8 + (n * size_of[Scalar[Self.Y]]() if Self.compact else 0)
-        var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](view, bytes, 8 * scratch, fits)
-        comptime assert Self.P.Arg == Self.F.Arg and Self.P.Out == Bool
-        comptime assert Self.P.Error == Never and Self.F.Error == Never
-        comptime Plan = _SelectionPlan[Operation.compact if Self.compact else Operation.count, Self.D, Self.Y]
-        var proof = Plan(n, _guarded(self.pred.copy(), self.project.copy()), _facts(view))
-        if not proof.needs_input:
-            spec.known = proof.known_count.copy()
-        return spec^
+    @staticmethod
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+        spec.fits = n <= _MaxPositions
+        if spec.fits and n:
+            spec.scratch = 8 * Self.Work.requirements(n).scratch
 
-    def known(self, n: Int) raises -> Self.Out:
-        comptime if Self.compact:
-            debug_assert(n == 0)
-            return rebind_var[Self.Out](List[Scalar[Self.Y]]())
-        else:
-            return rebind_var[Self.Out](n)
-
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        var values = List[Scalar[Self.Y]](length=len(job) if Self.compact else 0, fill=0)
-        var q = job^.select(self.pred.copy(), self.project.copy())
-        var n: Int
-        if backend == .simd:
-            n = _selection[.simd, Self.compact](q, values)
-        else:
-            n = _selection[.scalar, Self.compact](q, values)
-        comptime if Self.compact:
-            values.resize(n, 0)
-            return rebind_var[Self.Out](values^)
-        else:
-            return rebind_var[Self.Out](n)
-
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out:
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
         var n = len(job)
         var spec = Self.Work.requirements(n)
         var scratch = store.device[.int64](i, spec.scratch)
@@ -403,127 +204,83 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
         else:
             output = rebind_var[Self.Work._Storage.Vector](None)
         var work = Self.Work(Self.Work._Storage(n, scratch^, answer^, output^))
-        var q = job^.select(self.pred.copy(), self.project.copy())
+        var q = job^.select(action.pred.copy(), action.project.copy())
         comptime if Self.compact:
             enqueue(store.ctx, q, Compact(), work)
         else:
             enqueue(store.ctx, q, Count(), work)
         var hits = Int(store.read(i+1, work.count())[0])
         comptime if Self.compact:
-            var values = List[Scalar[Self.Y]](length=hits, fill=0)
+            var values = List[Scalar[Self.Y]]()
             if hits:
                 var prefix = work.output().create_sub_buffer[Self.Y](0, hits)
-                store.download(i+2, prefix, Span(values))
-            return rebind_var[Self.Out](values^)
+                values = store.read(i+2, prefix)
+            return rebind_var[Self.Action.Out](values^)
         else:
-            return rebind_var[Self.Out](hits)
+            return rebind_var[Self.Action.Out](hits)
 
 
-@fieldwise_init
-struct _Reduce[P: ParallelMonoid](_Action):
-    comptime Out = Self.P.Algebra.Value
-    comptime D = _ScalarDType[Self.Out]
+struct _GPUReduce[P: ParallelMonoid](_Terminal):
+    comptime Action = _Reduce[Self.P]
+    comptime D = Self.Action.D
+    comptime Out = Self.Action.Out
     comptime Word = _ScalarWords[Self.D]
-    var request: Reduction[Self.P]
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        _require_reduction(len(view))
-        var fits = len(view) <= _MaxPositions
-        var slots = reduction_scratch[Self.Word](len(view)) if fits else 0
-        comptime size = size_of[Self.Out]()
-        return _needs[Self.D, _pack_width[V, Self.D]()](view, size, slots * size, fits)
+    @staticmethod
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+        spec.fits = n <= _MaxPositions
+        if spec.fits and n:
+            spec.scratch = reduction_scratch[Self.Word](n) * size_of[Scalar[Self.D]]()
 
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        comptime assert V.Element == Self.Out
-        return _reduce(job, self.request, backend)
-
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out:
-        comptime assert Self.Out == Scalar[Self.D]
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
+        comptime assert Self.Action.Out == Scalar[Self.D]
         var scratch = store.device[Self.D](i, reduction_scratch[Self.Word](len(job)))
         var answer = store.device[Self.D](i+1, 1)
-        enqueue[Self.Word](store.ctx, job, self.request, scratch, answer)
+        enqueue[Self.Word](store.ctx, job, action.request, scratch, answer)
         var value = store.read(i+1, answer)[0]
-        return rebind_var[Self.Out](value)
+        return rebind_var[Self.Action.Out](value)
 
 
-def _rows[C: DType, Y: DType, scan: Bool](
-    n: Int, rows: Int,
-) raises -> _Needs:
-    var width = _width(n, rows)
-    var fits = _batch_fits(width, rows)
-    var scratch = 0
-    var finals = rows * size_of[Scalar[C]]()
-    comptime if not scan:
-        if fits:
-            scratch = prefix_scratch[_ScalarWords[C]](Batch(rows, width)) * size_of[Scalar[C]]()
-    return _Needs(False, False, fits, finals if scan else 0,
-                  finals + n * size_of[Scalar[Y]](), scratch, None)
-
-
-@fieldwise_init
-struct _Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool](_Action):
-    comptime D = _ScalarDType[Self.P.Algebra.Value]
+struct _GPUPrefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool](_Terminal):
+    comptime Action = _Prefix[Self.P, Self.reverse, Self.exclusive]
+    comptime D = Self.Action.D
     comptime Word = _ScalarWords[Self.D]
-    comptime Values = List[Scalar[Self.D]]
-    comptime Out = Tuple[Self.Values, Self.Values]
-    var request: Prefix[Self.P, Self.reverse, Self.exclusive]
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        return _rows[Self.D, Self.D, False](len(view), self.request.rows)
+    @staticmethod
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+        var rows = action.request.rows
+        var width = _width(n, rows)
+        spec.fits = _batch_fits(width, rows)
+        if spec.fits:
+            spec.scratch = prefix_scratch[Self.Word](Batch(rows, width)) * size_of[Scalar[Self.D]]()
 
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        comptime assert V.Element == Self.P.Algebra.Value and V.Element == Scalar[Self.D]
-        var finals = Self.Values(length=self.request.rows, fill=0)
-        var output = Self.Values(length=len(job), fill=0)
-        comptime assert conforms_to(V.Element, Copyable)
-        _host_run(job, self.request, rebind[List[V.Element]](finals), rebind[List[V.Element]](output))
-        return (finals^, output^)
-
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out:
-        var rows = self.request.rows
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
+        var rows = action.request.rows
         var shape = Batch(rows, _width(len(job), rows))
         var scratch = store.device[Self.D](i, prefix_scratch[Self.Word](shape))
         var finals = store.device[Self.D](i+1, rows)
         var output = store.device[Self.D](i+2, len(job))
-        enqueue[Self.Word](store.ctx, job, self.request, scratch, finals, output)
-        return (store.read(i+1, finals), store.read(i+2, output))
+        enqueue[Self.Word](store.ctx, job, action.request, scratch, finals, output)
+        return store.read_pair(i+1, finals, output)
 
 
-@fieldwise_init
-struct _Scan[
+struct _GPUScan[
     C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
     step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
-](_Action):
-    comptime c = _ScalarDType[Self.C]
-    comptime y = _ScalarDType[Self.Y]
-    comptime Out = Tuple[List[Self.C], List[Self.Y]]
-    var request: Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
-    var seeds: Span[Self.C, Self.o]
+](_Terminal):
+    comptime Action = _Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse, Self.o]
+    comptime c = Self.Action.c
+    comptime y = Self.Action.y
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        comptime assert _NativeScalar[Self.C] and _NativeScalar[Self.Y]
-        if len(self.seeds) != self.request.rows:
-            raise Error("scan requires one seed per sequence")
-        return _rows[Self.c, Self.y, True](len(view), self.request.rows)
-
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        comptime assert V.Element == Self.X and _NativeScalar[Self.C] and _NativeScalar[Self.Y]
-        var finals = List[Scalar[Self.c]](length=self.request.rows, fill=0)
-        var output = List[Scalar[Self.y]](length=len(job), fill=0)
-        var starts = Expression(indexed(rebind[Span[Scalar[Self.c], Self.o]](self.seeds)))
-        comptime assert Scalar[Self.c] == Self.C and V.Element == Self.X
-        _host_run(job, self.request, starts, rebind[List[Self.C]](finals), rebind[List[Self.Y]](output))
-        return rebind_var[Self.Out]((finals^, output^))
+    @staticmethod
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+        spec.fits = _batch_fits(_width(n, action.request.rows), action.request.rows)
 
     @staticmethod
     def _advance[B: _DeviceBinding](
@@ -535,11 +292,12 @@ struct _Scan[
         var next = Self.step(rebind_var[Self.C](carry), rebind_var[Self.X](x^))
         return rebind_var[Tuple[Scalar[Self.c], Scalar[Self.y]]](next^)
 
+    @staticmethod
     def device[B: _DeviceBinding](
-        self, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> Self.Out:
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> Self.Action.Out:
         comptime assert B.View.Element == Self.X and _NativeScalar[Self.C] and _NativeScalar[Self.Y]
-        var seeds = store.upload(i, rebind[Span[Scalar[Self.c], Self.o]](self.seeds))
+        var seeds = store.upload(i, rebind[Span[Scalar[Self.c], Self.o]](action.seeds))
         var finals = store.device[Self.c](i+1, len(seeds))
         var output = store.device[Self.y](i+2, len(job))
         var starts = _resident(seeds)
@@ -548,103 +306,56 @@ struct _Scan[
             store.ctx, job._binding, starts, shape,
             TileTensor(finals, row_major(len(seeds))), TileTensor(output, row_major(len(job))),
         )
-        return rebind_var[Self.Out]((store.read(i+1, finals), store.read(i+2, output)))
+        return rebind_var[Self.Action.Out](store.read_pair(i+1, finals, output))
 
 
-def _known(ex: Executor, length: Int, n: Int, resident: Bool) raises -> Report:
-    # No values or callbacks are required. Charge no per-element work.
-    var info = _describe(
-        0, packs=False, prefer=False, accelerator=False, storage=False,
-        limit=0, upload=0, download=0, resident=resident, allow_transfer=False,
-        allow_wait=False, costs=ex.costs, force=ex.force,
-    )
-    info.device = Exclusion.known
-    info.simd = Exclusion.known
-    info.length = length
-    info.known_count = n
-    return info^
+struct _MAX(_Targets):
+    comptime Write[dtype: DType] = _GPUWrite[dtype]
+    comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _GPUFork[L, R, expensive]
+    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _GPUSelect[P, F, compact]
+    comptime Reduce[P: ParallelMonoid] = _GPUReduce[P]
+    comptime Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _GPUPrefix[P, reverse, exclusive]
+    comptime Scan[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
+    ] = _GPUScan[C, X, Y, step, reverse, o]
 
 
-struct _Inputs[*Xs: _Source]:
-    comptime Binding[N: _Node] = N.Bound[*Self.Xs.Map[_Host]()]
-    comptime Result[N: _Node] = _ScalarDType[Self.Binding[N].Element]
-
-    @staticmethod
-    def host[N: _Node, *Bs: ArrayBinding & Copyable](
-        job: N, args: VariadicPack[False, *Self.Xs], *bound: *Bs,
-    ) raises -> Expression[Self.Binding[N]]:
-        # Extend the native variadic pack one descriptor at a time, retaining
-        # each span's independent origin across the binding boundary.
-        comptime i = Bs.length
-        comptime if i == Self.Xs.length:
-            comptime assert Self.Binding[N] == N.Bound[*Bs]
-            return rebind_var[Expression[Self.Binding[N]]](job._bind[*Bs](bound))
-        else:
-            return Self.host(job, args, *bound, args[i]._host())
-
-    @staticmethod
-    def inspect[N: _Node, A: _Action](
-        ex: Executor, job: N, action: A, args: VariadicPack[False, *Self.Xs],
-    ) raises -> Report:
-        ex._store._ready()
-        var host = Self.host(job, args)
-        var limit = job._index_limit()
-        var upload = 0
-        var resident = False
-        comptime for i in range(Self.Xs.length):
-            comptime if N.Uses[i]:
-                limit = max(limit, len(args[i]))
-                if args[i]._resident():
-                    resident = True
-                else:
-                    upload += len(args[i]) * size_of[Scalar[Self.Xs[i].D]]()
-        comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
-        comptime assert Self.Binding[N] == Indexed[V]
-        var spec = action.needs(rebind[Indexed[V]](host._binding)._view)
-        if spec.known and (not ex.force or ex.force.value() == .scalar):
-            return _known(ex, len(host), spec.known.value(), resident)
-        return _describe(
-            len(host), packs=spec.packs, prefer=spec.prefer, accelerator=ex._store.ctx.api() != "cpu",
-            storage=spec.fits, limit=limit, upload=upload + spec.upload, download=spec.download,
-            scratch=spec.scratch, resident=resident, allow_transfer=True, allow_wait=True,
-            costs=ex.costs, force=ex.force,
-        )
-
-    @staticmethod
-    def run[N: _Node, A: _Action](
-        mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Self.Xs],
-    ) raises -> A.Out:
-        var info = Self.inspect(ex, job, action, args)
-        var choice = info._require()
-        if info.known_count:
-            return action.known(info.known_count.value())
-        if choice.backend == .device:
-            return Self.device(ex._store, job, action, args, 0)
-        comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
-        comptime assert Self.Binding[N] == Indexed[V]
-        var host = Self.host(job, args)
-        return action.host(rebind_var[Expression[Indexed[V]]](host^), choice.backend)
-
+struct _DeviceInputs[*Xs: _Source]:
     @staticmethod
     def device[N: _Node, A: _Action, *Bs: ArrayBinding & Copyable](
         mut store: _Buffers, job: N, action: A, args: VariadicPack[False, *Self.Xs],
-        used: Int, *bound: *Bs,
+        used: Int, domain: _Stride, mut offsets: Array[Int, Self.Xs.length], *bound: *Bs,
     ) raises -> A.Out:
         comptime i = Bs.length
         comptime if i == Self.Xs.length:
-            var candidate = job._bind[*Bs](bound)
+            # Plain zips need only the staged prefixes. Preserve the
+            # contiguous MAX layout when no axis needs rebasing.
+            comptime Candidate = Expression[N.Projected[*Bs] if N.Windowed else N.Bound[*Bs]]
+            var candidate: Candidate
+            comptime if N.Windowed:
+                candidate = rebind_var[Candidate](job._project[*Bs](
+                    bound, rebind[Array[Int, Bs.length]](offsets), domain
+                ))
+            else:
+                candidate = rebind_var[Candidate](job._bind[*Bs](bound))
             comptime B = downcast[type_of(candidate).B._Source, _DeviceBinding]
             comptime assert type_of(candidate).B == TensorExpr[B]
-            return action.device(store, rebind_var[Expression[TensorExpr[B]]](candidate^), used)
+            comptime T = downcast[A.Adapter[_MAX], _Terminal]
+            comptime assert T.Action == A
+            return rebind_var[A.Out](T.device(rebind[T.Action](action), store, rebind_var[Expression[TensorExpr[B]]](candidate^), used))
         elif N.Uses[i]:
-            var buf = args[i]._device(store, used)
+            var area = job._demand[i](domain)
+            if not args[i]._resident():
+                offsets[i] = area.start
+            var buf = args[i]._stage(store, used, area)
             var desc = _resident(buf)
-            return Self.device(store, job, action, args, used + Int(not args[i]._resident()), *bound, desc)
+            return Self.device(store, job, action, args, used + Int(not args[i]._resident()), domain, offsets, *bound, desc)
         else:
-            return Self.device(store, job, action, args, used, *bound, args[i]._host())
+            return Self.device(store, job, action, args, used, domain, offsets, *bound, args[i]._host())
 
 
-struct Executor(Movable):
+struct Executor(Execution):
     """Run portable array jobs with reusable staging on one MAX stream.
 
     A synchronous run authorizes transfers and a completion wait on a
@@ -653,131 +364,41 @@ struct Executor(Movable):
     """
     var _store: _Buffers
     var costs: Optional[DenseCosts]
+    var tuning: Tuning
     var force: Optional[_Backend]
+
+    def _tuning(ref self) -> ref[self] Tuning:
+        return self.tuning
 
     def __init__(
         out self, ctx: DeviceContext[], *, var costs: Optional[DenseCosts] = None,
         var force: Optional[_Backend] = None,
     ):
-        self._store = _Buffers(ctx.copy(), List[_Pair](), False, False, List[_Pair](), List[DeviceBuffer[.uint8]]())
+        self._store = _Buffers(ctx.copy(), List[_Pair](), False, False,
+                               List[_Pair](), List[DeviceBuffer[.uint8]](), _Traffic(0, 0, 0, 0, 0))
         self.costs = costs^
         self.force = force^
+        self.tuning = Tuning()
 
     def finish(mut self) raises:
         """Confirm completion before reuse after a failed submission."""
         self._store.finish()
 
 
-    def explain[N: _Node, *Xs: _Source](
-        self, job: Plan[N], request: Dense, *args: *Xs,
-    ) raises -> Report:
-        """Plan a host result with one source per slot."""
-        return _Inputs[*Xs].inspect(self, job._node, _Write[_Inputs[*Xs].Result[N]](), args)
-
-    def run[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Dense, *args: *Xs,
-    ) raises -> List[Scalar[_Inputs[*Xs].Result[N]]]:
-        """Return an owned result. Reserve staging only on the device path."""
-        comptime Inputs = _Inputs[*Xs]
-        return Inputs.run(self, job._node, _Write[Inputs.Result[N]](), args)
-
-    def explain[N: _Node, dtype: DType](
-        self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
-    ) raises -> Report:
-        """Plan a completed host result without reserving buffers."""
-        return self.explain(job, request, source(xs))
-
-    def run[N: _Node, dtype: DType](
-        mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
-    ) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]:
-        """Run a single-input job on a borrowed host list."""
-        return self.run(job, request, source(xs))
-
-    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
-        self, job: _Query[N, P, F], request: T, *args: *Xs,
-    ) raises -> Report where T == Count or T == Compact:
-        """Plan or evaluate a guarded count or stable projection."""
-        var action = _Select[P, F, T == Compact](job.predicate.copy(), job.projection.copy())
-        return _Inputs[*Xs].inspect(self, job.parent, action, args)
-
-    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
-        mut self, job: _Query[N, P, F], request: T, *args: *Xs,
-    ) raises -> _Select[P, F, T == Compact].Out where T == Count or T == Compact:
-        """Plan or evaluate a guarded count or stable projection."""
-        var action = _Select[P, F, T == Compact](job.predicate.copy(), job.projection.copy())
-        return _Inputs[*Xs].run(self, job.parent, action, args)
-
-    def explain[
-        N: _Node, P: ParallelMonoid, *Xs: _Source,
-    ](
-        self, job: Plan[N], request: Reduction[P], *args: *Xs,
-    ) raises -> Report:
-        """Plan a reduction over independent input slots."""
-        var action = _Reduce[P](request.copy())
-        return _Inputs[*Xs].inspect(self, job._node, action, args)
-
-    def run[
-        N: _Node, P: ParallelMonoid, *Xs: _Source,
-    ](
-        mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
-    ) raises -> P.Algebra.Value:
-        """Evaluate a reduction over independent input slots."""
-        var action = _Reduce[P](request.copy())
-        return _Inputs[*Xs].run(self, job._node, action, args)
-
-    def explain[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
-    ](
-        self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
-    ) raises -> Report:
-        """Plan a prefix over independent input slots."""
-        var action = _Prefix[P, reverse, exclusive](request.copy())
-        return _Inputs[*Xs].inspect(self, job._node, action, args)
-
-    def run[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
-    ](
-        mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
-    ) raises -> _Prefix[P, reverse, exclusive].Out:
-        """Evaluate a prefix over independent input slots."""
-        var action = _Prefix[P, reverse, exclusive](request.copy())
-        return _Inputs[*Xs].run(self, job._node, action, args)
-
-    def explain[
-        N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
-    ](
-        self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
-    ) raises -> Report:
-        """Plan a scan over independent input slots."""
-        var action = _Scan[C, X, Y, step, reverse, origin_of(seeds[0])](request.copy(), Span(seeds))
-        return _Inputs[*Xs].inspect(self, job._node, action, args)
-
-    def run[
-        N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
-    ](
-        mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
-    ) raises -> Tuple[List[C], List[Y]]:
-        """Evaluate a scan over independent input slots."""
-        var action = _Scan[C, X, Y, step, reverse, origin_of(seeds[0])](request.copy(), Span(seeds))
-        return _Inputs[*Xs].run(self, job._node, action, args)
-
-    def explain[N: _Node, *Xs: _Source](
-        self, job: Plan[N], request: Count, *args: *Xs,
-    ) raises -> Report:
-        """Validate the complete domain and derive its length without reading."""
+    def _settings(self) raises -> _Settings:
         self._store._ready()
-        var n = len(_Inputs[*Xs].host(job._node, args))
-        return _known(self, n, n, False)
+        return _Settings(String(self._store.ctx.api()), self.costs.copy(), self.force.copy())
 
-    def run[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Count, *args: *Xs,
-    ) raises -> Int:
-        """Return the length of a dense plan without running its stages."""
-        var info = self.explain(job, request, *args)
-        _ = info._require()
-        return info.length
+    def _size[A: _Action](self, action: A, n: Int, mut spec: _Needs) raises:
+        comptime T = downcast[A.Adapter[_MAX], _Terminal]
+        comptime assert T.Action == A
+        T.size(rebind[T.Action](action), n, spec)
+
+    def _launch[N: _Node, A: _Action, *Xs: _Source](
+        mut self, job: N, action: A, args: VariadicPack[False, *Xs], n: Int,
+    ) raises -> A.Out:
+        var offsets = Array[Int, Xs.length](fill=0)
+        return _DeviceInputs[*Xs].device(self._store, job, action, args, 0, _Stride(0, n, 1), offsets)
 
     def _begin(mut self) raises:
         if self._store.pending and not self._store.chaining:
@@ -820,14 +441,14 @@ struct Executor(Movable):
         *Bs: ArrayBinding & Copyable,
     ](
         mut self, job: _Query[N, P, F], request: T, *args: *Bs,
-    ) raises -> _Select[P, F, T == Compact].Work where T == Count or T == Compact:
+    ) raises -> _GPUSelect[P, F, T == Compact].Work where T == Count or T == Compact:
         """Queue a guarded terminal. Keep the count and valid prefix on device."""
         var selected = job.bind(*args)
         comptime B = downcast[N.Bound[*Bs]._Source, _DeviceBinding]
         comptime assert N.Bound[*Bs] == TensorExpr[B]
         ref query = rebind[TensorSelection[B, P, F]](selected)
         self._begin()
-        var work = _Select[P, F, T == Compact].Work.allocate(self._store.ctx, max(1, len(query._source)))
+        var work = _GPUSelect[P, F, T == Compact].Work.allocate(self._store.ctx, max(1, len(query._source)))
         self._store.keep(work.count())
         self._store.keep(work._storage.scratch)
         comptime if T == Compact:
@@ -839,5 +460,4 @@ struct Executor(Movable):
     def read[dtype: DType](mut self, result: DeviceBuffer[dtype]) raises -> List[Scalar[dtype]]:
         """Copy exactly this native buffer to an owned list and finish the stream."""
         self._begin()
-        self._store._reserve(0, len(result) * size_of[Scalar[dtype]]())
         return self._store.read(0, result)

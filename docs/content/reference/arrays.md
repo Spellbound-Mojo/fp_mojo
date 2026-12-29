@@ -285,23 +285,45 @@ expression and needs no slots. The tensor counterpart is
 
 ## Automatic dense execution
 
-For a portable scalar job, use `var executor = Executor(ctx)` from
-`fp_gpu`. Inspect `executor.explain(job, Dense(), xs)` and call
-`executor.run(job, Dense(), xs)` with a native scalar list. The returned
-list belongs to the caller. A synchronous run authorizes staging and a
-wait only if placement selects the device. The executor retains the
-context and reuses MAX buffers across runs. Set `executor.costs` or
-`executor.force` to tune placement. After a submission error keep it
-alive and call `executor.finish()` successfully before reuse.
+A portable job can be written entirely with `fp.arrays`. Use
+`var executor = Executor()` from that package for a host-only client.
+An application with MAX can instead supply `fp_gpu.Executor(ctx)`.
+A generic function taking `mut executor: E` with `E: Execution` uses
+the same plan, request, inputs and return type on either path.
+
+For example, on an Int16 list `xs`, build
+`var job = slot[0]().map(convert[.int16, .int32]()).map(add(Int32(2)))`.
+Inspect `executor.explain(job, Dense(), xs)` and call
+`executor.run(job, Dense(), xs)`. Each call returns an independent result.
+Use `subtract[.int32]()` with `zip_with` to combine two inputs and
+`subtract(Int32(2))` with `map` for a constant right operand.
+`positive_quotient(Int32(60))` emits zero at nonpositive positions.
+For a shorter output, append `.select(predicate, project).map(next)`.
+The projection and the next operation run only on matches.
+
+Use `job^.fork[True](left, right)` to share an expensive producer
+between two dense maps. Pass the resulting job, `Dense()` and
+`source(xs)` to `executor.run` to receive a pair of independent lists.
+With `fork[False]` each consumer reads the producer directly.
+
+A synchronous MAX run authorizes staging and a wait when placement
+selects the device. The executor retains the context and reuses buffers.
+After a submission error keep the executor alive and call
+`executor.finish()` successfully before reuse.
 
 ### Multiple slots and terminal results
 
-Import `source` from `fp_gpu`. For the guarded two-input plan above,
+Import `source` from `fp.arrays` for host inputs or from `fp_gpu` for
+inputs with optional mirrors. For the guarded two-input plan above,
 `executor.run(job, Compact(), source(xs), source(ys))` returns a new
 list in input order. The same arguments work with `executor.explain`.
 Use `source(ys, mirror)` to supply a current device copy on this stream.
 Keep both copies identical and stable. A repeated slot shares its upload.
-Two distinct slots remain independent even when supplied the same list.
+The upload covers the first through last demanded position, including
+any gaps. For instance, a zip with a three-element input can consume
+just three contiguous positions from a longer input. All original
+bounds are still validated. Two distinct slots remain independent even
+when supplied the same list.
 
 | Managed request | Result |
 |---|---|
@@ -320,6 +342,26 @@ The executor reads the count before transferring the valid prefix.
 If a proof supplies the answer, `known_count` reports it. A dense count
 requires only valid shapes.
 
+### Calibrate automatic placement
+
+Automatic placement defaults to an eligible host path for a host
+result. Use `executor.force` for an explicit requirement. Measure
+completed calls on the intended target before supplying rates.
+With `info = executor.explain(job, Dense(), xs)`, use
+`executor.tuning.record(info, rates, compilation=cost, scratch=per_byte)`.
+See the rate units below. Set `executor.tuning.uses` to the expected
+number of calls sharing compilation and `executor.tuning.scratch_limit`
+to the temporary device byte budget. A new inspection shows
+`calibrated`, `preparation_cost`, `movement_cost` and the three totals.
+Preparation includes the amortized compilation and scratch charges.
+Avoid counting transfers or waits twice with end-to-end measurements.
+
+Use a report for the same job, target, layout, size and residency.
+Measurements stay local to the executor. Captured values and data
+distributions can still change performance. Unidentifiable callbacks
+and metadata-only answers cannot be recorded. Setting `executor.costs`
+explicitly overrides the calibration table. Clear it with `None`.
+
 ### Continue on the device
 
 Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,
@@ -328,6 +370,13 @@ then `var y = executor.submit(job, Dense(), resident(x))`. Pass
 `Compact()` returns a workspace. If you name it `work`,
 `resident(work.count())` can feed a one-element job directly. Only the counted prefix of `work.output()`
 is valid after compaction.
+
+Use `resident(work)` after a queued compaction to read a capacity-sized
+input of optional elements. For example, a consumer of compacted Int32
+values can map a function from `Optional[Int32]` to `Int32`. Values
+past the device count are absent. No host length read is needed. Submit
+the consumer on the same stream and keep the workspace alive through
+completion.
 
 `executor.read(y)` requests the complete buffer as an owned list and
 waits. Use `executor.finish()` for completion alone. Queued submissions

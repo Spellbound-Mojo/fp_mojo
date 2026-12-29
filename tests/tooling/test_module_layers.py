@@ -323,7 +323,7 @@ class ModuleLayerTests(unittest.TestCase):
         # Only the synchronous dispatcher can call the two host array
         # entry points. Check every other edge, including indirect imports
         # from the dispatcher, against the physical executor boundary.
-        host = {'fp.arrays.indexed', 'fp.arrays.terminals'}
+        host = {'fp.arrays.indexed', 'fp.arrays._execution'}
         dispatcher = 'fp_gpu.placement'
         self.assertIn(dispatcher, graph['fp_gpu'])
         self.assertTrue(host <= graph[dispatcher])

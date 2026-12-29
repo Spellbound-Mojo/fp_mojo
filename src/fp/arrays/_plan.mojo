@@ -1,13 +1,70 @@
 """Specialize a reusable computation against the caller's native input types."""
 
+from std.collections import Array
 from std.builtin.rebind import rebind_var
+from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
+from fp.functions.composition import flow
+from fp.iteration._lanes import _ScalarFields
 from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
 from fp.callables.protocols import Binary, Unary
+from ._math import _unary_symbol, _binary_symbol
 from ._expression import ArrayBinding, Expression
 
 
+trait _Visitor:
+    """Fold a typed plan into an optional backend's own representation."""
+    comptime Value: Movable & Deinitable
+
+    def input[i: Int](self) raises -> Self.Value: ...
+    def window(self, var parent: Self.Value, start: Int, stop: Int, step: Int) raises -> Self.Value: ...
+    def unary[F: Unary & Copyable](self, var parent: Self.Value, op: F) raises -> Self.Value: ...
+    def binary[F: Binary & Copyable](
+        self, var left: Self.Value, var right: Self.Value, op: F,
+    ) raises -> Self.Value: ...
+
+
+@fieldwise_init
+struct _Interval(Copyable, Sized):
+    """The covering interval of a validated slot, in original positions."""
+    var start: Int
+    var stop: Int
+
+    def __len__(self) -> Int:
+        return self.stop - self.start
+
+    def merge(self, other: Self) -> Self:
+        if not len(other):
+            return self.copy()
+        if not len(self):
+            return other.copy()
+        return Self(min(self.start, other.start), max(self.stop, other.stop))
+
+
+def _inside(start: Int, step: Int, inner: _Stride) -> _Stride:
+    # Composition is only used after validation. Every demanded position
+    # fits the source. Never form an unused, potentially overflowing step.
+    return _Stride(start + inner.start * step if len(inner) else 0,
+                   len(inner), step * inner.step if len(inner) > 1 else 1)
+
+
+def _end(domain: _Stride) -> Int:
+    return domain._read(len(domain) - 1) + 1 if len(domain) else 0
+
+
 trait _Node(Movable, Deinitable):
+    def _visit[V: _Visitor](self, visitor: V) raises -> V.Value: ...
+
+    # Project demand down to leaves only after binding the complete job.
+    # Rebase each use relative to the one interval staged for its slot.
+    comptime Symbols: String
+    comptime Windowed: Bool
+    comptime Projected[*Bs: ArrayBinding & Copyable]: ArrayBinding
+    def _demand[i: Int](self, domain: _Stride) -> _Interval: ...
+    def _project[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+    ) raises -> Expression[Self.Projected[*Bs]]: ...
+
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
     comptime Root: _Node
     comptime Uses[i: Int]: Bool
@@ -33,6 +90,22 @@ struct _Input[index: Int](_Node):
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
+    comptime Symbols = String("")
+    comptime Windowed = False
+    comptime Projected[*Bs: ArrayBinding & Copyable] = Bs[Self.index].Sliced
+
+    def _demand[i: Int](self, domain: _Stride) -> _Interval:
+        return _Interval(domain.start, _end(domain)) if Self.Uses[i] else _Interval(0, 0)
+
+    def _project[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+    ) raises -> Expression[Self.Projected[*Bs]]:
+        var base = offsets[Self.index]
+        return Expression(args[Self.index].copy()).slice(domain.start - base, _end(domain) - base, domain.step)
+
+    def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
+        return visitor.input[Self.index]()
+
     def _index_limit(self) -> Int:
         return 0
 
@@ -50,12 +123,27 @@ struct _Slice[N: _Node](_Node):
     var stop: Int
     var step: Int
 
+    comptime Symbols = Self.N.Symbols
+    comptime Windowed = True
+    comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs]
+
+    def _demand[i: Int](self, domain: _Stride) -> _Interval:
+        return self.parent._demand[i](_inside(self.start, self.step, domain))
+
+    def _project[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+    ) raises -> Expression[Self.Projected[*Bs]]:
+        return self.parent._project[*Bs](args, offsets, _inside(self.start, self.step, domain))
+
+    def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
+        return visitor.window(self.parent._visit(visitor), self.start, self.stop, self.step)
+
     def _index_limit(self) -> Int:
         return max(self.parent._index_limit(), max(self.stop, self.step))
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         var (root, domain) = self._window[*Bs](args)
-        var stop = domain._read(len(domain) - 1) + 1 if len(domain) else 0
+        var stop = _end(domain)
         return root^.slice(domain.start, stop, domain.step)
 
     def _window[*Bs: ArrayBinding & Copyable](
@@ -63,11 +151,7 @@ struct _Slice[N: _Node](_Node):
     ) raises -> Tuple[Expression[Self.Root.Bound[*Bs]], _Stride]:
         var (root, outer) = self.parent._window[*Bs](args)
         var inner = Self.Root.Bound[*Bs]._domain(len(outer), self.start, self.stop, self.step)
-        # Even an empty result must validate every original interval. Avoid
-        # computing a position past the end or an unused overflowing stride.
-        var start = outer._read(inner.start) if len(inner) else 0
-        var step = outer.step * inner.step if len(inner) > 1 else 1
-        return (root^, _Stride(start, len(inner), step))
+        return (root^, _inside(outer.start, outer.step, inner))
 
 
 @fieldwise_init
@@ -79,6 +163,23 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Bound[*Bs]]
     var parent: Self.N
     var stage: Self.F
+
+    comptime Symbols = Self.N.Symbols + _unary_symbol[Self.F]()
+    comptime Windowed = Self.N.Windowed
+    comptime Projected[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Projected[*Bs]]
+
+    def _demand[i: Int](self, domain: _Stride) -> _Interval:
+        return self.parent._demand[i](domain)
+
+    def _project[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+    ) raises -> Expression[Self.Projected[*Bs]]:
+        return self._apply(self.parent._project[*Bs](args, offsets, domain))
+
+    def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
+        comptime if Self.Skip:
+            return self.parent._visit(visitor)
+        return visitor.unary(self.parent._visit(visitor), self.stage)
 
     def _index_limit(self) -> Int:
         return self.parent._index_limit()
@@ -111,6 +212,23 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
     var right: Self.R
     var stage: Self.F
 
+    comptime Symbols = Self.N.Symbols + Self.R.Symbols + _binary_symbol[Self.F]()
+    comptime Windowed = Self.N.Windowed or Self.R.Windowed
+    comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs].Zipped[Self.R.Projected[*Bs], Self.F]
+
+    def _demand[i: Int](self, domain: _Stride) -> _Interval:
+        return self.left._demand[i](domain).merge(self.right._demand[i](domain))
+
+    def _project[*Bs: ArrayBinding & Copyable](
+        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+    ) raises -> Expression[Self.Projected[*Bs]]:
+        return self.left._project[*Bs](args, offsets, domain).zip_with(
+            self.right._project[*Bs](args, offsets, domain), self.stage.copy(),
+        )
+
+    def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
+        return visitor.binary(self.left._visit(visitor), self.right._visit(visitor), self.stage)
+
     def _index_limit(self) -> Int:
         return max(self.left._index_limit(), self.right._index_limit())
 
@@ -119,10 +237,33 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
 
 @fieldwise_init
+struct _After[F: Unary & Copyable, G: Unary & Copyable](
+    Unary, Copyable, _ScalarFields where conforms_to(F, _ScalarFields) and conforms_to(G, _ScalarFields),
+):
+    # MAX encodes the two original fields. Construct the ordinary flow
+    # from shared receivers at the point of use, never encode pointers.
+    comptime Arg = Self.F.Arg
+    comptime Out = Self.G.Out
+    var first: Self.F
+    var second: Self.G
+
+    @inline(.always)
+    def call(self, var x: Self.Arg) -> Self.Out:
+        comptime assert Self.F.Out == Self.G.Arg and Self.F.Error == Never and Self.G.Error == Never
+        var chain = flow(_SharedUnaryRef(Pointer(to=self.first)), _SharedUnaryRef(Pointer(to=self.second)))
+        comptime assert type_of(chain).Error == Never and type_of(chain).Out == Self.Out
+        return _unary_shared_as[Never](chain, x^)
+
+
+@fieldwise_init
 struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](Movable):
     var parent: Self.N
     var predicate: Self.P
     var projection: Self.F
+
+    def map[G: Unary & Copyable](deinit self, var stage: G) -> _Query[Self.N, Self.P, _After[Self.F, G]]:
+        """Compose a consumer inside the guard. Count still omits both stages."""
+        return _Query(self.parent^, self.predicate^, _After(self.projection^, stage^))
 
     def bind[*Bs: ArrayBinding & Copyable](
         self, *args: *Bs,
@@ -142,6 +283,13 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](Movable):
             Error: A slice is invalid for the supplied inputs.
         """
         return self.parent._bind[*Bs](args).select(self.predicate.copy(), self.projection.copy())
+
+
+@fieldwise_init
+struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](Movable):
+    var parent: Self.N
+    var left: Self.L
+    var right: Self.R
 
 
 @fieldwise_init
@@ -222,6 +370,25 @@ struct Plan[N: _Node](Movable):
         """
         return Plan(_Zip(self._node^, other^._take(), stage^))
 
+    def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](
+        deinit self, var left: L, var right: R,
+    ) -> _Forked[Self.N, L, R, expensive]:
+        """Request two independent dense maps of the same scalar producer.
+
+        Parameters:
+            expensive: Store the shared producer once when true.
+            L: First projection type.
+            R: Second projection type.
+
+        Args:
+            left: Total stage for the first output.
+            right: Total stage for the second output.
+
+        Returns:
+            A job for a Dense request returning two separately owned lists.
+        """
+        return _Forked[Self.N, L, R, expensive](self._node^, left^, right^)
+
     def select[P: Unary & Copyable, F: Unary & Copyable](
         deinit self, var predicate: P, var projection: F,
     ) -> _Query[Self.N, P, F]:
@@ -251,3 +418,7 @@ def slot[index: Int]() -> Plan[_Input[index]] where index >= 0:
         A plan reading the input at that position.
     """
     return Plan(_Input[index]())
+
+
+def _fits_axis(limit: Int) -> Bool:
+    return limit <= Int(Int32.max)

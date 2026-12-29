@@ -2301,6 +2301,13 @@
    "kind": "type or alias",
    "provider": "iteration/_lanes"
   },
+  "arrays.Backend": {
+   "declarations": [
+    "comptime Backend = _Backend"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
   "arrays.Compact": {
    "declarations": [
     "struct Compact(Copyable):"
@@ -2321,6 +2328,104 @@
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
+  },
+  "arrays.DenseCosts": {
+   "declarations": [
+    "struct DenseCosts(Copyable):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
+  "arrays.Exclusion": {
+   "declarations": [
+    "comptime Exclusion = _Exclusion"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
+  "arrays.Execution": {
+   "declarations": [
+    "trait Execution(Movable, Deinitable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "explain": [
+     {
+      "sha256": "041cab8190e3a04caac25896588a1435b956d65ec05b6d598339718bb67362f2",
+      "signature": "def explain[N: _Node, *Xs: _Source]( self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "cc2cfcb708453be4c624531eccb2cff394eac3daa172fb62911fff3353b94c8e",
+      "signature": "def explain[N: _Node, dtype: DType]( self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
+     },
+     {
+      "sha256": "fbae3d305fabe742d49e91700f0cfe1a7d0f52e91e4cb7200460c486089029d0",
+      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "f28bfe8bb8436d9d7bd45e7c67e674725f2d2e08c1df50cc38c30a55fa0a4bea",
+      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "a548477deeb8139b94f09619efcdf00afee1b90b18215c649df9ef6b726382ec",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "26050d2c764176a5b553b7c58f1268714309535e60bfd43980c70e67b2f65dcc",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "06da7af6aa55818ad6db01f89c6beff08d2358d58d0b08906d00f0f38ea547cf",
+      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "2970f45d0ad82a3e62d4262c58dd855031878c263b1e2e24f33e36a5e808bbfb",
+      "signature": "def explain[N: _Node, *Xs: _Source]( self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Report:"
+     }
+    ],
+    "run": [
+     {
+      "sha256": "a2c75cf530a1a8842ef5b3f104d10a95d82931a6400c84206ecdd5b5eb361b61",
+      "signature": "def run[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> List[Scalar[_Inputs[*Xs].Result[N]]]:"
+     },
+     {
+      "sha256": "807d8cfaf3205b3b4f2b7b41838338eb740eaf9d3887cd2fbd606d3902f17e1c",
+      "signature": "def run[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]:"
+     },
+     {
+      "sha256": "c061bb946a90fbc8c461e3428276a969c246d6d1f9a29f0a09bfb924a34e049d",
+      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> _Fork[L, R, costly].Out:"
+     },
+     {
+      "sha256": "e8967005357406f015e15afbddf8ace1a1425ea2c0002a358c84b7755ed48e7c",
+      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> _Select[P, F, T == Compact].Out:"
+     },
+     {
+      "sha256": "d5e411c06fcc62e5543f31127f0cc6f5b91285ab77b5a13deba4983fc58a7a38",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> P.Algebra.Value:"
+     },
+     {
+      "sha256": "0c9f1a355b4b4c55a310ce6101890db91672c17f5f933b9d8e09e151780549a1",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> _Prefix[P, reverse, exclusive].Out:"
+     },
+     {
+      "sha256": "4028d88fdcf589743eb51ff8a5543dcf8475027e4a2b555adc2db1d22474bd2f",
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Tuple[List[C], List[Y]]:"
+     },
+     {
+      "sha256": "6a02b9998ce5ba39efe5d17ffdae95110e5bc41a4433f9cd1f0c1926185bc7fb",
+      "signature": "def run[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Int:"
+     }
+    ]
+   },
+   "provider": "arrays/_execution"
+  },
+  "arrays.Executor": {
+   "declarations": [
+    "struct Executor(Execution):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
   },
   "arrays.Expression": {
    "declarations": [
@@ -2419,6 +2524,12 @@
       "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]:"
      }
     ],
+    "fork": [
+     {
+      "sha256": "ac9dae13ab6d0f5d97776cd01ed3c32e1b2df1f746375cd916653b4092048923",
+      "signature": "def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable]( deinit self, var left: L, var right: R, ) -> _Forked[Self.N, L, R, expensive]:"
+     }
+    ],
     "map": [
      {
       "sha256": "0d59161b7e025c38d1093d9e9938b3f5a45007980b144f5d35524d2d5550c5d4",
@@ -2460,6 +2571,21 @@
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
+  "arrays.Report": {
+   "declarations": [
+    "struct Report(Copyable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "waits": [
+     {
+      "sha256": "98184986c791366ca6e225302b272c0ed3e564cef6fd6e5fe69f85ef533d53d5",
+      "signature": "def waits(self) -> Bool:"
+     }
+    ]
+   },
+   "provider": "arrays/_execution"
+  },
   "arrays.Scan": {
    "declarations": [
     "struct Scan["
@@ -2488,6 +2614,55 @@
    },
    "provider": "arrays/indexed"
   },
+  "arrays.Tuning": {
+   "declarations": [
+    "struct Tuning(Movable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "record": [
+     {
+      "sha256": "69bc9d8fac00044656526de02fdde2417953b363c86de94c2fe697f345704807",
+      "signature": "def record( mut self, report: Report, rates: DenseCosts, *, compilation: Float64 = 0, scratch: Float64 = 0, ) raises:"
+     }
+    ]
+   },
+   "provider": "arrays/_execution"
+  },
+  "arrays.absolute": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "2ea157e59d4659979c0e09d3ab62d89bfa0f1da20ee728eed02414f0e2123cbd",
+     "signature": "def absolute[d: DType]() -> _Unary[Scalar[d], Scalar[d], _absolute[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
+  "arrays.add": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "f6e1abfcac46cf8619ae22da33f32b86e4de018feb719141df19ff97a6e00bea",
+     "signature": "def add[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _add[d]]:"
+    },
+    {
+     "sha256": "fc6a2e7f388ad9fad09963b80f2b2b4e8a3e9f7250fb4b5c2ba076b177ef2df2",
+     "signature": "def add[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
+  "arrays.convert": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "a6d06012a97ca1b4dd028fd85834ea3849e4b3daa0ab93e02b65f3646fccd3ad",
+     "signature": "def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _convert[d, result]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
   "arrays.indexed": {
    "kind": "function",
    "overloads": [
@@ -2497,6 +2672,30 @@
     }
    ],
    "provider": "arrays/indexed"
+  },
+  "arrays.multiply": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "3accd2502ca79cc8d1ca016915522650ca1c340e3ca69b981d08c4dd6478e2c1",
+     "signature": "def multiply[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]:"
+    },
+    {
+     "sha256": "7b4fe4f019905a15019b18ea88f4eca64d8f50b1087911f660b99c938d1db54e",
+     "signature": "def multiply[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
+  "arrays.positive_quotient": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "0032cd6c8d03ab775d5287d5ec68a0128988d3b826058d6d3240d32e754f24c8",
+     "signature": "def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
   },
   "arrays.prepare": {
    "kind": "function",
@@ -2552,6 +2751,36 @@
    ],
    "provider": "arrays/_plan"
   },
+  "arrays.source": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "aceee2d08d3f38668a4830be589ad9d85d329a7ab83f5720f368c12f7db0ae56",
+     "signature": "def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:"
+    }
+   ],
+   "provider": "arrays/_execution"
+  },
+  "arrays.square": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "8f004646da9e903c8954e2334815e14775a92b8a8b5a403a1699cc6fb51feaa4",
+     "signature": "def square[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
+  "arrays.square_root": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "bbbb5a0c92426f14dce93ecf5fe6f26eb6792e01ced39ead20d362213f39a956",
+     "signature": "def square_root[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square_root[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
+  },
   "arrays.stage": {
    "kind": "function",
    "overloads": [
@@ -2569,6 +2798,20 @@
     }
    ],
    "provider": "arrays/_stages"
+  },
+  "arrays.subtract": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "9823cef6deef6270543ebd30b5f6405acb647247f22697d25b474c2e1fd5f79e",
+     "signature": "def subtract[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]:"
+    },
+    {
+     "sha256": "66be2727abc420da5ddec23666977d54297c8b4e9d78f36fde972c9220080b8f",
+     "signature": "def subtract[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]:"
+    }
+   ],
+   "provider": "arrays/_math"
   },
   "callables.Binary": {
    "declarations": [

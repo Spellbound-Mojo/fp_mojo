@@ -924,6 +924,331 @@ configurations each. These comparisons verify values, output placement
 and the standard operations before optimization. They do not measure
 or prescribe MAX's fusion decisions.
 
+## Portable execution and compositional lowering
+
+Start at `d568661`. Keep all existing calls and honor original ownership,
+origins, guard safety, error order and completion contracts. Each pass
+gets targeted checks and a local commit on main. No change to the
+compiler, standard library or ordered effectful iteration is planned.
+
+### 25. Unify the execution interface
+
+Expose host execution through `fp.arrays` without MAX. Use the same
+logical job, requests, input slots, owned results and placement reports
+with a host or accelerator executor. Exercise all six terminals. Keep
+explicit storage and queue interfaces available.
+
+#### Shared interface
+
+A generic client takes `mut executor: E` with `E: Execution` and calls
+`executor.run(job, request, source(xs), source(ys))` or `explain` with the
+same arguments. Construct `fp.arrays.Executor()` on the host or
+`fp_gpu.Executor(ctx)` at the application boundary. Use `fp_gpu.source`
+with a current mirror when one is available. The span retains its origin.
+Completed results belong to the caller. A forced unavailable placement
+fails before submission. Only the MAX adapter sizes device scratch,
+retains device storage and dispatches to the existing queue operations.
+
+The Linux host client exercised all six terminals at O0 and O3 with
+warnings as errors. The managed MAX client cross-compiled for SM75.
+Actual device runs are covered by Pass 32.
+
+### 26. Recognize mathematical operations
+
+Give arithmetic, comparisons, conversions and common math functions
+static identities shared by host and device. Use native operations and
+the existing stages. Keep arbitrary user functions opaque. Verify
+types and scalar, SIMD and device behavior.
+
+#### Named stages
+
+Use `add(Int32(1))` for a right-hand scalar and `add[.int32]()` for
+two inputs. The same convention applies to `subtract` and `multiply`.
+Use `convert[.int16, .int32]()` before arithmetic when widening is
+required. The native operations determine the domains of `square`,
+`square_root` and `absolute`. Existing `Above` and `AtLeast` retain their
+mask semantics. `positive_quotient(Int32(60))` uses the shared guarded
+projection, preserving positions and emitting zero for nonpositive inputs.
+Static function identity distinguishes these operations from opaque stages.
+
+The scalar and SIMD client passed with signed extremes, a shorter zip,
+tails and float inputs on Linux. The managed device test and benchmark
+cross-compiled for SM75. The benchmark also checks that optional mirrors
+can still be chosen at runtime without changing the type of a GPU source.
+
+### 27. Lower expressions compositionally
+
+Replace the fixed whole-tree recognizer with recursive lowering of
+supported slices, maps, zips, scalar broadcasts, guarded expressions
+and compatible sums to standard MAX Graph operations. Verify shapes,
+order and scalar semantics. Decline unsupported jobs before submission.
+Keep Python isolated and leave fusion to MAX.
+
+#### Recursive Graph adapter
+
+The isolated bridge folds the plan twice. A typed preflight checks the
+operation identities, scalar types, windows, zip lengths and sum bound
+before importing MAX. The second traversal composes standard operations
+within one MAX graph. Python owns the operator functions. Passing those
+functions through conditional Mojo temporaries crashed during repeated
+graph construction. Binding the operators in Python removed that failure.
+MAX chooses fusion and scheduling.
+
+The adapter accepts two static, nonempty Int16 inputs, including repeated
+uses, widening to Int32, arithmetic, scalar broadcasts, absolute value,
+squares and positive guarded quotients. Only a bounded nonnegative Int32
+sum is accepted. An opaque stage, unsupported dtype, empty domain or
+unproved reduction declines. Invalid slice bounds raise. Stable compaction
+has different cardinality and stays on the native path.
+
+The expanded standalone bridge passed on MAX CPU at O0 and O3 including
+a repeated O3 run. The Python standard-op checks also passed. The normal
+Mojo executor has no Python dependency.
+
+### 28. Reduce data movement
+
+Derive input demand from validated domains. Transfer only required
+intervals when profitable. Handle repeated inputs, mixed residency,
+strides and shorter zips. Share a completion wait for independent
+outputs and avoid needless staging. Verify bytes and result values.
+
+#### Validated intervals and completion
+
+Host binding validates every original slice before any staging. Starting
+with the result extent, each slice composes its positive stride and each
+zip sends the same demand to both operands. Each nonresident slot uploads
+one covering interval, including gaps between positions, with the original
+accesses rebased on that interval. Current mirrors keep their original
+indices. This avoids a gather kernel and a second transfer per slot.
+The explicit whole-buffer API retains its original contract.
+
+Scratch slots allocate pinned storage only on actual host access. Prefix
+and scan enqueue both copies before one completion. Compact still reads
+the count before requesting exactly the live values. Private counters
+track staging allocations, copied bytes and successful waits.
+
+The Linux host check passed. The mixed-residency example now predicts
+four uploaded bytes instead of 2,062. The repeated strided input covers
+five Int32 values. Both device clients cross-compiled for SM75. Device
+assertions compare reported and observed traffic during qualification.
+
+### 29. Share logical work
+
+Allow consumers to reuse a lazy computation. Apply the existing
+evaluation policy to direct reads and expensive repeated work.
+Verify call counts, ownership, demand and validation on each path.
+
+#### Two dense consumers
+
+Use `producer.fork[True](left, right)` with a `Dense()` request for a
+costly producer. The existing evaluation policy selects a temporary of
+exactly the demanded length. `fork[False]` reads the producer directly
+for each output. Both outputs have the same positions and can have
+different scalar types. The consumers own separate lists. The device
+path shares one upload and one final wait. This covers a pair of total
+maps. No implicit common-subexpression elimination is assumed for
+arbitrary callbacks or separate runs.
+
+An instrumented Linux producer observed three reads with sharing and
+six without it at O0 and O3. Inspection and invalid input made no reads.
+The accelerator test cross-compiled with assertions for both paths,
+including temporary allocation and absence of pinned scratch.
+
+### 30. Generalize automatic placement
+
+Use one decision procedure with calibrated costs by target, operation
+and dtype. Account for size, complexity, layout, transfers, reuse,
+scratch, submission, compilation and completion. Preserve overrides and
+a conservative default. Verify predictions against execution.
+
+#### Workload calibration
+
+Call `ex.tuning.record(report, rates, compilation=cost, scratch=per_byte)`
+with a report from the same executor. Set `ex.tuning.uses` for calls that
+share one compilation. Only compilation is amortized. Each synchronous
+call includes its transfers, submission, scratch charge and completion.
+Set `ex.tuning.scratch_limit` in bytes to exclude oversized device work.
+Explicit `costs` take precedence over measurements. `force` can choose
+only an eligible backend.
+
+Samples match the target API, typed plan and terminal, scalar type,
+length, pack layout, byte counts and temporary requirements. Stage
+identities distinguish operations even when Mojo prints thin functions
+as unprintable. Opaque function pointers without a reliable identity
+cannot be recorded. Coefficients are local to the executor. Do not move
+them between devices or extrapolate to different input distributions.
+Scalar captures and data-dependent hit rates are outside the key.
+
+Linux tests verified operation and size mismatches, replacement rates,
+cost components, invalid reuse and overrides. The SM75 test checks that
+cold and amortized calls select different paths and uses actual waits to
+verify execution. No machine-wide crossover threshold is installed.
+
+### 31. Keep intermediates resident
+
+Plan connected computations together, including guarded compact results
+with device counts. Avoid host reads of intermediate lengths where
+supported. Require explicit completion, respect live owners and never
+retry a partial submission on a different backend.
+
+#### Guarded pipelines and live device prefixes
+
+`slot[0]().select(predicate, projection).map(next)` composes the next
+operation inside the guard. Only matches reach either function. Count
+can omit both. The physical adapter encodes the original scalar fields
+and uses the library's shared flow when invoking them.
+
+For a consumer requiring the result of a previous scatter, submit a
+dense job with `resident(work)` where `work` is the completed submission
+handle returned by `ex.submit(query, Compact(), ...)`. Each input is an
+optional value. The live prefix carries values and the unused capacity
+carries absence. The binding reads the associated count on the producer
+stream and never reads a missing value. This representation preserves
+capacity. A consumer needing exactly the compact length still requires
+an explicit read. Use one stream and retain all owners through `finish`
+or a successful final `read`. A failed submission blocks further work
+until completion is confirmed. No fallback replays it.
+
+The Linux host test, SM75 builds and 114 tooling tests passed. On the
+M2 Max the chain, managed, executor and evaluation clients passed from
+source at both O0 and O3. The chain tested zero, partial and full
+prefixes without an intermediate download or completion.
+
+### 32. Consolidate and qualify
+
+Audit shared owners and MAX delegation. Measure build time, executable
+size, allocations, transfers and completed calls. Qualify source and
+package imports at O0 and O3 on Linux, M2 Max and a High-RAM T4. Record
+actual results, limitations and skips in the site.
+
+#### Ownership and qualification
+
+This pass builds on `bcd11b5`. The visitor and calibration share the
+same compile-time operation identities. The host library owns logical
+demand, typed requests and the common placement decision. The MAX adapter
+retains stream owners and delegates to the established device bindings
+and terminal implementations. No new kernels or fusion rules were added.
+The main package imports neither MAX nor Python. The Python bridge stays
+under `experiments/max-graph`.
+
+The first Metal benchmark detected a redundant pinned allocation after
+warming the executor. A larger device scratch request was replacing
+both sides of a staging slot. Each side now grows independently.
+A final read of an external buffer needs only the host side.
+
+The targeted checks use Mojo 1.3.0, MAX 26.8.0 and warnings as errors.
+Each four-way matrix exercises source and precompiled imports at O0
+and O3. The development host cross-compiles the T4 programs for
+`x86-64-v3` and `nvidia:sm_75`. Linux also runs the following checks.
+
+| Linux check | Passed | Total |
+|---|---:|---:|
+| Default environment, four new host clients | 16 | 16 |
+| Device runner host controls | 20 | 20 |
+| Array, selection, example and experiment executions | 60 | 60 |
+| Expected array and device compilation rejections | 80 | 80 |
+| T4 cross-builds | 100 | 100 |
+| Standalone typed MAX CPU bridge | 4 | 4 |
+| Python tooling | 114 | 114 |
+
+The standard Python Graph checks covered 12 paired cases and eight
+projection configurations on MAX CPU. The default environment's four
+clients are also included in the broader runtime group.
+
+#### Build measurements
+
+The following wall times include linking. The default Linux host build
+used six parallel clients. The T4 cross-builds used twelve. Each Mojo
+invocation used two compilation jobs. Times depend on concurrent load.
+The host package took 16.90 s to precompile and occupied 8,409,029 bytes.
+Sizes in the last column were identical for both import paths.
+
+| Client and target | Optimization | Source seconds | Package seconds | Executable bytes |
+|---|---|---:|---:|---:|
+| Host executor on Linux | O0 | 3.13 | 4.59 | 1,702,960 |
+| Host executor on Linux | O3 | 3.99 | 3.44 | 155,632 |
+| Managed terminals for T4 | O0 | 18.79 | 17.57 | 10,936,800 |
+| Managed terminals for T4 | O3 | 10.51 | 11.27 | 546,248 |
+| Resident chain for T4 | O0 | 11.27 | 9.80 | 3,627,320 |
+| Resident chain for T4 | O3 | 8.67 | 8.38 | 264,824 |
+
+The M2 Max built the completed-call benchmark with two compilation
+jobs after the other tests finished. Source and package builds took
+10.22 and 9.50 s at O0, producing 3,679,328-byte executables. At O3
+they took 7.56 and 4.95 s, producing 398,656-byte executables.
+
+#### Completed calls and traffic
+
+`experiments/max-graph/managed.mojo` repeats the Pass 24 workload and
+adds transfer, wait and allocation assertions. Counters measure MAX
+buffers allocated through the executor's staging pool. They exclude
+driver internals, user result lists and the initial mirror snapshot.
+After warming each combination, the 1,944 timed synchronous calls
+required no new staging buffers. For each device candidate the test
+also fits the observed mean time for groups of eight dense calls at
+that exact size and residency. It verifies the predicted backend against
+the next call's actual completion. This checks dispatch consistency.
+It does not measure prediction accuracy on unseen workloads.
+
+On the High-RAM T4 with driver 580.82.07, one dense, count and compact
+group at 65,537 Int32 positions uploaded 786,444 bytes for ordinary
+inputs or zero with a mirror. Both downloaded 384,496 bytes and waited
+four times, including two waits for the compact count and live prefix.
+The first group with ordinary inputs grew four device buffers and
+three pinned buffers. The equivalent Int16 group uploaded 393,222
+bytes and downloaded 192,256 bytes.
+
+Median microseconds per completed O3 call at 65,537 positions, three
+groups of eight. The host columns use the Colab worker CPU.
+
+| Input | Request | Scalar | SIMD | T4 with upload | T4 with mirror |
+|---|---|---:|---:|---:|---:|
+| Int16 | Dense | 248.35 | 240.66 | 60.74 | 46.73 |
+| Int16 | Count | 62.66 | 10.47 | 58.25 | 33.74 |
+| Int16 | Compact | 285.56 | 332.54 | 92.58 | 70.67 |
+| Int32 | Dense | 240.34 | 274.76 | 110.43 | 68.01 |
+| Int32 | Count | 44.02 | 10.57 | 74.19 | 39.59 |
+| Int32 | Compact | 434.64 | 398.16 | 122.13 | 84.82 |
+
+At 8,193 Int32 positions the dense calibration selected SIMD with
+ordinary inputs and the T4 with a current mirror. At 257 positions
+both selected scalar. These results reinforce keeping measurements
+local to the job, size and target.
+
+On the M2 Max the same O3 measurement gave the following medians
+in microseconds. All four benchmark builds passed all 12 placement
+checks. The O3 source calibration selected a host path at every tested
+size for both input types and both input residencies. At 65,537 Int32
+positions the observed transfer and wait counts matched the T4.
+
+| Input | Request | Scalar | SIMD | Metal with upload | Metal with mirror |
+|---|---|---:|---:|---:|---:|
+| Int16 | Dense | 70.12 | 63.62 | 242.38 | 217.00 |
+| Int16 | Count | 21.38 | 5.00 | 274.75 | 249.50 |
+| Int16 | Compact | 85.25 | 104.50 | 501.50 | 466.88 |
+| Int32 | Dense | 60.25 | 63.00 | 233.75 | 211.50 |
+| Int32 | Count | 21.25 | 9.75 | 227.38 | 228.12 |
+| Int32 | Compact | 72.62 | 73.38 | 444.62 | 435.00 |
+
+#### Device execution record
+
+The High-RAM Colab session reported a Tesla T4 and 54,750,392,320
+bytes of host memory. The setup connection failed on the first attempt.
+Retrying on the same session succeeded. The worker verified every
+uploaded hash and ran all 25 accelerator programs from source-built
+and package-built binaries at O0 and O3. All 100 passed. The O3 typed
+bridge, standard Python Graph cases and completed-call benchmark also
+passed. Colab confirmed termination and no remaining sessions.
+
+The M2 Max temporarily lost connectivity during the matrix. The
+original process resumed on reconnection. All 100 accelerator checks
+and 48 host checks passed on the corrected build. These totals include
+all four combinations of source and package imports at O0 and O3.
+They exclude the earlier run with coupled staging capacities.
+
+These are targeted checks. The full repository suite, custom graph
+extensions and other GPU families were outside this qualification.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

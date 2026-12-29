@@ -3,6 +3,7 @@
 from std.testing import assert_equal, assert_true
 from max.gpu.host import DeviceContext
 from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, Scan
+from fp.arrays import Dense, convert, multiply, add, subtract, positive_quotient, square_root, absolute, square
 from fp_gpu import Backend, Executor, source
 from test_expression_host import divide_into
 from test_public_algebra import Bounded
@@ -36,6 +37,7 @@ def main() raises:
         assert_true(ex.explain(plain, reduction, source(ys)).scratch_bytes > 0)
         assert_equal(ex.run(plain, reduction, source(ys)), 21)
         var prefix = Prefix[Bounded, True, True](2)
+        var waits = ex._store.traffic.waits
         var (totals, ranks) = ex.run(plain, prefix, source(ys))
         assert_equal(totals[1], 15)
         assert_equal(ranks[0], 5)
@@ -46,6 +48,7 @@ def main() raises:
         assert_equal(finals[0], 19)
         assert_equal(finals[1], 48)
         assert_equal(output[4], 8)
+        assert_equal(ex._store.traffic.waits - waits, 2 if backend == Backend.device else 0)
         var failed = False
         try:
             _ = ex.explain(plain, Prefix[Bounded](4), source(ys))
@@ -71,3 +74,17 @@ def main() raises:
     assert_equal(len(ex.run(never, Compact(), source(many))), 0)
     var shape = slot[0]().slice(0, 5).map(stage[divide_into](Int32(1))).slice(1, 4, 2)
     assert_equal(ex.run(shape, Count(), source(xs)), 2)
+
+    ex.force = Backend.device
+    var arithmetic = slot[0]().map(convert[.int16, .int32]()).map(multiply(Int32(2))).map(
+        subtract(Int32(4))
+    ).zip_with(slot[1](), add[.int32]()).map(positive_quotient(Int32(60)))
+    var offsets: List[Int32] = [1, 0, 4, 1]
+    var answer = ex.run(arithmetic, Dense(), source(xs), source(offsets))
+    assert_equal(answer[0], 0)
+    assert_equal(answer[1], 0)
+    assert_equal(answer[2], 0)
+    assert_equal(answer[3], 20)
+    var fs: List[Float32] = [-2, 4, -3]
+    var roots = slot[0]().map(absolute[.float32]()).map(square[.float32]()).map(square_root[.float32]())
+    assert_equal(ex.run(roots, Dense(), fs)[2], 3.0)

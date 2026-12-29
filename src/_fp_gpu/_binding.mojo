@@ -295,3 +295,44 @@ struct _TensorBinding[
         # normalization therefore preserves the requested domain exactly.
         var sliced = slice_dim_as_view[Self.dtype, 0](args, Int(start), Int(stop), Int(step))
         return Self.SlicedView(sliced, Int(n))
+
+
+@fieldwise_init
+struct _PrefixItems[V: _IndexedView](_IndexedView):
+    """Capacity positions, with no source access beyond the live prefix."""
+    comptime Element = Optional[Self.V.Element]
+    var source: Self.V
+    var valid: Int
+
+    def __len__(self) -> Int:
+        return len(self.source)
+
+    def _read(self, index: Int) -> Self.Element:
+        if index < self.valid:
+            return Optional(self.source._read(index))
+        return None
+
+
+struct _ValidPrefix[B: _DeviceBinding, L: _DeviceBinding](_DeviceBinding):
+    """Consume a capacity-sized result and its device-resident valid length.
+
+    The producer must establish 0 <= length <= capacity on the same stream
+    before this read. The count and storage must belong to the same result
+    and remain unmodified through completion. Validation checks descriptors
+    only and never synchronizes to inspect the count.
+    """
+    comptime Direct = Self.B.Direct and Self.L.Direct
+    comptime Args = _LaunchPair[Self.B.Args, Self.L.Args]
+    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.L.DeviceArgs]
+    comptime View = _PrefixItems[Self.B.View]
+
+    @staticmethod
+    def validate(args: Self.Args, n: Int) raises:
+        Self.B.validate(args.first, n)
+        Self.L.validate(args.second, 1)
+
+    @staticmethod
+    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
+        comptime assert Self.L.View.Element == Int64
+        var length = Self.L.bind(args.second, 1)
+        return Self.View(Self.B.bind(args.first, n), Int(rebind[Int64](length._read(0))))

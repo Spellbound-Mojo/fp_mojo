@@ -3,22 +3,35 @@
 from max.gpu.host import DeviceBuffer, DeviceContext, HostBuffer
 from std.sys.info import size_of
 from std.memory import unsafe_memcpy
+from fp.arrays._staging import _Stager
 
 
 @fieldwise_init
 struct _Pair(Movable):
-    var host: HostBuffer[.uint8]
-    var device: DeviceBuffer[.uint8]
+    var host: Optional[HostBuffer[.uint8]]
+    var device: Optional[DeviceBuffer[.uint8]]
 
 
 @fieldwise_init
-struct _Buffers(Movable):
+struct _Traffic(Copyable):
+    var pinned: Int
+    var allocations: Int
+    var uploaded: Int
+    var downloaded: Int
+    var waits: Int
+
+
+@fieldwise_init
+struct _Buffers(Movable, _Stager):
+    comptime Buffer[dtype: DType] = DeviceBuffer[dtype]
     var ctx: DeviceContext[]
     var slots: List[_Pair]
     var pending: Bool
     var chaining: Bool
     var uploads: List[_Pair]
     var queued: List[DeviceBuffer[.uint8]]
+
+    var traffic: _Traffic
 
     def keep[dtype: DType](mut self, buf: DeviceBuffer[dtype]) raises:
         # MAX sub-buffers share ownership. Retain each result even if the
@@ -32,53 +45,84 @@ struct _Buffers(Movable):
     def finish(mut self) raises:
         if self.pending:
             self.ctx.synchronize()
+            self.traffic.waits += 1
             self.pending = False
             self.chaining = False
             self.queued.clear()
             self.uploads.clear()
 
-    def _reserve(mut self, i: Int, count: Int) raises:
-        # Only the owner grows this list, once per distinct operand per
-        # submission. All previous uses must have completed before entry.
+    def _reserve(mut self, i: Int):
+        # Grow pinned and device capacity independently. Replacing one
+        # side must not discard the other when the terminal changes.
         self.pending = True
-        if i < len(self.slots) and len(self.slots[i].device) >= count:
-            return
-        var buffers = _Pair(self.ctx.enqueue_create_host_buffer[.uint8](max(1, count)),
-                            self.ctx.enqueue_create_buffer[.uint8](max(1, count)))
         if i == len(self.slots):
-            self.slots.append(buffers^)
-        else:
-            self.slots[i] = buffers^
+            self.slots.append(_Pair(None, None))
+
+    def _host[d: DType](mut self, i: Int, n: Int) raises -> HostBuffer[d]:
+        # A scratch slot never needs pinned memory. A compact result
+        # allocates only enough host space for the live prefix.
+        var size = max(1, n * size_of[Scalar[d]]())
+        self._reserve(i)
+        ref slot = self.slots[i]
+        if not slot.host or len(slot.host.value()) < size:
+            slot.host = self.ctx.enqueue_create_host_buffer[.uint8](size)
+            self.traffic.pinned += 1
+        return slot.host.value().create_sub_buffer[d](0, n)
 
     def device[dtype: DType](mut self, i: Int, n: Int) raises -> DeviceBuffer[dtype]:
-        self._reserve(i, n * size_of[Scalar[dtype]]())
-        return self.slots[i].device.create_sub_buffer[dtype](0, n)
+        self._reserve(i)
+        ref slot = self.slots[i]
+        var size = max(1, n * size_of[Scalar[dtype]]())
+        if not slot.device or len(slot.device.value()) < size:
+            slot.device = self.ctx.enqueue_create_buffer[.uint8](size)
+            self.traffic.allocations += 1
+        return slot.device.value().create_sub_buffer[dtype](0, n)
 
     def upload[dtype: DType, o: ImmOrigin](
         mut self, i: Int, xs: Span[Scalar[dtype], o],
     ) raises -> DeviceBuffer[dtype]:
         var n = len(xs)
         var buffer = self.device[dtype](i, n)
-        var host = self.slots[i].host.create_sub_buffer[dtype](0, n)
+        var host = self._host[dtype](i, n)
         # Both spans contain exactly n initialized scalar slots and are
         # disjoint. The executor keeps pinned storage alive through finish.
         unsafe_memcpy(dest=host.as_span().unsafe_ptr(), src=xs.unsafe_ptr(), count=n)
         self.ctx.enqueue_copy(buffer, host)
+        self.traffic.uploaded += n * size_of[Scalar[dtype]]()
         return buffer^
 
-    def download[dtype: DType, o: MutOrigin](
-        mut self, i: Int, buffer: DeviceBuffer[dtype], output: Span[Scalar[dtype], o],
-    ) raises:
-        var n = len(output)
-        var host = self.slots[i].host.create_sub_buffer[dtype](0, n)
+    def _queue[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> HostBuffer[d]:
         self.pending = True
-        self.ctx.enqueue_copy(host, buffer)
-        self.finish()
-        unsafe_memcpy(dest=output.unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=n)
+        var host = self._host[d](i, len(device))
+        self.ctx.enqueue_copy(host, device)
+        self.traffic.downloaded += len(device) * size_of[Scalar[d]]()
+        return host^
 
-    def read[dtype: DType](
-        mut self, i: Int, device: DeviceBuffer[dtype],
-    ) raises -> List[Scalar[dtype]]:
-        var out = List[Scalar[dtype]](length=len(device), fill=0)
-        self.download(i, device, Span(out))
-        return out^
+    @staticmethod
+    def _collect[d: DType](host: HostBuffer[d]) -> List[Scalar[d]]:
+        var result = List[Scalar[d]](length=len(host), fill=0)
+        # The stream has completed and the fresh list is disjoint.
+        unsafe_memcpy(dest=Span(result).unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=len(host))
+        return result^
+
+    def read[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> List[Scalar[d]]:
+        var host = self._queue(i, device)
+        self.finish()
+        return Self._collect(host)
+
+    def read_pair[d: DType, e: DType](
+        mut self, i: Int, first: DeviceBuffer[d], second: DeviceBuffer[e],
+    ) raises -> Tuple[List[Scalar[d]], List[Scalar[e]]]:
+        var a = self._queue(i, first)
+        var b = self._queue(i+1, second)
+        self.finish()
+        return (Self._collect(a), Self._collect(b))
+
+    def stage[dtype: DType, o: ImmOrigin, M: Movable & Deinitable](
+        mut self, i: Int, xs: Span[Scalar[dtype], o], mirror: Optional[M],
+    ) raises -> Self.Buffer[dtype]:
+        comptime if M != type_of(None):
+            comptime assert M == DeviceBuffer[dtype]
+            if mirror:
+                return rebind[DeviceBuffer[dtype]](mirror.value()).copy()
+        return self.upload(i, xs)

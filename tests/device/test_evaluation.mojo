@@ -51,3 +51,19 @@ def main() raises:
         check[1, True](ctx, n)
         check[2, False](ctx, n)
         check[2, True](ctx, n)
+    from fp.arrays import slot, Dense, source, add, convert, multiply, Backend
+    from fp_gpu import Executor
+    var xs: List[Int16] = [0, 1, 2, 3, 4, 5, 6]
+    comptime for index in range(2):
+        comptime costly = index == 1
+        var ex = Executor(ctx, force=Backend.device)
+        var job = slot[0]().slice(2, 7, 2).map(multiply(Int16(3))).fork[costly](
+            add(Int16(1)), convert[.int16, .int32]()
+        )
+        var (a, b) = ex.run(job, Dense(), source(xs))
+        assert_equal(a[0], 7)
+        assert_equal(b[2], 18)
+        assert_equal(ex._store.traffic.allocations, 4 if costly else 3)
+        assert_equal(ex._store.traffic.pinned, 3)
+        assert_equal(ex._store.traffic.waits, 1)
+        assert_equal(ex._store.traffic.uploaded, 10)

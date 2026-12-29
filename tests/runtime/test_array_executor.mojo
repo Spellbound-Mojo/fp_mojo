@@ -1,0 +1,63 @@
+"""A generic synchronous client with no MAX imports or device installation."""
+
+from std.testing import assert_equal, assert_true
+from fp.algebra import SIMDSumMonoid
+from fp.arrays import (
+    slot, stage, source, Backend, Executor, Execution, Exclusion, ParallelMonoid,
+    Count, Compact, Dense, Scan, Prefix, Reduction, Above,
+)
+
+
+struct SmallSum(ParallelMonoid):
+    comptime Algebra = SIMDSumMonoid[.int32, 1]
+
+
+def step(var a: Int32, var b: Int32) -> Tuple[Int32, Int16]:
+    return (a + b, Int16(a))
+
+
+def project(var x: Int32) -> Int32:
+    return 12 // x
+
+
+def client[E: Execution](mut executor: E) raises:
+    var xs: List[Int32] = [0, 1, 2, 3]
+    var plan = slot[0]()
+    var matches = slot[0]().select(Above(Int32(0)), stage[project]())
+    var dense = executor.run(plan, Dense(), xs)
+    assert_equal(executor.run(matches, Count(), source(xs)), 3)
+    assert_equal(executor.run(matches, Compact(), source(xs))[2], 4)
+    assert_equal(executor.run(plan, Reduction[SmallSum](), source(xs)), 6)
+    var (sums, values) = executor.run(plan, Prefix[SmallSum](2), source(xs))
+    assert_equal(sums[1], 5)
+    assert_equal(values[2], 2)
+    var seeds: List[Int32] = [1, 2]
+    var (finals, emitted) = executor.run(plan, Scan[Int32, Int32, Int16, step](2), seeds, source(xs))
+    assert_equal(finals[1], 7)
+    assert_equal(emitted[3], 4)
+    xs[0] = 42
+    assert_equal(dense[0], 0)
+    var sliced = slot[0]().slice(1, 4, 2)
+    assert_equal(executor.explain(sliced, Dense(), xs).upload_bytes, 12)
+
+
+def main() raises:
+    var ex = Executor()
+    client(ex)
+    var xs: List[Int32] = [1, 2]
+    ex.force = Backend.device
+    assert_true(ex.explain(slot[0](), Dense(), xs).device == Exclusion.context)
+    var failed = False
+    try:
+        _ = ex.run(slot[0](), Dense(), xs)
+    except:
+        failed = True
+    assert_true(failed)
+    from fp.arrays import add
+    var chained = slot[0]().select(Above(Int32(0)), stage[project]()).map(add(Int32(2)))
+    var data: List[Int32] = [0, 3, 0, 6]
+    ex.force = None
+    assert_equal(ex.run(chained, Count(), source(data)), 2)
+    var output = ex.run(chained, Compact(), source(data))
+    assert_equal(output[0], 6)
+    assert_equal(output[1], 4)

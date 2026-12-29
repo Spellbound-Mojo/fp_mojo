@@ -6,13 +6,14 @@ from max.gpu.host import DeviceContext, DeviceBuffer
 from std.builtin.device_passable import DevicePassable
 from std.builtin.rebind import downcast, rebind_var
 from fp._internal.native_collections import _TrivialArrayElement
+from fp.arrays._plan import _fits_axis
 from fp.arrays._expression import ArrayBinding, _MapStage, _SelectionStages, _ZipStage
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled, tupled
 from fp.iteration._selection import _Guarded, _check_selection_type
 from fp.iteration._views import _Stride, _window, _apply_independent
 from fp.iteration._evaluation import _Evaluation
-from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands, _LaunchPair
+from _fp_gpu._binding import _DeviceBinding, _ValidPrefix, _TensorBinding, _MapOperands, _LaunchPair
 from _fp_gpu._batch import _Axis, _OnAxis, _ProductBinding, _ZipBinding
 from _fp_gpu._value_codec import _ValueCodec
 from _fp_gpu._materialize import _enqueue_into
@@ -23,10 +24,6 @@ comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
                 F: Unary, build: def(A) thin -> F] = _MapOperands[
     B, A, F, F.Out, build, _apply_independent[B.View.Element, F]
 ]
-
-
-def _fits_axis(limit: Int) -> Bool:
-    return limit <= Int(Int32.max)
 
 
 struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
@@ -244,11 +241,38 @@ struct TensorSelection[B: _DeviceBinding, P: Unary & Copyable, F: Unary & Copyab
         ](ctx, self._stages, work)
 
 
-def resident[dtype: DType](
+def _vector[dtype: DType](
     buffer: DeviceBuffer[dtype],
 ) -> type_of(tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())):
+    return tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())
+
+
+def resident[dtype: DType](
+    buffer: DeviceBuffer[dtype],
+) -> type_of(_vector(buffer)):
     """Borrow a complete MAX buffer as a rank-one immutable input.
 
     Keep its owner unchanged and live on the submitting stream until finish.
     """
-    return tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())
+    return _vector(buffer)
+
+
+def _live[B: _DeviceBinding, L: _DeviceBinding](
+    var values: TensorExpr[B], var length: TensorExpr[L],
+) -> TensorExpr[_ValidPrefix[B, L]]:
+    comptime Live = _ValidPrefix[B, L]
+    var n = len(values)
+    return TensorExpr[Live](Live.Args(values^._take(), length^._take()), n)
+
+
+def resident[dtype: DType, result: DType](
+    work: CompactWorkspace[dtype, result],
+) -> type_of(_live(_vector(work.output()), _vector(work.count()))):
+    """Borrow a queued compact result as capacity-many optional positions.
+
+    Submit on the producer stream after a successful compaction. The
+    count remains on that stream. Positions outside the live prefix
+    yield None without reading output storage. Keep both buffers live
+    and unchanged through completion, including after submission errors.
+    """
+    return _live(_vector(work.output()), _vector(work.count()))

@@ -4,52 +4,10 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceBuffer, DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal
-from fp.iteration._sources import _IndexedView
-from _fp_gpu._binding import _DeviceBinding, _LaunchPair, _MappedBinding, _TensorBinding
+from _fp_gpu._binding import _ValidPrefix, _MappedBinding, _TensorBinding
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu.selection import Workspace
 from guarded import Guarded, operation
-
-
-@fieldwise_init
-struct _PrefixItems[V: _IndexedView](_IndexedView):
-    """Capacity positions, with no source access beyond the live prefix."""
-    comptime Element = Optional[Self.V.Element]
-    var source: Self.V
-    var valid: Int
-
-    def __len__(self) -> Int:
-        return len(self.source)
-
-    def _read(self, index: Int) -> Self.Element:
-        if index < self.valid:
-            return Optional(self.source._read(index))
-        return None
-
-
-struct _ValidPrefix[B: _DeviceBinding, L: _DeviceBinding](_DeviceBinding):
-    """Consume a capacity-sized result and its device-resident valid length.
-
-    The producer must establish 0 <= length <= capacity on the same stream
-    before this read. The count and storage must belong to the same result
-    and remain unmodified through completion. Validation checks descriptors
-    only and never synchronizes to inspect the count.
-    """
-    comptime Direct = Self.B.Direct and Self.L.Direct
-    comptime Args = _LaunchPair[Self.B.Args, Self.L.Args]
-    comptime DeviceArgs = _LaunchPair[Self.B.DeviceArgs, Self.L.DeviceArgs]
-    comptime View = _PrefixItems[Self.B.View]
-
-    @staticmethod
-    def validate(args: Self.Args, n: Int) raises:
-        Self.B.validate(args.first, n)
-        Self.L.validate(args.second, 1)
-
-    @staticmethod
-    def bind(args: Self.DeviceArgs, n: Int32) -> Self.View:
-        comptime assert Self.L.View.Element == Int64
-        var length = Self.L.bind(args.second, 1)
-        return Self.View(Self.B.bind(args.first, n), Int(rebind[Int64](length._read(0))))
 
 
 comptime Rule = Guarded[.int32].R
