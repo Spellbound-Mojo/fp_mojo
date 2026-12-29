@@ -4,6 +4,8 @@ from std.builtin.rebind import rebind_var
 from fp._internal.loops import _indexed
 from fp.algebra.protocols import Monoid
 from ._sources import _IndexedView
+from ._properties import _ScalarDType
+from ._packs import _load
 
 
 @inline(.always)
@@ -15,9 +17,19 @@ def _combine_at[M: Monoid, V: _IndexedView](
     return M.combine(acc^, rebind_var[M.Value](view._read(index)))
 
 
-def _indexed_combine[M: Monoid, V: _IndexedView](
+def _indexed_combine[M: Monoid, V: _IndexedView, w: SIMDLength = 1](
     view: V
 ) raises M.Error -> M.Value where V.Element == M.Value:
     """Fold an independent view in order. A mapped view supplies the projection."""
     var acc = M.empty()
-    return _indexed[M.Value, V, M.Error, _combine_at[M, V], 1](0, len(view), view, acc^)
+    var first = 0
+    comptime if w > 1:
+        # Pack only the independent reads. The monoid still sees exactly
+        # the original left fold, including the order within every pack.
+        comptime assert M.Error == Never
+        first = len(view) - len(view) % w
+        for i in range(0, first, w):
+            var values = _load[w, V, _ScalarDType[V.Element]](view, i)
+            comptime for lane in range(w):
+                acc = M.combine(acc^, rebind_var[M.Value](values[lane]))
+    return _indexed[M.Value, V, M.Error, _combine_at[M, V], 1](first, len(view), view, acc^)

@@ -320,9 +320,20 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu._expression'])
         self.assertNotIn('fp.arrays.indexed', reachable(graph, 'fp_gpu._expression'))
+        # Only the synchronous dispatcher can call the two host array
+        # entry points. Check every other edge, including indirect imports
+        # from the dispatcher, against the physical executor boundary.
+        host = {'fp.arrays.indexed', 'fp.arrays.terminals'}
+        dispatcher = 'fp_gpu.placement'
+        self.assertIn(dispatcher, graph['fp_gpu'])
+        self.assertTrue(host <= graph[dispatcher])
+        device_edges = dict(graph)
+        device_edges[dispatcher] = graph[dispatcher] - host
         for module in sorted(name for name in graph if name.startswith(('fp_gpu.', '_fp_gpu.'))):
             reached = reachable(graph, module)
-            self.assertFalse(reached & forbidden, module)
+            self.assertFalse(reachable(device_edges, module) & (forbidden | host), module)
+            if module != dispatcher:
+                self.assertNotIn(dispatcher, reached)
             self.assertFalse([name for name in reached if name.startswith(('bench_', 'indexed_'))])
         for module in (name for name in graph if name.startswith('fp.')):
             self.assertFalse([name for name in graph[module] if

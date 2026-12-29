@@ -1,6 +1,7 @@
 """Describe independent operations without choosing an executor."""
 
 from fp.callables.protocols import Binary, Unary
+from fp.iteration._views import _Stride, _window
 
 
 trait ArrayBinding(Movable, Deinitable, Sized):
@@ -17,6 +18,10 @@ trait ArrayBinding(Movable, Deinitable, Sized):
     comptime Mapped[F: Unary]: ArrayBinding
     comptime Zipped[R: ArrayBinding, F: Binary]: ArrayBinding
     comptime Selected[P: Unary & Copyable, F: Unary & Copyable]: Movable & Deinitable
+
+    @staticmethod
+    def _domain(length: Int, start: Int, stop: Int, step: Int) raises -> _Stride:
+        return _window(length, start, stop, step)
 
     def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> Self.Sliced:
         """Retain the positions in a checked half-open interval.

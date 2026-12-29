@@ -1,11 +1,12 @@
 """Compose ordinary public functions inside MAX's own strided traversal."""
 
 from fp.functions import flow
+from fp.arrays import stage
 from layout import TileTensor, row_major
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
 from nn.slice import slice_dim_as_view
-from std.sys.info import is_gpu
+from std.sys.info import CompilationTarget, is_gpu
 from std.testing import assert_equal
 from std.utils.coord import Coord
 
@@ -35,7 +36,10 @@ def check[dtype: DType](ctx: DeviceContext) raises:
     def apply[width: Int, alignment: Int = 1](index: Coord) {var}:
         comptime assert is_gpu()
         var i = Int(index[0])
-        dst[i] = flow(shift[dtype], square[dtype])(src[i])
+        comptime if CompilationTarget.is_macos():
+            dst[i] = flow(stage[shift[dtype]](), stage[square[dtype]]())(src[i])
+        else:
+            dst[i] = flow(shift[dtype], square[dtype])(src[i])
 
     elementwise[1](apply, Coord(Int(src.dim[0]())), ctx)
     ctx.synchronize()

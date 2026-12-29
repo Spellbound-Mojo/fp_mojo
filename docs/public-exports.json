@@ -2363,7 +2363,7 @@
   },
   "arrays.Indexed": {
    "declarations": [
-    "struct Indexed[V: _IndexedView](ArrayBinding):"
+    "struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2406,6 +2406,45 @@
    ],
    "kind": "type or alias",
    "provider": "algebra/_parallel"
+  },
+  "arrays.Plan": {
+   "declarations": [
+    "struct Plan[N: _Node](Movable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "bind": [
+     {
+      "sha256": "14b409b541eff65a23271e948dd003816991308657444faa7376a51e7b669448",
+      "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]:"
+     }
+    ],
+    "map": [
+     {
+      "sha256": "0d59161b7e025c38d1093d9e9938b3f5a45007980b144f5d35524d2d5550c5d4",
+      "signature": "def map[F: Unary & Copyable](deinit self, var stage: F) -> Plan[_Map[Self.N, F]]:"
+     }
+    ],
+    "select": [
+     {
+      "sha256": "61c60f9851df3f4407cfde111602523e9da8d99b893d7d787830823ac5029931",
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable]( deinit self, var predicate: P, var projection: F, ) -> _Query[Self.N, P, F]:"
+     }
+    ],
+    "slice": [
+     {
+      "sha256": "fa2974fa404593874fbf60bdedc58cd3a3a0af9f2e059a30b02832a56b5bcbb9",
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]:"
+     }
+    ],
+    "zip_with": [
+     {
+      "sha256": "678bbc6518d9c061dff437f2fa1c0cf6618b894ff73466f3171977a5ea9eb186",
+      "signature": "def zip_with[R: _Node, F: Binary & Copyable]( deinit self, var other: Plan[R], var stage: F, ) -> Plan[_Zip[Self.N, R, F]]:"
+     }
+    ]
+   },
+   "provider": "arrays/_plan"
   },
   "arrays.Prefix": {
    "declarations": [
@@ -2459,6 +2498,16 @@
    ],
    "provider": "arrays/indexed"
   },
+  "arrays.prepare": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "c5f468088a17a0237e1fa3cd67459c9a7dff9761433c9bf598b01afd2a88d209",
+     "signature": "def prepare[ uses: Int, expensive: Bool, V: _IndexedView, T: Copyable & Deinitable, o: MutOrigin, ]( var job: Expression[Indexed[V]], storage: Span[T, o], ) raises -> Expression[Indexed[ _SpanView[T, origin_of(o)] if _Evaluation[uses, expensive].Store else V ]] where V.Element == T and _TrivialArrayElement[T]:"
+    }
+   ],
+   "provider": "arrays/terminals"
+  },
   "arrays.run": {
    "kind": "function",
    "overloads": [
@@ -2485,9 +2534,41 @@
     {
      "sha256": "c46680c82f7099de7fbf7d77c1a37d4e5aad63c19e27acf28f9508a2b43b5e56",
      "signature": "def run[ V: _IndexedView, S: _IndexedView, C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, ]( job: Expression[Indexed[V]], request: Scan[C, X, Y, step, reverse], seeds: Expression[Indexed[S]], mut final: List[C], mut output: List[Y], ) raises where S.Element == C and V.Element == X:"
+    },
+    {
+     "sha256": "6732456088d5b08baffa34e9e8328f84c013c5fcba378aa948659dd05a6ce75a",
+     "signature": "def run[V: _IndexedView](job: Expression[Indexed[V]], request: Count) -> Int:"
     }
    ],
    "provider": "arrays/terminals"
+  },
+  "arrays.slot": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "20f34bce5fa08c73a56576533702c6e37a13012e342b0dc7516415d65f277503",
+     "signature": "def slot[index: Int]() -> Plan[_Input[index]] where index >= 0:"
+    }
+   ],
+   "provider": "arrays/_plan"
+  },
+  "arrays.stage": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "a40aa9be8e08f5f8fe33916ee0bf5ebceeb0ef32bbfde07879f0b78af857135b",
+     "signature": "def stage[A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R]( ) -> _Unary[A, R, function]:"
+    },
+    {
+     "sha256": "61d9a03c547acb52eceebee642ee5f0263c6e5865f80340abe4d562da8af631e",
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]:"
+    },
+    {
+     "sha256": "5f6ccf7aca0f01ab23d7561b9abe292e48cd653255bc47cff77652b631593005",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]:"
+    }
+   ],
+   "provider": "arrays/_stages"
   },
   "callables.Binary": {
    "declarations": [

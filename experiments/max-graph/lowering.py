@@ -21,7 +21,7 @@ def _operand(value, source):
 def _extent(value, source):
     _operand(value, source)
     if not isinstance(value.shape[0], StaticDim):
-        raise ValueError("scan requires static extents")
+        raise ValueError("expected static extents")
     return int(value.shape[0])
 
 
@@ -76,3 +76,37 @@ def scan(source, first, second, *, reverse=False, _final=None):
         parameters={"width": count // batches, "batches": batches, "reverse": reverse},
     )
     return results[0].tensor, results[1].tensor
+
+
+def window(source, start, stop, step=1):
+    """Use FP's checked half-open slice contract before MAX indexing."""
+    length = _extent(source, source)
+    if step <= 0 or not 0 <= start <= stop <= length:
+        raise ValueError("invalid indexed slice")
+    return source[start:stop:step]
+
+
+def paired(left, right):
+    """Truncate a binary operation to the shorter domain before broadcasting."""
+    a, b = _extent(left, left), _extent(right, left)
+    return (left[:b] if a > b else left, right[:a] if b > a else right)
+
+
+def guarded_differences(left, right, offset, numerator, *, start, stop, step=1):
+    """Lower a sliced, shifted zip with a guarded quotient and an exact sum.
+
+    All three inputs are signed 16-bit vectors, with one offset broadcast
+    across the aligned positions. Widen before arithmetic. The sum must fit
+    the signed 32-bit result even if every accepted divisor is one.
+    """
+    selected = window(left, start, stop, step)
+    xs, ys = paired(selected, right)
+    if left.dtype != DType.int16 or _extent(offset, left) != 1:
+        raise ValueError("expected int16 vectors and one offset")
+    count = _extent(xs, xs)
+    if count == 0 or numerator * count >= 1 << 31:
+        raise ValueError("expected a nonempty domain with a representable sum")
+    bias = ops.broadcast_to(ops.cast(offset, DType.int32), xs.shape)
+    differences = ops.cast(xs, DType.int32) + bias - ops.cast(ys, DType.int32)
+    quotients = guarded(differences, numerator)
+    return quotients, ops.sum(quotients)

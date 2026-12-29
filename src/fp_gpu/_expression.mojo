@@ -10,7 +10,7 @@ from fp.arrays._expression import ArrayBinding, _MapStage, _SelectionStages, _Zi
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled, tupled
 from fp.iteration._selection import _Guarded, _check_selection_type
-from fp.iteration._views import _window, _apply_independent
+from fp.iteration._views import _Stride, _window, _apply_independent
 from fp.iteration._evaluation import _Evaluation
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _MapOperands, _LaunchPair
 from _fp_gpu._batch import _Axis, _OnAxis, _ProductBinding, _ZipBinding
@@ -25,7 +25,7 @@ comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
 ]
 
 
-struct TensorExpr[B: _DeviceBinding](ArrayBinding):
+struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
     """Retain immutable tensor descriptors, independent stages and logical extent.
 
     Keep the referenced owners live and immutable until every queued use
@@ -52,13 +52,18 @@ struct TensorExpr[B: _DeviceBinding](ArrayBinding):
     def _take(deinit self) -> Self.B.Args:
         return self._args^
 
+    @staticmethod
+    def _domain(length: Int, start: Int, stop: Int, step: Int) raises -> _Stride:
+        var domain = _window(length, start, stop, step)
+        if stop > Int(Int32.max) or step > Int(Int32.max):
+            raise Error("device slice exceeds native index range")
+        return domain^
+
     def slice(deinit self, start: Int, stop: Int, step: Int = 1) raises -> TensorExpr[
         _OnAxis[Self.B, False]
     ]:
         """Restrict this domain to a checked half-open interval."""
-        var domain = _window(self._size, start, stop, step)
-        if stop > Int(Int32.max) or step > Int(Int32.max):
-            raise Error("device slice exceeds native index range")
+        var domain = Self._domain(self._size, start, stop, step)
         comptime Axis = _OnAxis[Self.B, False]
         var axis = _Axis(Int32(start), Int32(stop), Int32(step))
         return TensorExpr[Axis](Axis.Args(self._args^, axis), len(domain))

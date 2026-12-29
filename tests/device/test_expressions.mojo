@@ -3,9 +3,10 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import Above, AtLeast, Compact, Count, Dense, Expression, indexed, run
+from fp.arrays import Above, AtLeast, Compact, Count, Dense, Expression, indexed, run, slot, stage
+from fp.functions import flow
 from fp_gpu import CompactWorkspace, enqueue, tensor
-from test_expression_host import Transform, difference, job, shift
+from test_expression_host import Transform, difference, shift, offset_by, divide_into
 
 
 def main() raises:
@@ -24,12 +25,11 @@ def main() raises:
     var dst = ctx.enqueue_create_buffer[.int16](35)
     var work = CompactWorkspace[.int16, .int32].allocate(ctx, 35)
     for length in [0, 1, 31, 32, 33]:
-        var host_job = job(
-            Expression(indexed(Span(xs))), Expression(indexed(Span(xs)).slice(0, length)), 2, 60
-        )
-        var device_job = job(
-            Expression(tensor(src)), Expression(tensor(src).slice(0, length)), 2, 60
-        )
+        var plan = slot[0]().slice(1, 70).slice(0, 69, 2).map(flow[Int16]()).map(stage[offset_by](Int32(2))).zip_with(
+            slot[1]().slice(0, length), stage[difference]()
+        ).select(Above[.int16](0), stage[divide_into](Int32(60)))
+        var host_job = plan.bind(indexed(Span(xs)), indexed(Span(xs)))
+        var device_job = plan.bind(tensor(src), tensor(src))
         var expected = List[Int32](length=35, fill=-11)
         var matches = run(host_job, Compact(), expected)
         assert_equal(run(host_job, Count()), matches)
@@ -103,6 +103,13 @@ def main() raises:
         with work.output().map_to_host() as out:
             for i in range(35):
                 assert_equal(TileTensor(out, row_major(35))[i], Int32(-11))
+    var bad = slot[0]().slice(0, 1, Int.max).slice(0, 0)
+    var invalid = False
+    try:
+        _ = bad.bind(tensor(src))
+    except:
+        invalid = True
+    assert_true(invalid)
     var rejected = False
     try:
         _ = Expression(tensor(src)).slice(0, 71)

@@ -10,12 +10,14 @@ from fp.iteration._cpu_lanes import _write_map
 from fp.iteration._lanes import _Keep
 from fp.iteration._packs import _pack_width
 from fp.iteration._pack_policy import _use_packs
-from fp.iteration._sources import _IndexedView
+from fp.iteration._placement import _Backend
+from fp.iteration._evaluation import _Evaluation
+from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._selection import _SelectionRule
 from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width
 from ._expression import Expression
-from .indexed import Indexed, Selection
+from .indexed import Indexed, Selection, indexed
 
 
 def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int:
@@ -56,11 +58,19 @@ def run[V: _IndexedView](
     job: Expression[Indexed[V]], request: Dense, mut output: List[V.Element],
 ) raises:
     """Materialize the dense domain after checking destination capacity."""
+    _dense(job, Span(output))
+
+
+def _dense[V: _IndexedView, o: MutOrigin](
+    job: Expression[Indexed[V]], output: Span[V.Element, o], backend: _Backend = .unavailable,
+) raises:
     comptime if _NativeScalar[V.Element]:
         comptime dtype = _ScalarDType[V.Element]
         comptime width = _pack_width[V, dtype]()
-        ref out = rebind[List[Scalar[dtype]]](output)
-        if _use_packs[dtype, width](job._binding._view):
+        var out = rebind[Span[Scalar[dtype], o]](output)
+        if backend == .simd or (
+            backend == .unavailable and _use_packs[dtype, width](job._binding._view)
+        ):
             _write_map[width](job._binding._view, _Keep[dtype](), out)
         else:
             _write_map[1](job._binding._view, _Keep[dtype](), out)
@@ -78,6 +88,11 @@ def run[V: _IndexedView, P: ParallelMonoid](
     if not len(job):
         raise Error("reduction requires a nonempty expression")
     try:
+        comptime if _NativeScalar[V.Element]:
+            comptime dtype = _ScalarDType[V.Element]
+            comptime width = _pack_width[V, dtype]()
+            if _use_packs[dtype, width](job._binding._view):
+                return _indexed_combine[P.Algebra, V, width](job._binding._view)
         return _indexed_combine[P.Algebra](job._binding._view)
     except error:
         comptime assert type_of(error) == Never
@@ -139,3 +154,46 @@ def run[
             var next = step(carry.take(), rebind_var[X](job._binding._view._read(j)))
             output[j] = carry.replace(next^)
         final[row] = carry.take()
+
+
+def run[V: _IndexedView](job: Expression[Indexed[V]], request: Count) -> Int:
+    """Read the dense length without invoking any stage."""
+    return len(job)
+
+
+def prepare[
+    uses: Int, expensive: Bool, V: _IndexedView, T: Copyable & Deinitable, o: MutOrigin,
+](
+    var job: Expression[Indexed[V]], storage: Span[T, o],
+) raises -> Expression[Indexed[
+    _SpanView[T, origin_of(o)] if _Evaluation[uses, expensive].Store else V
+]] where V.Element == T and _TrivialArrayElement[T]:
+    """Materialize repeated expensive work once in caller storage.
+
+    Parameters:
+        uses: Positive number of intended traversals.
+        expensive: Whether repeating the computation merits storage.
+        V: The input view.
+        T: Trivial element type.
+        o: Storage origin.
+
+    Args:
+        job: An owned host expression.
+        storage: Disjoint destination for the materialized prefix.
+
+    Returns:
+        A borrow of the initialized prefix for expensive repeated work.
+        Other cases preserve the original job and leave storage untouched.
+
+    Raises:
+        Error: Insufficient initialized slots for materialization.
+    """
+    comptime Policy = _Evaluation[uses, expensive]
+    comptime Ready = Expression[Indexed[_SpanView[T, origin_of(o)] if Policy.Store else V]]
+    var plan = Policy(len(job))
+    plan.validate(len(storage))
+    comptime if Policy.Store:
+        _dense(job, rebind[Span[V.Element, o]](storage))
+        return rebind_var[Ready](Expression(indexed(storage[:plan.length])))
+    else:
+        return rebind_var[Ready](job^)

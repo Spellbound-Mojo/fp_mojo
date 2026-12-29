@@ -80,12 +80,14 @@ class ObservationTests(unittest.TestCase):
 
     def test_compile_contract_preserves_arguments_and_cpu_target(self):
         case=CompileCase('x.mojo','a'*64,3,extra_includes=('helpers',),target_cpu='broadwell',
+                         target_accelerator='nvidia:sm_75',
                          execution_args=('4097','23'),execution_prefix=('taskset','-c','0'))
         self.assertIn('broadwell',case.argv('out'))
+        self.assertIn('nvidia:sm_75',case.argv('out'))
         self.assertEqual(case.run_argv('out'),['taskset','-c','0','out','4097','23'])
         self.assertEqual(CompileCase.from_specification(json.loads(json.dumps(asdict(case)))),case)
         for change in ({'execution_args':['7']},{'extra_includes':('bad\0name',)},
-                       {'target_cpu':'a b'},{'execution_prefix':(1,)}):
+                       {'target_cpu':'a b'},{'target_accelerator':'--bad'},{'execution_prefix':(1,)}):
             with self.assertRaises(ValueError):CompileCase('x.mojo','a'*64,3,**change)
 
     def test_cli_budget_rejection_does_not_reserve_an_output(self):

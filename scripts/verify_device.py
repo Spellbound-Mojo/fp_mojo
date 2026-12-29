@@ -44,7 +44,10 @@ def main():
     parser.add_argument('--group', choices=('all', 'direct', 'host', 'adapter', 'rejection'),
                         default='all')
     parser.add_argument('--jobs', type=positive_int, default=1)
+    parser.add_argument('--target-accelerator', help='explicit Mojo target for compile-only rejections')
     args = parser.parse_args()
+    if args.target_accelerator is not None and args.group != 'rejection':
+        parser.error('cross-target diagnostics require --group rejection')
     clients = [(group, name) for group, name in inventory() if args.group in ('all', group)]
     if not clients:
         parser.error('empty device test group')
@@ -76,7 +79,7 @@ def main():
         case = CompileCase.from_source(
             name, level, include='src' if route == 'source' else str(package),
             extra_includes=includes, reject=errors or None, compiler_threads=2,
-            compile_timeout=600, execution_timeout=120)
+            target_accelerator=args.target_accelerator, compile_timeout=600, execution_timeout=120)
         binary = run.binaries / label
         result = execute_case(case, binary, run.folder / label)
         issues = audit_case(case, result, binary, folder=run.folder)
@@ -90,6 +93,7 @@ def main():
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         rows = list(pool.map(check, jobs))
     metadata = run.metadata()
+    metadata['target_accelerator'] = args.target_accelerator
     unchanged = all(sha(package / (name + '.mojoc')) == digest
                     for name, digest in packages.items())
     changes = input_changes(support, graph_inputs()) if check_graph else []

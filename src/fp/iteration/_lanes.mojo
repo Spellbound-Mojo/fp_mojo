@@ -186,16 +186,20 @@ struct _Unequal[dtype: DType](_LaneOp):
         return x.ne(self.operand)
 
 
-trait _Comparison(_LaneOp, Unary, DevicePassable):
+trait _ScalarFields(DevicePassable, Copyable):
+    """Encode only native scalar fields. The operation itself is static."""
+    comptime device_type = Self
+
+    def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
+        encoder.encode_fields[Self](self, target)
+
+
+trait _Comparison(_LaneOp, Unary, _ScalarFields):
     """Expose one native mask comparison as a shared scalar stage."""
 
     @inline(.always)
     def call(self, var arg: Scalar[Self.Input]) -> Bool:
         return Bool(self(arg))
-
-    def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
-        encoder.encode_fields[Self](self, target)
-
 
 @fieldwise_init
 struct AtLeast[dtype: DType](_Comparison):
@@ -207,7 +211,6 @@ struct AtLeast[dtype: DType](_Comparison):
     comptime Input = Self.dtype
     comptime Arg = Scalar[Self.Input]
     comptime Out = Bool
-    comptime device_type = Self
     comptime Output = DType.bool
     comptime Total = True
     var operand: Scalar[Self.Input]
@@ -230,7 +233,6 @@ struct Above[dtype: DType](_Comparison):
     comptime Input = Self.dtype
     comptime Arg = Scalar[Self.Input]
     comptime Out = Bool
-    comptime device_type = Self
     comptime Output = DType.bool
     comptime Total = True
     var operand: Scalar[Self.Input]

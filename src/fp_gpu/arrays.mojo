@@ -9,24 +9,30 @@ from fp.callables.protocols import Unary
 from fp.iteration._selection import _guarded, _Guarded
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
-from _fp_gpu.selection import Workspace, Operation
+from _fp_gpu.selection import Workspace, WorkspaceSize, Operation
 
 
 @fieldwise_init
-struct CompactWorkspace[dtype: DType, result: DType = dtype](Movable):
-    """Keep the compacted output and its valid count in one reusable owner."""
-    comptime _Storage = Workspace[.compact, Self.dtype, Self.result]
+struct _SelectionWorkspace[op: Operation, dtype: DType, result: DType](Movable):
+    """Own a count and the storage required for this selection terminal."""
+    comptime _Storage = Workspace[Self.op, Self.dtype, Self.result]
     var _storage: Self._Storage
 
     @staticmethod
+    def requirements(capacity: Int) raises -> WorkspaceSize:
+        """Report native slot counts without allocating or submitting."""
+        return Self._Storage.requirements(capacity)
+
+    @staticmethod
     def allocate(ctx: DeviceContext, capacity: Int) raises -> Self:
-        """Allocate output, count and scratch for a positive input capacity."""
+        """Allocate the terminal buffers for a positive input capacity."""
         return Self(Self._Storage.allocate(ctx, capacity))
 
     def output(ref self) -> ref[self] DeviceBuffer[Self.result]:
         """Borrow the output buffer. Only the counted prefix is valid."""
         # The shared workspace also supports operations without a vector.
         # Specializing to compact proves its concrete native buffer type.
+        comptime assert Self.op == .compact, "count workspace has no vector output"
         return rebind[DeviceBuffer[Self.result]](self._storage.output)
 
     def count(ref self) -> ref[self] DeviceBuffer[.int64]:
@@ -36,13 +42,19 @@ struct CompactWorkspace[dtype: DType, result: DType = dtype](Movable):
     def _enqueue[
         B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
         P: Unary & Copyable, F: Unary & Copyable, build: def(A) thin -> Tuple[P, F],
-        request: Operation = .compact, allow_empty: Bool = False,
+        request: Operation = Self.op, allow_empty: Bool = False,
     ](mut self, ctx: DeviceContext, source: B.Args, args: A, length: Int) raises:
         self._storage._enqueue_bound[
             B, A, _Guarded[P, F], _rule[A, P, F, build], request, allow_empty,
         ](
             ctx, source, args, length,
         )
+
+
+comptime CompactWorkspace[dtype: DType, result: DType = dtype] = _SelectionWorkspace[
+    .compact, dtype, result
+]
+comptime CountWorkspace[dtype: DType] = _SelectionWorkspace[.count, dtype, dtype]
 
 
 def enqueue_into[

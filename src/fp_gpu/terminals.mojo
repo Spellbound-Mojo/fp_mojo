@@ -13,7 +13,7 @@ from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._rows import _Rows
 from _fp_gpu._value_codec import _ScalarWords, _ValueCodec
 from ._expression import TensorExpr, TensorSelection, _Operands, _stages
-from .arrays import CompactWorkspace
+from .arrays import _SelectionWorkspace
 from .batching import Batch
 from .algebra import enqueue_prefix, enqueue_reduce, enqueue_scan
 
@@ -32,12 +32,13 @@ def _require_device(ctx: DeviceContext) raises:
 
 def enqueue[
     B: _DeviceBinding, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable,
-    dtype: DType, result: DType,
+    dtype: DType, result: DType, op: Operation,
 ](
     ctx: DeviceContext, job: TensorSelection[B, P, F], request: T,
-    mut work: CompactWorkspace[dtype, result],
+    mut work: _SelectionWorkspace[op, dtype, result],
 ) raises where T == Count or T == Compact:
     """Queue count or stable compaction, including a device zero for empty input."""
+    comptime assert T == Count or op == .compact, "compaction requires a compact workspace"
     _require_device(ctx)
     work._enqueue[
         B, _Operands[P, F], P, F, _stages[P, F],

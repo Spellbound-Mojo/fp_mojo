@@ -17059,10 +17059,6 @@
     },
     {
      "description": "",
-     "name": "device_type"
-    },
-    {
-     "description": "",
      "name": "Output"
     },
     {
@@ -17072,6 +17068,10 @@
     {
      "description": "The error type; `Never` for a callable that does not raise.",
      "name": "Error"
+    },
+    {
+     "description": "",
+     "name": "device_type"
     }
    ],
    "description": "",
@@ -17103,7 +17103,8 @@
     "Unary",
     "UnaryContract",
     "_Comparison",
-    "_LaneOp"
+    "_LaneOp",
+    "_ScalarFields"
    ]
   },
   "arrays.ArrayBinding": {
@@ -17196,10 +17197,6 @@
     },
     {
      "description": "",
-     "name": "device_type"
-    },
-    {
-     "description": "",
      "name": "Output"
     },
     {
@@ -17209,6 +17206,10 @@
     {
      "description": "The error type; `Never` for a callable that does not raise.",
      "name": "Error"
+    },
+    {
+     "description": "",
+     "name": "device_type"
     }
    ],
    "description": "",
@@ -17240,7 +17241,8 @@
     "Unary",
     "UnaryContract",
     "_Comparison",
-    "_LaneOp"
+    "_LaneOp",
+    "_ScalarFields"
    ]
   },
   "arrays.Compact": {
@@ -17710,10 +17712,11 @@
     }
    ],
    "provider": "arrays/indexed",
-   "signature": "struct Indexed[V: _IndexedView](ArrayBinding)",
+   "signature": "struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable))",
    "summary": "An expression with stable length and independent reads.",
    "traits": [
     "ArrayBinding",
+    "Copyable",
     "Sized"
    ]
   },
@@ -17732,6 +17735,221 @@
    "provider": "algebra/_parallel",
    "signature": "trait ParallelMonoid",
    "summary": "A law witness, not automatic admission for every Monoid.",
+   "traits": []
+  },
+  "arrays.Plan": {
+   "aliases": [],
+   "description": "Build from input slots. Stages must be pure, repeatable and copyable.\nBinding copies the descriptors for referenced slots and the stored stages.\nKeep borrowed storage live and stable until the last use completes.",
+   "fields": [],
+   "kind": "struct",
+   "methods": {
+    "bind": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Indexed spans or tensor bindings.",
+        "name": "args",
+        "type": "*Bs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "Independently readable, copyable descriptors.",
+        "inferred": false,
+        "name": "Bs",
+        "type": "ArrayBinding & Copyable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "Error: A slice is invalid for the supplied inputs.",
+      "returns": {
+       "doc": "A lazy expression retaining the supplied storage origins.",
+       "type": "Expression[Self.N.Bound[*Bs]]"
+      },
+      "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]",
+      "summary": "Bind this job to native inputs in slot order."
+     }
+    ],
+    "map": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A non-raising unary operation.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan with the stage appended.",
+       "type": "Plan[_Map[Self.N, F]]"
+      },
+      "signature": "def map[F: Unary & Copyable](deinit self, var stage: F) -> Plan[_Map[Self.N, F]]",
+      "summary": "Record an independent transformation."
+     }
+    ],
+    "select": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned test.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The owned projection.",
+        "name": "projection",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A total Boolean test.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "A projection defined on matches.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job whose bind method produces a native selection.",
+       "type": "_Query[Self.N, P, F]"
+      },
+      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable](deinit self, var predicate: P, var projection: F,) -> _Query[Self.N, P, F]",
+      "summary": "Record a guarded projection for later binding."
+     }
+    ],
+    "slice": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "First position.",
+        "name": "start",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Exclusive upper bound.",
+        "name": "stop",
+        "type": "Int",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Positive stride.",
+        "name": "step",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A restricted plan.",
+       "type": "Plan[_Slice[Self.N]]"
+      },
+      "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]",
+      "summary": "Record a half-open restriction checked at binding time."
+     }
+    ],
+    "zip_with": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A plan using the same input slots.",
+        "name": "other",
+        "type": "Plan[R]",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The owned operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The right computation.",
+        "inferred": false,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising binary operation.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan retaining both operands.",
+       "type": "Plan[_Zip[Self.N, R, F]]"
+      },
+      "signature": "def zip_with[R: _Node, F: Binary & Copyable](deinit self, var other: Plan[R], var stage: F,) -> Plan[_Zip[Self.N, R, F]]",
+      "summary": "Combine two subplans through the shorter input."
+     }
+    ]
+   },
+   "parameters": [
+    {
+     "description": "The inferred sequence of operations.",
+     "inferred": false,
+     "name": "N",
+     "type": "_Node",
+     "variadic": false
+    }
+   ],
+   "provider": "arrays/_plan",
+   "signature": "struct Plan[N: _Node](Movable)",
+   "summary": "A reusable expression without storage, sizes or an executor.",
    "traits": []
   },
   "arrays.Prefix": {
@@ -17965,6 +18183,79 @@
     }
    ],
    "provider": "arrays/indexed",
+   "summary": ""
+  },
+  "arrays.prepare": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "An owned host expression.",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "Disjoint destination for the materialized prefix.",
+       "name": "storage",
+       "type": "Span[T, o]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "Error",
+     "parameters": [
+      {
+       "description": "Positive number of intended traversals.",
+       "inferred": false,
+       "name": "uses",
+       "type": "Int",
+       "variadic": false
+      },
+      {
+       "description": "Whether repeating the computation merits storage.",
+       "inferred": false,
+       "name": "expensive",
+       "type": "Bool",
+       "variadic": false
+      },
+      {
+       "description": "The input view.",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      },
+      {
+       "description": "Trivial element type.",
+       "inferred": false,
+       "name": "T",
+       "type": "Copyable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Storage origin.",
+       "inferred": false,
+       "name": "o",
+       "type": "MutOrigin",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "Error: Insufficient initialized slots for materialization.",
+     "returns": {
+      "doc": "A borrow of the initialized prefix for expensive repeated work.\nOther cases preserve the original job and leave storage untouched.",
+      "type": "Expression[Indexed[ _SpanView[T, origin_of(o)] if _Evaluation[uses, expensive].Store else V ]]"
+     },
+     "signature": "def prepare[ uses: Int, expensive: Bool, V: _IndexedView, T: Copyable & Deinitable, o: MutOrigin, ](var job: Expression[Indexed[V]], storage: Span[T, o],) raises -> Expression[Indexed[ _SpanView[T, origin_of(o)] if _Evaluation[uses, expensive].Store else V ]] where V.Element == T and _TrivialArrayElement[T]",
+     "summary": "Materialize repeated expensive work once in caller storage."
+    }
+   ],
+   "provider": "arrays/terminals",
    "summary": ""
   },
   "arrays.run": {
@@ -18316,9 +18607,214 @@
      "returns": null,
      "signature": "def run[ V: _IndexedView, S: _IndexedView, C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, ](job: Expression[Indexed[V]], request: Scan[C, X, Y, step, reverse], seeds: Expression[Indexed[S]], mut final: List[C], mut output: List[Y],) raises where S.Element == C and V.Element == X",
      "summary": "Write one ordered emission per input and the final carry per row."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "",
+       "name": "job",
+       "type": "Expression[Indexed[V]]",
+       "variadic": false
+      },
+      {
+       "convention": "",
+       "description": "",
+       "name": "request",
+       "type": "Count",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": false,
+       "name": "V",
+       "type": "_IndexedView",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "Int"
+     },
+     "signature": "def run[V: _IndexedView](job: Expression[Indexed[V]], request: Count) -> Int",
+     "summary": "Read the dense length without invoking any stage."
     }
    ],
    "provider": "arrays/terminals",
+   "summary": ""
+  },
+  "arrays.slot": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "Zero-based position in the binding arguments.",
+       "inferred": false,
+       "name": "index",
+       "type": "Int",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A plan reading the input at that position.",
+      "type": "Plan[_Input[index]]"
+     },
+     "signature": "def slot[index: Int]() -> Plan[_Input[index]] where index >= 0",
+     "summary": "Refer to an input supplied when binding a job."
+    }
+   ],
+   "provider": "arrays/_plan",
+   "summary": ""
+  },
+  "arrays.stage": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The input type.",
+       "inferred": true,
+       "name": "A",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The result type.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "A pure non-raising function known at compile time.",
+       "inferred": false,
+       "name": "function",
+       "type": "def(var A) thin -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A shared operation with no runtime function pointer.",
+      "type": "_Unary[A, R, function]"
+     },
+     "signature": "def stage[A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R]() -> _Unary[A, R, function]",
+     "summary": "Adapt a static unary function for a map, predicate or projection."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The left input type.",
+       "inferred": true,
+       "name": "A",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The right input type.",
+       "inferred": true,
+       "name": "B",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The result type.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "A pure non-raising function known at compile time.",
+       "inferred": false,
+       "name": "function",
+       "type": "def(var A, var B) thin -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A shared binary operation.",
+      "type": "_Binary[A, B, R, function]"
+     },
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]",
+     "summary": "Adapt a static function for a binary combination."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "A scalar copied into the operation.",
+       "name": "value",
+       "type": "Scalar[dtype]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The input type.",
+       "inferred": true,
+       "name": "A",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The result type.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The parameter dtype.",
+       "inferred": true,
+       "name": "dtype",
+       "type": "DType",
+       "variadic": false
+      },
+      {
+       "description": "A pure non-raising function known at compile time.",
+       "inferred": false,
+       "name": "function",
+       "type": "def(var A, var Scalar[dtype]) thin -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A shared unary operation with a single scalar capture.",
+      "type": "_WithScalar[A, R, dtype, function]"
+     },
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]",
+     "summary": "Bind a native scalar as the second argument of a static function."
+    }
+   ],
+   "provider": "arrays/_stages",
    "summary": ""
   },
   "callables.Binary": {

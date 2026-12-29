@@ -8,7 +8,7 @@ from max.driver import Accelerator, Buffer, CPU
 from max.dtype import DType
 from max.engine import InferenceSession
 from max.graph import DeviceRef, Graph, TensorType, ops
-from lowering import extensions, guarded, guarded_callback
+from lowering import extensions, guarded, guarded_callback, guarded_differences
 
 
 def projection(values, device, dtype, numerator, output_type, callback):
@@ -86,6 +86,64 @@ def run(extension, dtype, host_type, numerator, diagnostic, *, cpu=False):
     print(route, host_type.__name__, numerator, diagnostic, "passed", flush=True)
 
 
+def binary_graph(target, size):
+    types = [TensorType(DType.int16, [n], device=target) for n in (70, size, 1)]
+    with Graph(f"fp_binary_{size}", input_types=types) as graph:
+        left, right, offset = (x.tensor for x in graph.inputs)
+        values, total = guarded_differences(left, right, offset, 60, start=1, stop=70, step=2)
+        assert values.device == total.device == target
+        assert values.dtype == total.dtype == DType.int32
+        assert int(values.shape[0]) == min(35, size)
+        graph.output(values, total)
+    return graph
+
+
+def check_binary(cpu):
+    ir = str(binary_graph(DeviceRef.GPU(), 33))
+    for op in ("rmo.slice", "mo.cast", "rmo.broadcast_to", "rmo.add", "rmo.sub",
+               "rmo.greater", "rmo.select", "rmo.div", "mo.reduce.add"):
+        assert op in ir, op
+    assert ir.index("rmo.select") < ir.index("rmo.div")
+    assert "custom" not in ir and "transfer" not in ir
+    device = CPU() if cpu else Accelerator()
+    target = DeviceRef.from_device(device)
+    session = InferenceSession(devices=[device])
+    for size in (1, 33, 39):
+        model = session.load(binary_graph(target, size))
+        left = np.resize(np.array([0, -32768, -1, 32767, 3, 4, 7], dtype=np.int16), 70)
+        right = np.resize(np.array([-32768, 32767, 0, 3, -4], dtype=np.int16), size)
+        for bias in (-32768, 0, 2, 32767):
+            offset = np.array([bias], dtype=np.int16)
+            args = [Buffer.from_numpy(a).to(device) for a in (left, right, offset)]
+            values, total = model.execute(*args)
+            assert values.device == total.device == device
+            # Use Python integer arithmetic to detect a cast after overflow.
+            delta = (int(x) + bias - int(y) for x, y in zip(left[1:70:2], right))
+            expected = np.array([60 // x if x > 0 else 0 for x in delta], dtype=np.int32)
+            np.testing.assert_array_equal(values.to(CPU()).to_numpy(), expected, strict=True)
+            assert total.to(CPU()).to_numpy().item() == int(expected.sum())
+    print("standard sliced binary projection and sum passed", flush=True)
+
+
+def reject_binary():
+    target = DeviceRef.GPU()
+    types = [TensorType(DType.int16, [n], device=target) for n in (9, 3, 1)]
+    with Graph("invalid_binary", input_types=types) as graph:
+        x, y, b = (v.tensor for v in graph.inputs)
+        for offset, amount, stop, step, reason in [
+            (b, 60, 10, 1, "slice"), (b, 60, 9, 0, "slice"),
+            (y, 60, 9, 1, "offset"), (b, 1 << 30, 9, 1, "sum"),
+            (b, 60, 0, 1, "nonempty"),
+        ]:
+            try:
+                guarded_differences(x, y, offset, amount, start=0, stop=stop, step=step)
+            except ValueError as error:
+                assert reason in str(error), error
+            else:
+                raise AssertionError("invalid binary expression accepted")
+        graph.output(x)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("extension", type=Path, nargs="?")
@@ -96,6 +154,8 @@ def main():
         if args.cpu:
             parser.error("the callback requires a GPU")
         reject_mismatched_output(extension)
+    reject_binary()
+    check_binary(args.cpu)
     for dtype, host in [(DType.int32, np.int32), (DType.int16, np.int16)]:
         inspect_standard(dtype)
         for numerator in [12, 24]:

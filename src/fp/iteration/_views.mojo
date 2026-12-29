@@ -24,6 +24,22 @@ def _forget[V: _IndexedView, S: Movable & Deinitable](source: V, operands: S) ->
     return _IntFacts.unknown()
 
 
+trait _PairedPacks(_IndexedView):
+    """Load two scalar packs and immediately consume their logical pairs.
+
+    A pair is not a SIMD element. Only its scalar projection can be
+    exposed to consumers as an ordinary pack.
+    """
+    def _can_pack(self) -> Bool:
+        ...
+
+    def _project_pack[
+        w: SIMDLength, dtype: DType, A: Movable & Deinitable, T: Movable & Deinitable,
+        S: Movable & Deinitable, apply: def(S, var A) thin -> T,
+    ](self, first: Int, operands: S) -> SIMD[dtype, w]:
+        ...
+
+
 @fieldwise_init
 struct _Pointwise[
     V: _IndexedView, T: Movable & Deinitable, S: Movable & Deinitable,
@@ -31,7 +47,9 @@ struct _Pointwise[
     derive: def(V, S) thin -> _IntFacts = _forget[V, S],
 ](
     _IndexedView, _HasIntFacts, Copyable where conforms_to(V, Copyable) and conforms_to(S, Copyable),
-    _PackView where conforms_to(V, _PackView) and _NativeScalar[V.Element] and _NativeScalar[T],
+    _PackView where _NativeScalar[T] and (
+        (conforms_to(V, _PackView) and _NativeScalar[V.Element]) or conforms_to(V, _PairedPacks)
+    ),
 ):
     """Transform one source value at the same position, borrowing the operands."""
     comptime Element = Self.T
@@ -40,21 +58,30 @@ struct _Pointwise[
 
     @inline(.always)
     def _can_pack(self) -> Bool:
-        return rebind[downcast[Self.V, _PackView]](self.source)._can_pack()
+        comptime if conforms_to(Self.V, _PairedPacks):
+            return rebind[downcast[Self.V, _PairedPacks]](self.source)._can_pack()
+        else:
+            return rebind[downcast[Self.V, _PackView]](self.source)._can_pack()
 
     @inline(.always)
     def _read_pack[w: SIMDLength, dtype: DType](self, first: Int) -> SIMD[dtype, w]:
         # Apply the exact scalar callback only to a complete pack. No
         # assumption that an opaque function accepts a wider argument.
-        comptime Input = _ScalarDType[Self.V.Element]
-        comptime assert Self.T == Scalar[dtype] and Self.V.Element == Scalar[Input]
-        ref src = rebind[downcast[Self.V, _PackView]](self.source)
-        var inputs = src._read_pack[w, Input](first)
-        var result = SIMD[dtype, w]()
-        comptime for i in range(w):
-            var x = rebind_var[Self.V.Element](inputs[i])
-            result[i] = rebind_var[Scalar[dtype]](Self.apply(self.operands, x^))
-        return result
+        comptime if conforms_to(Self.V, _PairedPacks):
+            ref pair = rebind[downcast[Self.V, _PairedPacks]](self.source)
+            return pair._project_pack[w, dtype, Self.V.Element, Self.T, Self.S, Self.apply](
+                first, self.operands
+            )
+        else:
+            comptime Input = _ScalarDType[Self.V.Element]
+            comptime assert Self.T == Scalar[dtype] and Self.V.Element == Scalar[Input]
+            ref src = rebind[downcast[Self.V, _PackView]](self.source)
+            var inputs = src._read_pack[w, Input](first)
+            var result = SIMD[dtype, w]()
+            comptime for i in range(w):
+                var x = rebind_var[Self.V.Element](inputs[i])
+                result[i] = rebind_var[Scalar[dtype]](Self.apply(self.operands, x^))
+            return result
 
     def _int_facts(self) -> _IntFacts:
         return Self.derive(self.source, self.operands)
@@ -123,10 +150,38 @@ def _pair_fields[A: Movable & Deinitable, B: Movable & Deinitable](
 
 @fieldwise_init
 struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
-                project: def(var L.Element, var R.Element) thin -> T](_IndexedView):
+                project: def(var L.Element, var R.Element) thin -> T](
+    _IndexedView,
+    _PairedPacks where conforms_to(L, _PackView) and conforms_to(R, _PackView)
+        and _NativeScalar[L.Element] and _NativeScalar[R.Element],
+):
     comptime Element = Self.T
     var left: Self.L
     var right: Self.R
+
+    @inline(.always)
+    def _can_pack(self) -> Bool:
+        return (
+            rebind[downcast[Self.L, _PackView]](self.left)._can_pack()
+            and rebind[downcast[Self.R, _PackView]](self.right)._can_pack()
+        )
+
+    @inline(.always)
+    def _project_pack[
+        w: SIMDLength, dtype: DType, A: Movable & Deinitable, U: Movable & Deinitable,
+        S: Movable & Deinitable, apply: def(S, var A) thin -> U,
+    ](self, first: Int, operands: S) -> SIMD[dtype, w]:
+        comptime assert A == Self.Element and U == Scalar[dtype]
+        debug_assert(self._can_pack() and 0 <= first <= len(self) - w)
+        ref left = rebind[downcast[Self.L, _PackView]](self.left)
+        ref right = rebind[downcast[Self.R, _PackView]](self.right)
+        var xs = left._read_pack[w, _ScalarDType[Self.L.Element]](first)
+        var ys = right._read_pack[w, _ScalarDType[Self.R.Element]](first)
+        var result = SIMD[dtype, w]()
+        comptime for i in range(w):
+            var pair = Self.project(rebind_var[Self.L.Element](xs[i]), rebind_var[Self.R.Element](ys[i]))
+            result[i] = rebind_var[Scalar[dtype]](apply(operands, rebind_var[A](pair^)))
+        return result
 
     def __len__(self) -> Int:
         return min(len(self.left), len(self.right))

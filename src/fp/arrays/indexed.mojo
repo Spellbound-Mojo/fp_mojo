@@ -54,7 +54,7 @@ comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
 
 
 @fieldwise_init
-struct Indexed[V: _IndexedView](ArrayBinding):
+struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable)):
     """An expression with stable length and independent reads.
 
     Transformations consume the expression and retain its borrows. Callbacks

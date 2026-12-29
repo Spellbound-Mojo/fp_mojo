@@ -47,6 +47,8 @@ SOURCE_MODULES = (
     ('iteration', 'iteration/scans'),
     ('iteration', 'iteration/runs'),
     ('arrays', 'arrays/_expression'),
+    ('arrays', 'arrays/_plan'),
+    ('arrays', 'arrays/_stages'),
     ('arrays', 'algebra/_parallel'),
     ('arrays', 'arrays/_terminals'),
     ('arrays', 'iteration/_lanes'),

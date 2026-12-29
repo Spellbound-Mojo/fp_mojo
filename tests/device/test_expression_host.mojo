@@ -3,7 +3,7 @@
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
-from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed
+from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed, slot, stage
 from fp.callables import Binary, Unary
 
 
@@ -13,6 +13,14 @@ trait Fields(DevicePassable, Copyable):
 
     def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
         encoder.encode_fields[Self](self, target)
+
+
+def offset_by(var x: Int16, var n: Int32) -> Int32:
+    return n + Int32(x)
+
+
+def divide_into(var x: Int16, var n: Int32) -> Int32:
+    return n // Int32(x)
 
 
 def difference(var a: Int32, var b: Int16) -> Int16:
@@ -40,9 +48,9 @@ struct Transform[divide: Bool](Unary, Fields):
 
     def call(self, var arg: Int16) -> Int32:
         comptime if Self.divide:
-            return self.value // Int32(arg)
+            return divide_into(arg, self.value)
         else:
-            return self.value + Int32(arg)
+            return offset_by(arg, self.value)
 
 
 def shift(x: Int32) -> Transform[False]:
@@ -63,6 +71,23 @@ def main() raises:
     var ys: List[Int16] = [3, 4, 5, 3]
     var numerator = Int32(60)
     var query = job(Expression(indexed(Span(xs))), Expression(indexed(Span(ys))), 2, numerator)
+    var plan = slot[0]().slice(1, 10, 2).map(stage[offset_by](Int32(2))).zip_with(
+        slot[1](), stage[difference]()
+    ).select(Above(0), stage[divide_into](numerator))
+    assert_equal(plan.bind(indexed(Span(xs)), indexed(Span(ys))).count(), 2)
+    var short: List[Int16] = [3]
+    assert_equal(plan.bind(indexed(Span(xs)), indexed(Span(short))).count(), 1)
+    var failed = False
+    try:
+        _ = plan.bind(indexed(Span(short)), indexed(Span(xs)))
+    except:
+        failed = True
+    assert_true(failed)
+    var dense = slot[1]().zip_with(slot[0](), Difference())
+    var offsets: List[Int32] = [5, 2]
+    var bound = dense.bind(indexed(Span(short)), indexed(Span(offsets)))
+    assert_equal(len(bound), 1)
+    assert_equal(bound^.into_binding().at(0).value(), 2)
     numerator = 1
     # Only [3, 0, -2, 5] survive the shorter zip. Guard the zero and
     # negative denominators and keep the captured numerator across uses.

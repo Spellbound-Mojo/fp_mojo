@@ -13,6 +13,33 @@ every position and leaves the unused suffix intact.
 
 <!-- example: docs/examples/indexed_arrays.mojo -->
 
+## Bind a plan to inputs
+
+Import `slot` from `fp.arrays`. For example,
+`var job = slot[0]().slice(1, 9, 2).map(shift).zip_with(slot[1](), combine)`
+defines a job without choosing storage. Use
+`job.bind(indexed(Span(xs)), indexed(Span(ys)))` for spans or
+`job.bind(tensor(xs_device), tensor(ys_device))` for MAX inputs.
+Append `.select(test, project)` before binding for a guarded job.
+
+Slots are zero-based and can recur in either branch. Their element types,
+origins and availability are checked at specialization. Binding validates
+each slice against the new inputs and copies the referenced descriptors
+and operations. It leaves the job reusable. Keep using a bound expression
+directly when a stage has to move exactly once.
+
+## Supply static functions
+
+Import `stage` from `fp.arrays`. Use `.map(stage[square]())` for a named
+function taking a value by `var` and returning its result. Use
+`.zip_with(other, stage[difference]())` for a two-argument function, or
+`.map(stage[offset_by](Int32(2)))` to fix its second argument. That scalar
+is copied when the job is constructed. The function is a compile-time
+parameter. It must be non-raising, and all code reached from a GPU job
+must compile for the target. A dynamic closure over host storage cannot
+be used here. Chain maps to compose operations in the job. Within a
+kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
+
 ## One job over spans and tensors
 
 Import `ArrayBinding` and `Expression` from `fp.arrays`. Bind each input
@@ -28,15 +55,16 @@ The projection can safely divide by each retained value.
 The function takes `left: Expression[L]` and `right: Expression[R]`,
 with `L: ArrayBinding` and `R: ArrayBinding`. Its body builds
 `left^.slice(1, stop, 2).map(shift(offset)).zip_with(right^, Difference()).select(Above(Int16(0)), Transform[True](numerator))`.
-The same function runs in the GPU client in
-`tests/device/test_expressions.mojo`.
+The client in `tests/device/test_expressions.mojo` describes the same
+computation with `slot` and `stage`. It binds one plan twice and compares
+host and GPU results with independent arithmetic.
 
 The return type records the stages and borrows. For a dense result,
 `into_binding()` moves the expression to the native reader or writer.
 After `select`, a span job provides `count()` and `compact(output)`.
-A tensor job provides `enqueue_compact(ctx, work)`. The tensor consumer
-requires a positive length and retains the existing workspace and completion
-rules below. Construction never transfers data or waits.
+A tensor job provides `enqueue_compact(ctx, work)`. This direct tensor method requires a positive length. The shared
+`enqueue` terminal also accepts empty input. Both retain the workspace
+and completion rules below. Construction never transfers data or waits.
 
 Use pure shared `Unary` and `Binary` stages with the exact input types
 and no raised errors. Tensor stages must also be trivially copyable and
@@ -80,6 +108,15 @@ Only the MAX submission needs word codecs. The host uses lists of native
 values. Both imports of `ParallelMonoid` refer to the same permission for
 ordered regrouping. See [parallel algebra](#parallel-algebra-and-ordered-scans)
 for the associated laws and buffer sizes.
+
+For a guarded count use `CountWorkspace[input].allocate(ctx, capacity)`
+from `fp_gpu`. Reuse it with different projection dtypes over that input.
+A compatible `CompactWorkspace[input, result]` also accepts counts.
+Compaction needs the compact workspace. Both types expose
+`.requirements(capacity)` before allocation. The `scratch` and `answer`
+fields count Int64 slots. The `output` field counts result slots and is
+zero for counts. A reduction still needs one scratch slot for its native
+descriptor even when all positions fit in one group.
 
 Count never projects. Shared count and compact accept zero elements and
 write a zero length without touching output. Allocate the device workspace
@@ -230,5 +267,54 @@ An inconclusive wait leaves storage owned by the caller until completion is
 established separately. The report concerns only work from this scope.
 It does not cancel device kernels or establish completion for earlier work
 on the same stream. MAX Graph retains its own stream and lifetime management.
+
+## Share computed results
+
+A dense length is metadata. Use `len(job)` or the host terminal
+`run(job, Count())` to inspect it without evaluating any stage. For
+guarded output, keep the count returned by `run(job, Compact(), output)`
+or the device count buffer written by compaction. Requesting a second
+count would start a fresh evaluation. Inputs can change between uses.
+
+Use `prepare[2, True](job^, Span(scratch))` from `fp.arrays` for an
+expensive host job used twice. Provide a disjoint writable span with one
+initialized slot per position. The returned expression borrows exactly
+the written prefix. A single use or a cheap job preserves the original
+expression and needs no slots. The tensor counterpart is
+`job^.into_binding().prepare[2, True](ctx, storage)` on the supplied stream.
+
+## Automatic dense execution
+
+For a portable one-input plan and a synchronous host result, import
+`execute`, `Backend` and `DenseCosts` from `fp_gpu`. Use
+`execute(ctx, job, Dense(), source, output, staged, destination, allow_transfer=True, allow_wait=True, costs=Optional(rates))`.
+The first two buffers are MAX host buffers. The last two are matching
+device buffers. Keep all four disjoint and live. The source must be ready
+for host reads. Use exactly one output slot per result. The job must
+specialize for both bindings.
+
+The returned decision has `backend` and `reason` fields. A capability
+constraint, an explicit override, a cost comparison or residence can
+decide placement. Use `force=Optional(Backend.simd)` to require a path.
+An unavailable forced path raises before submission. Both permissions
+default to false. With equal or absent costs the host result stays local.
+Set `resident=True` only for an identical, already staged copy.
+
+Supply measured rates in one time unit as
+`DenseCosts(scalar, simd, device, upload, download, submit, wait)`.
+The first three are per result, the next two per byte and the last two
+fixed per call. Include fixed copy costs in the fixed terms. Values must
+be finite and nonnegative. The CPU needs no staging. Device output always
+moves back. On a submission or wait error, keep the owners live until
+quiescence is independently established. The executor propagates the
+failure. Use `enqueue` for a queued result that stays on the accelerator.
+
+## Host SIMD traversal
+
+A zip can read complete packs when both scalar sources support contiguous
+reads. Maps preserve this option for scalar results. The shorter input
+limits the zip. A strided source, a structured result or an incomplete
+pack uses scalar reads where needed. Reduction combines lanes in order.
+Guarded compaction still evaluates a partial projection only on matches.
 
 <!-- api: arrays -->

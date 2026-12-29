@@ -41,6 +41,7 @@ class CompileCase:
     target_cpu: str | None = None
     execution_args: tuple[str, ...] = ()
     execution_prefix: tuple[str, ...] = ()
+    target_accelerator: str | None = None
 
     def __post_init__(self):
         if type(self.optimization) is not int or self.optimization not in (0, 3):
@@ -72,6 +73,9 @@ class CompileCase:
                 raise ValueError('Command arguments must be immutable strings without NUL')
         if self.target_cpu is not None and not re.fullmatch(r'[A-Za-z0-9_-]+', self.target_cpu):
             raise ValueError('Invalid CPU target')
+        if self.target_accelerator is not None and not re.fullmatch(
+                r'[A-Za-z0-9][A-Za-z0-9_:-]*', self.target_accelerator):
+            raise ValueError('Invalid accelerator target')
 
     @classmethod
     def from_source(cls, source, optimization, *, expected_stdout=None, root=ROOT, **policy):
@@ -87,6 +91,8 @@ class CompileCase:
         return ["mojo", "build", *(["-I", self.include] if self.include is not None else []),
                 *(arg for include in self.extra_includes for arg in ('-I', include)),
                 *(['--target-cpu', self.target_cpu] if self.target_cpu is not None else []),
+                *(['--target-accelerator', self.target_accelerator]
+                  if self.target_accelerator is not None else []),
                 *(["-j", str(self.compiler_threads)] if self.compiler_threads is not None else []),
                 f"-O{self.optimization}", *(["--Werror"] if self.werror else []),
                 *(arg for define in self.defines for arg in ("-D", define)),

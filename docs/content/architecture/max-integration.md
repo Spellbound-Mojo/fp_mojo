@@ -13,7 +13,9 @@ function inside its callback. For instance, the strided example in
 
 1. MAX constructs the source and destination views with `slice_dim_as_view`.
 2. MAX `elementwise` supplies the coordinates for each independent position.
-3. The callback computes `flow(shift[dtype], square[dtype])(src[i])`.
+3. The callback composes shift and square with `flow`. The CUDA client
+   passes the functions directly. The Metal client wraps them with
+   [static stages](../reference/arrays.md#supply-static-functions).
 4. The caller retains the buffers and checks the result after synchronization.
 
 Choose the optional adapters when a computation needs a specific FP contract

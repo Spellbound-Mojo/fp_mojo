@@ -10,11 +10,11 @@ def _write_lanes[w: SIMDLength, V: _IndexedView, F: _LaneOp](
     view: _LaneMap[V, F], mut output: List[Scalar[F.Output]],
 ) raises where F.Total and V.Element == Scalar[F.Input]:
     """Write a total map to a disjoint output, leaving the suffix untouched."""
-    _write_map[w](view.source, view.operands.op, output)
+    _write_map[w](view.source, view.operands.op, Span(output))
 
 
-def _write_map[w: SIMDLength, V: _IndexedView, F: _LaneOp](
-    view: V, op: F, mut output: List[Scalar[F.Output]],
+def _write_map[w: SIMDLength, V: _IndexedView, F: _LaneOp, o: MutOrigin](
+    view: V, op: F, output: Span[Scalar[F.Output], o],
 ) raises:
     """Share the pack writer and scalar tail with dense materialization."""
     comptime assert F.Total and V.Element == Scalar[F.Input]

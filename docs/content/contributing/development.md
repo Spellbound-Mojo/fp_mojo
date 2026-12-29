@@ -82,8 +82,8 @@ and package imports. The following two cases have distinct causes.
   [native address-space cast](https://github.com/modular/modular/blob/main/max/kernels/src/layout/tile_tensor.mojo)
   to retain the GPU address space when storing a device input. The tensor
   layout, origin and engine stay intact.
-- **Plain functions stored in a composition.** The unchanged
-  `tests/device/test_native_elementwise.mojo` still fails when Apple’s
+- **Plain functions stored in a composition.** The original plain-function variant of
+  `tests/device/test_native_elementwise.mojo` fails when Apple’s
   `air-lld` links the AIR generated for `flow(shift, square)`. Running
   `xcrun metal` on one emitted file reproduces the crash independently.
   `xcrun metal-opt -S` reports a load/store type mismatch. A small Mojo
@@ -91,7 +91,8 @@ and package imports. The following two cases have distinct causes.
   a thin function pointer was stored in an `Optional`. The same kernel
   passed with direct storage. Both original strided computations passed
   with `flow` over `Unary` stages whose functions were compile-time
-  parameters. Keep the plain-function case as a separate regression test.
+  parameters. The client now uses `stage[shift]()` and `stage[square]()`
+  for Metal, and keeps the plain functions for CUDA.
 
 To isolate the link step, emit one AIR file per kernel with
 `mojo build --target-accelerator=apple-m2 --emit air` in the device
@@ -112,7 +113,19 @@ pixi run -e device --locked mojo build --Werror -O3 -j2 -I src \
 sha256sum .cache/t4/elementwise-t4 pixi.toml pixi.lock
 ```
 
-For a remote execution check, transfer the executable and the two environment
+For compile-only device rejections on a host without a GPU, set the
+accelerator explicitly. Otherwise the inferred warp width can be zero,
+and a schedule assertion can hide the diagnostic under test. The runner
+records this target and checks source and package imports at O0 and O3.
+
+```sh
+pixi run -e device --locked python scripts/verify_device.py \
+    --group rejection --target-accelerator=nvidia:sm_75 \
+    --jobs 8 --output .cache/t4-rejections
+```
+
+Keep executable device tests on the actual accelerator. For a remote
+execution check, transfer the executable and the two environment
 files together. Verify the hashes and executable permission. In the fresh
 worker directory, install the locked runtime and point the dynamic loader
 at its libraries.

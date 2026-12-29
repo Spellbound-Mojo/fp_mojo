@@ -1,7 +1,7 @@
 """Only public imports are needed for independent positions and guarded queries."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import Expression, indexed
+from fp.arrays import Expression, indexed, slot, Count, run, prepare
 from fp.callables import Unary
 from observations import Counter, count
 from fp.functions import as_unary, flow
@@ -39,8 +39,29 @@ struct Observed(Unary, Copyable):
 def check_borrows() raises:
     var xs: List[Int16] = [0, 2, 3]
     var maps = Counter(0)
-    var projections = Counter(0)
     var copies = Counter(0)
+    var scratch = List[Int16](length=4, fill=-10)
+    var mapped = Expression(indexed(Span(xs))).map(Observed(maps, copies))
+    assert_equal(run(mapped, Count()), 3)
+    assert_equal(maps[], 0)
+    var none = List[Int16]()
+    var direct = prepare[1, True](Expression(indexed(Span(xs))), Span(none))
+    assert_equal(run(direct, Count()), 3)
+    var cheap = prepare[3, False](Expression(indexed(Span(xs))), Span(none))
+    assert_equal(run(cheap, Count()), 3)
+    var failed = False
+    try:
+        _ = prepare[2, True](Expression(indexed(Span(xs))), Span(none))
+    except:
+        failed = True
+    assert_true(failed)
+    var ready = prepare[2, True](mapped^, Span(scratch))
+    assert_equal(run(ready, Count()), 3)
+    assert_equal(ready^.into_binding().at(1).value(), 2)
+    assert_equal(maps[], 3)
+    assert_equal(scratch[3], -10)
+    maps[] = 0
+    var projections = Counter(0)
     var job = Expression(indexed(Span(xs))).map(Observed(maps, copies)).select(
         as_unary(positive), Observed(projections, copies)
     )
@@ -62,6 +83,7 @@ def check_borrows() raises:
 
 
 def main() raises:
+    check_plan()
     check_borrows()
     var values: List[Int16] = [0, 9, 2, 9, -1, 9, 3]
     var shift = Int16(1)
@@ -100,3 +122,25 @@ def main() raises:
         except:
             rejected = True
         assert_true(rejected)
+
+
+def check_plan() raises:
+    var xs: List[Int16] = [0, 1, 2, 3, 4, 5, 6, 7]
+    var plan = slot[0]().slice(1, 8, 2).slice(1, 4, 2).map(flow[Int16]())
+    var job = plan.bind(indexed(Span(xs)))
+    var expected = Expression(indexed(Span(xs))).slice(3, 8, 4)
+    comptime assert type_of(job) == type_of(expected)
+    assert_equal(len(job), len(expected))
+    var view = job^.into_binding()
+    assert_equal(view.at(0).value(), 3)
+    assert_equal(view.at(1).value(), 7)
+    var singleton = slot[0]().slice(0, 1, Int.max).slice(0, 1, Int.max)
+    assert_equal(len(singleton.bind(indexed(Span(xs)))), 1)
+    var empty = slot[0]().slice(0, 1, Int.max).slice(1, 1, Int.max)
+    assert_equal(len(empty.bind(indexed(Span(xs)))), 0)
+    var failed = False
+    try:
+        _ = slot[0]().slice(1, 9).slice(0, 0).bind(indexed(Span(xs)))
+    except:
+        failed = True
+    assert_true(failed)

@@ -5,11 +5,9 @@ terminal** when its inputs live in a host span or a MAX tensor. FP simplifies
 the job and chooses a legal execution path. Mojo provides native CPU
 operations. MAX owns physical GPU execution, including kernel fusion.
 
-This is an implementation plan starting at `94c9b73`. The
-[current array API](../reference/arrays.md) and
-[MAX integration contract](max-integration.md) remain in force. Review the
-proposed public signatures and any observable behavior changes before
-implementing them.
+The first eight passes start at `94c9b73`. The follow-up starts at
+`4678374`. See the [array API](../reference/arrays.md) for usage and
+the [MAX integration contract](max-integration.md) for executor boundaries.
 
 ## First job to qualify
 
@@ -22,8 +20,9 @@ For differences of `[3, 0, -2, 5]` and a numerator of `60`, counting
 returns `2` without dividing. Compaction writes `[20, 12]` in that order,
 leaves the destination suffix untouched and never divides by zero.
 
-Put that computation in **one generic Mojo function** shared by the host
-and device tests. Only input binding, destination, execution resources and
+Define that computation once with `slot` and bind it for both host and
+device execution. The original generic function remains a host control.
+Only input binding, destination, execution resources and
 completion may differ. The body must contain no target branches, launch
 builders, device imports, lane widths, storage codecs or workspace plumbing.
 Use a second, contiguous input case to exercise SIMD independently of
@@ -402,6 +401,277 @@ This coverage does not extend to arbitrary closures, IO, resource scopes,
 scheduling, cancellation, recursive matching or general memoization.
 Keep structured concurrency and async lifetimes on the host. Immutable
 indexed DAGs remain in the separate experiment.
+
+## Follow-up plan
+
+Use `4678374` as the baseline. Keep each pass independently testable and
+commit it on `main` before starting the next. Preserve the existing bound
+interfaces, origins, effects, validation and explicit resource lifetimes.
+
+### 9. Bind reusable logical computations late
+
+Let one typed job refer to inputs by position, then bind it repeatedly to
+different native spans or tensors. Keep validation with the existing bound
+operators. Check heterogeneous inputs, invalid bounds and use of the same
+job on both families of storage without allocating an interpreter.
+
+#### Implementation
+
+`slot[i]()` starts a `Plan`. Its native variadic arguments preserve distinct
+types and origins, even when a slot occurs more than once. Each node
+specializes the existing bound operation. No element buffer, runtime tag
+dispatch or erased closure is needed. Copyable descriptors allow rebinding.
+Move-only operations retain the consuming `Expression` interface.
+
+The host control rebinds a job to short and invalid inputs and checks a
+heterogeneous zip. The compiler rejects an escaping local origin. The
+same guarded job executed on M2 Max at O0 and O3 and built for T4 at O3.
+Before these changes, the O3 source builds of expressions, public algebra,
+pure arrays and selection workspace at `4678374` passed on High-RAM T4
+with Mojo 1.3.0. The placement probe reported resident times of 7.225,
+6.982 and 6.987 µs and round trips of 85.923, 85.948 and 85.408 µs.
+
+### 10. Simplify user-defined operations
+
+Accept statically known functions and scalar parameters without requiring
+users to write device encoding code. Check composition, native result
+types and capture failures. Investigate the Metal failures for plain
+`flow` and guarded matching. Document the verified boundary.
+
+#### Implementation
+
+`stage[function]()` supplies a typed unary or binary operation.
+`stage[function](value)` fixes its second argument to one copied native
+scalar. The function stays static. The encoding is shared with the
+comparison operations. A compile-fail case rejects a dynamic host closure.
+
+The composite expression and strided `flow` over static functions passed
+from source on M2 Max at O0 and O3. The existing CUDA client continues to
+exercise ordinary thin pointers. This does not enable dynamic pointer
+storage inside Metal compositions. The guarded `Result` match passed at
+O3. At O0, Apple's AIR reader rejected a record in the matching kernel.
+Forcing the clause builders, accessors and calls inline did not cure the
+failure. No such change was retained.
+
+### 11. Simplify logical work
+
+Normalize successive slices and exact identities, exploit known empty
+domains and reuse available cardinality. Preserve guarded evaluation,
+effects and overflow checks. Distinguish single-use fusion from explicit
+reuse of materialized results. Check both the plan and observable results.
+
+#### Implementation
+
+Binding consecutive slices composes checked logical windows into one
+physical slice. It validates each original interval and native index
+limit before dropping empty and singleton strides. When two positions
+survive, their distance fits the validated original input. Only the
+library's exact typed identity disappears. An arbitrary callback is opaque.
+
+Dense count reads the domain length. Compaction already supplies the
+count, and no result is cached across changes to borrowed inputs. Host
+`prepare` and tensor preparation share the same reuse decision. The host
+writer takes a mutable span so the prepared prefix carries its real
+origin. A call counter checks one materialization. Tests cover short
+storage, untouched suffixes, `Int.max` strides, invalid outer ranges and
+the resulting concrete type. M2 Max passed host arrays, expressions and
+evaluation from source at O0 and O3.
+
+### 12. Make automatic placement operational
+
+Use the shared policy to dispatch a job where multiple implementations
+are actually available. Account for capability, size, reuse, transfer and
+completion costs. Make the reason inspectable, keep overrides, require
+explicit authorization for transfers and waits, and never retry queued
+work implicitly.
+
+#### Implementation
+
+`fp_gpu.execute` uses the shared placement policy for a single-input
+dense plan and a synchronous host result. It checks complete packs and
+storage, prices input and output separately, and uses the chosen CPU
+width or the existing MAX dense terminal. A resident input saves its
+upload. No unmeasured default accelerator crossover is assumed.
+
+The M2 Max control exercises all three backends on 1,031 values including
+a tail. Synthetic rates test decisions only. Missing permissions, short
+device storage, invalid estimates and forced paths have separate checks.
+The host policy test covers repeated uses, residence and queue constraints.
+The only recovery boundary surrounds binding before any copy or launch.
+
+### 13. Extend host SIMD coverage
+
+Propagate proven pack access through composed maps and binary jobs.
+Test tails, strides, guarded and structured inputs, and lawful reductions
+against scalar references. Keep ordered and potentially unsafe operations
+on the path justified by their contracts.
+
+#### Implementation
+
+A pair view can supply two packs only when both scalar inputs prove
+native pack access. The consuming pointwise map applies the existing
+pair constructor and scalar callback lane by lane. It never creates a
+SIMD of tuples. Further maps, guarded terminals and the existing scalar
+tail consume the projected packs. A structured output stays scalar.
+Ordered reduction packs the reads and combines in the original order.
+
+The control checks heterogeneous zips, chained maps, a shorter right
+side, a partial projection, striding, a tuple result and a noncommutative
+first-nonzero monoid. Linux host tests included ownership and native
+error controls. M2 Max passed the zip and guard cases at O0 and O3.
+
+A dependency test also caught the mixed dispatcher's new CPU dependency.
+Its two explicit host array imports are the only exceptions. The test
+continues to reject host executors reached through any other edge and
+now checks that physical adapters cannot import the dispatcher.
+
+### 14. Lower standard operations to MAX Graph
+
+Extend the isolated graph adapter with arithmetic, comparison, conversion,
+binary inputs, slicing, broadcast, reductions and safe guards. Validate
+results and inspect the emitted operations. Keep opaque callbacks on
+the typed execution path and leave kernel selection and fusion to MAX.
+
+#### Implementation
+
+The isolated Python adapter now lowers a checked static slice and
+shortest-length zip into standard MAX Graph operations. The guarded
+difference client takes two signed 16-bit vectors and a one-element
+offset. It widens before adding or subtracting, broadcasts the offset,
+and calls the existing guarded projection with a sanitized divisor.
+MAX owns slicing, casts, arithmetic, comparison, selection and reduction.
+The integer sum requires a nonempty domain and a representable upper
+bound. The guarded vector contains zeros for rejections, so it is not a
+variable-length compact result.
+
+The CPU graph executed 12 binary cases including signed extremes and
+either input shorter, alongside the eight existing guarded configurations.
+The accelerator graph inspection found the expected standard operations
+and no transfer or custom call. Only pre-optimization IR is inspected.
+This experiment does not translate arbitrary Mojo functions or make
+Python a dependency of the Mojo library. Native callbacks remain available
+through the existing typed path.
+
+### 15. Right-size terminal workspaces
+
+Expose count-only storage backed by the existing count workspace.
+Preserve compact-workspace callers. Verify required capacities, empty and
+short inputs, reuse and rejection before submission.
+
+#### Implementation
+
+`CountWorkspace[input]` and `CompactWorkspace[input, result]` specialize
+a single owner over the existing device selection workspace. Its
+requirements query and allocator share the same row and vector sizes.
+Counting uses the reduction schedule, one answer and no result vector.
+The projection type remains part of the rule, so counting can reuse the
+same allocation for distinct result types. The compiler rejects vector
+access on a count workspace.
+
+M2 Max ran the count client at O0 and O3, including zero, shrinking,
+regrowing and over-capacity submissions. The previous public expression
+and compaction clients still pass. A native enum constraint on the output
+method initially rejected compact calls. Moving the same check to
+specialization preserved those calls and the rejection diagnostic.
+
+### 16. Calibrate and qualify
+
+Compare the baseline and final clients on the local CPU, M2 Max and
+High-RAM T4 where available. Separate compilation, resident execution,
+transfers and synchronization. Test source and package imports at O0
+and O3, expected rejections and documentation. Record measurements and
+limits. Change defaults only when supported by the evidence.
+
+#### Calibration
+
+On December 29, 2026, we compared `4678374` with library revision `d40dd8c`
+using Mojo 1.3.0 (`421b1046`) and MAX 26.8.0. The probes in
+`experiments/max-graph/` use a guarded quotient, widening and an offset.
+The host comparison uses `placement_host.mojo` with both library trees.
+The device comparison uses the unchanged `placement.mojo`. Each result
+below is a median of six means in microseconds over 32 calls on 65,537
+items. Run order was baseline, current, current, baseline on each machine.
+Allocation and reference checks are outside the timed regions.
+
+| Machine and result | Baseline | Current |
+|---|---:|---:|
+| Ryzen 9 9950X3D host | 124.05 | 123.95 |
+| M2 Max host | 131.81 | 143.38 |
+| M2 Max resident device | 42.69 | 43.31 |
+| M2 Max host round trip | 209.95 | 205.22 |
+| Tesla T4 resident device | 6.39 | 4.70 |
+| Tesla T4 host round trip | 86.67 | 86.52 |
+
+On M2 Max, median current upload, submission, drain, download and idle
+wait times were 177.81, 23.75, 13.45, 179.33 and 133.08 µs. On the T4
+they were 30.21, 3.46, 1.23, 47.20 and 1.30 µs. These intervals have
+independent waits and can overlap. They do not sum to a round trip.
+
+One O3 build each of the local host probe took 2.16 and 2.11 seconds.
+Both files were 66,176 bytes. The local T4 builds took 5.66 and 5.73
+seconds and produced 111,896 bytes each. Native M2 Max device builds
+took 4.60 and 4.64 seconds, both 119,680 bytes. Build load and the
+spread of the samples preclude a general performance claim.
+
+`placement_auto.mojo` separately forces each backend through `execute`
+and checks every output. Here the static per-item function constructs
+the composition, and each device call includes both copies and completion.
+The table gives medians of three means in microseconds over 32 calls.
+
+| Machine and length | Scalar | SIMD | GPU |
+|---|---:|---:|---:|
+| M2 Max, 257 | 2.91 | 2.38 | 248.06 |
+| M2 Max, 65,537 | 743.19 | 621.66 | 215.22 |
+| Colab T4 worker, 257 | 1.31 | 1.38 | 15.62 |
+| Colab T4 worker, 65,537 | 322.24 | 335.42 | 86.98 |
+
+The two sizes favor different routes. The host measurements also depend
+on how the operation is built. These samples do not establish a universal
+crossover. Keep the existing defaults and supply measured costs for the
+actual job and machine.
+
+#### Qualification
+
+Each row counts separate O0 and O3 tests with warnings as errors,
+first using source and then precompiled imports. Accelerators ran the
+22 device programs in `tests/device`. The four host-only programs there
+are excluded from accelerator counts.
+
+| Check | Passed | Total |
+|---|---:|---:|
+| Linux host controls in the device runner | 20 | 20 |
+| Linux array, iteration, ownership and example runs | 60 | 60 |
+| Linux array expression rejection checks | 16 | 16 |
+| Linux device rejections targeting T4 | 64 | 64 |
+| Linux T4 cross-builds | 88 | 88 |
+| High-RAM Tesla T4 executions | 88 | 88 |
+| M2 Max host controls | 24 | 24 |
+| M2 Max device executions | 82 | 88 |
+| M2 Max targeted device rejections | 20 | 20 |
+
+Linux used `x86-64-v3` and `nvidia:sm_75` for the uploaded executables.
+The T4 worker had 51 GiB of RAM and driver 580.82.07. It verified the
+artifact hashes and installed the locked environment. The compilations
+ran on Linux locally. No independent full source build ran on Colab.
+
+All 44 O3 Metal cases passed. The O0 failures were `flat_matching`,
+`batch` and `loop_mapping` from source and packages. Apple's linker
+crashed before execution. Each client also failed to link at O0 against
+baseline sources on the same machine.
+
+The initial rejection run exposed an outdated diagnostic for a mismatched
+compact output. The assertion now checks the output separately from the
+input. The updated test and the new count-only compaction rejection both
+pass. Without an accelerator target, the local device runner reported
+zero warp width before two intended diagnostics. Use the
+[explicit rejection target](../contributing/development.md#building-locally-for-a-t4)
+for these compile-only checks. No artificial host warp width is assumed.
+
+The standard MAX Graph client passed with the separate lock on CPU and
+T4. Each ran all 12 sliced binary inputs and eight existing guarded
+configurations. These results cover standard operations. The custom
+extension and the repository-wide host suite were outside this targeted
+run. All 114 tooling tests passed, as did the strict documentation check.
 
 ## Verification and review
 

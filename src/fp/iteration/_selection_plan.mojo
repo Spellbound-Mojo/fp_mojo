@@ -95,9 +95,13 @@ struct _SelectionPlan[
             Self.op != .count and self.known_count.value() != 0
         )
 
+    @staticmethod
+    def vector_slots(n: Int) -> Int:
+        return n if Self.HasVector else 0
+
     def required_space(self) -> Int:
         """The vector capacity contract holds even for a known empty result."""
-        return self.length if Self.HasVector else 0
+        return Self.vector_slots(self.length)
 
     def require_space(self, available: Int) raises:
         if available < self.required_space():

@@ -1,4 +1,4 @@
-# error: comptime assert R.Input == Self.dtype and R.Output == Self.output_dtype
+# error: comptime assert Self.op == .count or R.Output == Self.output_dtype
 # error: @8 function instantiation failed
 from max.gpu.host import DeviceContext
 from _fp_gpu.selection import Workspace

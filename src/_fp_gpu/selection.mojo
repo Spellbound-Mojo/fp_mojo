@@ -73,6 +73,14 @@ struct _Scatter[
 
 
 @fieldwise_init
+struct WorkspaceSize(Copyable):
+    """Minimum slots in each buffer. Scratch and answer use Int64."""
+    var scratch: Int
+    var answer: Int
+    var output: Int
+
+
+@fieldwise_init
 struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movable):
     """Own reusable device storage. The caller controls transfers and synchronization.
 
@@ -89,20 +97,26 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
     var output: Self.Vector
 
     @staticmethod
+    def requirements(capacity: Int) raises -> WorkspaceSize:
+        """Plan storage without a context or an allocation."""
+        var requirements = _row_requirements[_SumCodec.Size](Self.schedule(capacity).rows)
+        if not requirements:
+            raise Error("device selection needs more scratch or answer storage")
+        var storage = requirements.take()
+        return WorkspaceSize(storage.scratch, storage.answer, Self.Plan.vector_slots(capacity))
+
+    @staticmethod
     def allocate(
         ctx: DeviceContext, capacity: Int, *,
         min_scratch: Int = 0, min_answer: Int = 1, min_output: Int = 0,
     ) raises -> Self:
         """Reserve at least the requested slots in each buffer used by this operation."""
-        var requirements = _row_requirements[_SumCodec.Size](Self.schedule(capacity).rows)
-        if not requirements:
-            raise Error("device selection needs more scratch or answer storage")
-        var storage = requirements.take()
+        var storage = Self.requirements(capacity)
         var scratch = ctx.enqueue_create_buffer[DType.int64](max(storage.scratch, min_scratch))
         var answer = ctx.enqueue_create_buffer[DType.int64](max(storage.answer, min_answer))
         var output: Self.Vector
         comptime if Self.Plan.HasVector:
-            output = ctx.enqueue_create_buffer[Self.Written](max(capacity, min_output))
+            output = ctx.enqueue_create_buffer[Self.Written](max(storage.output, min_output))
         else:
             output = rebind_var[Self.Vector](None)
         return Self(capacity, scratch^, answer^, output^)
@@ -144,10 +158,13 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
         mut self, ctx: DeviceContext, inputs: B.Args, args: A, n: Int,
     ) raises:
         """Bind a validated independent source without changing the public adapter."""
-        comptime assert R.Input == Self.dtype and R.Output == Self.output_dtype
+        # Ranking never writes projected values. A count-only workspace
+        # can be reused across projections with different native dtypes.
+        comptime assert R.Input == Self.dtype
+        comptime assert Self.op == .count or R.Output == Self.output_dtype
         # A compact workspace also has room for the smaller rank reduction.
         comptime assert request == Self.op or (request == .count and Self.op == .compact)
-        comptime Plan = _SelectionPlan[request, Self.dtype, Self.output_dtype]
+        comptime Plan = _SelectionPlan[request, Self.dtype, R.Output]
         comptime Schedule = WarpPlan[Plan.HasVector]
         if n or not allow_empty:
             Self._check_size(n)
