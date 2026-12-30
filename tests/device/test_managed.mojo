@@ -74,7 +74,7 @@ def main() raises:
         assert_equal(output[4], 8)
         assert_equal(ex._store.traffic.waits - waits, 2 if backend == Backend.device else 0)
         var complete = slot().scan[step](rows=2)
-        var (last, seen) = evaluate(ex, complete, starts, source(ys))
+        var (last, seen) = evaluate(ex, complete, Span(starts), source(ys))
         assert_equal(last, finals)
         assert_equal(seen, output)
         var failed = False

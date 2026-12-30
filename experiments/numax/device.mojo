@@ -1,11 +1,13 @@
-"""Compute power spectra with a single explicit NuMax FFT boundary."""
+"""Compose FP jobs with native NuMax softmax and FFT operations."""
 
+from layout import TileTensor, row_major
+from numax.special import softmax
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from numax.core.tensor import zeros
 from numax.fft import rfft
 from fp.arrays import multiply, slot
-from fp_gpu import Backend, Executor, resident, tensor
+from fp_gpu import Backend, Executor
 from jobs import statistics
 
 
@@ -19,7 +21,7 @@ def spectrum(ctx: DeviceContext[]) raises:
     var samples = ex.upload(raw)
     var signal = zeros[DType.float32, 8](ctx)
     var scale = slot().map(multiply(Float32(2)))
-    ex.submit_into(scale, signal.tile(), resident(samples))
+    ex.submit_into(scale, signal.tile(), samples)
     ex.finish()
 
     # rfft takes the signal by move and synchronizes internally. Keep both
@@ -27,7 +29,7 @@ def spectrum(ctx: DeviceContext[]) raises:
     var (real, imag) = rfft[gpu=True](signal^)
     assert_true(not real.on_host() and not imag.on_host())
     var energy = slot().zip_with[power](slot[1]())
-    var bins = ex.submit(energy, tensor(real.tile().as_imm()), tensor(imag.tile().as_imm()))
+    var bins = ex.submit(energy, real.tile(), imag.tile())
     var values = ex.read(bins)
     _ = (real^, imag^)
 
@@ -38,8 +40,31 @@ def spectrum(ctx: DeviceContext[]) raises:
         assert_true(abs(values[i] - expected[i]) < 1e-5)
 
 
+def probabilities(ctx: DeviceContext[]) raises:
+    """Apply MAX's row-wise softmax between two flat FP jobs on the same stream."""
+    var ex = Executor(ctx, force=Backend.device)
+    var raw: List[Float32] = [500, 500, 500, 500, -500, -500, -500, -501]
+    var x = ex.upload(raw)
+    var logits = ctx.enqueue_create_buffer[DType.float32](len(raw))
+    var probs = ctx.enqueue_create_buffer[DType.float32](len(raw))
+    ex.submit_into(slot().map(multiply(Float32(2))), logits, x)
+    comptime rows = row_major[2, 4]()
+    softmax[DType.float32, type_of(rows), "gpu"](
+        TileTensor(logits, rows).as_imm(), TileTensor(probs, rows), ctx=ctx
+    )
+    var percent = ex.submit(slot().map(multiply(Float32(100))), probs)
+    var values = ex.read(percent)
+    _ = (x^, logits^, probs^)
+    # The first row is uniform. The last logit in row two is two below its peers.
+    var expected: List[Float32] = [25, 25, 25, 25, 31.894516, 31.894516, 31.894516, 4.316453]
+    assert_equal(len(values), len(expected))
+    for i in range(len(values)):
+        assert_true(abs(values[i] - expected[i]) < 1e-4)
+
+
 def main() raises:
     var ctx = DeviceContext()
     var ex = Executor(ctx, force=Backend.device)
     statistics(ex)
+    probabilities(ctx)
     spectrum(ctx)

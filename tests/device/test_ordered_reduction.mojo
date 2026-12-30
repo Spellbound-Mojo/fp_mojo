@@ -137,10 +137,9 @@ def multilevel(ctx: DeviceContext) raises:
         assert_equal(result[0], UInt32(91))
 
 
-def exact_rows[dtype: DType](ctx: DeviceContext) raises:
-    # Every subset of 1025 ones fits the tested scalar types. The last row
-    # is partial at two levels, and each intermediate has a known total.
-    comptime n = 1025
+def exact_rows[dtype: DType, n: Int = 1025](ctx: DeviceContext) raises:
+    # Bound every subset, including the partial row at each level.
+    comptime assert Int(Scalar[dtype](n)) == n
     comptime C = _ScalarCodec[_ExactSum[dtype], dtype]
     var layout = row_major(n)
     var inputs = ctx.enqueue_create_buffer[dtype](n)
@@ -201,3 +200,9 @@ def main() raises:
     product(ctx)
     exact_rows[.uint32](ctx)
     exact_rows[.int16](ctx)
+    exact_rows[.int8, 65](ctx)
+    exact_rows[.uint8, 65](ctx)
+    exact_rows[.uint16](ctx)
+    exact_rows[.int32](ctx)
+    exact_rows[.int64](ctx)
+    exact_rows[.uint64](ctx)

@@ -18,6 +18,10 @@ def check[E: Execution](mut ex: E) raises:
     assert_equal(ex.run(job, Count(), xs), 3)
     var expected: List[Float32] = [2, 3, xs[66]]
     assert_equal(ex.run(job, xs), expected)
+    var dst = List[Float32](length=len(xs)+2, fill=-9)
+    assert_equal(ex.run_into(job, Span(dst)[1:], xs), 3)
+    for i in range(len(dst)):
+        assert_equal(dst[i], expected[i-1] if 1 <= i and i <= 3 else Float32(-9))
     var ys = List[UInt64](length=67, fill=0)
     ys[1] = UInt64.max
     ys[66] = UInt64.max - 1
@@ -81,6 +85,17 @@ def products() raises:
     xs[1] = 3
     xs[66] = 6
     var job = slot().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
+    var guarded = slot().filter(Above(Int32(0))).map[ratio]()
+    var dst = List[Int32](length=len(xs), fill=-1)
+    assert_equal(ex.run_into(guarded, dst, Span(xs)[:0]), 0)
+    assert_equal(ex.run_into(guarded, dst, Span(xs)[2:50]), 0)
+    var failed = False
+    try:
+        _ = ex.run_into(guarded, Span(dst)[:2], xs)
+    except:
+        failed = True
+    assert_equal(failed, True)
+    assert_equal(dst[0], -1)
     var dense = slot().combine_all[SmallProduct]()
     assert_equal(ex.run(dense, xs), 0)
     assert_equal(ex.run(dense, Span(xs)[:0]), 1)
@@ -90,6 +105,10 @@ def products() raises:
     for backend in [Backend.scalar, Backend.simd]:
         ex.force = backend
         assert_equal(ex.run(job, xs), 8)
+        assert_equal(ex.run_into(guarded, dst, xs), 2)
+        assert_equal(dst[0], 4)
+        assert_equal(dst[1], 2)
+        assert_equal(dst[2], -1)
 
 
 def main() raises:

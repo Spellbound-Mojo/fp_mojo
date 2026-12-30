@@ -59,6 +59,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('arrays._actions', graph['arrays._execution'])
         self.assertNotIn('arrays._execution', reachable(graph, 'arrays._actions'))
         self.assertNotIn('arrays._actions', reachable(graph, 'arrays._plan'))
+        self.assertNotIn('arrays._plan', reachable(graph, 'arrays._actions'))
         self.assertNotIn('arrays._math', reachable(graph, 'arrays._stages'))
         self.assertNotIn('iteration._selection', graph['arrays._stages'])
         self.assertFalse({m for m in reachable(graph, 'iteration._placement')
@@ -250,7 +251,7 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         for path in (ROOT / 'src/fp').rglob('*.mojo'):
             imports = {name.split('.')[0] for name in declared_imports(path)}
-            self.assertFalse(imports & {'max', 'layout', '_fp_gpu'}, path)
+            self.assertFalse(imports & {'max', 'layout', 'builtin_kernels', '_fp_gpu'}, path)
 
         device = ROOT / 'src/_fp_gpu'
         self.assertTrue((device / 'selection.mojo').is_file())
@@ -262,7 +263,7 @@ class ModuleLayerTests(unittest.TestCase):
                 if name == 'nn.slice':
                     self.assertEqual(path.name, '_binding.mojo')
                     continue
-                if name in {'algorithm', 'algorithm.reduce_op'}:
+                if name in {'algorithm', 'builtin_kernels.monoids'}:
                     self.assertEqual(path.name, '_native_reduction.mojo')
                     continue
                 self.assertIn(name.split('.')[0], {'std', 'fp', 'layout', 'max', '_fp_gpu'},

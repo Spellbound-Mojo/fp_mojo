@@ -41,8 +41,8 @@ struct _Buffers(Movable, _Stager):
         self.queued = List[DeviceBuffer[.uint8]]()
         self.traffic = _Traffic(0, 0, 0, 0, 0)
 
-    def snapshot[dtype: DType](mut self, xs: List[Scalar[dtype]]) raises -> DeviceBuffer[dtype]:
-        var input = self.upload(len(self.slots), Span(xs))
+    def snapshot[dtype: DType, o: ImmOrigin](mut self, xs: Span[Scalar[dtype], o]) raises -> DeviceBuffer[dtype]:
+        var input = self.upload(len(self.slots), xs)
         # This pair escapes the staging pool. A later run must never
         # overwrite a buffer kept by the caller after synchronization.
         self.uploads.append(self.slots.pop())
@@ -117,7 +117,7 @@ struct _Buffers(Movable, _Stager):
     @staticmethod
     def _copy_into[d: DType, o: MutOrigin](host: HostBuffer[d], output: Span[Scalar[d], o]):
         # The stream has completed. The caller supplied disjoint storage
-        # and the terminal validated capacity before any upload.
+        # and the terminal validated capacity before this transfer.
         debug_assert(len(output) >= len(host))
         unsafe_memcpy(dest=output.unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=len(host))
 
@@ -131,6 +131,11 @@ struct _Buffers(Movable, _Stager):
         var host = self._queue(i, device)
         self.finish()
         return host^
+
+    def read_into[d: DType, o: MutOrigin](
+        mut self, i: Int, device: DeviceBuffer[d], output: Span[Scalar[d], o],
+    ) raises:
+        Self._copy_into(self._completed(i, device), output)
 
     def read[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> List[Scalar[d]]:
         return Self._collect(self._completed(i, device))

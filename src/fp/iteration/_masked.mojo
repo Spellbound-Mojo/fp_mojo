@@ -147,7 +147,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
         return carry
 
     @staticmethod
-    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
+    def compact[o: MutOrigin](positions: Self.Positions, output: Span[Scalar[Self.R.Output], o]) -> Int:
         var count = 0
         comptime for part in range(Self._passes):
             comptime complete = part == 0

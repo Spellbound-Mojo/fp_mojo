@@ -3,6 +3,11 @@
 from fp.algebra._parallel import ParallelMonoid
 
 
+def _require_slots(n: Int, capacity: Int) raises:
+    if capacity < n:
+        raise Error("array terminal output is too short")
+
+
 trait _Result(Movable, Deinitable):
     comptime Out: Movable & Deinitable
 
@@ -18,9 +23,9 @@ trait _RowTargets:
     @staticmethod
     def bind[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
-    ](request: Scan[C, X, Y, step, reverse], seeds: List[C]) -> Self.Bound[
-        C, X, Y, step, reverse, origin_of(seeds[0])
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
+    ](request: Scan[C, X, Y, step, reverse], seeds: Span[C, o]) -> Self.Bound[
+        C, X, Y, step, reverse, o
     ]: ...
 
     comptime Total[P: ParallelMonoid]: _Result
@@ -156,7 +161,7 @@ trait _Seeded(_Result):
     comptime Carry: Copyable & Deinitable
     comptime Bound[T: _RowTargets, o: ImmOrigin]: _Result
 
-    def bind[T: _RowTargets](self, seeds: List[Self.Carry]) -> Self.Bound[T, origin_of(seeds[0])]: ...
+    def bind[T: _RowTargets, o: ImmOrigin](self, seeds: Span[Self.Carry, o]) -> Self.Bound[T, o]: ...
 
 
 # Only managed scans require copyable values. Keep the original transition
@@ -175,7 +180,7 @@ struct _Recurrence[
     def _resolve[T: _RowTargets](self) -> Self:
         return self.copy()
 
-    def bind[T: _RowTargets](self, seeds: List[Self.C]) -> Self.Bound[T, origin_of(seeds[0])]:
+    def bind[T: _RowTargets, o: ImmOrigin](self, seeds: Span[Self.C, o]) -> Self.Bound[T, o]:
         return T.bind(self.request, seeds)
 
 

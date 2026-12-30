@@ -17952,6 +17952,106 @@
       },
       "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
       "summary": "Validate the seeds and require an identifiable transition before timing."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Scan[C, X, Y, step, reverse]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "seeds",
+        "type": "Span[C, o]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "C",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "X",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Y",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var C, var X) thin -> Tuple[C, Y]",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,) raises -> Report",
+      "summary": "Validate the seeds and require an identifiable transition before timing."
      }
     ],
     "explain": [
@@ -18474,6 +18574,106 @@
       },
       "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
       "summary": "Plan a scan over independent input slots."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Scan[C, X, Y, step, reverse]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "seeds",
+        "type": "Span[C, o]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "C",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "X",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Y",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var C, var X) thin -> Tuple[C, Y]",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ](self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,) raises -> Report",
+      "summary": "Plan a scan over independent input slots."
      }
     ],
     "run": [
@@ -18697,9 +18897,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "type_of(_action(job, request)).Out"
+       "type": "_Arguments[*Xs].Pair[L, R, costly].Out"
       },
-      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
+      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> _Arguments[*Xs].Pair[L, R, costly].Out",
       "summary": "Return two separately owned dense outputs in branch order."
      },
      {
@@ -18769,9 +18969,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "type_of(_action(job, request)).Out"
+       "type": "_Arguments[*Xs].Keep[P, F, T].Out"
       },
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
+      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Keep[P, F, T].Out",
       "summary": "Plan or evaluate a guarded count or stable projection."
      },
      {
@@ -18827,9 +19027,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "type_of(_action(request)).Out"
+       "type": "type_of(request._resolve[_Arguments[*Xs]]()).Out"
       },
-      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> type_of(_action(request)).Out",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out",
       "summary": "Evaluate a reduction over independent input slots."
      },
      {
@@ -18899,9 +19099,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "type_of(_action(request)).Out"
+       "type": "type_of(request._resolve[_Arguments[*Xs]]()).Out"
       },
-      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> type_of(_action(request)).Out",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out",
       "summary": "Evaluate a prefix over independent input slots."
      },
      {
@@ -18992,9 +19192,109 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "type_of(_action(request, seeds)).Out"
+       "type": "type_of(_Arguments[*Xs].bind(request, Span(seeds))).Out"
       },
-      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> type_of(_action(request, seeds)).Out",
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> type_of(_Arguments[*Xs].bind(request, Span(seeds))).Out",
+      "summary": "Evaluate a scan over independent input slots."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Scan[C, X, Y, step, reverse]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "seeds",
+        "type": "Span[C, o]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "C",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "X",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Y",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var C, var X) thin -> Tuple[C, Y]",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "o",
+        "type": "ImmOrigin",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "type_of(_Arguments[*Xs].bind(request, seeds)).Out"
+      },
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,) raises -> type_of(_Arguments[*Xs].bind(request, seeds)).Out",
       "summary": "Evaluate a scan over independent input slots."
      }
     ],
@@ -19115,6 +19415,157 @@
       "returns": null,
       "signature": "def run_into[N: _Node, d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](mut self, job: Plan[N], output: Span[Scalar[d], o], *args: *Xs,) raises",
       "summary": "Write into a disjoint mutable span using the synchronous executor."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "The guarded computation.",
+        "name": "job",
+        "type": "_Query[N, P, F]",
+        "variadic": false
+       },
+       {
+        "convention": "mut",
+        "description": "Disjoint initialized storage for every candidate.",
+        "name": "output",
+        "type": "List[Scalar[d]]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Borrowed inputs in slot order.",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "Provide disjoint initialized space for every candidate. The suffix\nafter the last match stays unchanged, even when no positions match.",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "Inferred plan structure.",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "Membership predicate.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "Projection applied to matches.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "Native result dtype.",
+        "inferred": false,
+        "name": "d",
+        "type": "DType",
+        "variadic": false
+       },
+       {
+        "description": "Scalar lists, spans or source descriptors.",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Sized & Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "Error: Invalid bounds, insufficient space, unavailable placement\nor failure during submission or completion.",
+      "returns": {
+       "doc": "The number of positions written.",
+       "type": "Int"
+      },
+      "signature": "def run_into[N: _Node, P: Unary & Copyable, F: Unary & Copyable, d: DType, *Xs: Sized & Movable & Deinitable](mut self, job: _Query[N, P, F], mut output: List[Scalar[d]], *args: *Xs,) raises -> Int",
+      "summary": "Write matches in order and return the number written."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "_Query[N, P, F]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "output",
+        "type": "Span[Scalar[d], o]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "d",
+        "type": "DType",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "o",
+        "type": "MutOrigin",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Sized & Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Int"
+      },
+      "signature": "def run_into[ N: _Node, P: Unary & Copyable, F: Unary & Copyable, d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable, ](mut self, job: _Query[N, P, F], output: Span[Scalar[d], o], *args: *Xs,) raises -> Int",
+      "summary": "Write matches into disjoint initialized space for every candidate."
      }
     ]
    },

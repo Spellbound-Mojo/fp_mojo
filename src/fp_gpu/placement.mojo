@@ -1,5 +1,6 @@
 """MAX-specific requirements and submissions for the shared array executor."""
 
+from std.builtin.variadics import TypeList
 from std.collections import Array
 from layout import TileTensor, MutTileTensor, TensorLayout, row_major
 from layout.tensor_engine import TensorEngine
@@ -7,9 +8,9 @@ from max.gpu.host import DeviceBuffer, DeviceContext, HostBuffer
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding, Expression
-from fp.arrays._terminals import Count, Compact, Dense
+from fp.arrays._terminals import Count, Compact, Dense, _GuardRequest, _require_slots
 from fp.arrays._execution import (
-    DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
+    DenseCosts, Tuning, Report, Exclusion, _Arguments, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
     _write_host, _Action, _Needs, _Targets, _Write, _Into, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
@@ -26,10 +27,10 @@ from fp.arrays.indexed import Indexed, indexed
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from ._buffers import _Buffers
-from _fp_gpu._binding import _DeviceBinding
+from _fp_gpu._binding import _DeviceBinding, _TensorBinding
 from fp.arrays._plan import Plan, _Node, _Query, _Counting, _Captures, _Interval
 from fp.iteration._placement import _Backend, _Decision
-from ._expression import TensorExpr, TensorSelection, resident as _resident, _can_encode
+from ._expression import TensorExpr, TensorSelection, resident as _resident, tensor, _can_encode
 from .terminals import enqueue, _require_device
 
 
@@ -197,8 +198,7 @@ struct _GPUInto[dtype: DType, o: MutOrigin](_Terminal):
         layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         var output = _GPUWrite[Self.dtype].produce(store, job, i)
-        var host = store._completed(i, output)
-        _Buffers._copy_into(host, action.output)
+        store.read_into(i, output, action.output)
         return None
 
 
@@ -231,27 +231,36 @@ struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Term
             return Self._outputs(action, store, job._binding, i)
 
 
-def _collect_selection[compact: Bool, d: DType, y: DType](
+def _collect_selection[
+    compact: Bool, d: DType, y: DType, into: Bool = False, o: MutOrigin = MutUnsafeUntrackedOrigin,
+](
     mut store: _Buffers, i: Int, work: _Submitted[compact, d, y].Work,
-) raises -> _SelectionResult[compact, y]:
+    output: Span[Scalar[y], o] if into else type_of(None),
+) raises -> _SelectionResult[compact, y, into]:
     # Read the count first. The rest of the output is uninitialized and
     # even a full-capacity download followed by truncation would read it.
-    comptime Out = _SelectionResult[compact, y]
+    comptime Out = _SelectionResult[compact, y, into]
     var hits = Int(store.scalar(i, work.count()))
     comptime if compact:
-        var values = List[Scalar[y]]()
         if hits:
             var prefix = work.output().create_sub_buffer[y](0, hits)
-            values = store.read(i+1, prefix)
-        return rebind_var[Out](values^)
+            comptime if into:
+                _require_slots(hits, len(output))
+                store.read_into(i+1, prefix, output)
+            else:
+                return rebind_var[Out](store.read(i+1, prefix))
+        comptime if not into:
+            return rebind_var[Out](List[Scalar[y]]())
+        else:
+            return rebind_var[Out](hits)
     else:
         return rebind_var[Out](hits)
 
 
-struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Terminal):
+struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, o: MutOrigin = MutUnsafeUntrackedOrigin](_Terminal):
     comptime Layout = WorkspaceSize
     comptime Encodable = _can_encode[Self.P]() and _can_encode[Self.F]()
-    comptime Action = _Select[Self.P, Self.F, Self.compact]
+    comptime Action = _Select[Self.P, Self.F, Self.compact, Self.into, Self.o]
     comptime D = Self.Action.D
     comptime Y = Self.Action.Y
     comptime Pending = _Submitted[Self.compact, Self.D, Self.Y]
@@ -286,7 +295,7 @@ struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Term
             enqueue(store.ctx, q, Compact(), work)
         else:
             enqueue(store.ctx, q, Count(), work)
-        return _collect_selection[Self.compact, Self.D, Self.Y](store, i+1, work)
+        return _collect_selection[Self.compact, Self.D, Self.Y, Self.into, Self.o](store, i+1, work, action.output)
 
 
 struct _GPUReduce[P: ParallelMonoid](_Terminal):
@@ -404,7 +413,7 @@ struct _MAX(_Targets, _Captures):
     comptime Write[dtype: DType] = _GPUWrite[dtype]
     comptime Into[dtype: DType, o: MutOrigin] = _GPUInto[dtype, o]
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _GPUFork[L, R, expensive]
-    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _GPUSelect[P, F, compact]
+    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool, o: MutOrigin] = _GPUSelect[P, F, compact, into, o]
     comptime Reduce[P: ParallelMonoid] = _GPUReduce[P]
     comptime Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _GPUPrefix[P, reverse, exclusive]
     comptime Scan[
@@ -448,6 +457,122 @@ struct _DeviceInputs[*Xs: ArraySource]:
             return Self.device(store, job, action, args, used + Int(not args[i]._resident()), resources, *bound, desc)
         else:
             return Self.device(store, job, action, args, used, resources, *bound, args[i]._host())
+
+
+# A queued result owns its output or borrows a supplied destination.
+# Physical bindings remain local to submission, including native tile origins.
+trait _Queued:
+    comptime Out: Movable & Deinitable
+
+    def write[B: ArrayBinding](self, mut store: _Buffers, var job: Expression[B]) raises -> Self.Out: ...
+
+
+@fieldwise_init
+struct _Allocate[d: DType](_Queued):
+    comptime Out = DeviceBuffer[Self.d]
+
+    def write[B: ArrayBinding](self, mut store: _Buffers, var job: Expression[B]) raises -> Self.Out:
+        var output = store.ctx.enqueue_create_buffer[Self.d](len(job))
+        store.keep(output)
+        _write_device(store.ctx, job, output)
+        return output^
+
+
+@fieldwise_init
+struct _Destination[d: DType, L: TensorLayout, o: MutOrigin, E: TensorEngine](_Queued):
+    comptime Out = NoneType
+    var output: MutTileTensor[Self.d, Self.L, Self.o, Engine=Self.E]
+
+    def write[B: ArrayBinding](self, mut store: _Buffers, var job: Expression[B]) raises -> Self.Out:
+        _write_device(store.ctx, job, self.output)
+        return None
+
+
+@fieldwise_init
+struct _Gather[P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable](_Queued):
+    comptime Out = _GPUSelect[Self.P, Self.F, Self.T == Compact].Work
+    var action: _Select[Self.P, Self.F, Self.T == Compact]
+    var request: Self.T
+
+    def write[B: ArrayBinding](self, mut store: _Buffers, var job: Expression[B]) raises -> Self.Out:
+        comptime S = downcast[B._Source, _DeviceBinding]
+        comptime assert B == TensorExpr[S]
+        var q = rebind_var[Expression[TensorExpr[S]]](job^).select(
+            self.action.pred.copy(), self.action.project.copy()
+        )
+        var work = Self.Out.allocate(store.ctx, max(1, len(q._source)))
+        store.keep(work.count())
+        store.keep(work._storage.scratch)
+        comptime if Self.T == Compact:
+            store.keep(work.output())
+        comptime assert Self.T == Count or Self.T == Compact
+        enqueue(store.ctx, q, self.request, work)
+        return work^
+
+
+trait _NativeSlot:
+    @staticmethod
+    def _fp_dtype() -> DType: ...
+
+    @staticmethod
+    def _fp_next[N: _Node, A: _Queued, Xs: TypeList[Trait=Movable & Deinitable, ...], *Bs: ArrayBinding & Copyable](
+        mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Xs], *bound: *Bs,
+    ) raises -> A.Out: ...
+
+
+__extension DeviceBuffer(_NativeSlot):
+    @staticmethod
+    def _fp_dtype() -> DType:
+        return Self.dtype
+
+    @staticmethod
+    def _fp_next[N: _Node, A: _Queued, Xs: TypeList[Trait=Movable & Deinitable, ...], *Bs: ArrayBinding & Copyable](
+        mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Xs], *bound: *Bs,
+    ) raises -> A.Out:
+        # Copy only the shared MAX handle. Its borrow must be separate
+        # from the pack used to obtain the remaining arguments.
+        var buffer = rebind[Self](args[Bs.length]).copy()
+        return _queue(ex, job, action, args, *bound, _resident(buffer))
+
+
+__extension TileTensor(_NativeSlot):
+    @staticmethod
+    def _fp_dtype() -> DType:
+        return Self.dtype
+
+    @staticmethod
+    def _fp_next[N: _Node, A: _Queued, Xs: TypeList[Trait=Movable & Deinitable, ...], *Bs: ArrayBinding & Copyable](
+        mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Xs], *bound: *Bs,
+    ) raises -> A.Out:
+        comptime T = TileTensor[Self.dtype, Self.LayoutType, Self.origin, Engine=Self.Engine]
+        comptime assert Self == T
+        return _queue(ex, job, action, args, *bound, tensor(rebind[T](args[Bs.length]).as_imm()))
+
+
+# The output precision depends only on the input element types. This
+# type-only stand-in keeps both sides of a zip in the tensor family.
+# No value is rebound to its origin or layout. _queue uses the real ones.
+comptime _Shape[X: Movable & Deinitable]: ArrayBinding & Copyable = (
+    downcast[X, ArrayBinding & Copyable] if conforms_to(X, ArrayBinding & Copyable)
+    else TensorExpr[_TensorBinding[downcast[X, _NativeSlot]._fp_dtype(), type_of(row_major(0)), ImmStaticOrigin]]
+)
+
+
+def _queue[N: _Node, A: _Queued, Xs: TypeList[Trait=Movable & Deinitable, ...], *Bs: ArrayBinding & Copyable](
+    mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Xs], *bound: *Bs,
+) raises -> A.Out:
+    comptime i = Bs.length
+    comptime if i == Xs.length:
+        var expr = job._bind[*Bs](bound)
+        ex._begin()
+        var value = action.write(ex._store, expr^)
+        ex._store.chaining = True
+        return value^
+    elif conforms_to(Xs[i], ArrayBinding & Copyable):
+        return _queue(ex, job, action, args, *bound, rebind[_Shape[Xs[i]]](args[i]).copy())
+    else:
+        comptime assert conforms_to(Xs[i], _NativeSlot), "expected a device buffer, rank-one tile or tensor binding"
+        return downcast[Xs[i], _NativeSlot]._fp_next(ex, job, action, args, *bound)
 
 
 struct Executor(Execution):
@@ -508,12 +633,16 @@ struct Executor(Execution):
 
     def upload[dtype: DType](mut self, xs: List[Scalar[dtype]]) raises -> DeviceBuffer[dtype]:
         """Queue one snapshot. The returned native buffer survives finish."""
+        return self.upload(Span(xs))
+
+    def upload[dtype: DType, o: ImmOrigin](mut self, xs: Span[Scalar[dtype], o]) raises -> DeviceBuffer[dtype]:
+        """Queue a snapshot of exactly the supplied range."""
         self._begin()
         var input = self._store.snapshot(xs)
         self._store.chaining = True
         return input^
 
-    def submit_into[N: _Node, d: DType, *Bs: ArrayBinding & Copyable](
+    def submit_into[N: _Node, d: DType, *Bs: Movable & Deinitable](
         mut self, job: Plan[N], mut output: DeviceBuffer[d], *args: *Bs,
     ) raises:
         """Queue a dense write to a disjoint caller-owned buffer on this stream.
@@ -523,7 +652,7 @@ struct Executor(Execution):
         self.submit_into(job, TileTensor(output, row_major(len(output))), *args)
 
     def submit_into[
-        N: _Node, d: DType, L: TensorLayout, E: TensorEngine, *Bs: ArrayBinding & Copyable,
+        N: _Node, d: DType, L: TensorLayout, E: TensorEngine, *Bs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], output: MutTileTensor[d, L, _, Engine=E], *args: *Bs,
     ) raises:
@@ -531,62 +660,42 @@ struct Executor(Execution):
 
         Keep every owner live and unchanged through finish, including on error.
         """
-        var bound = job.bind(*args)
-        self._begin()
-        _write_device(self._store.ctx, bound, output)
-        self._store.chaining = True
+        _ = _queue(self, job._producer(), _Destination(output), args)
 
-    def submit[N: _Node, *Bs: ArrayBinding & Copyable](
+    def submit[N: _Node, *Bs: Movable & Deinitable](
         mut self, job: Plan[N], *args: *Bs,
-    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs].Element]]:
+    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]] where Bs[0] != Dense:
         """Submit a dense job and retain its full result on the stream."""
         return self.submit[N, *Bs](job, Dense(), *args)
 
-    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: ArrayBinding & Copyable](
+    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], *args: *Bs,
-    ) raises -> _GPUSelect[P, F, True].Pending:
+    ) raises -> _GPUSelect[P, F, True].Pending where Bs[0] != Compact and Bs[0] != Count:
         """Submit a guarded job and retain its count and compacted prefix."""
-        return _GPUSelect[P, F, True].Pending(self.submit(job, Compact(), *args))
+        return _GPUSelect[P, F, True].Pending(self.submit[N, P, F, Compact, *Bs](job, Compact(), *args))
 
-    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: ArrayBinding & Copyable](
+    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: Movable & Deinitable](
         mut self, job: _Counting[_Query[N, P, F]], *args: *Bs,
     ) raises -> _GPUSelect[P, F, False].Pending:
         """Submit a guarded count without requesting its projection."""
-        return _GPUSelect[P, F, False].Pending(self.submit(job.job, Count(), *args))
+        return _GPUSelect[P, F, False].Pending(self.submit[N, P, F, Count, *Bs](job.job, Count(), *args))
 
-    def submit[N: _Node, *Bs: ArrayBinding & Copyable](
+    def submit[N: _Node, *Bs: Movable & Deinitable](
         mut self, job: Plan[N], request: Dense, *args: *Bs,
-    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs].Element]]:
+    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]]:
         """Queue a dense producer on resident tensor slots without a wait."""
-        var bound = job.bind(*args)
-        comptime dtype = _ScalarDType[N.Bound[*Bs].Element]
-        self._begin()
-        var output = self._store.ctx.enqueue_create_buffer[dtype](len(bound))
-        self._store.keep(output)
-        _write_device(self._store.ctx, bound, output)
-        self._store.chaining = True
-        return output^
+        comptime d = _ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]
+        return _queue(self, job._producer(), _Allocate[d](), args)
 
     def submit[
-        N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable,
-        *Bs: ArrayBinding & Copyable,
+        N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest,
+        *Bs: Movable & Deinitable,
     ](
         mut self, job: _Query[N, P, F], request: T, *args: *Bs,
     ) raises -> _GPUSelect[P, F, T == Compact].Work where T == Count or T == Compact:
         """Queue a guarded terminal. Keep the count and valid prefix on device."""
-        var selected = job.bind(*args)
-        comptime B = downcast[N.Bound[*Bs]._Source, _DeviceBinding]
-        comptime assert N.Bound[*Bs] == TensorExpr[B]
-        ref query = rebind[TensorSelection[B, P, F]](selected)
-        self._begin()
-        var work = _GPUSelect[P, F, T == Compact].Work.allocate(self._store.ctx, max(1, len(query._source)))
-        self._store.keep(work.count())
-        self._store.keep(work._storage.scratch)
-        comptime if T == Compact:
-            self._store.keep(work.output())
-        enqueue(self._store.ctx, query, request, work)
-        self._store.chaining = True
-        return work^
+        var action = _Arguments[*Bs].keep(job, request)
+        return _queue(self, job._producer(), _Gather[P, F, T](action^, request.copy()), args)
 
     def read[compact: Bool, d: DType, y: DType](
         mut self, result: _Submitted[compact, d, y],
@@ -597,7 +706,30 @@ struct Executor(Execution):
         to copy only the initialized prefix into an independent list.
         """
         self._begin()
-        return _collect_selection[compact, d, y](self._store, 0, result._work)
+        return _collect_selection[compact, d, y](self._store, 0, result._work, None)
+
+    def read_into[d: DType, y: DType](
+        mut self, result: _Submitted[True, d, y], mut output: List[Scalar[y]],
+    ) raises -> Int:
+        """Wait for matches and copy only their live prefix into disjoint storage."""
+        return self.read_into(result, Span(output))
+
+    def read_into[d: DType, y: DType, o: MutOrigin](
+        mut self, result: _Submitted[True, d, y], output: Span[Scalar[y], o],
+    ) raises -> Int:
+        """Read the count, then check space before transferring any matches."""
+        self._begin()
+        return _collect_selection[True, d, y, True, o](self._store, 0, result._work, output)
+
+    def read_into[d: DType](mut self, result: DeviceBuffer[d], mut output: List[Scalar[d]]) raises:
+        """Wait and copy a buffer into initialized storage, preserving the suffix."""
+        self.read_into(result, Span(output))
+
+    def read_into[d: DType, o: MutOrigin](mut self, result: DeviceBuffer[d], output: Span[Scalar[d], o]) raises:
+        """Check capacity before transferring a dense result."""
+        _require_slots(len(result), len(output))
+        self._begin()
+        self._store.read_into(0, result, output)
 
     def read[dtype: DType](mut self, result: DeviceBuffer[dtype]) raises -> List[Scalar[dtype]]:
         """Copy exactly this native buffer to an owned list and finish the stream."""

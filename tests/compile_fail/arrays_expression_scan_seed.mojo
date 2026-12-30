@@ -1,4 +1,4 @@
-# error: expected a scan seed list first
+# error: expected a scan seed list or span first
 from fp.arrays import Executor, slot
 
 

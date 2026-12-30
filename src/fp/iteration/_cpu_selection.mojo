@@ -59,7 +59,7 @@ struct _CPU[V: _IndexedView, R: _SelectionRule, route: _Backend = .unavailable](
 
     @staticmethod
     @inline(.always)
-    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
+    def compact[o: MutOrigin](positions: Self.Positions, output: Span[Scalar[Self.R.Output], o]) -> Int:
         if Self.route == .simd or (Self.route == .unavailable and _use_packs[Self.R.Input, Self.Compact, Self.R.Output](positions.source)):
             return _Batches[Self.Compact, Self.V, Self.R].compact(positions, output)
         return Self.One.compact(positions, output)

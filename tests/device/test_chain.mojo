@@ -1,10 +1,16 @@
 """Intermediate dense values and selection counts stay on the MAX stream."""
 
+from nn.slice import slice_dim_as_view
+from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Above, Compact, Dense, slot, stage
 from fp_gpu import Executor, resident
 from test_expression_host import divide_into
+
+
+def plus(var a: Int16, var b: Int16) -> Int16:
+    return a + b
 
 
 def shift(var n: Int16) -> Int16:
@@ -29,9 +35,9 @@ def main() raises:
     var x = ex.upload(xs)
     xs[1] = -1
     var first = slot[0]().map(stage[shift]())
-    var y = ex.submit(first, resident(x))
+    var y = ex.submit(first, x)
     var guarded = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
-    var work = ex.submit(guarded, Compact(), resident(y))
+    var work = ex.submit(guarded, Compact(), y)
     var twice = slot[0]().map(stage[double]())
     var z = ex.submit(twice, Dense(), resident(work.count()))
     assert_true(ex._store.pending)
@@ -99,7 +105,27 @@ def main() raises:
         assert_equal(ex._store.traffic.downloaded - start.downloaded, 16 + 4 * matches)
         assert_equal(ex._store.traffic.waits - start.waits, 2 + Int(matches > 0))
         assert_true(not ex._store.pending)
+        var dst = List[Int32](length=matches+2, fill=-1)
+        var traffic = ex._store.traffic.copy()
+        assert_equal(ex.read_into(compact, Span(dst)[1:matches+1]), matches)
+        assert_equal(dst[0], -1)
+        assert_equal(dst[matches+1], -1)
+        for i in range(matches):
+            assert_equal(dst[i+1], kept[i])
+        assert_equal(ex._store.traffic.downloaded - traffic.downloaded, 8 + 4 * matches)
+        assert_equal(ex._store.traffic.waits - traffic.waits, 1 + Int(matches > 0))
         if matches:
+            var short = List[Int32](length=matches-1, fill=-2)
+            traffic = ex._store.traffic.copy()
+            failed = False
+            try:
+                _ = ex.read_into(compact, short)
+            except:
+                failed = True
+            assert_true(failed and not ex._store.pending)
+            assert_equal(ex._store.traffic.downloaded - traffic.downloaded, 8)
+            for item in short:
+                assert_equal(item, -2)
             kept[0] = -1
             assert_equal(ex.read(compact)[0], 61)
 
@@ -128,15 +154,47 @@ def destinations(ctx: DeviceContext[]) raises:
     assert_equal(ex._store.traffic.uploaded, 0)
     ex.run_into(job, dst, xs)
     assert_equal(dst, [Int16(2), 4, 8, -8])
-    var x = ex.upload(xs)
+    var guarded = slot().filter(Above(Int16(1))).map[shift]()
+    var old = ex._store.traffic.copy()
+    rejected = False
+    try:
+        _ = ex.run_into(guarded, Span(dst)[:2], xs)
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(ex._store.traffic.uploaded, old.uploaded)
+    assert_equal(ex.run_into(guarded, Span(dst)[1:], xs), 2)
+    assert_equal(dst, [Int16(2), 4, 8, -8])
+    assert_equal(ex._store.traffic.downloaded - old.downloaded, 12)
+    var padded: List[Int16] = [-9, 1, 3, 7, -8]
+    var x = ex.upload(Span(padded)[1:4])
+    padded[1] = 0
     var output = ex.upload(dst)
     var before = ex._store.traffic.copy()
-    ex.submit_into(job, output, resident(x))
-    var next = ex.submit(job, resident(output))
+    ex.submit_into(job, output, x)
+    var tile = TileTensor(output, row_major(len(output)))
+    var next = ex.submit(job, tile)
+    var evens = slice_dim_as_view[DType.int16, 0](tile.as_imm(), 0, 4, 2)
+    var pair = slot().zip_with[plus](slot[1]())
+    var mixed = ex.submit(pair, x, evens)
+    var explicit = ex.submit(pair, Dense(), resident(x), tile.as_imm())
     assert_equal(ex._store.traffic.waits, before.waits)
     assert_equal(ex._store.traffic.uploaded, before.uploaded)
     assert_equal(ex._store.traffic.downloaded, before.downloaded)
-    assert_equal(ex.read(next), [Int16(3), 5, 9, -7])
+    rejected = False
+    try:
+        ex.read_into(next, Span(dst)[:2])
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(ex._store.traffic.waits, before.waits)
+    ex.read_into(next, dst)
+    assert_equal(dst, [Int16(3), 5, 9, -7])
+    ex.read_into(mixed, Span(dst)[1:])
+    assert_equal(dst, [Int16(3), 3, 11, -7])
+    assert_equal(ex.read(mixed), [Int16(3), 11])
+    assert_equal(ex.read(explicit), [Int16(3), 7, 15])
+    _ = output^
     var short = ctx.enqueue_create_buffer[DType.int16](1)
     rejected = False
     try:

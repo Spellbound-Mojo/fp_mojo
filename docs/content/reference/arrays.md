@@ -93,10 +93,15 @@ to `ex.run` or use `Count()` to request only its size. FP imports
 remain unchanged.
 
 See [the optional native client](../architecture/unified-computation.md#89-optional-numerical-client)
-for a pinned environment. Its GPU example supplies `signal.tile()`
-as a writable destination and passes read-only frequency components
-back through `tensor`. Use a single stream and keep each owner alive
-through completion. The FFT consumes its input and can synchronize.
+for a pinned environment. Its host example shows how to apply
+`ndtr[Pack]` when each input is already a native SIMD value. Ordinary
+`ndtr[Float32]` jobs keep their scalar callback.
+
+The GPU example writes scaled logits with `submit_into`, calls NuMax
+`softmax` over rows of the same buffer, and passes the probabilities
+to `submit`. It also shows an FFT that consumes its input and can
+synchronize. Use a single stream and keep all owners alive through
+completion.
 
 ## One job over spans and tensors
 
@@ -452,7 +457,7 @@ For a prefix, set `reverse=True` to accumulate from the end and
 
 For a complete scan use `var job = slot().scan[step](rows)` and
 `ex.run(job, seeds, xs)`. The same order works for inspection and
-calibration. Each invocation borrows its own seed list. Calibration
+calibration. Each invocation borrows its seed list or span. Calibration
 requires an identifiable transition. An opaque step can still be
 inspected and run. With an
 explicit request, pass seeds between the request and the first slot.
@@ -553,7 +558,7 @@ it returns `None`. The decision still honors eligibility and overrides.
 every position matches and compaction must still write the results.
 An unknown count returns `None`. Inspecting the job reads no values.
 
-### Reuse dense output storage
+### Reuse output storage
 
 Use `ex.run_into(job, output, xs)` for a dense job. Supply a mutable
 list or span of the exact result type with at least one initialized
@@ -563,7 +568,18 @@ no value. Keep the destination disjoint from all inputs. Timings from
 `calibrate(job, xs)` describe allocating a result and do not apply to
 `run_into`.
 
-Use `ex.submit_into(job, output, resident(x))` on a GPU executor
+For a guarded job, `var n = ex.run_into(job, output, xs)` writes matches
+in order. Provide space for every candidate before filtering. Only the
+first `n` positions change. A mutable subspan works the same way.
+
+Use `ex.read_into(result, output)` to complete a queued device result
+into a disjoint list or mutable span. A dense read needs room for the
+whole buffer. For a compact result the call returns the number of
+matches. It waits for the count and checks space for just that many
+values. If space is short, the destination stays unchanged and you
+can try again.
+
+Use `ex.submit_into(job, output, x)` on a GPU executor
 for a device buffer or writable rank-one MAX tile. The destination
 must have distinct positions. Keep all owners live on this stream
 until `finish()` succeeds, including after submission errors.
@@ -571,12 +587,16 @@ Submission alone performs no host transfer or wait.
 
 ### Continue on the device
 
-Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,
-then `var y = executor.submit(job, resident(x))`. Pass
-`resident(y)` to another job on this stream. A dense job produces a
-device buffer. A guarded job queues stable compaction. A guarded job
-ending in `count()` queues only membership testing. Use `resident(result)`
-to feed the compacted positions or a single count to another job.
+Use `var x = executor.upload(xs)` once, then
+`var y = executor.submit(job, x)`. To upload just a range, pass
+`Span(xs)[1:5]`. A dense job returns a device buffer. Pass it directly
+to another job on this stream. Inputs can mix device buffers, rank-one
+MAX tiles and explicit bindings. Keep their owners alive through completion.
+
+A guarded job queues stable compaction. A guarded job ending in `count()`
+queues only membership testing. Import `resident` from `fp_gpu` and use
+`resident(result)` to feed the compacted positions or a single count
+to another job.
 `resident(result.count())` borrows the count of a compacted result.
 
 With an explicit request, a submitted `Count()` or `Compact()` returns
@@ -593,7 +613,7 @@ the consumer on the same stream and keep the workspace alive through
 completion.
 
 Read a result on the executor that submitted it. For example,
-`var pending = executor.submit(job, resident(x))` queues the job.
+`var pending = executor.submit(job, x)` queues the job.
 `var values = executor.read(pending)` explicitly requests a completed
 host result. A dense buffer yields an owned list. A submitted guarded
 count yields an Int. A submitted compaction yields an owned list of just

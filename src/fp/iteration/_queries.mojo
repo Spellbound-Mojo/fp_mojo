@@ -37,8 +37,8 @@ trait _SelectionStrategy:
         ...
 
     @staticmethod
-    def compact(
-        positions: _Selection[Self.Source, Self.Rule], mut output: List[Scalar[Self.Rule.Output]]
+    def compact[o: MutOrigin](
+        positions: _Selection[Self.Source, Self.Rule], output: Span[Scalar[Self.Rule.Output], o]
     ) -> Int:
         ...
 
@@ -125,10 +125,10 @@ struct _Query[S: _SelectionStrategy](Movable):
 
     def compact(self, mut output: List[Self.Item]) raises -> Int:
         """Write matches in order and leave all later positions untouched."""
-        return Self._compact(self.positions, output)
+        return Self._compact(self.positions, Span(output))
 
     @staticmethod
-    def _compact(positions: Self.Positions, mut output: List[Self.Item]) raises -> Int:
+    def _compact[o: MutOrigin](positions: Self.Positions, output: Span[Self.Item, o]) raises -> Int:
         var plan = Self._plan_for[.compact](positions)
         plan.require_space(len(output))
         if not plan.needs_input:

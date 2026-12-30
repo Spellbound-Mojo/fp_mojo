@@ -2800,6 +2800,208 @@ chose the T4 and took 55.14 µs longer than scalar execution. Interpolation
 remains opt-in. These figures cover the existing placement workloads.
 They do not estimate the cost of the optional NuMax FFT.
 
+## Smaller execution adapters and native numerical composition
+
+Passes 97–104 start at `4e04dfb`. Keep calls source compatible and preserve
+origins, typed results, guarded evaluation, explicit completion and the
+Python-free host and device packages. No operation selects an implementation
+by matching a particular numeric type. NuMax stays in its own environment.
+
+| Pass | Work and acceptance condition |
+|---|---|
+| 97 | Check MAX's native sum monoid with the existing admission and scratch rules. Delete the local adapter if the primitive suffices. |
+| 98 | Consolidate executor request resolution. Keep the native overloads clients need and one implementation of each action. |
+| 99 | Let both uploads and scan seeds accept borrowed spans. Validate lengths before staging. |
+| 100 | Let queued jobs accept native device buffers and rank-one tiles alongside explicit bindings. Preserve owner lifetimes and strides. |
+| 101 | Write guarded results and device readbacks into initialized lists and spans. Return the live count for a guarded write. Preserve unused capacity. |
+| 102 | Check whether a generic numerical operation can consume full SIMD packs directly. Retain scalar semantics for arbitrary callbacks and partial projections. |
+| 103 | Drive a native NuMax softmax between FP jobs over caller storage. Make any completion boundary explicit. |
+| 104 | Qualify source and package use on Linux, Apple silicon and NVIDIA. Review production code size, calls, compile cost, placement and traffic against Pass 96. |
+
+### 97. Use MAX's sum directly
+
+[NuMax's row reductions](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/rowwise.mojo)
+import [ReduceSum](https://max.modular.com/api/mojo/builtin_kernels/monoids/ReduceSum/)
+through `builtin_kernels.monoids`. The device lock already ships this module.
+It replaces FP's local `ReduceOp` implementation at width one for every
+admitted word. The original subset-sum proof, tail check, scratch schedule
+and ordered alternative stay in force, including the Metal restriction
+on rowwise closures. The device test checks every intermediate row and
+untouched suffix for signed and unsigned 8-, 16-, 32- and 64-bit words.
+
+NuMax's whole-tensor reduction can allocate its own partials. Its
+`extract` reads back a count and its GPU tensor `cumsum` synchronizes.
+Keep those operations out of FP's caller-managed queued primitives.
+
+### 98. Resolve requests at the argument boundary
+
+An explicit request and a job's natural result use the same factories
+in `_Arguments`. Dispatch borrows the producer through `ArrayJob`. Five
+free factory functions and the dependency from `_actions` to `_plan` are
+gone. The overloads retain their native arguments and results. The
+export inventory now names the replacement private result expressions.
+The import check admits `builtin_kernels.monoids` only in the private
+device reduction adapter.
+
+### 99. Borrow ranges for seeds and snapshots
+
+Scan seeds can be a list or a native span in both request forms. The
+binding keeps the carry type and storage origin until the call returns.
+Seed validation still precedes staging. An upload takes a snapshot of
+the supplied range using the same pinned storage as a whole list. The
+caller may mutate the original host data after the upload call returns.
+
+### 100. Submit native inputs
+
+`submit` and `submit_into` accept device buffers and rank-one MAX tiles
+alongside explicit tensor bindings. A borrowed buffer passes through
+`resident` using a shared MAX handle. A tile passes through `tensor`
+with its layout and origin. Native extensions expose the scalar dtype
+for result inference. The type used for inference never describes
+storage at launch. Each slot binds once before submission begins.
+
+The chain client mixes an immutable strided tile and a buffer in one zip,
+including an explicit request with an existing binding. It checks the
+transfer and wait counters before readback. The FFT client passes
+NuMax tiles directly. Both routes still require live owners on one stream.
+
+### 101. Write guarded results into existing storage
+
+`run_into` accepts a guarded job and returns the live length. Check
+capacity for the entire candidate domain before planning any transfer.
+The same selection action and scalar or SIMD writers fill a mutable
+span, whether borrowed or backed by an owned result. Only the latter
+allocates and shrinks a list. A borrowed destination retains its exact
+origin and a distinct calibration identity.
+
+`read_into` uses native pinned storage and the same completion path as
+`read`. A dense read checks capacity before enqueueing. A queued
+compaction first completes the count. A short destination raises
+without copying any matches, and the result can be read again. Empty
+results require no second transfer. These operations never read an
+uninitialized device suffix.
+
+### 102. Check direct SIMD calls with NuMax
+
+A client with native SIMD elements can already use
+`slot().map[ndtr[Pack]]().bind(indexed(Span(rows)))` and
+`run(job, Dense(), out)`. The optional host example compares each lane
+to the scalar result for Float32 widths four and eight and Float64
+width two. The ordinary executor client still tests 67 scalar positions
+under both forced host routes.
+
+In an optimized Linux LLVM probe of the bound Float32 map, reading
+one eight-lane element called the standard library's width-eight
+`erfc` once. Reading eight scalar positions through the scalar stage
+made eight width-one calls. The pack route establishes a difference
+in generated calls, without a throughput claim. Generic functions can
+accept a width, but `ndtr[Float32]` already names one specialization.
+Keep opaque callbacks and guarded projections unchanged. No new
+operation registry, speculative lane evaluation or public adapter.
+
+### 103. Compose with a native row-wise operation
+
+The optional NuMax device client uses `submit_into` to scale logits,
+then calls the tile overload of `numax.special.softmax` on two rows.
+The caller views the same storage as a flat rank-one FP input and a
+two-dimensional MAX tile. NuMax delegates the last-axis operation to
+MAX. The following FP map converts probabilities to percentages.
+The client issues one explicit read after both rows, including logits
+near ±1000. The FFT example retains its separate completion boundary.
+
+Keep NuMax in the optional client. This replaces the need for an FP
+softmax implementation. The existing general selection, scan, and ordered
+reduction contracts require more than row-wise floating-point normalization.
+
+### 104. Qualify native inputs, destinations and numerical clients
+
+Compared `a04337b` against Pass 96 (`4e04dfb`) with the same locked
+Mojo 1.3.0 (`421b1046`), MAX 26.8.0 and optional NuMax 0.5.0.
+The first suite exposed a test strategy still bound to list output.
+The dependency check also caught an import of host traversal code
+from the device dispatcher. The corrected strategy takes a span,
+and the shared capacity check lives with the terminal descriptions.
+All figures below use the corrected sources.
+
+#### API and implementation size
+
+The FFT client dropped one `resident` and two `tensor` wrappers.
+The same five `submit` and two `submit_into` overloads handle native
+and explicit bindings. Counts and compact workspaces still use
+`resident` when they feed another job. The user explicitly decides
+when to transfer a result, and the FP packages import neither Python
+nor NuMax.
+
+The private reduction adapter shrank by 38 lines. Across the 11
+production files, the change adds 388 lines and removes 214, including
+comments and documentation. Most of the net increase of 174 lines
+comes from binding heterogeneous native queue inputs and supporting
+borrowed storage. Removing the local sum and request factories
+simplified their ownership but did not shrink the library overall.
+
+#### Verification
+
+| Check | Passed |
+|---|---:|
+| Linux precompiled O3 suite | 1,160 |
+| Expected compile failures | 2,945 |
+| Linux isolated host runs, including 20 without MAX and 4 NuMax clients | 140 |
+| Targeted rejections from source and package at O0 and O3 | 124 |
+| Executable examples at four configurations | 592 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 28 |
+| M2 Max native host and Metal runs | 60 |
+| M2 Max reruns with Python paths denied | 60 |
+| SM75 builds for x86-64-v3, including 4 NuMax clients | 104 |
+
+On Linux, 8,610 eligible scalar and SIMD cases matched a sequential
+reference. They covered guarded division and a second predicate, stable
+compaction, ordered reduction and writes into offset spans. Every
+position before and after the live prefix retained its sentinel.
+Separate probes rejected a queued host list, a rank-two queue input
+and an output with the wrong projection type.
+
+On macOS 26.6.2 with Xcode 27.3, all eight optional NuMax builds ran,
+including the two-row softmax and FFT device clients. The Python
+control failed in both Linux and Mac isolation.
+
+The 104 NVIDIA executables cross-compiled and their local archive
+passed its checksum check. Colab returned HTTP 503 when allocating
+a High-RAM T4, including retries after 30, 60 and 120 seconds. It
+reported no active sessions. No T4 execution, Python isolation,
+placement or transfer measurements were possible for this revision.
+In particular, Metal exercises ordered reduction, so the new MAX
+row-wise sum still needs an NVIDIA execution check.
+
+#### Cost of existing clients
+
+The same Pass 96 clients built at O3 with two compiler jobs and
+an empty cache for each run. Times are means of two builds per
+revision in prior, current, current, prior order. The small samples
+describe this run only.
+
+| Client | Pass 96 | Pass 104 | Pass 96 bytes | Pass 104 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 7.09 s | 7.23 s | 859,984 | 875,872 |
+| Managed SM75 executor | 14.82 s | 14.91 s | 1,872,984 | 1,876,128 |
+
+Three interleaved comparisons of the managed scalar count over 65,537
+Int16 values gave medians of 14.09 → 14.07 µs on a pinned Linux core
+and 20.25 → 20.75 µs on the Mac. All 144 paired Mac observations of
+warm allocations, pinned buffers, transfers and waits matched Pass 96.
+
+#### Placement
+
+The [held-out sweep](#placement-on-held-out-lengths) measures excess
+time over the fastest eligible forced route, excluding training. Linux
+uses medians of three runs pinned to one core. Interpolation remains
+opt-in and picked a host route for every Mac case.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 28.02 → 13.74 µs |
+| M2 Max | 144 | 30 → 6 | 109.09 → 18.16 µs |
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

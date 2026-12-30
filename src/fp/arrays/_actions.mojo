@@ -15,10 +15,9 @@ from fp.iteration._placement import _Backend
 from fp.iteration._pack_policy import _prefer_packs
 from fp.iteration._packs import _pack_width, _can_pack
 from ._expression import ArrayBinding, Expression
-from ._plan import _Node, _Query, _Forked
-from ._terminals import _Recurrence, _Result, Count, Compact, Dense, Reduction, Prefix, Scan, _width
+from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, indexed
-from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, _require_slots, run as _host_run
+from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
 from ._math import _unary_symbol
 
 
@@ -58,7 +57,7 @@ trait _Targets:
     comptime Write[d: DType]: AnyType
     comptime Into[d: DType, o: MutOrigin]: AnyType
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: AnyType
-    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool]: AnyType
+    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool, o: MutOrigin]: AnyType
     comptime Reduce[P: ParallelMonoid]: AnyType
     comptime Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: AnyType
     comptime Scan[
@@ -162,21 +161,33 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
             return self._outputs(job._binding, backend)
 
 
-comptime _SelectionResult[compact: Bool, dtype: DType] = List[Scalar[dtype]] if compact else Int
+comptime _SelectionResult[compact: Bool, dtype: DType, into: Bool = False] = (
+    List[Scalar[dtype]] if compact and not into else Int
+)
 
 
 @fieldwise_init
-struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action):
-    comptime Adapter[G: _Targets] = G.Select[Self.P, Self.F, Self.compact]
+struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, dest: MutOrigin = MutUnsafeUntrackedOrigin](_Action):
+    comptime Adapter[G: _Targets] = G.Select[Self.P, Self.F, Self.compact, Self.into, Self.dest]
     comptime Symbols = _unary_symbol[Self.P]() + _unary_symbol[Self.F]()
     comptime Rule = _Guarded[Self.P, Self.F]
     comptime D = Self.Rule.Input
     comptime Y = Self.Rule.Output
-    comptime Out = _SelectionResult[Self.compact, Self.Y]
+    comptime Out = _SelectionResult[Self.compact, Self.Y, Self.into]
     var pred: Self.P
     var project: Self.F
+    # Only a borrowed destination has a span and carries a real origin.
+    comptime Destination = Span[Scalar[Self.Y], Self.dest] if Self.into else type_of(None)
+    var output: Self.Destination
+
+    def to_span[o: MutOrigin](deinit self, output: Span[Scalar[Self.Y], o]) -> _Select[Self.P, Self.F, True, True, o]:
+        comptime assert Self.compact and not Self.into
+        return _Select[Self.P, Self.F, True, True, o](self.pred^, self.project^, output)
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+        comptime if Self.into:
+            comptime assert Self.compact
+            _require_slots(len(view), len(self.output))
         comptime w = _selection_width[V, Self.Rule, Self.compact]()
         var n = len(view)
         var bytes = size_of[Int64]() + (n * size_of[Scalar[Self.Y]]() if Self.compact else 0)
@@ -191,7 +202,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
         return spec^
 
     def known(self, n: Int) raises -> Self.Out:
-        comptime if Self.compact:
+        comptime if Self.compact and not Self.into:
             debug_assert(n == 0)
             return rebind_var[Self.Out](List[Scalar[Self.Y]]())
         else:
@@ -200,18 +211,17 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,
     ) raises -> Self.Out:
-        var values = List[Scalar[Self.Y]](length=len(job) if Self.compact else 0, fill=0)
         var q = job^.select(self.pred.copy(), self.project.copy())
-        var n: Int
-        if backend == .simd:
-            n = _selection[.simd, Self.compact](q, values)
+        comptime if not Self.into:
+            var values = List[Scalar[Self.Y]](length=len(q._positions) if Self.compact else 0, fill=0)
+            var n = _selection[Self.compact](q, backend, Span(values))
+            comptime if Self.compact:
+                values.resize(n, 0)
+                return rebind_var[Self.Out](values^)
+            else:
+                return rebind_var[Self.Out](n)
         else:
-            n = _selection[.scalar, Self.compact](q, values)
-        comptime if Self.compact:
-            values.resize(n, 0)
-            return rebind_var[Self.Out](values^)
-        else:
-            return rebind_var[Self.Out](n)
+            return rebind_var[Self.Out](_selection[Self.compact](q, backend, self.output))
 
 
 @fieldwise_init
@@ -293,35 +303,3 @@ struct _Scan[
         comptime assert Scalar[Self.c] == Self.C and V.Element == Self.X
         _host_run(job, self.request, starts, rebind[List[Self.C]](finals), rebind[List[Self.Y]](output))
         return rebind_var[Self.Out]((finals^, output^))
-
-
-# Mojo resolves each native request to its precise action here. Public
-# overloads only expose the selected result type and the original borrows.
-def _action[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool](
-    job: _Forked[N, L, R, costly], request: Dense,
-) -> _Fork[L, R, costly]:
-    return _Fork[L, R, costly](job.left.copy(), job.right.copy())
-
-
-def _action[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable](
-    job: _Query[N, P, F], request: T,
-) -> _Select[P, F, T == Compact]:
-    comptime assert T == Count or T == Compact
-    return _Select[P, F, T == Compact](job.predicate.copy(), job.projection.copy())
-
-
-def _action[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool = False) -> _Reduce[P]:
-    return _Reduce(request.copy(), allow_empty)
-
-
-def _action[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
-    request: Prefix[P, reverse, exclusive],
-) -> _Prefix[P, reverse, exclusive]:
-    return _Prefix(request.copy())
-
-
-def _action[
-    C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-    step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
-](request: Scan[C, X, Y, step, reverse], seeds: List[C]) -> _Scan[C, X, Y, step, reverse, origin_of(seeds[0])]:
-    return _Scan(request.copy(), Span(seeds))

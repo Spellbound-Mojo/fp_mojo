@@ -66,7 +66,7 @@ struct Linear[V: _ContiguousView, R: _SelectionRule](_SelectionStrategy):
         return Self.Batch.scan(positions, output)
 
     @staticmethod
-    def compact(positions: Self.Positions, mut output: List[Scalar[Self.R.Output]]) -> Int:
+    def compact[o: MutOrigin](positions: Self.Positions, output: Span[Scalar[Self.R.Output], o]) -> Int:
         return Self.Batch.compact(positions, output)
 
 

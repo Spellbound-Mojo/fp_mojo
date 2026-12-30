@@ -123,6 +123,11 @@ def client[E: Execution](mut executor: E) raises:
     assert_equal(emitted[3], 4)
     var reverse = slot().scan[step, reverse=True](rows=2)
     var (backward, prior) = executor.run(reverse, seeds, xs)
+    var padded: List[Int32] = [-1, 1, 2, -1]
+    var section = Span(padded)[1:3]
+    assert_equal(executor.explain(plan, scan, section, xs).upload_bytes, 24)
+    assert_equal(executor.run(plan, scan, section, xs)[0], finals)
+    assert_equal(executor.run(reverse, section, Span(xs))[1], prior)
     assert_equal(backward, finals)
     assert_equal(prior, [Int16(2), 1, 5, 2])
     assert_equal(executor.explain(reverse, seeds, source(xs)).upload_bytes, 24)
@@ -216,7 +221,7 @@ def calibrate[E: Execution](mut ex: E) raises:
             error = String(e)
         var attached = String()
         try:
-            _ = ex.calibrate(slot().scan[step](rows=2), seeds, xs)
+            _ = ex.calibrate(slot().scan[step](rows=2), Span(seeds), xs)
         except e:
             attached = String(e)
         assert_equal(attached, error)

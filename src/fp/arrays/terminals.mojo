@@ -15,7 +15,7 @@ from fp.iteration._evaluation import _Evaluation
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._selection import _SelectionRule
 from fp.iteration._view_terminals import _indexed_combine
-from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width
+from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
 from fp.iteration._queries import _Query
@@ -49,11 +49,6 @@ def run[V: _IndexedView, R: _SelectionRule](
 ) raises -> Int:
     """Compact into a full-capacity list and return the number written."""
     return job.compact(output)
-
-
-def _require_slots(n: Int, capacity: Int) raises:
-    if capacity < n:
-        raise Error("array terminal output is too short")
 
 
 def run[V: _IndexedView](
@@ -212,14 +207,22 @@ def prepare[
         return rebind_var[Ready](job^)
 
 
-def _selection[V: _IndexedView, R: _SelectionRule, //, route: _Backend, compact: Bool](
-    job: Selection[V, R], mut output: List[Scalar[R.Output]],
+def _selection[V: _IndexedView, R: _SelectionRule, o: MutOrigin, //, route: _Backend, compact: Bool](
+    job: Selection[V, R], output: Span[Scalar[R.Output], o],
 ) raises -> Int:
     comptime Query = _Query[_CPU[V, R, route]]
     comptime if compact:
         return Query._compact(job._positions, output)
     else:
         return Query._count(job._positions)
+
+
+def _selection[V: _IndexedView, R: _SelectionRule, o: MutOrigin, //, compact: Bool](
+    job: Selection[V, R], backend: _Backend, output: Span[Scalar[R.Output], o],
+) raises -> Int:
+    if backend == .simd:
+        return _selection[.simd, compact](job, output)
+    return _selection[.scalar, compact](job, output)
 
 
 def _selection_width[V: _IndexedView, R: _SelectionRule, compact: Bool]() -> SIMDLength:

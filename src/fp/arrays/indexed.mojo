@@ -45,7 +45,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         Raises:
             Error: The list is too short. Validation precedes all writes.
         """
-        return _Query[_CPU[Self.V, Self.R]]._compact(self._positions, output)
+        return _Query[_CPU[Self.V, Self.R]]._compact(self._positions, Span(output))
 
 
 comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
