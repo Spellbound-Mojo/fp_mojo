@@ -1,4 +1,4 @@
-# error: @7 invalid call to '_check_parallel': '_check_parallel' parameter 'P' has '_ParallelMonoid' type
+# error: @7 invalid call to '_check_parallel': '_check_parallel' parameter 'P' has 'ParallelMonoid' type
 from fp.algebra import SIMDSumMonoid
 from fp.algebra._parallel import _check_parallel
 

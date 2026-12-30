@@ -4,7 +4,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal
 from fp.arrays import indexed, add, slot, Dense, run
 from fp_gpu import Executor
-from fp.arrays._execution import _Write
+from fp.arrays._actions import _Write
 from test_expression_host import HostOffset
 
 

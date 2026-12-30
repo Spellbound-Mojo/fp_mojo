@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, Scan
 from fp.arrays import Dense, convert, multiply, add, subtract, positive_quotient, square_root, absolute, square
 from fp_gpu import Backend, Executor, source
-from test_expression_host import divide_into, shared_job
+from test_expression_host import divide_into, shared_job, check_widths
 from test_public_algebra import Bounded
 
 
@@ -21,6 +21,15 @@ def main() raises:
     var empty = List[Int16]()
     assert_equal(ex.run(job, Count(), source(empty)), 0)
     assert_equal(len(ex.run(job, Compact(), source(empty))), 0)
+    # Inspection uses native sizes without reserving any resource.
+    from fp_gpu import CompactWorkspace
+    from std.sys.info import size_of
+    var spec = CompactWorkspace[.int16, .int32].requirements(len(xs))
+    var info = ex.explain(job, Compact(), source(xs))
+    assert_equal(info.scratch_bytes, spec.scratch * size_of[Int64]())
+    assert_equal(info.download_bytes, spec.answer * size_of[Int64]() + spec.output * size_of[Int32]())
+    assert_equal(len(ex._store.slots), 0)
+    assert_equal(ex._store.traffic.waits, 0)
     for backend in [Backend.scalar, Backend.device]:
         ex.force = backend
         assert_equal(ex.explain(job, Count(), source(xs)).download_bytes, 8)
@@ -76,6 +85,7 @@ def main() raises:
     assert_equal(ex.run(shape, Count(), source(xs)), 2)
 
     ex.force = Backend.device
+    check_widths(ex, Backend.device)
     var arithmetic = slot[0]().map(convert[.int16, .int32]()).map(multiply(Int32(2))).map(
         subtract(Int32(4))
     ).zip_with(slot[1](), add[.int32]()).map(positive_quotient(Int32(60)))

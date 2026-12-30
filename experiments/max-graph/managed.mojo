@@ -1,6 +1,7 @@
 """Measure completed host results and repeated reuse of current device inputs."""
 
 from max.gpu.host import DeviceContext
+from std.sys.info import size_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.arrays import Above, Compact, Count, Dense, slot, positive_quotient
@@ -26,7 +27,7 @@ def check[dtype: DType](ctx: DeviceContext[]) raises:
             var data = source(xs, mirror) if mode == 3 else source(xs)
             var plan = ex.explain(dense, Dense(), data)
             assert_true(plan.decision.backend == ex.force.value())
-            assert_equal(plan.upload_bytes, 0 if mode == 3 else n * (2 if dtype == DType.int16 else 4))
+            assert_equal(plan.upload_bytes, 0 if mode == 3 else n * size_of[T]())
             var before = ex._store.traffic.copy()
             var output = ex.run(dense, Dense(), data)
             var count = ex.run(selected, Count(), data)
@@ -69,7 +70,7 @@ def check[dtype: DType](ctx: DeviceContext[]) raises:
             assert_equal(after.allocations, warm.allocations)
             assert_equal(after.pinned, warm.pinned)
             assert_equal(after.uploaded - warm.uploaded, groups * 3 * plan.upload_bytes if mode == 2 else 0)
-            var downloads = plan.download_bytes + 2 * 8 + hits * (2 if dtype == DType.int16 else 4)
+            var downloads = plan.download_bytes + 2 * size_of[Int64]() + hits * size_of[T]()
             assert_equal(after.downloaded - warm.downloaded, groups * downloads if mode >= 2 else 0)
             assert_equal(after.waits - warm.waits, groups * 4 if mode >= 2 else 0)
 

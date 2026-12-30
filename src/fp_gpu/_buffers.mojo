@@ -21,7 +21,6 @@ struct _Traffic(Copyable):
     var waits: Int
 
 
-@fieldwise_init
 struct _Buffers(Movable, _Stager):
     comptime Buffer[dtype: DType] = DeviceBuffer[dtype]
     var ctx: DeviceContext[]
@@ -32,6 +31,22 @@ struct _Buffers(Movable, _Stager):
     var queued: List[DeviceBuffer[.uint8]]
 
     var traffic: _Traffic
+
+    def __init__(out self, ctx: DeviceContext[]):
+        self.ctx = ctx.copy()
+        self.slots = List[_Pair]()
+        self.pending = False
+        self.chaining = False
+        self.uploads = List[_Pair]()
+        self.queued = List[DeviceBuffer[.uint8]]()
+        self.traffic = _Traffic(0, 0, 0, 0, 0)
+
+    def snapshot[dtype: DType](mut self, xs: List[Scalar[dtype]]) raises -> DeviceBuffer[dtype]:
+        var input = self.upload(len(self.slots), Span(xs))
+        # This pair escapes the staging pool. A later run must never
+        # overwrite a buffer kept by the caller after synchronization.
+        self.uploads.append(self.slots.pop())
+        return input^
 
     def keep[dtype: DType](mut self, buf: DeviceBuffer[dtype]) raises:
         # MAX sub-buffers share ownership. Retain each result even if the
@@ -51,18 +66,21 @@ struct _Buffers(Movable, _Stager):
             self.queued.clear()
             self.uploads.clear()
 
-    def _reserve(mut self, i: Int):
+    def _reserve[d: DType](mut self, i: Int, n: Int) -> Int:
         # Grow pinned and device capacity independently. Replacing one
         # side must not discard the other when the terminal changes.
         self.pending = True
         if i == len(self.slots):
             self.slots.append(_Pair(None, None))
+        return max(1, n * size_of[Scalar[d]]())
+
+    # Native pinned and device handles have distinct allocation methods
+    # and lifetimes. Only the byte capacity and slot policy are shared.
 
     def _host[d: DType](mut self, i: Int, n: Int) raises -> HostBuffer[d]:
         # A scratch slot never needs pinned memory. A compact result
         # allocates only enough host space for the live prefix.
-        var size = max(1, n * size_of[Scalar[d]]())
-        self._reserve(i)
+        var size = self._reserve[d](i, n)
         ref slot = self.slots[i]
         if not slot.host or len(slot.host.value()) < size:
             slot.host = self.ctx.enqueue_create_host_buffer[.uint8](size)
@@ -70,9 +88,8 @@ struct _Buffers(Movable, _Stager):
         return slot.host.value().create_sub_buffer[d](0, n)
 
     def device[dtype: DType](mut self, i: Int, n: Int) raises -> DeviceBuffer[dtype]:
-        self._reserve(i)
+        var size = self._reserve[dtype](i, n)
         ref slot = self.slots[i]
-        var size = max(1, n * size_of[Scalar[dtype]]())
         if not slot.device or len(slot.device.value()) < size:
             slot.device = self.ctx.enqueue_create_buffer[.uint8](size)
             self.traffic.allocations += 1

@@ -32,9 +32,26 @@ def client[E: Execution](mut executor: E) raises:
     assert_equal(sums[1], 5)
     assert_equal(values[2], 2)
     var seeds: List[Int32] = [1, 2]
-    var (finals, emitted) = executor.run(plan, Scan[Int32, Int32, Int16, step](2), seeds, source(xs))
+    var scan = Scan[Int32, Int32, Int16, step](2)
+    assert_equal(executor.explain(plan, Reduction[SmallSum](), source(xs)).download_bytes, 4)
+    assert_equal(executor.explain(plan, Prefix[SmallSum](2), source(xs)).download_bytes, 24)
+    var report = executor.explain(plan, scan, seeds, source(xs))
+    assert_equal(report.upload_bytes, 24)
+    assert_equal(report.download_bytes, 16)
+    var (finals, emitted) = executor.run(plan, scan, seeds, source(xs))
     assert_equal(finals[1], 7)
     assert_equal(emitted[3], 4)
+    _ = seeds.pop()
+    for inspect in [True, False]:
+        var rejected = False
+        try:
+            if inspect:
+                _ = executor.explain(plan, scan, seeds, source(xs))
+            else:
+                _ = executor.run(plan, scan, seeds, source(xs))
+        except e:
+            rejected = String(e) == "scan requires one seed per sequence"
+        assert_true(rejected)
     xs[0] = 42
     assert_equal(dense[0], 0)
     var sliced = slot[0]().slice(1, 4, 2)

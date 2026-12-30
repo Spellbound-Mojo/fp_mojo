@@ -55,7 +55,8 @@ struct Measured[V: _IndexedView](_IndexedView, _HasIntFacts):
         return self.source._read(i)
 
 
-def verify_view[V: _IndexedView](var view: V, items: List[Int]) raises where _FactInteger[V.Element]:
+def verify_view[V: _IndexedView](var view: V, items: List[Int]) raises:
+    comptime assert _FactInteger[V.Element]
     var plain = _SpanView(Span(items))
     var reads = ArcPointer(0)
     var observed = Measured(view^, reads.copy(), True, True, True)
@@ -577,6 +578,14 @@ def dense_domain() raises:
 
 
 def main() raises:
+    # The proof domain is narrower than the set of executable scalar types.
+    comptime assert _FactInteger[Int]
+    comptime assert _FactInteger[Int8] and _FactInteger[UInt8]
+    comptime assert _FactInteger[Int16] and _FactInteger[UInt16]
+    comptime assert _FactInteger[Int32] and _FactInteger[UInt32]
+    comptime assert not _FactInteger[Int64] and not _FactInteger[UInt64]
+    comptime assert not _FactInteger[Float32] and not _FactInteger[Bool]
+    comptime assert not _FactInteger[SIMD[.int16, 4]] and not _FactInteger[String]
     dense_domain()
     equivalent_counts()
     comparisons()

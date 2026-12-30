@@ -17,13 +17,9 @@ from ._sources import (
     _PackView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
 )
 from ._properties import (
-    _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _TransfersIntFacts,
+    _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _TransfersIntFacts, _forget,
 )
 from ._view_facts import _facts, _int_at
-
-
-def _forget[V: _IndexedView, S: Movable & Deinitable](source: V, operands: S) -> _IntFacts:
-    return _IntFacts.unknown()
 
 
 trait _PairedPacks(_IndexedView):

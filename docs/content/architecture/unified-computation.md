@@ -7,6 +7,8 @@ operations. MAX owns physical GPU execution, including kernel fusion.
 
 **All backends must support [Python-free execution](principles.md#python-free-execution).**
 [Passes 33–40](#native-execution-plan) build on the native executors.
+[Passes 41–48](#architectural-consolidation) consolidate shared execution
+and [repeat qualification](#48-qualify-consolidation) on Linux, Metal and CUDA.
 The MAX Graph results below describe separate experiments.
 
 The first eight passes start at `94c9b73`. The follow-up starts at
@@ -1580,6 +1582,174 @@ Python isolation and timings on Apple silicon remain unverified for
 this revision. The AIR builds only establish cross-compilation.
 The targeted test matrix excludes the full repository suite and the
 Python Graph experiments.
+
+## Architectural consolidation
+
+This cycle keeps the same user expressions, outputs, errors and placement
+decisions. The host package remains independent of MAX. Execution stays
+Python-free. Adding a scalar representation must leave the logical plan,
+traversal algorithms and placement policy unchanged. Native specialization
+needs a documented capability and a generic route wherever one exists.
+
+### 41. Derive representation from types
+
+Lossless host proofs and exact selection arithmetic share a fixed-width
+domain of integral representations of at most four bytes. Integer facts
+also admit native `Int`. The private profile checks at
+specialization because Mojo 1.3 cannot evaluate `size_of` in a `where`
+clause. A lossy profile still fails at compile time. Count traffic uses
+the stored Int64 word and compact output uses its projected element type.
+
+### 42. Put proofs with operations
+
+`positive_quotient` binds the bounds proof and the guarded operation together.
+Its declared return type uses the private `_Quotient[d]` alias. Calls and
+the captured scalar stay the same. The proof is a compile-time function
+parameter. Arbitrary captured functions use the same conservative default
+as unrecognized pointwise maps. They cannot inherit the named operation's
+proof or calibration.
+
+### 43. Share request interpretation
+
+`arrays._actions` owns terminal construction, including the copies of fork
+and selection stages and the borrow of scan seeds. Both `explain` and `run`
+use it. The overloads retain the result type and individual source origins.
+Dense output depends on all the bound input types. A dense count still
+validates the full domain and can return its length without reading values.
+
+### 44. Share resource requirements
+
+Each managed call validates the full domain before projecting demand.
+The transfer estimate, staging and rebasing use the same interval per
+slot. A current mirror uses the original coordinate system. Its upload
+cost is zero.
+
+The optional adapter supplies its own layout type. A selection carries
+the native workspace sizes, a reduction carries its scratch word count,
+and row operations retain a checked batch. Submission uses these values
+from the current call. Inspection reserves no buffers. Separate calls
+recheck their own inputs, so changing lengths or omitting an outdated
+mirror takes effect immediately. Native enqueue functions still validate
+the buffers they receive.
+
+### 45. Centralize placement
+
+`iteration._placement` derives device eligibility and its first exclusion
+from the same checks. The report and the decision share one set of costs.
+A cheaper SIMD rate counts only when the job can use packs. A valid
+override takes precedence. Without a decisive cost difference, the
+placement policy preserves its residence preference. A mirrored input
+has a current host copy and a host result still requires completion.
+
+### 46. Consolidate MAX adapters
+
+Caller-owned dense inspection and execution share one preparation routine.
+The caller-owned, managed, forked and queued routes all use the same native
+tensor write. MAX owns submission and physical computation. The pool owns
+its pinned and device capacities and detaches uploaded snapshots from
+reusable slots. Native host and device allocation calls remain distinct.
+Caller-owned whole-buffer copies retain their explicit transfer and wait
+permissions.
+
+### 47. Guard architectural boundaries
+
+The module tests check dependency direction, ownership of terminal actions
+and common forms of dispatch on concrete numeric types. The source check
+is a guard against direct comparisons. It cannot detect every indirect
+specialization. A shared client runs a sliced map and stable compaction
+on signed and unsigned 8-, 16- and 32-bit values, checking the tail,
+order and traffic against independent expectations. Other clients cover
+mixed input and output widths, opaque captures and floating-point maps.
+
+### 48. Qualify consolidation
+
+The checks used the implementation at `8a04919`, Mojo 1.3.0
+(`421b1046`) and MAX 26.8.0. The targeted matrices combine source and
+precompiled imports at O0 and O3 with warnings as errors.
+
+| Check | Result |
+|---|---|
+| Linux native-only host filesystems | 108 passed across the ordinary and device environments |
+| Targeted rejection diagnostics | 92 passed |
+| Linux builds for SM75 with x86-64-v3 | 100 passed |
+| Tesla T4 execution | 100 passed |
+| Tesla T4 reruns without Python in a separate filesystem | 16 passed |
+| Apple M2 AIR cross-compilation | 20 passed |
+| M2 Max host and Metal execution | 44 passed, including 16 accelerator runs |
+| M2 Max reruns with reads of Python paths denied | 44 passed |
+| Linux precompiled O3 suite | 1,154 passed |
+| Linux precompiled rejection suite | 2,938 passed |
+| Executable documentation examples | 572 passed |
+| Tooling tests | 117 passed |
+
+The Linux isolation matrix comprises 16 checks without MAX, 68 ordinary
+clients built in the device environment and 24 native host controls.
+The M2 Max ran macOS 26.6.2 and Xcode 27.3. The Mac runs used a clean
+environment and inspected loaded libraries. A second run used
+`sandbox-exec` to deny reads of paths containing Python. The Python
+control succeeded in development and failed in isolation on both hosts.
+The missing symbols were `PyRun_SimpleString` on Linux and `Py_NewRef`
+on macOS. The Mac check restricts paths on the host filesystem. Linux
+uses a separate filesystem. Both native O3 benchmarks completed on the
+Mac. SSH timed out during retrieval of their timing logs, so the timing
+comparison below covers the T4 machine only.
+
+The High-RAM T4 ran driver 580.82.07. The worker checked the hashes of
+the executables and pinned environment files before running them. The
+`auto`, `executor`, `managed` and `chain` clients also passed with fresh
+caches in the PRoot filesystem described in pass 40. The Python control
+failed there at `PyRun_SimpleString`. Colab confirmed session termination.
+
+One rejection marker expected the private spelling `_ParallelMonoid`.
+The compiler reported `ParallelMonoid` at the same failing call with
+both revisions. The corrected marker passed against source and the
+precompiled package. The separate Python Graph experiment was excluded.
+
+#### Build comparison
+
+On the Linux workstation, the same pass 40 clients imported source from
+`5f46bf4` and `8a04919` in the device environment. Each O3 build used
+two compiler jobs and a fresh Modular cache. The order was prior, current,
+current, prior. Times are means of two builds per revision.
+
+| Client | Pass 40 | Pass 48 | Pass 40 bytes | Pass 48 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 3.17 s | 3.24 s | 155,600 | 157,328 |
+| Managed SM75 executor | 9.04 s | 9.18 s | 806,888 | 832,256 |
+
+#### Completed work on the T4 machine
+
+The native `managed.mojo` benchmark used the same revision order after
+the checks finished. Each entry gives pass 40 and pass 48 microseconds
+per completed call for 65,537 Int32 values. Each median uses six batches
+of eight calls. The mirror snapshot precedes timing.
+
+| Route | Dense | Count | Compact |
+|---|---:|---:|---:|
+| Scalar | 255.06 → 256.67 | 44.15 → 44.63 | 436.61 → 420.76 |
+| SIMD | 261.49 → 258.85 | 13.07 → 10.01 | 364.07 → 371.43 |
+| T4 with upload | 101.44 → 107.16 | 67.88 → 72.04 | 110.43 → 115.70 |
+| T4 with current mirror | 57.23 → 57.20 | 32.82 → 33.05 | 71.31 → 68.57 |
+
+For these inputs a group of the three terminals uploaded 786,444 bytes
+or zero with a current mirror, downloaded 384,496 bytes and waited four
+times on both revisions. Warm-up grew four device and three pinned
+buffers with upload, then two device and one pinned buffer with the
+mirror. Timed calls reused capacity throughout.
+
+Across two widths, three lengths, four routes and three terminals, the
+median of the 72 current-to-prior time ratios was 0.99. The range was
+0.73 to 1.67. **Scalar count regressed** on this host for 65,537 Int16
+inputs (42.04 to 70.21 µs) and 8,193 inputs (5.46 to 8.48 µs).
+Both O3 binaries use a comparison and accumulation per element in the
+scalar loop. The cause of the timing difference remains open.
+
+In the separate placement benchmark, 22 of 24 held-out compactions
+lacked a matching calibration and 13 chose a slower route than the
+fastest forced measurement, the same totals as pass 40. For 65,537
+contiguous positions with 57,344 hits and a current mirror, the chosen
+SIMD route took 658.6 µs when forced and the T4 took 81.3 µs. The
+shared policy still depends on the coverage of the supplied measurements.
 
 ## Verification and review
 

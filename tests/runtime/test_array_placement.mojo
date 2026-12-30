@@ -1,7 +1,8 @@
 """Exercise placement independently of MAX imports and hardware availability."""
 
 from std.testing import assert_true
-from fp.iteration._placement import _Placement, _Cost
+from fp.arrays import Exclusion
+from fp.iteration._placement import _Placement, _Cost, _Estimates, _Backend
 
 
 def main() raises:
@@ -20,6 +21,18 @@ def main() raises:
         assert_true(not queued.scalar and not queued.simd)
         assert_true((queued.choose() == .unavailable) == (not packed))
         assert_true((queued.choose() == .device) == packed)
+    for packed in [True, False]:
+        var candidates = _Placement(
+            device_input=False, device_output=False, queued=False, host=True, packs=packed,
+            accelerator=True, allow_transfer=True, allow_wait=True,
+        )
+        var prices = _Estimates(False)
+        prices.price(10, 3, 1, _Cost(0, 0, 20, 0, 0))
+        # The faster SIMD quote must not discount a scalar-only CPU.
+        assert_true(candidates.decide(prices).backend == (_Backend.simd if packed else _Backend.device))
+        prices.price(10, 1, 1, _Cost(0, 0, 10, 0, 0))
+        assert_true(candidates.decide(prices).backend == .scalar)
+        assert_true(candidates.decide(prices, force=Optional(_Backend.device)).reason == .override)
     var host = _Cost(0, 0, 19, 0, 0)
     var device = _Cost(10, 2, 2, 2, 10)
     for resident in [False, True]:
@@ -47,3 +60,13 @@ def main() raises:
         host=False, packs=False, accelerator=True,
     )
     assert_true(no_wait.choose() == .unavailable)
+    assert_true(no_wait.device_exclusion == .wait)
+    assert_true(no_copy.device_exclusion == .transfer)
+    for i in range(5):
+        var denied = _Placement(
+            device_input=False, device_output=False, queued=False, host=True, packs=True,
+            empty=i == 0, accelerator=i > 1, encodable=i > 2, storage=i > 3, indexable=False,
+        )
+        var reasons = [Exclusion.empty, Exclusion.context, Exclusion.layout, Exclusion.storage, Exclusion.index_range]
+        assert_true(denied.device_exclusion == reasons[i])
+        assert_true(denied.decide(_Estimates(True), force=Optional(_Backend.device)).backend == .unavailable)

@@ -2,7 +2,7 @@
 
 from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
-from ._properties import _IntFacts, _IntTest, _SelectionInteger, _ScalarDType
+from ._properties import _IntFacts, _IntTest, _NarrowInteger, _ScalarDType
 # Keep existing private rule clients working while independent operations
 # and fixed-width callers depend only on the lane contract.
 from ._lanes import (
@@ -65,7 +65,7 @@ struct _MaskedProjection[R: _SelectionRule](_LaneOp):
 
 @inline(.always)
 def _check_selection_type[dtype: DType]():
-    comptime assert _SelectionInteger[dtype], "selection requires 8-, 16- or 32-bit integers"
+    comptime assert _NarrowInteger[dtype], "selection requires 8-, 16- or 32-bit integers"
 
 
 @inline(.always)

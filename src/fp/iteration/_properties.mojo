@@ -15,17 +15,16 @@ comptime _NativeScalar[T: AnyType] = (
 )
 
 
-# Mojo 1.3 cannot evaluate size_of in a where clause. Keep the native
-# integer profile's documented domain at this signature boundary only.
-# Execution and SIMD eligibility do not depend on having an integer proof.
-comptime _FactInteger[T: AnyType] = (
-    T == Int or T == Int8 or T == UInt8 or T == Int16 or T == UInt16
-    or T == Int32 or T == UInt32
+# Exact selection sums reserve at least 31 bits for the length.
+comptime _NarrowInteger[dtype: DType] = (
+    dtype.is_integral() and size_of[Scalar[dtype]]() <= 4
 )
 
-# The exact arithmetic contract reserves at least 31 bits for the length.
-comptime _SelectionInteger[dtype: DType] = (
-    dtype.is_integral() and size_of[Scalar[dtype]]() <= 4
+# Profiles admit the same fixed-width domain plus native Int. Only exact
+# scalar identities qualify. Mojo 1.3 can evaluate size_of at specialization
+# time, so the private readers enforce this with comptime assertions.
+comptime _FactInteger[T: AnyType] = (
+    T == Int or (_NarrowInteger[_ScalarDType[T]] if _NativeScalar[T] else False)
 )
 
 
@@ -94,6 +93,10 @@ struct _IntFacts(Copyable):
                 lower += first if self.order == .ascending else trailing
                 upper -= trailing if self.order == .ascending else first
         return Self(order, self.unique and positions.unique, lower, upper)
+
+
+def _forget[V: Movable & Deinitable, S: Movable & Deinitable](source: V, operands: S) -> _IntFacts:
+    return _IntFacts.unknown()
 
 
 trait _TransfersIntFacts:

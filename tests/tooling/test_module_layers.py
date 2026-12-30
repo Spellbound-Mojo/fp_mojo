@@ -1,4 +1,5 @@
 """The import DAG and leaf boundaries are part of the architecture contract."""
+import re
 import sys
 import unittest
 from graphlib import TopologicalSorter
@@ -34,6 +35,34 @@ class ModuleLayerTests(unittest.TestCase):
                     self.assertFalse({'python', 'experiments'} & set(parts), (path, name))
                 # "from std import python" names only the parent module.
                 self.assertNotRegex(path.read_text(), r'(?s)\bfrom\s+std\s+import\s*\(?\s*python\b', path)
+
+    def test_generic_computation_has_no_named_numeric_dispatch(self):
+        # Match type comparisons, not typed storage, casts or example inputs.
+        # An ABI assertion on a device prefix's count is not a dispatch.
+        dtype = r'(?:\bDType)?\.(?:u?int|b?float)\d+\b'
+        numeric = rf'(?:\b(?:U?Int|B?Float)\d+\b|{dtype}|Scalar\[\s*{dtype}\s*\])'
+        branch = re.compile(
+            rf'(?:==|!=)\s*{numeric}|{numeric}\s*(?:==|!=)|\bin\s*[\[(]\s*{numeric}'
+        )
+        folders = ('fp/arrays', 'fp/iteration', 'fp_gpu', '_fp_gpu')
+        files = [p for folder in folders for p in (ROOT / 'src' / folder).rglob('*.mojo')]
+        files.append(ROOT / 'experiments/max-graph/managed.mojo')
+        for path in files:
+            lines = (line.partition('#')[0].strip() for line in path.read_text().splitlines())
+            code = '\n'.join(line for line in lines if not line.startswith('comptime assert '))
+            match = branch.search(code)
+            if match:
+                self.fail(f'{path.relative_to(ROOT)} dispatches on {match.group()!r}')
+
+    def test_terminal_and_stage_ownership(self):
+        graph = dependencies(ROOT)
+        self.assertIn('arrays._actions', graph['arrays._execution'])
+        self.assertNotIn('arrays._execution', reachable(graph, 'arrays._actions'))
+        self.assertNotIn('arrays._actions', reachable(graph, 'arrays._plan'))
+        self.assertNotIn('arrays._math', reachable(graph, 'arrays._stages'))
+        self.assertNotIn('iteration._selection', graph['arrays._stages'])
+        self.assertFalse({m for m in reachable(graph, 'iteration._placement')
+                          if m.startswith('arrays.')})
 
     def test_gpu_adapters_use_public_max_interfaces(self):
         for package in ('fp_gpu', '_fp_gpu'):
@@ -329,10 +358,10 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu._expression'])
         self.assertNotIn('fp.arrays.indexed', reachable(graph, 'fp_gpu._expression'))
-        # Only the synchronous dispatcher can call the two host array
+        # Only the synchronous dispatcher can call the host array
         # entry points. Check every other edge, including indirect imports
         # from the dispatcher, against the physical executor boundary.
-        host = {'fp.arrays.indexed', 'fp.arrays._execution'}
+        host = {'fp.arrays.indexed', 'fp.arrays._execution', 'fp.arrays._actions'}
         dispatcher = 'fp_gpu.placement'
         self.assertIn(dispatcher, graph['fp_gpu'])
         self.assertTrue(host <= graph[dispatcher])

@@ -56,6 +56,14 @@ def check_proof() raises:
     assert_equal(written[3], Int32.min // 2)
     var unknown = slot[0]().map(stage[opaque](Int32(60))).select(Above(Int32(60)), add(Int32(0)))
     assert_true(not ex.explain(unknown, Count(), source(xs)).known_count)
+    # Both stages capture one scalar. Only the named operation has a proof
+    # and a stable calibration identity.
+    from fp.arrays import DenseCosts
+    var named = slot[0]().map(positive_quotient(Int32(60)))
+    ex.tuning.record(ex.explain(named, Dense(), xs), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    assert_true(ex.explain(named, Dense(), xs).calibrated)
+    var opaque_job = slot[0]().map(stage[opaque](Int32(60)))
+    assert_true(not ex.explain(opaque_job, Dense(), xs).calibrated)
     var bad = slot[0]().slice(0, len(xs)+1).map(positive_quotient(Int32(60))).select(
         Above(Int32(60)), add(Int32(0))
     )

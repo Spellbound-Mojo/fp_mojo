@@ -5,7 +5,7 @@ from ._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int
 
 
 def _inspect_ints[dtype: DType](items: Span[Scalar[dtype], _]) -> _IntFacts:
-    comptime assert _FactInteger[Scalar[dtype]]
+    comptime assert _FactInteger[Scalar[dtype]], "integer profile requires lossless native Int bounds"
     if not items:
         return _IntFacts.unknown()
     var previous = _as_int(items[0])
@@ -28,7 +28,7 @@ def _inspect_ints[dtype: DType](items: Span[Scalar[dtype], _]) -> _IntFacts:
     return _IntFacts(.unknown, False, lower, upper)
 
 
-struct _IntegerProfile[dtype: DType](_ContiguousView, _HasIntFacts) where _FactInteger[Scalar[dtype]]:
+struct _IntegerProfile[dtype: DType](_ContiguousView, _HasIntFacts):
     """Own the inspected values for repeated queries without a mutable alias."""
     comptime Element = Scalar[Self.dtype]
     var _items: List[Self.Element]

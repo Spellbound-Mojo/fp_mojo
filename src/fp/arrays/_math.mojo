@@ -2,8 +2,10 @@
 
 from std.math import sqrt
 from fp.callables.protocols import Unary, Binary
-from fp.iteration._properties import _NativeScalar, _ScalarDType
-from ._stages import _Unary, _Binary, _WithScalar, stage, _quotient, _Quotient, _Guarded, _guarded_divide
+from fp.iteration._lanes import _LaneOp, Above
+from fp.iteration._selection import _MaskedProjection, _Rule
+from fp.iteration._properties import _NativeScalar, _ScalarDType, _IntFacts, _as_int
+from ._stages import _Unary, _Binary, _WithScalar, stage
 
 
 def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
@@ -164,7 +166,40 @@ def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _con
     return stage[_convert[d, result]]()
 
 
-def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]:
+@fieldwise_init
+struct _Divide[dtype: DType](_LaneOp):
+    comptime Input = Self.dtype
+    comptime Output = Self.dtype
+    var numerator: Scalar[Self.dtype]
+
+    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
+        return SIMD[Self.Output, w](self.numerator) // x
+
+
+comptime _Guarded[d: DType] = _MaskedProjection[_Rule[Above[d], _Divide[d]]]
+
+
+def _guarded_divide[d: DType](numerator: Scalar[d]) -> _Guarded[d]:
+    return _MaskedProjection(_Rule(Above(Scalar[d](0)), _Divide(numerator)))
+
+
+def _quotient[d: DType](var x: Scalar[d], var numerator: Scalar[d]) -> Scalar[d]:
+    return _guarded_divide(numerator)(x)
+
+
+def _quotient_bounds[d: DType](source: _IntFacts, numerator: Scalar[d]) -> _IntFacts:
+    # Positive divisors move the dividend toward zero or leave it unchanged.
+    # Include rejected positions without negating the signed minimum.
+    var n = _as_int(numerator)
+    return _IntFacts(.unknown, False, min(0, n), max(0, n))
+
+
+comptime _Quotient[d: DType] = _WithScalar[
+    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d],
+]
+
+
+def positive_quotient[d: DType](numerator: Scalar[d]) -> _Quotient[d]:
     """Divide by positive inputs only, emitting zero elsewhere.
 
     Parameters:
@@ -176,7 +211,7 @@ def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], 
     Returns:
         A total dense stage preserving every position.
     """
-    return stage[_quotient[d]](numerator)
+    return _Quotient[d](numerator)
 
 
 # Reflection prints thin function arguments as <unprintable>. Distinguish

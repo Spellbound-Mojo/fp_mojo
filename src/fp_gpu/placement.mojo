@@ -6,53 +6,68 @@ from max.gpu.host import DeviceBuffer, DeviceContext, HostBuffer
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding, Expression
-from fp.arrays._terminals import Count, Compact, Dense, _width
+from fp.arrays._terminals import Count, Compact, Dense
 from fp.arrays._execution import (
-    DenseCosts, Tuning, Report, Exclusion, _describe, _write_host, _Source, _Operand,
-    _Action, _Needs, _Targets, _Write, _Fork, _Select, _Reduce, _Prefix, _Scan, Execution, _Settings,
+    DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, _Source, _Operand, Execution, _Settings,
+)
+from fp.arrays._actions import (
+    _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _Reduce, _Prefix, _Scan,
 )
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp._internal.levels import _MaxPositions
 from _fp_gpu._rows import _batch_fits
 from _fp_gpu._value_codec import _ScalarWords
-from .arrays import _SelectionWorkspace
+from .arrays import _SelectionWorkspace, WorkspaceSize
 from _fp_gpu.selection import Operation
-from .algebra import reduction_scratch, prefix_scratch, enqueue_scan
+from .algebra import reduction_scratch, prefix_scratch, enqueue_prefix, enqueue_scan
 from .batching import Batch
 from fp.arrays.indexed import Indexed, indexed
-from fp.iteration._views import _Stride
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
-from ._buffers import _Buffers, _Pair, _Traffic
+from ._buffers import _Buffers
 from _fp_gpu._binding import _DeviceBinding
-from fp.arrays._plan import Plan, _Node, _Query, _Captures
+from fp.arrays._plan import Plan, _Node, _Query, _Captures, _Interval
 from fp.iteration._placement import _Backend, _Decision
-from ._expression import TensorExpr, TensorSelection, tensor, resident as _resident, _can_encode
+from ._expression import TensorExpr, TensorSelection, resident as _resident, _can_encode
 from .terminals import enqueue, _require_device
 
 
-def _describe_dense[N: _Node, B: ArrayBinding, dtype: DType, result: DType](
-    ctx: DeviceContext, job: Plan[N], host: Expression[B], source: HostBuffer[dtype],
+def _write_device[B: ArrayBinding, dtype: DType](
+    ctx: DeviceContext, job: Expression[B], mut output: DeviceBuffer[dtype],
+) raises:
+    # A bound plan hides the native tensor type behind its associated
+    # binding. Restore that signature only after proving exact identity.
+    comptime Source = downcast[B._Source, _DeviceBinding]
+    comptime assert B == TensorExpr[Source]
+    enqueue(ctx, rebind[Expression[TensorExpr[Source]]](job), Dense(),
+            TileTensor(output, row_major(len(job))))
+
+
+def _prepare_dense[N: _Node, dtype: DType, result: DType](
+    ctx: DeviceContext, job: Plan[N], source: HostBuffer[dtype],
     output: HostBuffer[result], staged: Int, destination: Int,
     allow_transfer: Bool, allow_wait: Bool, resident: Bool,
     costs: Optional[DenseCosts], force: Optional[_Backend],
-) raises -> Report:
+) raises -> Tuple[Report, type_of(job.bind(indexed(source.as_span())))]:
+    var host = job.bind(indexed(source.as_span()))
+    comptime B = type_of(host).B
     var length = len(source)
     if len(output) != len(host):
         raise Error("automatic execution needs exactly one slot per result")
     comptime V = downcast[B._Source, _IndexedView]
     comptime assert B == Indexed[V] and V.Element == Scalar[result]
     var spec = _Write[result]().needs(rebind[Indexed[V]](host._binding)._view)
-    return _describe(
+    var report = _describe(
         len(host), packs=spec.packs, prefer=spec.prefer,
-        accelerator=ctx.api() != "cpu", encodable=N.Accepts[_MAX],
+        accelerator=ctx.api() != "cpu", encodable=Executor._Admits[N, _Write[result]],
         storage=staged == length and destination == len(host),
         limit=max(length, job._node._index_limit()),
         upload=0 if resident else length * size_of[Scalar[dtype]](),
         download=spec.download, resident=resident, allow_transfer=allow_transfer,
         allow_wait=allow_wait, costs=costs, force=force,
     )
+    return (report^, host^)
 
 
 def explain[N: _Node, dtype: DType, result: DType](
@@ -63,11 +78,11 @@ def explain[N: _Node, dtype: DType, result: DType](
     costs: Optional[DenseCosts] = None, force: Optional[_Backend] = None,
 ) raises -> Report:
     """Inspect a dense request without allocating buffers or submitting work."""
-    var host = job.bind(indexed(source.as_span()))
-    return _describe_dense(
-        ctx, job, host, source, output, len(staged), len(destination),
+    var (report, _) = _prepare_dense(
+        ctx, job, source, output, len(staged), len(destination),
         allow_transfer, allow_wait, resident, costs, force,
     )
+    return report^
 
 
 def execute[N: _Node, dtype: DType, result: DType](
@@ -86,22 +101,17 @@ def execute[N: _Node, dtype: DType, result: DType](
     Keep all buffers alive and unchanged after a submission error until the
     stream is known to be quiescent. No failed submission is replayed.
     """
-    var host = job.bind(indexed(source.as_span()))
-    var report = _describe_dense(
-        ctx, job, host, source, output, len(staged), len(destination),
+    var (report, host) = _prepare_dense(
+        ctx, job, source, output, len(staged), len(destination),
         allow_transfer, allow_wait, resident, costs, force,
     )
     var decision = report._require()
-    comptime if N.Accepts[_MAX]:
+    comptime if Executor._Admits[N, _Write[result]]:
         if decision.backend == .device:
-            var src = TileTensor(staged, row_major(len(source))).as_imm()
-            var candidate = job.bind(tensor(src))
-            comptime B = downcast[type_of(candidate).B._Source, _DeviceBinding]
-            comptime assert type_of(candidate).B == TensorExpr[B]
-            ref bound = rebind[Expression[TensorExpr[B]]](candidate)
+            var candidate = job.bind(_resident(staged))
             if not resident:
                 ctx.enqueue_copy(staged, source)
-            enqueue(ctx, bound, request, TileTensor(destination, row_major(report.length)))
+            _write_device(ctx, candidate, destination)
             ctx.enqueue_copy(output, destination)
             ctx.synchronize()
             return decision^
@@ -125,15 +135,17 @@ def source[dtype: DType](
 
 trait _Terminal:
     comptime Encodable: Bool = True
+    comptime Layout: Copyable & Deinitable = NoneType
     comptime Action: _Action
 
     @staticmethod
-    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
-        pass
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
+        return None
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out: ...
 
 
@@ -143,9 +155,10 @@ struct _GPUWrite[dtype: DType](_Terminal):
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         var output = store.device[Self.dtype](i, len(job))
-        enqueue(store.ctx, job, Dense(), TileTensor(output, row_major(len(job))))
+        _write_device(store.ctx, job, output)
         return store.read(i, output)
 
 
@@ -159,15 +172,14 @@ struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Term
     ) raises -> Self.Action.Out:
         var a = store.device[Self.Action.A](i, len(binding))
         var b = store.device[Self.Action.B](i+1, len(binding))
-        enqueue(store.ctx, Expression(binding.copy()).map(action.left.copy()), Dense(),
-                TileTensor(a, row_major(len(binding))))
-        enqueue(store.ctx, Expression(binding.copy()).map(action.right.copy()), Dense(),
-                TileTensor(b, row_major(len(binding))))
+        _write_device(store.ctx, Expression(binding.copy()).map(action.left.copy()), a)
+        _write_device(store.ctx, Expression(binding.copy()).map(action.right.copy()), b)
         return store.read_pair(i, a, b)
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         comptime if Self.Action.Policy.Store:
             var temp = store.device[Self.Action.D](i, len(job))
@@ -180,6 +192,7 @@ struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Term
 
 
 struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Terminal):
+    comptime Layout = WorkspaceSize
     comptime Encodable = _can_encode[Self.P]() and _can_encode[Self.F]()
     comptime Action = _Select[Self.P, Self.F, Self.compact]
     comptime D = Self.Action.D
@@ -189,17 +202,21 @@ struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Term
     ]
 
     @staticmethod
-    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
         spec.fits = n <= _MaxPositions
         if spec.fits and n:
-            spec.scratch = 8 * Self.Work.requirements(n).scratch
+            var slots = Self.Work.requirements(n)
+            spec.scratch = size_of[Int64]() * slots.scratch
+            return Optional(slots^)
+        return None
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         var n = len(job)
-        var spec = Self.Work.requirements(n)
+        ref spec = layout.value()
         var scratch = store.device[.int64](i, spec.scratch)
         var answer = store.device[.int64](i+1, spec.answer)
         var output: Self.Work._Storage.Vector
@@ -225,52 +242,71 @@ struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Term
 
 
 struct _GPUReduce[P: ParallelMonoid](_Terminal):
+    comptime Layout = Int
     comptime Action = _Reduce[Self.P]
     comptime D = Self.Action.D
     comptime Out = Self.Action.Out
     comptime Word = _ScalarWords[Self.D]
 
     @staticmethod
-    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
         spec.fits = n <= _MaxPositions
         if spec.fits and n:
-            spec.scratch = reduction_scratch[Self.Word](n) * size_of[Scalar[Self.D]]()
+            var words = reduction_scratch[Self.Word](n)
+            spec.scratch = words * size_of[Scalar[Self.D]]()
+            return Optional(words)
+        return None
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         comptime assert Self.Action.Out == Scalar[Self.D]
-        var scratch = store.device[Self.D](i, reduction_scratch[Self.Word](len(job)))
+        var scratch = store.device[Self.D](i, layout.value())
         var answer = store.device[Self.D](i+1, 1)
         enqueue[Self.Word](store.ctx, job, action.request, scratch, answer)
         var value = store.scalar(i+1, answer)
         return rebind_var[Self.Action.Out](value)
 
 
+def _batch(rows: Int, mut spec: _Needs) raises -> Optional[Batch]:
+    # Unrepresentable native dimensions exclude this candidate. The CPU
+    # request has already validated the logical row width.
+    spec.fits = _batch_fits(spec.width, rows)
+    if spec.fits:
+        return Optional(Batch(rows, spec.width))
+    return None
+
+
 struct _GPUPrefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool](_Terminal):
+    comptime Layout = Tuple[Batch, Int]
     comptime Action = _Prefix[Self.P, Self.reverse, Self.exclusive]
     comptime D = Self.Action.D
     comptime Word = _ScalarWords[Self.D]
 
     @staticmethod
-    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
-        var rows = action.request.rows
-        var width = _width(n, rows)
-        spec.fits = _batch_fits(width, rows)
-        if spec.fits:
-            spec.scratch = prefix_scratch[Self.Word](Batch(rows, width)) * size_of[Scalar[Self.D]]()
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
+        var shape = _batch(action.request.rows, spec)
+        if shape:
+            var words = prefix_scratch[Self.Word](shape.value())
+            spec.scratch = words * size_of[Scalar[Self.D]]()
+            return Optional((shape.take(), words))
+        return None
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         var rows = action.request.rows
-        var shape = Batch(rows, _width(len(job), rows))
-        var scratch = store.device[Self.D](i, prefix_scratch[Self.Word](shape))
+        ref shape = layout.value()[0]
+        var scratch = store.device[Self.D](i, layout.value()[1])
         var finals = store.device[Self.D](i+1, rows)
         var output = store.device[Self.D](i+2, len(job))
-        enqueue[Self.Word](store.ctx, job, action.request, scratch, finals, output)
+        enqueue_prefix[Self.P, Self.Word, Self.reverse, Self.exclusive](
+            store.ctx, job._binding, shape, scratch, finals, output,
+        )
         return store.read_pair(i+1, finals, output)
 
 
@@ -278,13 +314,14 @@ struct _GPUScan[
     C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
     step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
 ](_Terminal):
+    comptime Layout = Batch
     comptime Action = _Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse, Self.o]
     comptime c = Self.Action.c
     comptime y = Self.Action.y
 
     @staticmethod
-    def size(action: Self.Action, n: Int, mut spec: _Needs) raises:
-        spec.fits = _batch_fits(_width(n, action.request.rows), action.request.rows)
+    def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
+        return _batch(action.request.rows, spec)
 
     @staticmethod
     def _advance[B: _DeviceBinding](
@@ -299,13 +336,14 @@ struct _GPUScan[
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
         comptime assert B.View.Element == Self.X and _NativeScalar[Self.C] and _NativeScalar[Self.Y]
         var seeds = store.upload(i, rebind[Span[Scalar[Self.c], Self.o]](action.seeds))
         var finals = store.device[Self.c](i+1, len(seeds))
         var output = store.device[Self.y](i+2, len(job))
         var starts = _resident(seeds)
-        var shape = Batch(len(seeds), _width(len(job), len(seeds)))
+        ref shape = layout.value()
         enqueue_scan[_ScalarWords[Self.c], _ScalarWords[Self.y], Self._advance[B], Self.reverse](
             store.ctx, job._binding, starts, shape,
             TileTensor(finals, row_major(len(seeds))), TileTensor(output, row_major(len(job))),
@@ -326,11 +364,14 @@ struct _MAX(_Targets, _Captures):
     ] = _GPUScan[C, X, Y, step, reverse, o]
 
 
+comptime _Adapter[A: _Action] = downcast[A.Adapter[_MAX], _Terminal]
+
+
 struct _DeviceInputs[*Xs: _Source]:
     @staticmethod
     def device[N: _Node, A: _Action, *Bs: ArrayBinding & Copyable](
         mut store: _Buffers, job: N, action: A, args: VariadicPack[False, *Self.Xs],
-        used: Int, domain: _Stride, mut offsets: Array[Int, Self.Xs.length], *bound: *Bs,
+        used: Int, resources: _Resources[Self.Xs.length, _Adapter[A].Layout], *bound: *Bs,
     ) raises -> A.Out:
         comptime i = Bs.length
         comptime if i == Self.Xs.length:
@@ -340,24 +381,24 @@ struct _DeviceInputs[*Xs: _Source]:
             var candidate: Candidate
             comptime if N.Windowed:
                 candidate = rebind_var[Candidate](job._project[*Bs](
-                    bound, rebind[Array[Int, Bs.length]](offsets), domain
+                    bound, rebind[Array[_Interval, Bs.length]](resources.areas), resources.domain
                 ))
             else:
                 candidate = rebind_var[Candidate](job._bind[*Bs](bound))
             comptime B = downcast[type_of(candidate).B._Source, _DeviceBinding]
             comptime assert type_of(candidate).B == TensorExpr[B]
-            comptime T = downcast[A.Adapter[_MAX], _Terminal]
+            comptime T = _Adapter[A]
             comptime assert T.Action == A
-            return rebind_var[A.Out](T.device(rebind[T.Action](action), store, rebind_var[Expression[TensorExpr[B]]](candidate^), used))
+            return rebind_var[A.Out](T.device(
+                rebind[T.Action](action), store, rebind_var[Expression[TensorExpr[B]]](candidate^),
+                used, resources.layout,
+            ))
         elif N.Uses[i]:
-            var area = job._demand[i](domain)
-            if not args[i]._resident():
-                offsets[i] = area.start
-            var buf = args[i]._stage(store, used, area)
+            var buf = args[i]._stage(store, used, resources.areas[i])
             var desc = _resident(buf)
-            return Self.device(store, job, action, args, used + Int(not args[i]._resident()), domain, offsets, *bound, desc)
+            return Self.device(store, job, action, args, used + Int(not args[i]._resident()), resources, *bound, desc)
         else:
-            return Self.device(store, job, action, args, used, domain, offsets, *bound, args[i]._host())
+            return Self.device(store, job, action, args, used, resources, *bound, args[i]._host())
 
 
 struct Executor(Execution):
@@ -367,7 +408,8 @@ struct Executor(Execution):
     selected GPU path. It returns a fresh host list. Hold the executor
     through a successful finish if a device operation raises.
     """
-    comptime _Admits[N: _Node, A: _Action] = N.Accepts[_MAX] and downcast[A.Adapter[_MAX], _Terminal].Encodable
+    comptime _Layout[A: _Action] = _Adapter[A].Layout
+    comptime _Admits[N: _Node, A: _Action] = N.Accepts[_MAX] and _Adapter[A].Encodable
     var _store: _Buffers
     var costs: Optional[DenseCosts]
     var tuning: Tuning
@@ -380,8 +422,7 @@ struct Executor(Execution):
         out self, ctx: DeviceContext[], *, var costs: Optional[DenseCosts] = None,
         var force: Optional[_Backend] = None,
     ):
-        self._store = _Buffers(ctx.copy(), List[_Pair](), False, False,
-                               List[_Pair](), List[DeviceBuffer[.uint8]](), _Traffic(0, 0, 0, 0, 0))
+        self._store = _Buffers(ctx)
         self.costs = costs^
         self.force = force^
         self.tuning = Tuning()
@@ -395,16 +436,16 @@ struct Executor(Execution):
         self._store._ready()
         return _Settings(String(self._store.ctx.api()), self.costs.copy(), self.force.copy())
 
-    def _size[A: _Action](self, action: A, n: Int, mut spec: _Needs) raises:
-        comptime T = downcast[A.Adapter[_MAX], _Terminal]
+    def _size[A: _Action](self, action: A, n: Int, mut spec: _Needs) raises -> Optional[Self._Layout[A]]:
+        comptime T = _Adapter[A]
         comptime assert T.Action == A
-        T.size(rebind[T.Action](action), n, spec)
+        return T.size(rebind[T.Action](action), n, spec)
 
     def _launch[N: _Node, A: _Action, *Xs: _Source](
-        mut self, job: N, action: A, args: VariadicPack[False, *Xs], n: Int,
+        mut self, job: N, action: A, args: VariadicPack[False, *Xs],
+        resources: _Resources[Xs.length, Self._Layout[A]],
     ) raises -> A.Out:
-        var offsets = Array[Int, Xs.length](fill=0)
-        return _DeviceInputs[*Xs].device(self._store, job, action, args, 0, _Stride(0, n, 1), offsets)
+        return _DeviceInputs[*Xs].device(self._store, job, action, args, 0, resources)
 
     def _begin(mut self) raises:
         if self._store.pending and not self._store.chaining:
@@ -419,10 +460,7 @@ struct Executor(Execution):
     def upload[dtype: DType](mut self, xs: List[Scalar[dtype]]) raises -> DeviceBuffer[dtype]:
         """Queue one snapshot. The returned native buffer survives finish."""
         self._begin()
-        var input = self._store.upload(len(self._store.slots), Span(xs))
-        # This pair escapes the staging pool. A later run must never
-        # overwrite a buffer kept by the caller after synchronization.
-        self._store.uploads.append(self._store.slots.pop())
+        var input = self._store.snapshot(xs)
         self._store.chaining = True
         return input^
 
@@ -431,14 +469,11 @@ struct Executor(Execution):
     ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs].Element]]:
         """Queue a dense producer on resident tensor slots without a wait."""
         var bound = job.bind(*args)
-        comptime B = downcast[N.Bound[*Bs]._Source, _DeviceBinding]
-        comptime assert N.Bound[*Bs] == TensorExpr[B]
         comptime dtype = _ScalarDType[N.Bound[*Bs].Element]
         self._begin()
         var output = self._store.ctx.enqueue_create_buffer[dtype](len(bound))
         self._store.keep(output)
-        enqueue(self._store.ctx, rebind[Expression[TensorExpr[B]]](bound), request,
-                TileTensor(output, row_major(len(bound))))
+        _write_device(self._store.ctx, bound, output)
         self._store.chaining = True
         return output^
 

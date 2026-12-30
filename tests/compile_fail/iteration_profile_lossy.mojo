@@ -1,4 +1,4 @@
-# error: @7 violated constraint
+# error: integer profile requires lossless native Int bounds
 from fp.iteration._profile import _IntegerProfile
 
 

@@ -33,8 +33,9 @@ def _count_inputs[V: _IndexedView, R: _SelectionRule, o: ImmOrigin](
     )
 
 
-def _count_equal[V: _IndexedView](view: V, key: Int) -> Int where _FactInteger[V.Element]:
+def _count_equal[V: _IndexedView](view: V, key: Int) -> Int:
     """Count a representable key while preserving the original view's capabilities."""
+    comptime assert _FactInteger[V.Element]
     comptime Item = Scalar[_ScalarDType[V.Element]]
     if key < _as_int(Item.min) or key > _as_int(Item.max):
         return 0

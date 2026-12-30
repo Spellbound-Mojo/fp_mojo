@@ -1,7 +1,7 @@
 """Numerical admission for exact selection sums, independent of traversal."""
 
 from std.sys.info import size_of
-from ._properties import _SelectionInteger
+from ._properties import _NarrowInteger
 from ._selection import _SelectionRule
 
 
@@ -11,7 +11,7 @@ struct _ExactAddition[dtype: DType]:
 
     @staticmethod
     def check_type():
-        comptime assert _SelectionInteger[Self.dtype], (
+        comptime assert _NarrowInteger[Self.dtype], (
             "exact selection addition requires 8-, 16- or 32-bit integer outputs"
         )
 

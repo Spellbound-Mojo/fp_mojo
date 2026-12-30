@@ -116,11 +116,39 @@ def shared_job[E: Execution, Y: _Source](
     return hits
 
 
+def check_width[E: Execution, //, d: DType](mut ex: E, backend: Backend, width: Int) raises:
+    # Independent expected sizes exercise both signs, tails and a nonzero
+    # input offset. Every instantiation submits the same logical operations.
+    comptime T = Scalar[d]
+    var xs = List[T](length=260, fill=0)
+    for i in range(257):
+        xs[i+2] = T(i % 5)
+    var job = slot[0]().slice(2, 259).map(add(T(1))).select(Greater(T(3)), add(T(2)))
+    var detail = ex.explain(job, Compact(), source(xs))
+    assert_true(detail.decision.backend == backend)
+    assert_equal(detail.upload_bytes, 257 * width)
+    assert_equal(detail.download_bytes, 8 + 257 * width)
+    var values = ex.run(job, Compact(), source(xs))
+    assert_equal(len(values), 102)
+    for i in range(len(values)):
+        assert_equal(values[i], T(6 + i % 2))
+
+
+def check_widths[E: Execution](mut ex: E, backend: Backend) raises:
+    check_width[.int8](ex, backend, 1)
+    check_width[.uint8](ex, backend, 1)
+    check_width[.int16](ex, backend, 2)
+    check_width[.uint16](ex, backend, 2)
+    check_width[.int32](ex, backend, 4)
+    check_width[.uint32](ex, backend, 4)
+
+
 def main() raises:
     var inputs = List[Int32](length=1031, fill=1)
     for target in [Backend.scalar, Backend.simd]:
         var ex = Executor(force=target)
         _ = shared_job(ex, source(inputs), target, 1)
+        check_widths(ex, target)
     var none = List[Int32]()
     var auto = Executor()
     assert_equal(shared_job(auto, source(none), Backend.scalar, 1), 0)

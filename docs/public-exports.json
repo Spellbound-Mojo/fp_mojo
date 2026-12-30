@@ -2691,8 +2691,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "0032cd6c8d03ab775d5287d5ec68a0128988d3b826058d6d3240d32e754f24c8",
-     "signature": "def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]:"
+     "sha256": "d92d25a87f70ee1f7ea5a487f5dc884b949fb20e02bf22950da35e30f2a6be91",
+     "signature": "def positive_quotient[d: DType](numerator: Scalar[d]) -> _Quotient[d]:"
     }
    ],
    "provider": "arrays/_math"

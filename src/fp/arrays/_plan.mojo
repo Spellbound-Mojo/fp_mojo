@@ -68,7 +68,7 @@ trait _Node(Movable, Deinitable):
     comptime Projected[*Bs: ArrayBinding & Copyable]: ArrayBinding
     def _demand[i: Int](self, domain: _Stride) -> _Interval: ...
     def _project[*Bs: ArrayBinding & Copyable](
-        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+        self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]: ...
 
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
@@ -105,9 +105,9 @@ struct _Input[index: Int](_Node):
         return _Interval(domain.start, _end(domain)) if Self.Uses[i] else _Interval(0, 0)
 
     def _project[*Bs: ArrayBinding & Copyable](
-        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+        self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]:
-        var base = offsets[Self.index]
+        var base = areas[Self.index].start
         return Expression(args[Self.index].copy()).slice(domain.start - base, _end(domain) - base, domain.step)
 
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
@@ -139,9 +139,9 @@ struct _Slice[N: _Node](_Node):
         return self.parent._demand[i](_inside(self.start, self.step, domain))
 
     def _project[*Bs: ArrayBinding & Copyable](
-        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+        self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]:
-        return self.parent._project[*Bs](args, offsets, _inside(self.start, self.step, domain))
+        return self.parent._project[*Bs](args, areas, _inside(self.start, self.step, domain))
 
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
         return visitor.window(self.parent._visit(visitor), self.start, self.stop, self.step)
@@ -181,9 +181,9 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
         return self.parent._demand[i](domain)
 
     def _project[*Bs: ArrayBinding & Copyable](
-        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+        self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]:
-        return self._apply(self.parent._project[*Bs](args, offsets, domain))
+        return self._apply(self.parent._project[*Bs](args, areas, domain))
 
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
         comptime if Self.Skip:
@@ -230,10 +230,10 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
         return self.left._demand[i](domain).merge(self.right._demand[i](domain))
 
     def _project[*Bs: ArrayBinding & Copyable](
-        self, args: VariadicPack[False, *Bs], offsets: Array[Int, Bs.length], domain: _Stride,
+        self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]:
-        return self.left._project[*Bs](args, offsets, domain).zip_with(
-            self.right._project[*Bs](args, offsets, domain), self.stage.copy(),
+        return self.left._project[*Bs](args, areas, domain).zip_with(
+            self.right._project[*Bs](args, areas, domain), self.stage.copy(),
         )
 
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:

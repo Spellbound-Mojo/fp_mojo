@@ -19795,9 +19795,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A total dense stage preserving every position.",
-      "type": "_WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]"
+      "type": "_Quotient[d]"
      },
-     "signature": "def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]",
+     "signature": "def positive_quotient[d: DType](numerator: Scalar[d]) -> _Quotient[d]",
      "summary": "Divide by positive inputs only, emitting zero elsewhere."
     }
    ],

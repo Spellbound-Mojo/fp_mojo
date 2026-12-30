@@ -10,7 +10,7 @@ from ._view_facts import _int_at
 
 def _edge[after: Bool, V: _IndexedView](
     view: V, key: Int, descending: Bool, var low: Int
-) -> Int where _FactInteger[V.Element]:
+) -> Int:
     # Find either edge of a contiguous matching range. Do not negate keys or
     # form key + 1, which would lose one of the native Int endpoints.
     var high = len(view)
@@ -27,7 +27,7 @@ def _edge[after: Bool, V: _IndexedView](
 
 def _ordered_count[V: _IndexedView](
     view: V, test: _IntTest, descending: Bool, unique: Bool
-) -> Int where _FactInteger[V.Element]:
+) -> Int:
     # Count the interval first. Its complement can have two disjoint runs.
     var start = test.upper if descending else test.lower
     var end = test.lower if descending else test.upper
@@ -45,7 +45,7 @@ def _ordered_count[V: _IndexedView](
     return last - first
 
 
-def _unique_count[V: _IndexedView](view: V, key: Int) -> Int where _FactInteger[V.Element]:
+def _unique_count[V: _IndexedView](view: V, key: Int) -> Int:
     for i in range(len(view)):
         if _int_at(view, i) == key:
             return 1
