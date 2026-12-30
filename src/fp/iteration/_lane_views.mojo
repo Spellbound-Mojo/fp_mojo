@@ -4,11 +4,10 @@ from fp.callables.protocols import Unary
 from ._lanes import _LaneOp
 from ._sources import _IndexedView
 from ._views import _UnaryMap
-from ._properties import _FactInteger, _IntFacts
-from ._view_facts import _facts
+from ._properties import _IntFacts, _TransfersIntFacts
 
 
-struct _AtWidth[F: _LaneOp, w: SIMDLength](Unary, Copyable):
+struct _AtWidth[F: _LaneOp, w: SIMDLength](Unary, Copyable, _TransfersIntFacts):
     """Fix the width for a shared native call. Only total operations stand alone.
 
     Unary fixes the input and result types when stored. A selection can still call
@@ -27,20 +26,11 @@ struct _AtWidth[F: _LaneOp, w: SIMDLength](Unary, Copyable):
     def call(self, var arg: Self.Arg) -> Self.Out:
         return self.op(arg)
 
-
-def _lane_facts[V: _IndexedView, F: _LaneOp](
-    source: V, stage: _AtWidth[F, 1],
-) -> _IntFacts:
-    # A missing integer proof must never prevent evaluating a native value.
-    comptime if _FactInteger[V.Element] and _FactInteger[Scalar[F.Output]]:
-        return stage.op._transfer(_facts(source))
-    else:
-        return _IntFacts.unknown()
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return self.op._transfer(source)
 
 
-comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _UnaryMap[
-    V, _AtWidth[F, 1], _lane_facts[V, F]
-]
+comptime _LaneMap[V: _IndexedView, F: _LaneOp] = _UnaryMap[V, _AtWidth[F, 1]]
 
 
 def _map_lanes[V: _IndexedView, F: _LaneOp](

@@ -308,6 +308,10 @@ With `fork[False]` each consumer reads the producer directly.
 
 A synchronous MAX run authorizes staging and a wait when placement
 selects the device. The executor retains the context and reuses buffers.
+If a stored stage has no native device representation, the managed
+executor reports `Exclusion.layout` for the GPU and can run on eligible
+host inputs. Forcing the GPU then fails before submission. Explicit
+tensor bindings still require device-compatible stages at compile time.
 After a submission error keep the executor alive and call
 `executor.finish()` successfully before reuse.
 
@@ -317,6 +321,10 @@ Import `source` from `fp.arrays` for host inputs or from `fp_gpu` for
 inputs with optional mirrors. For the guarded two-input plan above,
 `executor.run(job, Compact(), source(xs), source(ys))` returns a new
 list in input order. The same arguments work with `executor.explain`.
+If you need both the values and their count, keep this list and use
+`len(values)`. Calling `run` again with `Count()` starts a separate
+request. Use `Count()` alone when you can skip the projection.
+
 Use `source(ys, mirror)` to supply a current device copy on this stream.
 Keep both copies identical and stable. A repeated slot shares its upload.
 The upload covers the first through last demanded position, including
@@ -368,8 +376,9 @@ Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,
 then `var y = executor.submit(job, Dense(), resident(x))`. Pass
 `resident(y)` to another job on this stream. A submitted `Count()` or
 `Compact()` returns a workspace. If you name it `work`,
-`resident(work.count())` can feed a one-element job directly. Only the counted prefix of `work.output()`
-is valid after compaction.
+`resident(work.count())` can feed a one-element job directly. A single
+`Compact()` submission supplies both that count and the live prefix of
+`work.output()`. Keep the workspace alive while either consumer uses it.
 
 Use `resident(work)` after a queued compaction to read a capacity-sized
 input of optional elements. For example, a consumer of compacted Int32

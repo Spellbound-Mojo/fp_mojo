@@ -5,6 +5,10 @@ terminal** when its inputs live in a host span or a MAX tensor. FP simplifies
 the job and chooses a legal execution path. Mojo provides native CPU
 operations. MAX owns physical GPU execution, including kernel fusion.
 
+**All backends must support [Python-free execution](principles.md#python-free-execution).**
+[Passes 33–40](#native-execution-plan) build on the native executors.
+The MAX Graph results below describe separate experiments.
+
 The first eight passes start at `94c9b73`. The follow-up starts at
 `4678374`. See the [array API](../reference/arrays.md) for usage and
 the [MAX integration contract](max-integration.md) for executor boundaries.
@@ -1249,13 +1253,341 @@ They exclude the earlier run with coupled staging capacities.
 These are targeted checks. The full repository suite, custom graph
 extensions and other GPU families were outside this qualification.
 
+## Native execution plan
+
+Passes 33–40 start at `74d8272`. Keep the expression and terminal
+independent of the backend. The ordinary `fp` package must work without MAX.
+The optional `fp_gpu` executor may use native MAX through `max-core`.
+Neither executor depends on the Python bridge from Passes 23 and 27.
+No pass requires MAX Graph.
+
+Keep existing calls, origins, ownership, evaluation order, errors and
+completion guarantees. Review any public contract change before implementing
+it. Record the evidence and limitations here and make one local commit on
+`main` per completed pass.
+
+### 33. Separate eligibility from execution
+
+Use the shared placement decision for `explain` and `run`. Check device
+capture and binding requirements before instantiating a device call. A
+host-valid job with a capture that cannot cross the device boundary should
+still work on eligible host inputs with the accelerator executor. Keep the
+existing static checks on explicit tensor submissions.
+
+Verify the reported exclusion, the actual CPU route and rejection of a
+forced GPU request before any transfer or launch. Extend the package layer
+checks to reject Python interop and imports from experiments across `fp`,
+`fp_gpu` and `_fp_gpu`. Add a test that runs a host client without Python
+and reuse that check in Pass 40.
+
+#### Capture checks and native host test
+
+The plan now checks the stored stages in maps, zips, forks and guarded
+queries against the same encoding rule as explicit tensor bindings. If a
+capture has no device representation, the managed executor reports
+`Exclusion.layout` and skips device sizing and launch specialization.
+The check cannot prove device compatibility of an arbitrary callback body.
+
+The Linux executor passed at O0 and O3. At O3 it also ran in a fresh
+Bubblewrap root containing only the client and its native link dependencies.
+The 28 layer tests passed. The executor and managed clients built for SM75
+and the explicit tensor rejection still diagnosed `DevicePassable`.
+Device execution is recorded in Pass 40.
+
+### 34. Audit native MAX delegation
+
+Trace each device terminal to its native Mojo or MAX operation. Document
+where guard safety, order, numeric bounds or storage rules prevent direct
+delegation. Remove duplicate work only when the native contract matches.
+
+Check once whether the pinned public APIs support a fully native graph
+path, including construction or ahead-of-time preparation, loading and
+execution. A private compiler module or a graph exported by Python does
+not qualify. If no such path exists, record that limit and continue with
+native operations. Any future graph integration needs its own design review.
+
+#### Native owners on MAX 26.8.0
+
+| Request | Execution owner and binding constraint |
+|---|---|
+| Dense and fork | MAX copies identical contiguous storage and runs independent writes with `elementwise`. Borrowed operands can require MAX's encoded launch. A fork shares the existing dense path. |
+| Count | A known result uses a host proof or a device fill. Otherwise the selection contributes integer hits to the existing reduction. |
+| Compact | The shared prefix computes stable positions and a device count. The guarded scatter only projects hits. A list of nonzero indices would require different storage and a separate projection. |
+| Reduction | MAX rowwise reductions handle permitted sums on compatible targets. Ordered combines and the Metal restriction use the existing warp path. |
+| Prefix | MAX collectives and independent distribution preserve row totals, direction and exclusivity. The caller owns the scratch space. |
+| Scan | MAX traverses independent rows. Each step needs the previous carry and emits a value in row order. Encoded operands keep their native launch boundary. |
+
+See the [delegation measurements](max-delegation.md) for the arithmetic,
+capture and scratch constraints. Managed reductions and counts, including
+the count needed by compact, now read one scalar from completed pinned
+storage. This removes a one-element list and its copy. They share the
+same MAX transfer and completion logic as dense reads. The managed client
+cross-compiled for SM75 at O3.
+
+The pinned `max-core` package depends on `mojo-compiler` 1.3.0. The public
+[MAX accelerator library](https://max.modular.com/api/mojo/) covers the
+native operations above. Modular [deprecated the Mojo graph and engine
+APIs](https://max.modular.com/releases/v25.3/). The documented
+[graph builder](https://max.modular.com/stable/api/python/graph/) and
+[session loader](https://max.modular.com/stable/api/python/generated/max.engine.InferenceSession/)
+use Python. This audit found no supported end-to-end native graph path
+in the pinned environment. We keep Graph outside both executors.
+
+### 35. Verify one job across native backends
+
+Use one pair of input slots for a shorter zip, widening from Int16 to Int32
+and arithmetic with a captured scalar. Request dense values, then use the
+same producer for a guarded count and stable compaction. Trace validation,
+demand and binding through both executors. Consolidate any repeated logical
+decisions in their existing owner. Leave traversal and fusion to MAX.
+
+Compare each eligible path with the scalar result. Cover empty and uneven
+inputs, SIMD tails, repeated slots and mixed residency. Check actual placement,
+transfer counts and guard safety. A count must skip the projection.
+
+#### One validated binding
+
+Managed execution and caller-owned dense execution now reuse the host
+binding inspected for the decision. The latter also checks the same
+capture representation before forming its optional tensor call.
+
+`shared_job` in `tests/device/test_expression_host.mojo` widens Int16,
+adds a captured scalar and subtracts the same shorter Int32 slot twice.
+It checks every dense value and the ordered quotients of positive values.
+Linux passed forced scalar and SIMD with 1,031 results, plus automatic
+empty input, at O0 and O3. The O3 client ran without Python. The MAX
+client cross-compiled with a resident right slot and assertions for
+three left uploads, the live output lengths and four waits.
+
+### 36. Measure reuse before retaining more state
+
+Measure preparation separately from completed execution for repeated
+calls. Start with the staging buffers and mirrors already in use. Reuse
+more work only for a measured benefit and within the existing ownership
+contract. Leave compiled code and kernel caching to Mojo and MAX.
+
+Vary extents, captures, input storage and mirror validity between calls.
+Check for stale values, allocations after warm-up and outstanding owners
+after failure. Keep the simpler implementation if reuse does not pay off.
+
+#### Reuse measurements
+
+Build `experiments/native/host.mojo` with `-O3 -I src -I experiments/native`.
+It measures `explain` and a separate completed `run`, changing both the
+input and captured offset. On Linux x86-64 without Python the median
+times in nanoseconds were 25 and 104 at 257 positions (20 samples)
+and 27 and 3,861 at 65,537 (10 samples). The repeated groups used
+512 and 8 calls respectively. Inspection includes the placement report,
+so its time is not a direct estimate of the saving from caching.
+
+Keep binding per call. Caching a borrowed input or a capture would
+need stronger invalidation guarantees than the current contract gives.
+The SM75 executor client now checks alternating storage, sizes and
+captures, an omitted stale mirror, a rejected length mismatch and a
+fresh snapshot. It checks both staging capacities after warm-up. A
+caller supplying a same-length mirror still guarantees its contents.
+
+### 37. Prove more results from the expression
+
+Extend the existing integer facts and selection rules for named operations.
+For example, `positive_quotient(Int32(60))` returns a value in `[0, 60]`
+for every Int32 input. Counting outputs strictly above 60 can return zero
+after validating the original views, without reading or transferring them.
+
+Test the boundary at 60, signed extremes, empty inputs, invalid slices and
+changed captures. Keep unknown facts for opaque callbacks and unproved
+arithmetic. Preserve all required writes and avoid floating-point reassociation.
+
+#### Bounds for guarded division
+
+The existing lane and scalar maps share one integer fact transfer
+interface. A named positive quotient with dividend `n` produces values
+between `min(0, n)` and `max(0, n)`. The proof needs no sign change,
+including at the signed minimum. It assumes neither order nor uniqueness.
+Opaque stages retain unknown bounds.
+
+An initial test caught a missing conformance that prevented using the
+proof. After correction, Linux passed both optimization levels for the
+boundary, extreme dividends, changed captures and invalid domain. An
+instrumented producer recorded zero reads for a proven zero count and
+empty compaction. Pack and lane selection regressions passed, as did
+the native guarded client. The SM75 test checks zero transfers and waits
+for the same proof with a resident input.
+
+### 38. Test automatic placement on unseen workloads
+
+Use the same eligibility rules and cost comparison for every executor.
+Measure through completion, including preparation, transfers, scratch,
+reuse and waits. Compare automatic choices with eligible forced executions
+on sizes, strides, hit rates and residency combinations withheld from tuning.
+
+Report the time lost to a slower choice and cases with no matching sample.
+Keep the conservative default when evidence is insufficient. A cost estimate
+cannot override a capability check, a storage limit or a caller's constraint.
+
+#### Held-out compaction requests
+
+The native host and device clients share `experiments/native/placement.mojo`.
+They train once on 4,097 contiguous host positions with roughly half the
+values selected. Each trial checks ordered output and compares the median
+of five batches of completed calls for each eligible route. The last
+column is the chosen route's forced time minus the fastest forced time
+in nanoseconds. Automatic dispatch is timed separately. A negative
+backend time marks an excluded route.
+
+On Linux x86-64 at O3, 10 of 12 trials had no matching sample. Only
+the two contiguous 4,097-position trials matched. All six stride-three
+trials required scalar execution. Of the six contiguous trials, automatic
+placement picked the fastest measured route three times. The other
+choices cost 3, 392 and 18,550 ns per call in this run. At 65,537 positions
+SIMD won with 8,192 hits and scalar won with 57,344. Hit rates can change
+the winner without changing the input layout. Keep the conservative
+fallback and avoid extrapolating a threshold from this machine. The
+device version adds mirror trials and cross-compiled for SM75.
+
+### 39. Share a selection between connected consumers
+
+Start with a caller that needs both the compacted values and their count.
+Use the length of the completed host result or the existing device count
+and live prefix. Keep a device consumer on the same stream when it accepts
+that representation. A count alone must still avoid projection and compaction.
+
+Verify zero, partial and full matches. Compared with compaction alone,
+requesting both results must add no traversal, download or wait.
+Preserve explicit completion when a caller needs the exact length on the
+host. Never replay submitted work on another backend. Keep ordered
+iteration and effects on the host.
+
+#### Two consumers of one compact result
+
+Use the [existing compact result](../reference/arrays.md#multiple-slots-and-terminal-results).
+A new combined terminal would duplicate information already owned by the
+list or workspace. On Linux, instrumentation at O0 and O3 showed four
+producer reads for four positions and exactly zero, two or four projections
+when obtaining both results. A separate count made zero projections.
+
+The synchronous SM75 client checks one upload, eight count bytes and
+only the live value bytes. The queued client checks that a consumer of
+`resident(work)` reads the count on the device and downloads only its final
+dense result with one wait. Both clients cross-compiled. Separate calls
+remain independent and an explicit host length read still needs completion.
+
+### 40. Qualify Python-free execution
+
+Build representative native clients from source and precompiled packages.
+Run them with no accessible Python interpreter, `libpython` or Python
+packages, including NumPy and the MAX Python bindings. Start with a cold
+cache so preparation runs too. Check dynamic loading as well as direct
+dependencies. A clean link report alone cannot rule out runtime imports.
+
+Verify ordinary host execution without MAX, then the optional executor
+with native MAX. Exercise inspection, forced and automatic placement,
+completion and failure paths. Record actual scalar and SIMD runs on Linux,
+Metal on the M2 Max and CUDA on a High-RAM T4. Record build time, binary
+size, allocations, transfers, waits and completed timings. Mark any target
+where isolation or execution could not be verified as unverified.
+
+#### Linux qualification
+
+The tests used the implementation at `fb0307c`, Mojo 1.3.0
+(`421b1046`) and MAX 26.8.0 for the optional adapter. Each matrix
+combines source and precompiled imports with O0 and O3 and treats warnings
+as errors.
+
+| Linux x86-64 check | Result |
+|---|---|
+| Ordinary executor, fork, math and tuning without MAX | 16 isolated runs passed |
+| Array, iteration and native example clients in the device environment | 64 isolated runs passed |
+| Device host controls, including native MAX CPU storage | 24 isolated runs passed |
+| Expected compiler diagnostics | 80 passed |
+| NVIDIA SM75 builds for x86-64-v3 | 100 passed |
+| Apple M2 AIR builds for auto, chain, executor, managed and the placement benchmark | 20 passed |
+
+The [Linux isolation check](../contributing/development.md#checking-python-free-execution)
+ran all 104 host cases in fresh filesystems. Some exercise the same
+client in both environments. A separate Mojo control imported Python
+successfully in the development environment. It had no direct
+`libpython` dependency but failed to resolve `PyRun_SimpleString` in
+isolation. This distinguishes a working check from a link-only test.
+
+MAX's CPU context has a different target type from the one required by
+`fp_gpu.Executor`. The default accelerator context was unavailable on
+the workstation. The new host control checks both capture decisions
+at compile time, then binds a host stage to storage allocated by
+`DeviceContext.cpu()`. Accelerator execution requires a separate run.
+
+With concurrent builds the O3 ordinary executor took 4.21 s from source
+and 3.57 s from a package, producing 155,600-byte binaries. The O3 SM75
+managed client took 16.30 and 14.98 s respectively and produced
+806,888-byte binaries. The host package took 18.08 s to precompile.
+These are observed build times with shared caches.
+
+#### Tesla T4 isolation and placement
+
+The High-RAM T4 had 54,750,392,320 bytes of host memory and driver
+580.82.07. The worker verified the binaries and lockfiles against the
+local hashes. All 100 accelerator checks passed on that device.
+Four clients (`auto`, `executor`, `managed` and `chain`) also
+ran in a separate PRoot filesystem at both optimization levels from
+both import routes. All 16 passed. The Python control failed at the same
+missing symbol as on Linux. These checks cover CPU fallback with a
+host-only capture, forced rejection before transfer, forced GPU execution,
+stream completion and a device consumer of a counted prefix.
+
+For reproduction, start from an empty root containing the executables,
+the ELF loader and the native libraries traced with `LD_DEBUG=libs`.
+Provide the NVIDIA driver and its PTX JIT, NVVM and GPU compiler libraries.
+Bind the operating system's `/dev`, `/sys` and `/proc` interfaces. Use an
+empty environment with only the native library path, executable path and
+fresh per-client home and cache directories. No interpreter, Python
+packages or Python shared library was installed in that root. The first
+attempt lacked the process interfaces needed for CUDA initialization.
+The second lacked the PTX compiler. Supplying those native dependencies
+resolved both failures.
+
+The O3 placement benchmark ran separately from the isolation checks.
+Of 24 held-out compactions, 22 lacked a matching calibration and 13
+selected a slower route than the fastest forced measurement. For
+65,537 contiguous positions, 57,344 hits and a current device mirror,
+the forced GPU took 93.7 µs, against 598.6 µs for the selected SIMD
+route. At 257 positions with 224 hits and a mirror, scalar took 2.0 µs
+and GPU took 36.2 µs. A mirror removes an upload. It does not establish
+that launch, download and completion will pay off.
+
+The separate native `managed.mojo` benchmark ran after the matrices.
+For 65,537 Int32 inputs the median completed times in microseconds
+over three batches of eight O3 calls were as follows.
+
+| Route | Dense | Count | Compact |
+|---|---:|---:|---:|
+| Scalar | 238.1 | 43.7 | 425.7 |
+| SIMD | 256.3 | 13.1 | 363.2 |
+| T4 with upload | 116.4 | 66.5 | 120.3 |
+| T4 with current mirror | 71.5 | 30.9 | 74.0 |
+
+The first group of three GPU calls grew four device buffers and three
+pinned buffers with ordinary inputs. Switching to the current mirror
+grew two device buffers and one pinned buffer. After warm-up all 1,944
+timed calls across the benchmark reused staging capacity. Each group
+uploaded 786,444 bytes with ordinary inputs or zero with a mirror,
+downloaded 384,496 bytes and waited four times. The initial mirror
+snapshot is outside those totals. Colab confirmed session termination.
+
+#### Qualification limits
+
+The M2 Max was unreachable over SSH during this pass. Metal execution,
+Python isolation and timings on Apple silicon remain unverified for
+this revision. The AIR builds only establish cross-compilation.
+The targeted test matrix excludes the full repository suite and the
+Python Graph experiments.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the
 affected source and precompiled imports at O0 and O3 with warnings as errors.
 Use the [development gates](../contributing/development.md) and
-[device matrix](max-integration.md#8-qualification). Check MAX Graph with
-its separate lock when lowering changes. Report host execution, accelerator
+[device matrix](max-integration.md#8-qualification). Use the separate Graph
+lock only when checking that experiment. Report host execution, accelerator
 cross-compilation, actual device execution and expected rejections separately.
 Record the revision, toolchain, target, input residency and any skipped cases.
 

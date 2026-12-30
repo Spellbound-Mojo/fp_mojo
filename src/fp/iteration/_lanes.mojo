@@ -6,10 +6,10 @@ from std.memory import MutOpaquePointer
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
 from fp.callables._receiver import _unary_shared_as
-from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
+from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int, _TransfersIntFacts
 
 
-trait _LaneOp(Copyable, Deinitable):
+trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
     """Preserve width and evaluate each lane independently.
 
     Operations must be repeatable and free of observable effects. Predicates
@@ -23,10 +23,6 @@ trait _LaneOp(Copyable, Deinitable):
     comptime Input: DType
     comptime Output: DType
     comptime Total: Bool = False
-
-    def _transfer(self, source: _IntFacts) -> _IntFacts:
-        """Enclose every integer result without calling the operation."""
-        return _IntFacts.unknown()
 
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
         """Give an exact integer test on this domain, or decline."""

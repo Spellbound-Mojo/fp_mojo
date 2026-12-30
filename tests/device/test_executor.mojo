@@ -2,18 +2,46 @@
 
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import Dense, slot, stage
+from fp.arrays import Dense, slot, stage, Above, Compact, Exclusion, add as increase
 from fp_gpu import Backend, Executor, source
-from test_expression_host import offset_by
+from test_expression_host import offset_by, HostOffset
 
 
 def add(var a: Int16, var b: Int32) -> Int32:
     return Int32(a) + b
 
 
+def check_host_capture(mut ex: Executor) raises:
+    var xs: List[Int16] = [1, 2, 3]
+    var offset = HostOffset([Int32(4)])
+    var job = slot[0]().slice(1, 3).map(offset.copy())
+    var report = ex.explain(job, Dense(), xs)
+    assert_true(report.device == Exclusion.layout)
+    assert_true(report.decision.backend == Backend.scalar)
+    assert_equal(ex.run(job, Dense(), xs)[1], 7)
+    var q = slot[0]().select(Above(Int16(1)), offset.copy())
+    assert_equal(ex.run(q, Compact(), source(xs))[0], 6)
+    var branches = slot[0]().fork[False](offset.copy(), offset.copy())
+    var (a, b) = ex.run(branches, Dense(), source(xs))
+    assert_equal(a[1] + b[2], 13)
+    ex.force = Backend.device
+    assert_true(ex.explain(job, Dense(), xs).decision.backend == Backend.unavailable)
+    var rejected = False
+    try:
+        _ = ex.run(job, Dense(), xs)
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(len(ex._store.slots), 0)
+    assert_equal(ex._store.traffic.uploaded + ex._store.traffic.downloaded + ex._store.traffic.waits, 0)
+    ex.force = None
+
+
 def main() raises:
     var ctx = DeviceContext()
+    check_reuse(ctx)
     var ex = Executor(ctx)
+    check_host_capture(ex)
     var xs = List[Int16](length=1031, fill=9)
     var job = slot[0]().map(stage[offset_by](Int32(2)))
     var info = ex.explain(job, Dense(), xs)
@@ -84,7 +112,7 @@ def main() raises:
     assert_equal(result[0], -1)
     assert_equal(result[1], 1)
 
-    from fp.arrays import DenseCosts, add as increase, Exclusion
+    from fp.arrays import DenseCosts
     var measured = slot[0]().map(increase(Int32(1)))
     ex.force = None
     var current = ex.explain(measured, Dense(), ys)
@@ -104,3 +132,36 @@ def main() raises:
     ex.force = Backend.device
     var blocked = ex.explain(forked, Dense(), source(ys))
     assert_true(blocked.device == Exclusion.storage and blocked.decision.backend == Backend.unavailable)
+
+
+def check_reuse(ctx: DeviceContext[]) raises:
+    var ex = Executor(ctx, force=Backend.device)
+    var xs = List[Int32](length=1031, fill=10)
+    var old = ex.upload(xs)
+    ex.finish()
+    var initial = ex.run(slot[0]().map(increase(Int32(2))), Dense(), source(xs))
+    var warm = ex._store.traffic.copy()
+    xs[0] = -9
+    # The old mirror is no longer current. Omit it, then supply a new
+    # snapshot explicitly. Neither input storage nor captures are cached.
+    var next = ex.run(slot[0]().map(increase(Int32(5))), Dense(), source(xs))
+    assert_equal(next[0], -4)
+    assert_equal(initial[0], 12)
+    var short: List[Int32] = [3, 4]
+    var invalid = False
+    try:
+        _ = source(short, old)
+    except:
+        invalid = True
+    assert_true(invalid)
+    var small = ex.run(slot[0]().map(increase(Int32(1))), Dense(), source(short))
+    assert_equal(len(small), 2)
+    assert_equal(small[1], 5)
+    assert_equal(ex._store.traffic.allocations, warm.allocations)
+    assert_equal(ex._store.traffic.pinned, warm.pinned)
+    assert_equal(ex._store.traffic.uploaded - warm.uploaded, 4*(len(xs)+len(short)))
+    var current = ex.upload(xs)
+    ex.finish()
+    var sent = ex._store.traffic.uploaded
+    assert_equal(ex.run(slot[0]().map(increase(Int32(7))), Dense(), source(xs, current))[0], -2)
+    assert_equal(ex._store.traffic.uploaded, sent)

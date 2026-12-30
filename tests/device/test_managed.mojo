@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, Scan
 from fp.arrays import Dense, convert, multiply, add, subtract, positive_quotient, square_root, absolute, square
 from fp_gpu import Backend, Executor, source
-from test_expression_host import divide_into
+from test_expression_host import divide_into, shared_job
 from test_public_algebra import Bounded
 
 
@@ -88,3 +88,38 @@ def main() raises:
     var fs: List[Float32] = [-2, 4, -3]
     var roots = slot[0]().map(absolute[.float32]()).map(square[.float32]()).map(square_root[.float32]())
     assert_equal(ex.run(roots, Dense(), fs)[2], 3.0)
+
+    var rhs = List[Int32](length=1031, fill=1)
+    var current = ex.upload(rhs)
+    ex.finish()
+    var start = ex._store.traffic.copy()
+    var matches = shared_job(ex, source(rhs, current), Backend.device, 1)
+    assert_equal(ex._store.traffic.uploaded - start.uploaded, 3*2*len(rhs))
+    assert_equal(ex._store.traffic.downloaded - start.downloaded, 4*(len(rhs)+matches)+16)
+    assert_equal(ex._store.traffic.waits - start.waits, 4)
+
+    ex.force = None
+    var skipped = slot[0]().map(positive_quotient(Int32(60))).select(Above(Int32(60)), add(Int32(0)))
+    var proof = ex.explain(skipped, Count(), source(rhs, current))
+    assert_equal(proof.known_count.value(), 0)
+    assert_equal(proof.upload_bytes + proof.download_bytes + proof.scratch_bytes, 0)
+    var done = ex._store.traffic.copy()
+    assert_equal(ex.run(skipped, Count(), source(rhs, current)), 0)
+    assert_equal(len(ex.run(skipped, Compact(), source(rhs, current))), 0)
+    assert_equal(ex._store.traffic.waits, done.waits)
+    assert_equal(ex._store.traffic.downloaded, done.downloaded)
+    assert_equal(ex._store.traffic.uploaded, done.uploaded)
+
+    ex.force = Backend.device
+    for hits in [0, 2, 4]:
+        var items = List[Int16](length=4, fill=0)
+        for i in range(hits):
+            items[i] = Int16(i+1)
+        var before = ex._store.traffic.copy()
+        var kept = ex.run(job, Compact(), source(items))
+        assert_equal(len(kept), hits)
+        for i in range(len(kept)):
+            assert_equal(kept[i], Int32(60 // (i+1)))
+        assert_equal(ex._store.traffic.uploaded - before.uploaded, 2*len(items))
+        assert_equal(ex._store.traffic.downloaded - before.downloaded, 8 + 4*hits)
+        assert_equal(ex._store.traffic.waits - before.waits, 1 + Int(hits > 0))

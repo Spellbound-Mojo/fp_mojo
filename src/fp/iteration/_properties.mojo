@@ -96,6 +96,12 @@ struct _IntFacts(Copyable):
         return Self(order, self.unique and positions.unique, lower, upper)
 
 
+trait _TransfersIntFacts:
+    """Enclose every integer result without evaluating the operation."""
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return _IntFacts.unknown()
+
+
 @fieldwise_init
 struct _IntTest(Copyable):
     """Exact membership in a closed integer interval or its complement.

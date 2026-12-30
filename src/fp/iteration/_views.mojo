@@ -16,7 +16,9 @@ from ._advance import _remaining_count, _shorter
 from ._sources import (
     _PackView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
 )
-from ._properties import _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts
+from ._properties import (
+    _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _TransfersIntFacts,
+)
 from ._view_facts import _facts, _int_at
 
 
@@ -116,9 +118,15 @@ def _apply_independent[A: Movable & Deinitable, F: Unary](stage: F, var x: A) ->
     return _unary_shared_as[Never](stage, rebind_var[F.Arg](x^))
 
 
-comptime _UnaryMap[
-    V: _IndexedView, F: Unary, derive: def(V, F) thin -> _IntFacts = _forget[V, F],
-] = _Pointwise[V, F.Out, F, _apply_independent[V.Element, F], derive]
+def _unary_facts[V: _IndexedView, F: Unary](source: V, stage: F) -> _IntFacts:
+    comptime if _FactInteger[V.Element] and _FactInteger[F.Out] and conforms_to(F, _TransfersIntFacts):
+        return rebind[downcast[F, _TransfersIntFacts]](stage)._transfer(_facts(source))
+    return _IntFacts.unknown()
+
+
+comptime _UnaryMap[V: _IndexedView, F: Unary] = _Pointwise[
+    V, F.Out, F, _apply_independent[V.Element, F], _unary_facts[V, F],
+]
 
 
 def _map_independent[V: _IndexedView, F: Unary](

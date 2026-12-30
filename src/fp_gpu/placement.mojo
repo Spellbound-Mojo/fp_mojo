@@ -26,25 +26,32 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from ._buffers import _Buffers, _Pair, _Traffic
 from _fp_gpu._binding import _DeviceBinding
-from fp.arrays._plan import Plan, _Node, _Query
+from fp.arrays._plan import Plan, _Node, _Query, _Captures
 from fp.iteration._placement import _Backend, _Decision
-from ._expression import TensorExpr, TensorSelection, tensor, resident as _resident
+from ._expression import TensorExpr, TensorSelection, tensor, resident as _resident, _can_encode
 from .terminals import enqueue, _require_device
 
 
-def _describe_dense[V: _IndexedView, //, result: DType](
-    view: V, ctx: DeviceContext, *, storage: Bool, limit: Int, upload: Int,
-    resident: Bool, allow_transfer: Bool, allow_wait: Bool,
+def _describe_dense[N: _Node, B: ArrayBinding, dtype: DType, result: DType](
+    ctx: DeviceContext, job: Plan[N], host: Expression[B], source: HostBuffer[dtype],
+    output: HostBuffer[result], staged: Int, destination: Int,
+    allow_transfer: Bool, allow_wait: Bool, resident: Bool,
     costs: Optional[DenseCosts], force: Optional[_Backend],
 ) raises -> Report:
-    comptime assert V.Element == Scalar[result]
-    var spec = _Write[result]().needs(view)
-    var n = len(view)
+    var length = len(source)
+    if len(output) != len(host):
+        raise Error("automatic execution needs exactly one slot per result")
+    comptime V = downcast[B._Source, _IndexedView]
+    comptime assert B == Indexed[V] and V.Element == Scalar[result]
+    var spec = _Write[result]().needs(rebind[Indexed[V]](host._binding)._view)
     return _describe(
-        n, packs=spec.packs, prefer=spec.prefer,
-        accelerator=ctx.api() != "cpu", storage=storage, limit=limit,
-        upload=upload, download=spec.download, resident=resident,
-        allow_transfer=allow_transfer, allow_wait=allow_wait, costs=costs, force=force,
+        len(host), packs=spec.packs, prefer=spec.prefer,
+        accelerator=ctx.api() != "cpu", encodable=N.Accepts[_MAX],
+        storage=staged == length and destination == len(host),
+        limit=max(length, job._node._index_limit()),
+        upload=0 if resident else length * size_of[Scalar[dtype]](),
+        download=spec.download, resident=resident, allow_transfer=allow_transfer,
+        allow_wait=allow_wait, costs=costs, force=force,
     )
 
 
@@ -57,17 +64,9 @@ def explain[N: _Node, dtype: DType, result: DType](
 ) raises -> Report:
     """Inspect a dense request without allocating buffers or submitting work."""
     var host = job.bind(indexed(source.as_span()))
-    if len(output) != len(host):
-        raise Error("automatic execution needs exactly one slot per result")
-    comptime V = downcast[type_of(host).B._Source, _IndexedView]
-    comptime assert type_of(host).B == Indexed[V]
-    return _describe_dense[result](
-        rebind[Indexed[V]](host._binding)._view, ctx,
-        storage=len(staged) == len(source) and len(destination) == len(host),
-        limit=max(len(source), job._node._index_limit()),
-        upload=0 if resident else len(source) * size_of[Scalar[dtype]](),
-        resident=resident, allow_transfer=allow_transfer, allow_wait=allow_wait,
-        costs=costs, force=force,
+    return _describe_dense(
+        ctx, job, host, source, output, len(staged), len(destination),
+        allow_transfer, allow_wait, resident, costs, force,
     )
 
 
@@ -87,24 +86,26 @@ def execute[N: _Node, dtype: DType, result: DType](
     Keep all buffers alive and unchanged after a submission error until the
     stream is known to be quiescent. No failed submission is replayed.
     """
-    var report = explain(ctx, job, request, source, output, staged, destination,
-                         allow_transfer=allow_transfer, allow_wait=allow_wait, resident=resident,
-                         costs=costs, force=force)
+    var host = job.bind(indexed(source.as_span()))
+    var report = _describe_dense(
+        ctx, job, host, source, output, len(staged), len(destination),
+        allow_transfer, allow_wait, resident, costs, force,
+    )
     var decision = report._require()
-    if decision.backend == .device:
-        var src = TileTensor(staged, row_major(len(source))).as_imm()
-        var candidate = job.bind(tensor(src))
-        comptime B = downcast[type_of(candidate).B._Source, _DeviceBinding]
-        comptime assert type_of(candidate).B == TensorExpr[B]
-        ref bound = rebind[Expression[TensorExpr[B]]](candidate)
-        if not resident:
-            ctx.enqueue_copy(staged, source)
-        enqueue(ctx, bound, request, TileTensor(destination, row_major(report.length)))
-        ctx.enqueue_copy(output, destination)
-        ctx.synchronize()
-    else:
-        var host = job.bind(indexed(source.as_span()))
-        _write_host(host, output.as_span(), decision.backend)
+    comptime if N.Accepts[_MAX]:
+        if decision.backend == .device:
+            var src = TileTensor(staged, row_major(len(source))).as_imm()
+            var candidate = job.bind(tensor(src))
+            comptime B = downcast[type_of(candidate).B._Source, _DeviceBinding]
+            comptime assert type_of(candidate).B == TensorExpr[B]
+            ref bound = rebind[Expression[TensorExpr[B]]](candidate)
+            if not resident:
+                ctx.enqueue_copy(staged, source)
+            enqueue(ctx, bound, request, TileTensor(destination, row_major(report.length)))
+            ctx.enqueue_copy(output, destination)
+            ctx.synchronize()
+            return decision^
+    _write_host(host, output.as_span(), decision.backend)
     return decision^
 
 
@@ -123,6 +124,7 @@ def source[dtype: DType](
 
 
 trait _Terminal:
+    comptime Encodable: Bool = True
     comptime Action: _Action
 
     @staticmethod
@@ -148,6 +150,7 @@ struct _GPUWrite[dtype: DType](_Terminal):
 
 
 struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Terminal):
+    comptime Encodable = _can_encode[Self.L]() and _can_encode[Self.R]()
     comptime Action = _Fork[Self.L, Self.R, Self.expensive]
 
     @staticmethod
@@ -177,6 +180,7 @@ struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Term
 
 
 struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Terminal):
+    comptime Encodable = _can_encode[Self.P]() and _can_encode[Self.F]()
     comptime Action = _Select[Self.P, Self.F, Self.compact]
     comptime D = Self.Action.D
     comptime Y = Self.Action.Y
@@ -209,7 +213,7 @@ struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Term
             enqueue(store.ctx, q, Compact(), work)
         else:
             enqueue(store.ctx, q, Count(), work)
-        var hits = Int(store.read(i+1, work.count())[0])
+        var hits = Int(store.scalar(i+1, work.count()))
         comptime if Self.compact:
             var values = List[Scalar[Self.Y]]()
             if hits:
@@ -240,7 +244,7 @@ struct _GPUReduce[P: ParallelMonoid](_Terminal):
         var scratch = store.device[Self.D](i, reduction_scratch[Self.Word](len(job)))
         var answer = store.device[Self.D](i+1, 1)
         enqueue[Self.Word](store.ctx, job, action.request, scratch, answer)
-        var value = store.read(i+1, answer)[0]
+        var value = store.scalar(i+1, answer)
         return rebind_var[Self.Action.Out](value)
 
 
@@ -309,7 +313,8 @@ struct _GPUScan[
         return rebind_var[Self.Action.Out](store.read_pair(i+1, finals, output))
 
 
-struct _MAX(_Targets):
+struct _MAX(_Targets, _Captures):
+    comptime Accepts[F: Movable & Deinitable] = _can_encode[F]()
     comptime Write[dtype: DType] = _GPUWrite[dtype]
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _GPUFork[L, R, expensive]
     comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _GPUSelect[P, F, compact]
@@ -362,6 +367,7 @@ struct Executor(Execution):
     selected GPU path. It returns a fresh host list. Hold the executor
     through a successful finish if a device operation raises.
     """
+    comptime _Admits[N: _Node, A: _Action] = N.Accepts[_MAX] and downcast[A.Adapter[_MAX], _Terminal].Encodable
     var _store: _Buffers
     var costs: Optional[DenseCosts]
     var tuning: Tuning

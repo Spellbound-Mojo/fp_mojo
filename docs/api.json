@@ -17104,7 +17104,8 @@
     "UnaryContract",
     "_Comparison",
     "_LaneOp",
-    "_ScalarFields"
+    "_ScalarFields",
+    "_TransfersIntFacts"
    ]
   },
   "arrays.ArrayBinding": {
@@ -17242,7 +17243,8 @@
     "UnaryContract",
     "_Comparison",
     "_LaneOp",
-    "_ScalarFields"
+    "_ScalarFields",
+    "_TransfersIntFacts"
    ]
   },
   "arrays.Backend": {

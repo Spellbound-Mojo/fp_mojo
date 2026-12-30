@@ -6,10 +6,9 @@ It starts from `main` at `623058c`, after the completed
 [shared contracts refactor](abstraction-refactors.md).
 The table tracks implementation and the results below record targeted checks.
 
-The goal is a usable programming model for generic computations that can execute
-on CPU, native MAX devices and within MAX Graph. The existing private machinery
-provides the starting point. Each phase extends its canonical owners, migrates
-consumers and demonstrates an end-to-end use case.
+The goal is a common programming model for CPU and native MAX devices.
+Phase 6 tested the same operations in a separate Python MAX Graph client.
+That experiment stays outside the [Python-free library](principles.md#python-free-execution).
 
 ## Scope and dependencies
 
@@ -20,7 +19,7 @@ consumers and demonstrates an end-to-end use case.
 | 3 | Composable structured-value representations and layouts | Phase 1 and Phase 2 view contracts | Complete |
 | 4 | Batched control flow with structured carries and device `scan` | Phases 1–3 | Complete |
 | 5 | Immutable indexed ADTs for a measured tree or DAG workload | Phases 1–3 and a workload decision | Experiment complete, public API deferred |
-| 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Complete for fixed shapes |
+| 6 | Reusable MAX Graph integration | Phases 1–4, with Phase 5 integration if justified | Experiment complete for fixed shapes |
 
 Proceed in this order. Phase 5 can conclude with documented deferral if the
 workload does not justify a new representation. That decision does not block

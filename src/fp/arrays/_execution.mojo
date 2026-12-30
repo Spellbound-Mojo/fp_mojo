@@ -196,13 +196,15 @@ def _describe(
     limit: Int, upload: Int, download: Int, resident: Bool, scratch: Int = 0,
     allow_transfer: Bool, allow_wait: Bool,
     costs: Optional[DenseCosts], force: Optional[_Backend],
-    preparation: Float64 = 0, calibrated: Bool = False,
+    preparation: Float64 = 0, calibrated: Bool = False, encodable: Bool = True,
 ) raises -> Report:
     var exclusion = Exclusion.eligible
     if not n:
         exclusion = .empty
     elif not accelerator:
         exclusion = .context
+    elif not encodable:
+        exclusion = .layout
     elif not storage:
         exclusion = .storage
     elif not _fits_axis(limit):
@@ -575,6 +577,15 @@ struct _Inputs[*Xs: _Source]:
     def inspect[E: Execution, N: _Node, A: _Action](
         ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
     ) raises -> Report:
+        var (report, _) = Self._prepare(ex, job, action, args)
+        return report^
+
+    @staticmethod
+    def _prepare[E: Execution, N: _Node, A: _Action](
+        ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
+    ) raises -> Tuple[Report, Expression[Self.Binding[N]]]:
+        # A host execution consumes exactly the binding used to validate
+        # the domain and inspect demand. Its origins still belong to args.
         var policy = ex._settings()
         var host = Self.host(job, args)
         var limit = job._index_limit()
@@ -592,8 +603,9 @@ struct _Inputs[*Xs: _Source]:
         comptime assert Self.Binding[N] == Indexed[V]
         var spec = action.needs(rebind[Indexed[V]](host._binding)._view)
         if spec.known and (not policy.force or policy.force.value() == .scalar):
-            return _known(policy, len(host), spec.known.value(), resident)
-        ex._size(action, len(host), spec)
+            return (_known(policy, len(host), spec.known.value(), resident), host^)
+        comptime if E._Admits[N, A]:
+            ex._size(action, len(host), spec)
         comptime plan = reflect[N].name()
         comptime terminal = reflect[A].name()
         comptime identifiable = (
@@ -619,25 +631,26 @@ struct _Inputs[*Xs: _Source]:
             storage=spec.fits and spec.scratch <= tuning.scratch_limit, limit=limit,
             upload=key.upload, download=key.download, scratch=key.scratch, resident=resident,
             allow_transfer=True, allow_wait=True, costs=policy.costs, force=policy.force,
-            preparation=preparation, calibrated=calibrated,
+            preparation=preparation, calibrated=calibrated, encodable=E._Admits[N, A],
         )
         comptime if identifiable:
             info._workload = key^
-        return info^
+        return (info^, host^)
 
     @staticmethod
     def run[E: Execution, N: _Node, A: _Action](
         mut ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
     ) raises -> A.Out:
-        var info = Self.inspect(ex, job, action, args)
+        var (info, host) = Self._prepare(ex, job, action, args)
         var choice = info._require()
         if info.known_count:
             return action.known(info.known_count.value())
-        if choice.backend == .device:
-            return ex._launch[N, A, *Self.Xs](job, action, args, info.length)
+        # A runtime choice cannot protect an ill-formed tensor signature.
+        comptime if E._Admits[N, A]:
+            if choice.backend == .device:
+                return ex._launch[N, A, *Self.Xs](job, action, args, info.length)
         comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
         comptime assert Self.Binding[N] == Indexed[V]
-        var host = Self.host(job, args)
         return action.host(rebind_var[Expression[Indexed[V]]](host^), choice.backend)
 
 
@@ -647,6 +660,8 @@ trait Execution(Movable, Deinitable):
     Use this bound in generic clients. Host-only execution requires no
     device libraries. Accelerator execution requires portable stages.
     """
+
+    comptime _Admits[N: _Node, A: _Action]: Bool = False
 
     def _settings(self) raises -> _Settings: ...
     def _tuning(ref self) -> ref[self] Tuning: ...

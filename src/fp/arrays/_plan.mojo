@@ -52,7 +52,13 @@ def _end(domain: _Stride) -> Int:
     return domain._read(len(domain) - 1) + 1 if len(domain) else 0
 
 
+trait _Captures:
+    """Check a stored stage before forming any physical binding."""
+    comptime Accepts[F: Movable & Deinitable]: Bool
+
+
 trait _Node(Movable, Deinitable):
+    comptime Accepts[C: _Captures]: Bool
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value: ...
 
     # Project demand down to leaves only after binding the complete job.
@@ -86,6 +92,7 @@ trait _Node(Movable, Deinitable):
 
 @fieldwise_init
 struct _Input[index: Int](_Node):
+    comptime Accepts[C: _Captures] = True
     comptime Uses[i: Int] = i == Self.index
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
@@ -123,6 +130,7 @@ struct _Slice[N: _Node](_Node):
     var stop: Int
     var step: Int
 
+    comptime Accepts[C: _Captures] = Self.N.Accepts[C]
     comptime Symbols = Self.N.Symbols
     comptime Windowed = True
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs]
@@ -159,6 +167,7 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime Uses[i: Int] = Self.N.Uses[i]
     comptime Root = _Map[Self.N.Root, Self.F]
     comptime Skip = Self.F == Identity[Self.F.Arg]
+    comptime Accepts[C: _Captures] = Self.N.Accepts[C] and (Self.Skip or C.Accepts[Self.F])
     comptime Applied[B: ArrayBinding] = B if Self.Skip else B.Mapped[Self.F]
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Bound[*Bs]]
     var parent: Self.N
@@ -212,6 +221,7 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
     var right: Self.R
     var stage: Self.F
 
+    comptime Accepts[C: _Captures] = Self.N.Accepts[C] and Self.R.Accepts[C] and C.Accepts[Self.F]
     comptime Symbols = Self.N.Symbols + Self.R.Symbols + _binary_symbol[Self.F]()
     comptime Windowed = Self.N.Windowed or Self.R.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs].Zipped[Self.R.Projected[*Bs], Self.F]

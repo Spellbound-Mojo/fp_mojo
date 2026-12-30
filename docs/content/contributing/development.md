@@ -31,7 +31,7 @@ jobs in isolated directories so they leave other checkouts and builds alone.
 | GPU cross-compilation | Local Linux workstation | Set the accelerator explicitly and record the host CPU target |
 | ARM CPU and Apple GPU tests | Apple silicon Mac | Check host results separately from Metal execution |
 | NVIDIA execution and timings | High-RAM Colab T4 | Verify the device, completed results and transfer costs |
-| Full MAX Graph clients | Linux with the separate Graph lock | Run GPU clients on the T4 and record the extension build |
+| Python MAX Graph experiments only | Linux with the separate Graph lock | Run GPU comparisons on the T4 and record the extension build |
 
 Mojo needs a C compiler for linking. On a Linux workstation without one,
 an isolated Pixi workspace avoids changes to system packages or FP's locks.
@@ -50,6 +50,33 @@ with two compiler threads per build in 5.64 seconds with eight concurrent
 jobs and 5.27 seconds with twelve. Each run used a fresh Mojo cache.
 These single observations at `94c9b73` give a starting range for similar
 clients. Check memory and throughput again for larger specializations.
+
+### Checking Python-free execution
+
+The development environment uses Python for tooling. Qualify
+[Python-free execution](../architecture/principles.md#python-free-execution)
+separately for native clients. A passing Graph experiment cannot establish
+support for an FP Mojo backend.
+
+On Linux with Bubblewrap installed, use a fresh output directory and
+trusted local executables. The first example uses the ordinary library.
+The second also checks native MAX host storage and the adapter imports.
+
+```sh
+mkdir -p .cache/native-check
+pixi run --locked mojo build --Werror -O3 -I src tests/runtime/test_array_executor.mojo -o .cache/native-check/executor
+python3 scripts/verify_native.py .cache/native-check/executor
+pixi run --locked -e device python scripts/verify_device.py --group host --jobs 4 --output .cache/native-check/host
+python3 scripts/verify_native.py .cache/native-check/host/executables/*/host-*
+```
+
+The Python launcher stays outside the child filesystem. Each child sees
+only its executable, native link dependencies, CPU information, minimal
+devices and a fresh temporary directory. An unavailable sandbox or missing
+library fails the check. An accelerator needs its native driver, JIT
+libraries and device interfaces too. Record [device isolation and
+execution](../architecture/unified-computation.md#40-qualify-python-free-execution)
+separately from cross-compilation.
 
 ### Checking a GPU target
 

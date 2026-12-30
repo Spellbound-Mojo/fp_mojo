@@ -7,7 +7,8 @@ Changing one requires an explicit design decision and updated documentation.
 
 1. **Ordinary Mojo only.** The library is used through normal imports,
    functions, closures, structs, traits and parameters. There is no parser,
-   transpiler, source rewriting, mandatory code generation or Python runtime.
+   transpiler, source rewriting or mandatory code generation.
+   [Python-free execution](#python-free-execution) applies to every backend.
    The multithreaded runtime pools use public Mojo FFI for POSIX thread
    management qualified on 64-bit Linux and macOS arm64; core functional operations
    require no foreign runtime.
@@ -28,6 +29,26 @@ Changing one requires an explicit design decision and updated documentation.
    closure (see [functions](functions.md#partial-application)).
 5. **No compiler or standard-library changes.** Work that requires modifying
    Mojo itself is outside the project.
+
+## Python-free execution
+
+**Every supported FP Mojo computation must run without Python.** This
+includes scalar CPU, SIMD, GPU and optional integrations. The rule covers
+building and simplifying a plan, choosing a backend, preparing and submitting
+work, completing it, handling failures and releasing resources.
+
+An application must be able to use these features without a Python
+interpreter, `libpython`, Python packages or a Python service. Moving a
+required Python step offline to generate a graph for the application would
+still violate this rule. Python may drive development builds, tests,
+benchmarks and documentation, or run an independent comparison in an
+experiment. None of those tools may be necessary to execute a library job.
+
+Use the public native Mojo and MAX operations that preserve the job's
+contract. If a MAX feature requires Python, leave that feature unsupported.
+Do not build a replacement graph compiler, fusion pass or kernel to recover
+it. The [MAX integration contract](max-integration.md#responsibilities)
+defines what the native adapters may do.
 
 ## One implementation per concept
 

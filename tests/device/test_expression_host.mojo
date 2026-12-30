@@ -5,6 +5,8 @@ from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed, slot, stage
 from fp.callables import Binary, Unary
+from fp.arrays import Execution, Executor, Dense, Count, Compact, Backend, source, convert, add, subtract
+from fp.arrays._execution import _Source
 
 
 trait Fields(DevicePassable, Copyable):
@@ -66,7 +68,62 @@ def job[L: ArrayBinding, R: ArrayBinding](
     ).select(Above(0), Transform[True](numerator))
 
 
+@fieldwise_init
+struct HostOffset(Unary, Copyable):
+    comptime Arg = Int16
+    comptime Out = Int32
+    var offsets: List[Int32]
+
+    def call(self, var x: Int16) -> Int32:
+        return Int32(x) + self.offsets[0]
+
+
+def guarded_divide(var x: Int32, var numerator: Int32) -> Int32:
+    return numerator // x
+
+
+def shared_job[E: Execution, Y: _Source](
+    mut ex: E, rhs: Y, backend: Backend, shift_by: Int32,
+) raises -> Int:
+    # The shorter right slot occurs twice. A mirror changes only the
+    # binding, never the expression or the result requested by the caller.
+    var xs = List[Int16](length=len(rhs)+3, fill=0)
+    for i in range(len(xs)):
+        xs[i] = Int16(i % 7)
+    var left = source(xs)
+    var producer = slot[0]().map(convert[.int16, .int32]()).map(add(shift_by)).zip_with(
+        slot[1](), subtract[.int32]()
+    ).zip_with(slot[1](), subtract[.int32]())
+    var plan = ex.explain(producer, Dense(), left, rhs)
+    assert_true(plan.decision.backend == backend)
+    var dense = ex.run(producer, Dense(), left, rhs)
+    assert_equal(len(dense), len(rhs))
+    var query = producer^.select(Greater(Int32(0)), stage[guarded_divide](Int32(60)))
+    var count = ex.explain(query, Count(), left, rhs)
+    var compact = ex.explain(query, Compact(), left, rhs)
+    assert_true(count.decision.backend == backend and compact.decision.backend == backend)
+    var hits = ex.run(query, Count(), left, rhs)
+    var values = ex.run(query, Compact(), left, rhs)
+    assert_equal(len(values), hits)
+    var j = 0
+    for i in range(len(dense)):
+        var expected = Int32(xs[i]) + shift_by - 2
+        assert_equal(dense[i], expected)
+        if expected > 0:
+            assert_equal(values[j], Int32(60) // expected)
+            j += 1
+    assert_equal(hits, j)
+    return hits
+
+
 def main() raises:
+    var inputs = List[Int32](length=1031, fill=1)
+    for target in [Backend.scalar, Backend.simd]:
+        var ex = Executor(force=target)
+        _ = shared_job(ex, source(inputs), target, 1)
+    var none = List[Int32]()
+    var auto = Executor()
+    assert_equal(shared_job(auto, source(none), Backend.scalar, 1), 0)
     var xs: List[Int16] = [99, 4, 99, 2, 99, 1, 99, 6, 99, 7]
     var ys: List[Int16] = [3, 4, 5, 3]
     var numerator = Int32(60)

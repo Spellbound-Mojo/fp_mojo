@@ -25,10 +25,16 @@ recursive ownership unless a particular device implementation is documented.
 
 ## Responsibilities
 
+The [Python-free execution requirement](principles.md#python-free-execution)
+applies to both sides of the optional GPU adapter. The pinned device
+environment provides native MAX through `max-core`. The Python bridge in
+`experiments/max-graph` is a reference for comparing results. Neither
+executor may select it, even when the Python packages happen to be installed.
+
 | Owner | Contract |
 |---|---|
 | `fp` | Pure operations, native values, sequential order, algebraic laws and host resource lifetimes. Ordinary imports require no MAX installation. |
-| MAX | Tensors, physical views, streams, memory, device launch, standard collectives, graph execution and scheduling. |
+| MAX | Tensors, physical views, streams, memory, device launch, standard collectives, physical scheduling and kernel fusion. |
 | `fp_gpu` | Optional public adapters to existing native MAX types. Validate the caller's storage and preserve the documented semantics of existing submissions. |
 | `_fp_gpu` | Private bindings and any execution needed to preserve behavior that a native primitive cannot express. Document the specific constraint at the boundary. |
 

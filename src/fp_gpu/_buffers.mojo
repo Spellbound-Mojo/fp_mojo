@@ -92,7 +92,6 @@ struct _Buffers(Movable, _Stager):
         return buffer^
 
     def _queue[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> HostBuffer[d]:
-        self.pending = True
         var host = self._host[d](i, len(device))
         self.ctx.enqueue_copy(host, device)
         self.traffic.downloaded += len(device) * size_of[Scalar[d]]()
@@ -105,10 +104,20 @@ struct _Buffers(Movable, _Stager):
         unsafe_memcpy(dest=Span(result).unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=len(host))
         return result^
 
-    def read[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> List[Scalar[d]]:
+    def _completed[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> HostBuffer[d]:
         var host = self._queue(i, device)
         self.finish()
-        return Self._collect(host)
+        return host^
+
+    def read[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> List[Scalar[d]]:
+        return Self._collect(self._completed(i, device))
+
+    def scalar[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> Scalar[d]:
+        # The count and reduction contracts each supply exactly one word.
+        # Copy it before the next submission can reuse the pinned slot.
+        debug_assert(len(device) == 1)
+        var host = self._completed(i, device)
+        return host.as_span()[0]
 
     def read_pair[d: DType, e: DType](
         mut self, i: Int, first: DeviceBuffer[d], second: DeviceBuffer[e],

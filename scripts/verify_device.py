@@ -15,7 +15,7 @@ DIRECT = ('docs/examples/device/run.mojo', 'tests/device/test_flat_matching.mojo
           'tests/device/test_native_elementwise.mojo')
 HOST = ('docs/examples/device/host.mojo', 'tests/device/test_row_storage.mojo',
         'tests/device/test_value_codec.mojo', 'tests/device/test_expression_host.mojo',
-        'tests/device/test_pure_host.mojo')
+        'tests/device/test_pure_host.mojo', 'tests/device/test_native_host.mojo')
 
 
 def inventory():

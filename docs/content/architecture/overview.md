@@ -27,7 +27,9 @@ The [current MAX integration contract](max-integration.md) defines the boundary
 between functional operations, native execution and optional adapters.
 The [unified computation and backend selection plan](unified-computation.md)
 describes how to write one indexed job and choose scalar CPU, SIMD or MAX
-execution when the inputs and requested result are known.
+execution when the inputs and requested result are known. All paths follow
+the [Python-free execution requirement](principles.md#python-free-execution).
+The Python MAX Graph clients in earlier plans are experiments.
 
 ## Packages
 

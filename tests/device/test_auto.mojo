@@ -4,7 +4,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Dense, slot, stage
 from fp_gpu import Backend, DenseCosts, execute, explain
-from test_expression_host import offset_by
+from test_expression_host import offset_by, HostOffset
 
 
 def main() raises:
@@ -88,3 +88,9 @@ def main() raises:
         allow_transfer=True, allow_wait=True, costs=Optional(DenseCosts(3, 2, 1, 0, 0, 0, 0)))
     assert_true(chosen.backend == .scalar and chosen.reason == .capability)
     assert_equal(one.as_span()[0], Int32(7))
+
+    var only_host = slot[0]().map(HostOffset([Int32(11)]))
+    var route = execute(ctx, only_host, Dense(), source, result, x, y,
+                        allow_transfer=True, allow_wait=True, costs=Optional(DenseCosts(3, 2, 1, 0, 0, 0, 0)))
+    assert_true(route.backend == .scalar or route.backend == .simd)
+    assert_equal(result.as_span()[0], Int32(source.as_span()[0]) + 11)

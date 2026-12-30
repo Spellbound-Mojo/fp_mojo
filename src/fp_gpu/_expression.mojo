@@ -191,9 +191,16 @@ def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
 comptime _Arg[F: AnyType] = downcast[F, DevicePassable & Copyable & Deinitable]
 
 
+def _can_encode[F: Movable & Deinitable]() -> Bool:
+    comptime if conforms_to(F, DevicePassable) and _TrivialArrayElement[F]:
+        return F == _Arg[F].device_type
+    else:
+        return False
+
+
 def _operand[F: Movable & Deinitable](var stage: F) -> _Arg[F]:
     comptime assert conforms_to(F, DevicePassable), "stored tensor stages must be DevicePassable"
-    comptime assert _TrivialArrayElement[F] and F == _Arg[F].device_type, (
+    comptime assert _can_encode[F](), (
         "stored tensor stages must be trivially copyable and destructible with device_type == Self"
     )
     return rebind_var[_Arg[F]](stage^)

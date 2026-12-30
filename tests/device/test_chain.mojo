@@ -72,6 +72,8 @@ def main() raises:
         assert_equal(ex._store.traffic.waits, before.waits)
         assert_equal(ex._store.traffic.downloaded, before.downloaded)
         var result = ex.read(output)
+        assert_equal(ex._store.traffic.uploaded - before.uploaded, 2*len(input))
+        assert_equal(ex._store.traffic.downloaded - before.downloaded, 4*len(input))
         assert_equal(ex._store.traffic.waits, before.waits + 1)
         for i in range(4):
             assert_equal(result[i], Int32(60 // (i+1) + 1 if i < matches else -7))

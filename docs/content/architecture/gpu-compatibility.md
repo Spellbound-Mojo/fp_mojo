@@ -1,8 +1,10 @@
 # GPU execution and MAX compatibility plan
 
 **15 of 15 phases complete · starting revision `16f4ca6` on `main`.**
-The guarded projection runs through the scalar CPU, SIMD, native MAX
-and MAX Graph paths. The [support review](#support-and-ownership-review)
+The guarded projection ran on scalar CPU, SIMD and native MAX, and in
+a separate MAX Graph experiment. The Python experiment is outside the
+[supported execution paths](principles.md#python-free-execution).
+The [support review](#support-and-ownership-review)
 summarizes which operations can share execution and what each caller must supply.
 All new interfaces below are proposals. Existing host calls keep their
 current behavior and dependencies.

@@ -3,9 +3,7 @@
 from std.math import sqrt
 from fp.callables.protocols import Unary, Binary
 from fp.iteration._properties import _NativeScalar, _ScalarDType
-from fp.iteration._lanes import _LaneOp, Above
-from fp.iteration._selection import _MaskedProjection, _Rule
-from ._stages import _Unary, _Binary, _WithScalar, stage
+from ._stages import _Unary, _Binary, _WithScalar, stage, _quotient, _Quotient, _Guarded, _guarded_divide
 
 
 def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
@@ -166,27 +164,6 @@ def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _con
     return stage[_convert[d, result]]()
 
 
-@fieldwise_init
-struct _Divide[dtype: DType](_LaneOp):
-    comptime Input = Self.dtype
-    comptime Output = Self.dtype
-    var numerator: Scalar[Self.dtype]
-
-    def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
-        return SIMD[Self.Output, w](self.numerator) // x
-
-
-comptime _Guarded[d: DType] = _MaskedProjection[_Rule[Above[d], _Divide[d]]]
-
-
-def _guarded_divide[d: DType](numerator: Scalar[d]) -> _Guarded[d]:
-    return _MaskedProjection(_Rule(Above(Scalar[d](0)), _Divide(numerator)))
-
-
-def _quotient[d: DType](var x: Scalar[d], var numerator: Scalar[d]) -> Scalar[d]:
-    return _guarded_divide(numerator)(x)
-
-
 def positive_quotient[d: DType](numerator: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _quotient[d]]:
     """Divide by positive inputs only, emitting zero elsewhere.
 
@@ -218,7 +195,7 @@ def _unary_symbol[F: Unary & Copyable]() -> StaticString:
             return "sub/"
         elif F == type_of(multiply(T(0))):
             return "mul/"
-        elif F == type_of(positive_quotient(T(1))):
+        elif F == _Quotient[d]:
             return "guard/"
         elif F == type_of(square[d]()):
             return "square/"

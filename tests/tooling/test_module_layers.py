@@ -26,6 +26,15 @@ def reachable(graph, start):
 
 
 class ModuleLayerTests(unittest.TestCase):
+    def test_native_packages_exclude_python_and_experiments(self):
+        for package in ('fp', 'fp_gpu', '_fp_gpu'):
+            for path in (ROOT / 'src' / package).rglob('*.mojo'):
+                for name in declared_imports(path):
+                    parts = name.split('.')
+                    self.assertFalse({'python', 'experiments'} & set(parts), (path, name))
+                # "from std import python" names only the parent module.
+                self.assertNotRegex(path.read_text(), r'(?s)\bfrom\s+std\s+import\s*\(?\s*python\b', path)
+
     def test_gpu_adapters_use_public_max_interfaces(self):
         for package in ('fp_gpu', '_fp_gpu'):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):
