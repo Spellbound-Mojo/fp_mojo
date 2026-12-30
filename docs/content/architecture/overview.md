@@ -123,7 +123,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
 | Lossless value representation | `_fp_gpu._value_codec` and `_tagged` | Independent transport, reduction bindings and segmented prefixes |
 | Device row storage and checked word counts | `_fp_gpu._rows` | Reduction, prefix execution and workspace allocation |
-| Physical record axes | `_fp_gpu._records` | Packed and columnar inputs consumed by ordinary batch pairing |
+| Physical record axes | `_fp_gpu._batch` | The packed and columnar fixtures in `tests/device/test_record_fields.mojo` use ordinary batch pairing |
 | Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |

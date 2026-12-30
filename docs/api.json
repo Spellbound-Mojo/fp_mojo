@@ -29998,7 +29998,7 @@
   },
   "data.Capture": {
    "aliases": [],
-   "description": "`Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,\nargument types and ownership before callback inference. Use `borrow` for\nshared access, `mutable` for exclusive access, and `take` for consumption.\nUp to three mixed positional operands can be followed by `kwargs`. `args` binds\nzero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.\nAn unused bundle destroys its owned arguments without calling anything.\n\nConstruct `Capture[E]()` before direct `run` or `stateful` admission.\nThis fixes E before a native callback is matched. A reusable context such\nas `var capture = Capture[E]()` also provides `capture.args(...)`,\n`capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and\n`capture.kwargs(...)`; it stores no arguments and is reusable after errors.\n\nPure functions produce `Result[R, Never]`; raising closures retain E.\nRaising plain functions keep their own error under the default Error\ncontext; any other selected E must match it.\nNo-value callbacks return `Result[None, E]`. Native callbacks are borrowed\nfor the call; library thunk owners are consumed and retain their own error.\nThunks use consuming, mutable, then shared receiver priority. Pass\n`mut_ref(thunk)` to retain a reusable owner and its updated state.\nEmpty keyword packs require K or a typed dictionary. `stateful` owns an\nexplicit state value for repeated calls through a plain native function.\nIts owner is a mutable unary callable returning Result without raising.\nPass mut_ref(owner) to map or traverse while retaining its state, or move\nowner into the operation. Mapping keeps outcomes; traversal stops on Err.\nExisting `attempt` entry points remain available for compatibility.",
+   "description": "`Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,\nargument types and ownership before callback inference. Use `borrow` for\nshared access, `mutable` for exclusive access, and `take` for consumption.\nUp to three mixed positional operands can be followed by `kwargs`. `args` binds\nzero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.\nAn unused bundle destroys its owned arguments without calling anything.\n\nConstruct `Capture[E]()` before direct `run` or `stateful` admission.\nThis fixes E before a native callback is matched. A reusable context such\nas `var capture = Capture[E]()` also provides `capture.args(...)`,\n`capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and\n`capture.kwargs(...)`; it stores no arguments and is reusable after errors.\n\nPure functions produce `Result[R, Never]`; raising closures retain E.\nRaising plain functions keep their own error under the default Error\ncontext; any other selected E must match it.\nNo-value callbacks return `Result[None, E]`. Native callbacks are borrowed\nfor the call; library thunk owners are consumed and retain their own error.\nThunks use consuming, mutable, then shared receiver priority. Pass\n`mut_ref(thunk)` to retain a reusable owner and its updated state.\nEmpty keyword packs require K or a typed dictionary. `stateful` owns an\nexplicit state value for repeated calls through a plain native function.\nIts owner is a mutable unary callable returning Result without raising.\nPass mut_ref(owner) to map or traverse while retaining its state, or move\nowner into the operation. Mapping keeps outcomes; traversal stops on Err.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -50435,6 +50435,54 @@
     },
     {
      "description": "",
+     "name": "RefHandle"
+    },
+    {
+     "description": "",
+     "name": "DeferredHandle"
+    },
+    {
+     "description": "",
+     "name": "RefMade"
+    },
+    {
+     "description": "",
+     "name": "DeferredMade"
+    },
+    {
+     "description": "",
+     "name": "RefRead"
+    },
+    {
+     "description": "",
+     "name": "RefWritten"
+    },
+    {
+     "description": "",
+     "name": "UpdateCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefUpdated"
+    },
+    {
+     "description": "",
+     "name": "ModifyCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefModified"
+    },
+    {
+     "description": "",
+     "name": "DeferredCompleted"
+    },
+    {
+     "description": "",
+     "name": "DeferredRead"
+    },
+    {
+     "description": "",
      "name": "RegionPoll"
     },
     {
@@ -50508,156 +50556,12 @@
     {
      "description": "",
      "name": "Forever"
-    },
-    {
-     "description": "",
-     "name": "RefHandle"
-    },
-    {
-     "description": "",
-     "name": "DeferredHandle"
-    },
-    {
-     "description": "",
-     "name": "RefMade"
-    },
-    {
-     "description": "",
-     "name": "DeferredMade"
-    },
-    {
-     "description": "",
-     "name": "RefRead"
-    },
-    {
-     "description": "",
-     "name": "RefWritten"
-    },
-    {
-     "description": "",
-     "name": "UpdateCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefUpdated"
-    },
-    {
-     "description": "",
-     "name": "ModifyCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefModified"
-    },
-    {
-     "description": "",
-     "name": "DeferredCompleted"
-    },
-    {
-     "description": "",
-     "name": "DeferredRead"
     }
    ],
    "description": "The handles are the base's: a cell made through the layer is the base's\ncell, shared with base programs. Creation, reads, writes, and updates lift\nthe base's carriers, so each produces the layer's success. Spawn and Cancel\nmembers delegate to LiftSpawn, which admits only layers whose programs are\nbase programs.",
    "fields": [],
    "kind": "struct",
    "methods": {
-    "background": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's resource.",
-       "type": "Self.Backgrounded[V]"
-      },
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "cancel": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The handle, borrowed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Stopped"
-      },
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "canceled": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Canceled"
-      },
-      "signature": "def canceled() -> Self.Canceled",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "cede": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Ceded"
-      },
-      "signature": "def cede() -> Self.Ceded",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
     "complete_deferred": [
      {
       "args": [
@@ -50759,130 +50663,6 @@
       },
       "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]",
       "summary": "Lift the base's carrier that copies a cell's state."
-     }
-    ],
-    "guarantee": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's guaranteed carrier.",
-       "type": "Self.Guaranteed[V, Q]"
-      },
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "guarantee_case": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The base provider's case finalizer type.",
-        "inferred": false,
-        "name": "F",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.CaseGuaranteed[V, F]"
-      },
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "join": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The handle, consumed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the outcome.",
-       "type": "Self.Joined[T]"
-      },
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]",
-      "summary": "Delegate to LiftSpawn."
      }
     ],
     "make_deferred": [
@@ -50994,115 +50774,6 @@
       "summary": "Lift the base's carrier that replaces a cell's state and produces a result."
      }
     ],
-    "never": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The success type the carrier declares.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier.",
-       "type": "Self.Forever[A]"
-      },
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "on_cancel": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.OnCanceled[V, Q]"
-      },
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "restore": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The region's poll, borrowed.",
-        "name": "poll",
-        "type": "Self.RegionPoll",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.Restored[V]"
-      },
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
     "set_ref": [
      {
       "args": [
@@ -51140,70 +50811,6 @@
       },
       "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten",
       "summary": "Lift the base's carrier that replaces a cell's state."
-     }
-    ],
-    "start": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the fiber's handle.",
-       "type": "Self.Started[V]"
-      },
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "uncancelable": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The region's factory, consumed.",
-        "name": "body",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "A once-callable taking RegionPoll and returning a layer carrier.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's masked carrier.",
-       "type": "Self.Uncanceled[F]"
-      },
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]",
-      "summary": "Delegate to LiftSpawn."
      }
     ],
     "update_ref": [
@@ -51270,12 +50877,13 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinitable)",
+   "signature": "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable)",
    "summary": "Lift a selected Concurrent capability through OptionalT or ResultT.",
    "traits": [
     "Cancel",
     "Concurrent",
-    "Spawn"
+    "Spawn",
+    "_ForwardSpawn"
    ]
   },
   "effects.LiftDefer": {
@@ -51405,6 +51013,30 @@
     },
     {
      "description": "",
+     "name": "Context"
+    },
+    {
+     "description": "",
+     "name": "EvalOnCompatible"
+    },
+    {
+     "description": "",
+     "name": "EvaluatedOn"
+    },
+    {
+     "description": "",
+     "name": "StartedOn"
+    },
+    {
+     "description": "",
+     "name": "BackgroundedOn"
+    },
+    {
+     "description": "",
+     "name": "CurrentContext"
+    },
+    {
+     "description": "",
      "name": "RegionPoll"
     },
     {
@@ -51478,68 +51110,12 @@
     {
      "description": "",
      "name": "Forever"
-    },
-    {
-     "description": "",
-     "name": "Context"
-    },
-    {
-     "description": "",
-     "name": "EvalOnCompatible"
-    },
-    {
-     "description": "",
-     "name": "EvaluatedOn"
-    },
-    {
-     "description": "",
-     "name": "StartedOn"
-    },
-    {
-     "description": "",
-     "name": "BackgroundedOn"
-    },
-    {
-     "description": "",
-     "name": "CurrentContext"
     }
    ],
    "description": "A layer program is a base program, so it is evaluated on a context as the\nbase's own: `eval_on` returns the program's carrier unchanged, and the\nlayer's absence or stored error crosses the region as a base success.\n`start_on` and `execution_context` lift the base's carriers, as\nLiftSpawn's `start` does. Spawn and Cancel members delegate to LiftSpawn,\nwhich admits only layers whose programs are base programs.",
    "fields": [],
    "kind": "struct",
    "methods": {
-    "background": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's resource.",
-       "type": "Self.Backgrounded[V]"
-      },
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
     "background_on": [
      {
       "args": [
@@ -51577,70 +51153,6 @@
       },
       "signature": "def background_on[V: Movable & Deinitable](var program: V, target: Self.Context) -> Self.BackgroundedOn[V]",
       "summary": "Run a layer program on a context as a base fiber while the base's resource is in use."
-     }
-    ],
-    "cancel": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The handle, borrowed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Stopped"
-      },
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "canceled": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Canceled"
-      },
-      "signature": "def canceled() -> Self.Canceled",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "cede": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Ceded"
-      },
-      "signature": "def cede() -> Self.Ceded",
-      "summary": "Delegate to LiftSpawn."
      }
     ],
     "eval_on": [
@@ -51698,271 +51210,6 @@
       "summary": "Lift the base's carrier of the running program's context."
      }
     ],
-    "guarantee": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's guaranteed carrier.",
-       "type": "Self.Guaranteed[V, Q]"
-      },
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "guarantee_case": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The base provider's case finalizer type.",
-        "inferred": false,
-        "name": "F",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.CaseGuaranteed[V, F]"
-      },
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "join": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The handle, consumed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the outcome.",
-       "type": "Self.Joined[T]"
-      },
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "never": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The success type the carrier declares.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier.",
-       "type": "Self.Forever[A]"
-      },
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "on_cancel": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.OnCanceled[V, Q]"
-      },
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "restore": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The region's poll, borrowed.",
-        "name": "poll",
-        "type": "Self.RegionPoll",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.Restored[V]"
-      },
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
-    "start": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the fiber's handle.",
-       "type": "Self.Started[V]"
-      },
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]",
-      "summary": "Delegate to LiftSpawn."
-     }
-    ],
     "start_on": [
      {
       "args": [
@@ -52001,38 +51248,6 @@
       "signature": "def start_on[V: Movable & Deinitable](var program: V, target: Self.Context) -> Self.StartedOn[V]",
       "summary": "Start a layer program as a base fiber that runs on a context, and lift its handle."
      }
-    ],
-    "uncancelable": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The region's factory, consumed.",
-        "name": "body",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "A once-callable taking RegionPoll and returning a layer carrier.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's masked carrier.",
-       "type": "Self.Uncanceled[F]"
-      },
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]",
-      "summary": "Delegate to LiftSpawn."
-     }
     ]
    },
    "parameters": [
@@ -52052,12 +51267,13 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, not Deinitable)",
+   "signature": "struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, _ForwardSpawn, not Deinitable)",
    "summary": "Lift a selected EvalOn capability through OptionalT or ResultT.",
    "traits": [
     "Cancel",
     "EvalOn",
-    "Spawn"
+    "Spawn",
+    "_ForwardSpawn"
    ]
   },
   "effects.LiftListen": {
@@ -59598,7 +58814,7 @@
      "name": "Element"
     },
     {
-     "description": "The exact base carrier returned by run and run_writer, including its origins.",
+     "description": "The exact base carrier returned by run, including its origins.",
      "name": "Unwrapped"
     },
     {
@@ -76263,51 +75479,6 @@
     }
    ],
    "provider": "effects/operations",
-   "summary": ""
-  },
-  "effects.run_writer": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "The Writer value, consumed.",
-       "name": "value",
-       "type": "V",
-       "variadic": false
-      }
-     ],
-     "description": "Return the exact base carrier of `(log, value)`; a deferred base stays unrun.",
-     "error": "",
-     "parameters": [
-      {
-       "description": "The Writer value's type.",
-       "inferred": true,
-       "name": "V",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The Writer family.",
-       "inferred": false,
-       "name": "I",
-       "type": "WriterFamily",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "The base carrier.",
-      "type": "I.Unwrapped[V]"
-     },
-     "signature": "def run_writer[V: Movable & Deinitable, //, I: WriterFamily](var value: V) -> I.Unwrapped[V] where I.CarrierCompatible[V]",
-     "summary": "Compatible spelling of `run[I](value)` for removing a Writer layer."
-    }
-   ],
-   "provider": "effects/writer",
    "summary": ""
   },
   "effects.scoped_io": {
@@ -225248,22 +224419,6 @@
       "summary": "Map to Optional monoid values, skip absence and combine present values in order."
      }
     ],
-    "collect_list": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "A `List[Element]`, with the same ownership and empty-input\nbehavior as `to_list` and the free `collect_list`.",
-       "type": "List[Self.Element]"
-      },
-      "signature": "def collect_list(deinit self) -> List[Self.Element] where conforms_to(Self.Element, Deinitable)",
-      "summary": "Alias of `to_list`; consumes the remaining elements into a list."
-     }
-    ],
     "combine_all": [
      {
       "args": [],
@@ -281707,7 +280862,7 @@
    "summary": "Pipelines, compositions, argument flipping and partial application."
   },
   "iteration": {
-   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` and `collect_list()` are alias methods for the free `collect_list`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- Only `run_lengths` looks ahead across a run boundary. It retains the first\n  item of the next run. Other adapters pull only what each output needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
+   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` consumes the iterator like the free `collect_list(source)`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- Only `run_lengths` looks ahead across a run boundary. It retains the first\n  item of the next run. Other adapters pull only what each output needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
    "summary": "Lazy adapters, folds, reductions and terminal operations over native iterators."
   },
   "matching": {

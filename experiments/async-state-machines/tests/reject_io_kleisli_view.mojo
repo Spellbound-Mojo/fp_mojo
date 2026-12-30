@@ -2,7 +2,7 @@
 from fp.functions import kleisli
 from fp.iteration import iterated
 from fp.effects._async.engine import Async
-from state_machine import IO
+from fp.effects.async_runtime import IO
 def twice(value: Int) -> IO[Int, Int]:
     return IO[Int, Int].pure(value * 2)
 def main():

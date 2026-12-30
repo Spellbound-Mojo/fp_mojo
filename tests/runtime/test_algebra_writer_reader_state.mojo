@@ -1,6 +1,6 @@
 """Reader feeds a State computation whose base owns the Writer log."""
 from fp.algebra import flat_map, map2
-from fp.effects import ReaderT, ask, get, lift, writer, run, run_writer
+from fp.effects import ReaderT, ask, get, lift, writer, run
 from fp.callables import as_unary
 from std.testing import assert_equal
 from test_algebra_writer_arrows import W, S, state_next
@@ -14,7 +14,7 @@ def main() raises:
     var computation=map2[R](Add(),ask[R](),lift[R](initial^))
     var stateful=run[R](computation^,environment)
     var updated=flat_map[S](stateful^,as_unary(state_next))
-    var output=run_writer[W](run[S](updated^,10))
+    var output=run[W](run[S](updated^,10))
     assert_equal(output[0],"ab")
     assert_equal(output[1][0],49)
     assert_equal(output[1][1],25)

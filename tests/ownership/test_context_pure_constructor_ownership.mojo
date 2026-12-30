@@ -1,5 +1,5 @@
 from fp.algebra import Applicative, IdentityFamily, OptionalFamily, ResultFamily, ListFamily, StringMonoid, pure
-from fp.effects import WriterT,ReaderT,StateT,OptionalT,ResultT,run,run_writer
+from fp.effects import WriterT,ReaderT,StateT,OptionalT,ResultT,run
 from test_applicative_error_ownership import AEOOwner as Owner
 from test_writer_capabilities import WCMoveLogMonoid
 from std.memory import ArcPointer
@@ -29,11 +29,11 @@ def main() raises:
     discarded[ResultT[W,String]]()
     var drops=ArcPointer(0)
     var state_drops=ArcPointer(0)
-    var reader=run_writer[W](run[R](construct[R](Owner(11,drops)),0))
+    var reader=run[W](run[R](construct[R](Owner(11,drops)),0))
     assert_equal(reader.value()[1].value,11)
     _=reader^
     assert_equal(drops[],1)
-    var state=run_writer[W](run[S](construct[S](Owner(13,drops)),Owner(17,state_drops)))
+    var state=run[W](run[S](construct[S](Owner(13,drops)),Owner(17,state_drops)))
     assert_equal(state.value()[1][0].value,13)
     assert_equal(state.value()[1][1].value,17)
     _=state^

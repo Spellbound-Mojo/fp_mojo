@@ -18,7 +18,6 @@ from fp.callables.products import _MapPair
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from .protocols import Local, Listen, Censor, _CarrierOp, _LocalLifting, WriterFamily, _WriterType
 from ._adapt import _map_as
-from .operations import run as _run_effect
 from ._transport import _BimapOp, _LocalOp, _ListenMapped, _ListenPair
 
 
@@ -443,7 +442,7 @@ struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _LocalLifting, Applica
     comptime Log = Self.W
     comptime Element[V: Movable & Deinitable] = _Value[V].Value
     comptime Unwrapped[V: Movable & Deinitable] = _Value[V].Storage
-    """The exact base carrier returned by run and run_writer, including its origins."""
+    """The exact base carrier returned by run, including its origins."""
     @staticmethod
     def unwrap[V: Movable & Deinitable](var value: V) -> Self.Unwrapped[V]:
         """Remove an admitted Writer layer, preserving the base carrier.
@@ -647,26 +646,6 @@ def writer[C: Movable & Deinitable, //, I: WriterFamily, T: Movable & Deinitable
     """
     comptime assert I.CarrierCompatible[WriterValue[I, T, C]], "writer: base payload must be (log, value)"
     return WriterValue[I, T, C](carrier^)
-
-
-# Like `run`, these entries admit a value named through a family's aliases in
-# generic code, which is only known to be Movable & Deinitable.
-def run_writer[V: Movable & Deinitable, //, I: WriterFamily](var value: V) -> I.Unwrapped[V] where I.CarrierCompatible[V]:
-    """Compatible spelling of `run[I](value)` for removing a Writer layer.
-
-    Return the exact base carrier of `(log, value)`; a deferred base stays unrun.
-
-    Parameters:
-        V: The Writer value's type.
-        I: The Writer family.
-
-    Args:
-        value: The Writer value, consumed.
-
-    Returns:
-        The base carrier.
-    """
-    return _run_effect[I](value^)
 
 
 # Preserve the original import paths; capabilities owns the checked entries.

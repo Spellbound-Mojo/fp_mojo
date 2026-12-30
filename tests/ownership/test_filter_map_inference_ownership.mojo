@@ -37,12 +37,12 @@ def native_capture() raises:
     assert_equal(payloads[].drops[4], 1)
     assert_equal(ledger[].drops[0], 0)
     var empty = iterated(List[Token]()).filter_map(callback)
-    assert_equal(len(empty^.collect_list()), 0)
+    assert_equal(len(empty^.to_list()), 0)
     assert_equal(ledger[].calls, 2)
     assert_equal(ledger[].drops[0], 0)
     var last: List[Token] = [Token(5, payloads), Token(6, payloads)]
     var moved = iterated(last^).filter_map(callback^)
-    var kept = moved^.collect_list()
+    var kept = moved^.to_list()
     comptime assert type_of(kept) == List[Token]
     assert_equal(kept[0].id, 6)
     assert_equal(ledger[].calls, 4)
@@ -100,7 +100,7 @@ def outside(owner: List[Int]) -> List[type_of(Span(owner))]:
         return None
     var project = partial(keep, 1)
     var values: List[View] = [view]
-    return iterated(values^).filter_map(project).collect_list()
+    return iterated(values^).filter_map(project).to_list()
 
 
 def captured_output(owner: List[Int]) -> List[type_of(Span(owner))]:
@@ -110,7 +110,7 @@ def captured_output(owner: List[Int]) -> List[type_of(Span(owner))]:
         if value == 0: return Optional(view)
         return None
     var project = as_unary(keep)
-    return iterated(range(2)).filter_map(project).collect_list()
+    return iterated(range(2)).filter_map(project).to_list()
 
 
 def main() raises:

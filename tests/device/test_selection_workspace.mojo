@@ -8,6 +8,7 @@ from fp.iteration._selection_plan import _SelectionOutput as Operation
 from fp.iteration._lanes import AtLeast, Above, _Keep, _Minimum, _Then
 from fp.iteration._selection import _Rule, _matching
 from _fp_gpu.selection import Workspace
+from fp_gpu import resident
 
 
 comptime Rule[dtype: DType] = _Rule[AtLeast[dtype], _Keep[dtype]]
@@ -68,8 +69,9 @@ def reuse[op: Operation, dtype: DType, operand: DType = dtype](
                     output[i] = expected
             comptime if Work.Plan.HasVector:
                 work.output.enqueue_fill(Scalar[Work.Written](91))
-            work.enqueue[Scalar[operand], Rule[dtype], qualify[dtype, operand]](
-                ctx, inputs, UInt32(bits).cast[operand](), n
+            var source_view = resident(inputs)
+            work._enqueue_bound[type_of(source_view).B, Scalar[operand], Rule[dtype], qualify[dtype, operand]](
+                ctx, source_view^._take(), UInt32(bits).cast[operand](), n
             )
             ctx.synchronize()
             with work.answer.map_to_host() as mapped:
@@ -96,7 +98,8 @@ def decisions[op: Operation](ctx: DeviceContext, capacity: Int, answers: Int) ra
         work.scratch.enqueue_fill(Int64(91))
         comptime if Work.Plan.HasVector:
             work.output.enqueue_fill(Scalar[Work.Written](91))
-        work.enqueue[UInt32, Capped, capped](ctx, inputs, UInt32(pair[0]), 33)
+        var source_view = resident(inputs)
+        work._enqueue_bound[type_of(source_view).B, UInt32, Capped, capped](ctx, source_view^._take(), UInt32(pair[0]), 33)
         ctx.synchronize()
         with work.answer.map_to_host() as mapped:
             var answer = TileTensor(mapped, row_major(answers))
@@ -142,7 +145,8 @@ def rejected(
     var work = Work(capacity, scratch^, answer^, rebind_var[Work.Vector](output^))
     var failed = False
     try:
-        work.enqueue[UInt32, Rule[.uint32], qualify[.uint32]](ctx, inputs, UInt32(0), n)
+        var source_view = resident(inputs)
+        work._enqueue_bound[type_of(source_view).B, UInt32, Rule[.uint32], qualify[.uint32]](ctx, source_view^._take(), UInt32(0), n)
     except:
         failed = True
     assert_true(failed)
@@ -150,7 +154,8 @@ def rejected(
     # fail before even the zero answer can be queued.
     failed = False
     try:
-        work.enqueue[UInt32, Capped, capped](ctx, inputs, UInt32(7), n)
+        var source_view = resident(inputs)
+        work._enqueue_bound[type_of(source_view).B, UInt32, Capped, capped](ctx, source_view^._take(), UInt32(7), n)
     except:
         failed = True
     assert_true(failed)

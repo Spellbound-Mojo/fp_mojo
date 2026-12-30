@@ -6,7 +6,7 @@ from fp.algebra import if_effect
 from fp.algebra import ResultFamily, OptionalFamily, ListFamily, IdentityFamily, StringMonoid
 from fp.data import Result, Ok, Err
 from fp.callables import Binary, BorrowCallable, Unary, MutableThunk
-from fp.effects import Reader, State, Writer, action, run, writer, run_writer
+from fp.effects import Reader, State, Writer, action, run, writer
 from std.memory import ArcPointer
 from std.collections import Array, Deque, LinkedList
 from std.testing import assert_equal, assert_true, assert_false
@@ -104,7 +104,7 @@ def ef_basics() raises:
     var pair: List[Int] = [1,2]
     assert_equal(fold_effect[ListFamily](pair.copy(),0,ef_branch),[3,-1,1,-3])
     assert_equal(fold_effect[CellFamily](pair.copy(),0,ef_cell).value,3)
-    assert_equal(run_writer[Writer[StringMonoid]](fold_effect[Writer[StringMonoid]](pair.copy(),0,ef_logged)), (String("12"),3))
+    assert_equal(run[Writer[StringMonoid]](fold_effect[Writer[StringMonoid]](pair.copy(),0,ef_logged)), (String("12"),3))
     assert_equal(run[Reader[Int]](pipeline(pair.copy()).fold_effect[Reader[Int]](0).run(EFReaderStep()).get(),5),13)
     assert_equal(run[State[Int]](iterated(pair^).fold_effect[State[Int]](EFStateStep(),0),10),(24,12))
 

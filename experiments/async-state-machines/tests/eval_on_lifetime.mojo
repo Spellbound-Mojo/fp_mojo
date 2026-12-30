@@ -19,7 +19,7 @@ from std.time import sleep
 from fp.callables import OnceUnary
 from fp.effects import Outcome
 from fp.effects.async_runtime import IO, Fiber, Deferred, BlockingPool, ExecutionContext, IORuntimeConfig, Profile, Runtime, run
-from fp._internal.os import process_thread_count
+from state_machine.measurement import process_thread_count
 
 
 def check(condition: Bool, message: String):

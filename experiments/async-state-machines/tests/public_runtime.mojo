@@ -30,7 +30,8 @@ from std.time import monotonic, sleep
 from fp.callables import OnceUnary
 from fp.effects import Outcome
 from fp.effects.async_runtime import IO, Fiber, FiberInfo, FiberStatus, Deferred, IORuntimeConfig, Profile, Runtime, run
-from fp._internal.os import OSThread, process_thread_count
+from fp._internal.os import OSThread
+from state_machine.measurement import process_thread_count
 from fp.effects._async.profile import _AUTO, _PER_CORE, _PROFILE
 
 

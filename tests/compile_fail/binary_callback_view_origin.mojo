@@ -13,5 +13,5 @@ def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
     var callback = partial(choose, 0)
     var left: List[View] = [view]
     var right: List[View] = [view]
-    return iterated(left^).zip_with(right^, callback).collect_list()
+    return iterated(left^).zip_with(right^, callback).to_list()
 def main(): pass

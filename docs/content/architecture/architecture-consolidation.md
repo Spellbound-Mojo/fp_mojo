@@ -1064,12 +1064,125 @@ rerun contributes to the table. The archives retain raw logs, executable
 hashes, packages and timing inputs. These focused checks leave the
 earlier release freeze unchanged.
 
+## Removing obsolete implementation paths
+
+The baseline for passes 119–128 is `1678a2c`. Keep observable ownership,
+callback order, typed errors, borrowed origins, output suffixes and
+asynchronous completion intact. The core remains independent of NuMax.
+Both native GPU routes must run without Python.
+
+| Pass | Scope | Acceptance criterion |
+|---|---|---|
+| 119 | Async forwarding modules and unused declarations | Clients import the implementation or public contract directly. |
+| 120 | Generated invocation functions | Each native argument shape has one consuming call boundary. |
+| 121 | Capture construction and exception handling | Each argument moves once. Preserve native errors and cleanup on failure. |
+| 122 | Experimental algorithms | Keep fixtures outside shipped packages and preserve rejection coverage. |
+| 123 | Selection execution | Share count and compact operations. Preserve predicate-only counting and guarded projections. |
+| 124 | Runtime instrumentation | Keep test drivers and process measurements with the async experiments. |
+| 125 | Capability delegation | Share spawn forwarding only if package imports retain every associated type and effect. |
+| 126 | Native primitives | Adopt an upstream operation when ownership, arithmetic limits and measured costs permit it. |
+| 127 | Compatibility names | Migrate reviewed public aliases while retaining the free collection function. |
+| 128 | Qualification | Compare production and fixture sizes separately. Verify compilation, host behavior and actual devices. |
+
+Pass 119 removed the resource and cleanup aliases, a stale one-shot
+pointer accessor and a callback error probe with no generated uses.
+The experimental package remains the home of exploration helpers.
+The runtime itself owns scheduling and cleanup.
+
+Pass 120 removed 85 generated invocation functions. The bound thunk
+calls the bundle's consuming method through `_NativeArguments`. In
+Mojo 1.3 a free function with a `var` argument could not destroy the
+partially moved bundle. A `deinit self` receiver keeps that ownership
+rule explicit and preserves the callback's borrowed origin.
+
+Pass 121 replaced 85 custom capture constructors with fieldwise
+construction. The thunk's consuming call now owns the single typed
+error boundary, preserving the callback's result and error origins.
+
+Pass 122 moved contiguous run probes, adjacent views, inspected owners
+and borrowed equality benchmarks to `tests/support`. Their clients add
+`-I tests`. Record layouts live beside the device fixtures that exercise
+them. Production code retains the indexed views, ordering proofs, pack
+readers and native axis bindings that those clients test.
+
+Pass 123 removed the private raw-buffer submission overload. Device
+clients use `resident` to borrow a MAX buffer and submit its binding.
+The bound executor owns the extent and workspace checks. Host arrays
+call the strategy's checked count and compact operations directly.
+Only experimental clients keep an owning query or request a fixed width.
+
+Pass 124 moved the two-root polling driver into the test that owns it.
+`state_machine.measurement` now owns descriptor inspection, process and
+thread measurements. It reuses the runtime's clock and descriptor calls.
+The POSIX layer still owns production polling, timer and thread behavior.
+
+Pass 125 gives `LiftConcurrent` and `LiftEvalOn` a single implementation
+of the twelve inherited spawn and cancellation methods. Both select
+`LiftSpawn` for the same layer and base. The export inventory records
+the new inheritance. The method signatures refer to the selected
+capability's associated types so generic code retains the same handles,
+poll tokens, results and error types.
+
+Pass 126 uses Mojo's `List.pop()` for tree reclamation and matching.
+In fourteen alternating runs per implementation on a pinned Linux
+core at `-O3`, all eight median times in `bench_node` and `bench_match`
+were within 1% of the previous implementation. Memo keys and generation
+stamps share an allocation helper using `unsafe_memset_zero` with an
+element count. Batch counts use `std.math.ceildiv`, checked at zero,
+partial batches and the largest representable `Int`.
+
+Pass 127 removes two compatibility names. Replace
+`stream^.collect_list()` with `stream^.to_list()`. The free
+`collect_list(source)` is unchanged. Import `run` from `fp.effects`
+and replace `run_writer[W](value^)` with `run[W](value^)`.
+Removing a Writer layer preserves the exact base carrier, including
+its origins. A deferred base stays deferred.
+
+### Pass 128 qualification
+
+Compared with `1678a2c`, shipped Mojo source fell from 117,257 to
+115,765 lines. The files that received the experimental code grew
+by 669 lines in total. That count includes `tests/support`, the device
+record test, `state_machine` and its foundation test. It excludes unrelated
+clients, generated documentation and the export inventory.
+
+Three paired Linux builds of `fp` with Mojo 1.3.0 produced packages of
+8,539,870 bytes before and 8,442,845 bytes after. With concurrent
+compilations, wall times ranged from 44 to 62 seconds before and 47 to
+66 seconds after. These timings do not establish a speedup.
+
+| Linux check | Result |
+|---|---|
+| Host suite at `-O3` | 1,160 passed with source imports and 1,160 with the precompiled package |
+| Expected compiler errors | 2,945 matched at each of `-O0` and `-O3` |
+| Documentation examples | 148 examples passed in all four source, package and optimization configurations |
+| Async experiments | 180 selected checks passed and audited. Another 32 clients passed with package imports at `-O3`. |
+| Device checks on the host | 24 host controls, 68 SM 7.5 rejections and 20 Apple AIR builds passed |
+| Repository tooling | All 118 tests passed. The API inventory has 571 exports. |
+
+The device inventory requires an executable client for every Mojo file
+in its directory. `test_record_fields.mojo` now owns the layouts shared by
+the batched and nested tests. The module check follows the production
+batch binding's dependencies. Five async rejection markers moved with
+their source lines and retain the same expected diagnostics.
+
+The Apple silicon matrix passed 84 ARM and Metal checks, covering
+21 clients with both import routes and optimization levels. Both
+additional device benchmarks ran. The High-RAM Tesla T4 passed 48
+CUDA checks across 12 clients in the same four configurations.
+The two matrices passed again with access to Python denied on macOS
+and with Python absent from the isolated filesystem on the T4.
+A control program that imports Python ran in the Linux workstation
+and MacBook development environments and failed under both restrictions. Both matrices exercised
+the record and workspace clients. These runs cover the selected
+native paths and do not qualify every optional backend.
+
 ## Verification and change control
 
-Use locked stable Mojo 1.3.0. All Linux x86-64 Mojo compilation and execution
-must run on Google Colab created with `--high-mem` and verified to have at least
-40 GiB of host memory. Use a High-RAM T4 for device work. Local Python tooling
-and documentation builds need no Mojo compiler.
+Use locked stable Mojo 1.3.0 and follow the
+[development machine selection guide](../contributing/development.md).
+Routine host checks and cross-compilation run on the Linux workstation.
+Run Metal checks on Apple silicon and NVIDIA checks on a High-RAM T4.
 
 For each implementation phase, run the affected runtime, ownership, origin
 and diagnostic cases against source and package imports at `-O0` and `-O3`

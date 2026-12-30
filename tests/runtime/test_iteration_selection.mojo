@@ -2,7 +2,7 @@
 
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _packed
+from support.selection import _packed
 from fp.iteration._exact_addition import _ExactAddition
 from fp.iteration._views import _remaining_view
 from fp.iteration._selection_views import _select

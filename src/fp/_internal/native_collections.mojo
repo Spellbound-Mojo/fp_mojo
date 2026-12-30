@@ -4,9 +4,7 @@ Adapted for Mojo 1.3.0.dev2026120405 (06742f62), modular/modular revision
 530c7a57238acb8668f207d04e3278c95803d1d3 (Mojo/stdlib/std/collections).
 Dict has separate state and capacity constructors. Deque has no public
 configuration getters. StringDict.deinit_with moves entries
-but cannot transfer its backing Dict intact. List.pop() emits a debug_assert
-StringSlice check even under -O3, so hot traversal loops use _unsafe_pop and
-_unsafe_drop when non-emptiness is guaranteed by construction. Keep all private
+but cannot transfer its backing Dict intact. Keep all private
 collection field accesses here until equivalent public operations preserve
 ownership, order and cost.
 """
@@ -29,23 +27,6 @@ comptime _TrivialArrayElement[T: Movable & Deinitable] = (
 def _read_array[T: Copyable & Deinitable, N: Int](items: Array[T, N], index: Int) -> T:
     comptime assert _TrivialArrayElement[T]
     return items[index].copy()
-
-
-@always_inline
-def _unsafe_pop[T: Movable & Deinitable](mut xs: List[T]) -> T:
-    """Pop and move out the top element of a non-empty `List` without `debug_assert` overhead."""
-    var n = len(xs) - 1
-    var value = xs.unsafe_ptr().unsafe_offset(n).unsafe_take_pointee()
-    xs._len = n
-    return value^
-
-
-@always_inline
-def _unsafe_drop[T: Movable & Deinitable](mut xs: List[T]):
-    """Pop and destroy the top element of a non-empty `List` without `debug_assert` overhead."""
-    var n = len(xs) - 1
-    xs.unsafe_ptr().unsafe_offset(n).unsafe_deinit_pointee()
-    xs._len = n
 
 
 def _empty_deque_like[T: Movable & Deinitable, U: Movable & Deinitable](

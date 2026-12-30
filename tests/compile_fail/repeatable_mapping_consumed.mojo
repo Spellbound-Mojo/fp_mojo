@@ -13,4 +13,4 @@ def main():
     var callback = Count(0)
     var pending = iterated(range(2)).map(callback^)
     _ = callback.call_mut(1)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

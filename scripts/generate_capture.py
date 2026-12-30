@@ -81,7 +81,7 @@ def storage(shape, kw):
     declaration = (
         "_Arguments" + tag(shape, kw) + ("[" + ", ".join(ps) + "]" if ps else "")
     )
-    out = [f"@fieldwise_init\nstruct {declaration}(Movable):\n"]
+    out = [f"@fieldwise_init\nstruct {declaration}(_NativeArguments):\n"]
     for field in fields(shape, kw):
         typ = field.type
         for x in names(shape, kw, False):
@@ -128,42 +128,34 @@ def sig(shape, kw=False, prefix=""):
 
 
 def native(shape, kw):
-    nm = tag(shape, kw)
-    ps = params(shape, kw, False) + [
-        f"R: {MD}",
-        f"E: {MD}",
-        f"F: {MD}",
-        "raising: Bool",
-    ]
-    shape_type = storage_type(shape, kw)
-    header = f'def _invoke_{nm}[{", ".join(ps)}](function: F, var arguments: {shape_type}) raises E -> R:\n'
+    header = f"    def _invoke[R: {MD}, E: {MD}, F: {MD}, raising: Bool](deinit self, function: F) raises E -> R:\n"
+    types = ["Self." + t for t in ARGUMENT_TYPES[:len(shape)]]
     if len(shape) > 2 and all(m == "o" for m in shape) and not kw:
         # The existing n-ary boundary owns tuple extraction and native calls.
         # Capture only binds its arguments and adds the canonical catch boundary.
-        types = list(ARGUMENT_TYPES[: len(shape)])
         adapter = f"_NativeNary{len(shape)}[" + ", ".join(
             types + ["R", "E", "F", "raising", "origin_of(function)"]
         ) + "]"
-        values = ", ".join(field.transfer("arguments.") for field in fields(shape))
-        return header + f"    return {adapter}(Pointer(to=function)).call(({values}))\n\n"
+        values = ", ".join(field.transfer("self.") for field in fields(shape))
+        return header + f"        return {adapter}(Pointer(to=function)).call(({values}))\n\n"
     values = [
-        "arguments." + c.lower() + "_value" + ("[]" if m != "o" else "")
+        "self." + c.lower() + "_value" + ("[]" if m != "o" else "")
         for c, m in zip(ARGUMENT_TYPES, shape)
     ]
     delegated = native_invocation(
-        shape, list(ARGUMENT_TYPES[: len(shape)]), values,
-        keyword="K" if kw else None, keyword_value="arguments.options",
+        shape, types, values,
+        keyword="Self.K" if kw else None, keyword_value="self.options",
     )
     if delegated is not None:
-        return header + "    return " + delegated + "\n\n"
+        return header + "        return " + delegated + "\n\n"
     return (
         header
         + native_dispatch(
             shape,
-            list(ARGUMENT_TYPES[: len(shape)]),
+            types,
             values,
-            keyword="K" if kw else None,
-            keyword_value="arguments.options",
+            keyword="Self.K" if kw else None,
+            keyword_value="self.options", indent="        ",
         )
         + "\n"
     )
@@ -219,30 +211,13 @@ def builder(shape, kw):
     ]
     stored = storage_type(shape, kw, "Self.")
     out += [f"    var _arguments: {stored}\n"]
-    inputs, values = [], []
-    for field in fields(shape, kw):
-        typ = field.type
-        for x in names(shape, kw, False):
-            typ = re.sub(r"\b" + x + r"\b", "Self." + x, typ)
-        inputs += [("var " if field.owned else "") + field.name + ": " + typ]
-        values += [field.transfer()]
-    out += [
-        f'    def __init__(out self{", " if inputs else ""}{", ".join(inputs)}):\n        self._arguments = {stored}({", ".join(values)})\n\n'
-    ]
     out += [
         f"    def _run[R: {MD}, X: {MD}, F: {MD}, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:\n"
     ]
     # The error belongs to invocation, not to argument storage.
     out += ["        var arguments = self._arguments^\n"]
-    inv = (
-        "_invoke_"
-        + tag(shape, kw)
-        + "["
-        + ", ".join(names(shape, kw, False, "Self.") + ["R", "X", "F", "raising"])
-        + "]"
-    )
     out += [
-        f"        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, {inv}](arguments^, Pointer(to=function)))\n\n"
+        f"        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))\n\n"
     ]
     for kind in (
         "pure",
@@ -314,7 +289,7 @@ Select native errors and bind argument conventions before admitting a callback.
 Borrowed slots retain their origins; consumed slots and keyword packs are owned.
 Native run admission inlines to retain closure storage across generic forwards
 at O0 on Mojo 1.2; callers need no annotation. Storage, consuming transitions
-and invocation belong to callables._arguments. Its _invoke consumes the bundle,
+and invocation belong to callables._arguments. The receiver consumes the bundle,
 so native cleanup handles a partially transferred value if the callback raises.
 No allocation or type erasure is added.
 """
@@ -328,34 +303,22 @@ from fp._internal.errors import _DefaultErrorAdmits
 
 '''
 argument_imports = [
-    name
+    "_Arguments" + tag(shape, kw)
     for shape in SHAPES
     for kw in keyword_shapes(shape)
-    for name in ("_Arguments" + tag(shape, kw), "_invoke_" + tag(shape, kw))
 ]
 out = [
     header,
     "from fp.callables._arguments import " + ", ".join(argument_imports) + "\n\n",
 ]
 argument_output = [
-    '"""Consumed native argument storage and invocation, generated by generate_capture.py.\n\nNo error-selection metadata or Result dependency belongs to these bundles.\nCapture and legacy attempt share their ownership, origins and invocation.\n"""\nfrom std.builtin.rebind import rebind, rebind_var, downcast\nfrom std.collections import StringDict\nfrom .native import (_NativeOwnedArg, _call_native_binary, _call_native, _call_native_borrow, _call_native_thunk, _call_native_keywords, _NativeMutatingRef, _NativeMutOwnedRef, _NativeMutatingKeywordsRef, _NativeMutOwnedKeywordsRef)\n\n'
+    '"""Consumed native argument storage and invocation, generated by generate_capture.py.\n\nNo error-selection metadata or Result dependency belongs to these bundles.\nEach invocation consumes its bundle and borrows the callback.\n"""\nfrom std.builtin.rebind import rebind, rebind_var, downcast\nfrom std.collections import StringDict\nfrom .native import (_NativeOwnedArg, _call_native_binary, _call_native, _call_native_borrow, _call_native_thunk, _call_native_keywords, _NativeMutatingRef, _NativeMutOwnedRef, _NativeMutatingKeywordsRef, _NativeMutOwnedKeywordsRef)\n\n'
 ]
+argument_output += ["from ._binding import _NativeArguments\n"]
 argument_output += ["from ._nary import " + ", ".join(f"_NativeNary{n}" for n in range(3, MAX_OWNED + 1)) + "\n\n"]
 for shape in SHAPES:
     for kw in keyword_shapes(shape):
-        declaration = native(shape, kw)
-        invoke_header, body = declaration.split("\n", 1)
-        body = body.replace("arguments.", "self.")
-        for x in names(shape, kw, False):
-            body = re.sub(r"\b" + x + r"\b", "Self." + x, body)
-        method = f"    def _invoke[R: {MD}, E: {MD}, F: {MD}, raising: Bool](deinit self, function: F) raises E -> R:\n"
-        method += "".join("    " + line + "\n" for line in body.splitlines())
-        argument_output += [
-            storage(shape, kw),
-            method,
-            invoke_header
-            + "\n    return arguments^._invoke[R, E, F, raising](function)\n\n",
-        ]
+        argument_output += [storage(shape, kw), native(shape, kw)]
         out += [builder(shape, kw)]
 
 
@@ -378,7 +341,7 @@ methods = (
     .replace("(deinit self)", "()")
 )
 methods = methods.replace("](/, var **values:", "](var **values:")
-methods = methods.replace("return self^._run[", "return _ArgsZ[Self.E]()._run[")
+methods = methods.replace("return self^._run[", "return Self.args()._run[")
 methods = methods.replace("self._arguments^.", "_ArgumentsZ().")
 for name in ("run", "kwargs", "borrow", "mutable", "take"):
     methods = re.sub(
@@ -407,7 +370,7 @@ state_class = """struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitab
     def into_state(deinit self) -> Self.S:
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
-        var arguments = _ArgsMO[Self.S, Self.A, origin_of(self._state), Self.E](Pointer(to=self._state), value^)
+        var arguments = Capture[Self.E].mutable(self._state).take(value^)
         return arguments^._run[Self.R, Self.E, Self.F, Self.raising](self._function.value())
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
@@ -452,7 +415,7 @@ for n in range(MAX_OWNED + 1):
     args = ", ".join(f"var {name}: {t}" for name, t in zip(names_, types))
     result = typename(shape, error="Self.E")
     values = ", ".join(name + "^" for name in names_)
-    out += [f"    @staticmethod\n    def args{gen}({args}) -> {result}:\n        return {result}({values})\n\n"]
+    out += [f"    @staticmethod\n    def args{gen}({args}) -> {result}:\n        return {result}({storage_type(shape)}({values}))\n\n"]
 out += [state_class]
 out.insert(1, "from fp.callables.products import _OptionalCell\n\n")
 
@@ -495,7 +458,7 @@ def document(text):
     before, public = text[:pos], text[pos:]
     public = public.replace(
         "struct Capture[E: Movable & Deinitable = Error]:\n",
-        'struct Capture[E: Movable & Deinitable = Error]:\n    """Select native errors, bind arguments, and capture one call as a Result.\n\n    `Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,\n    argument types and ownership before callback inference. Use `borrow` for\n    shared access, `mutable` for exclusive access, and `take` for consumption.\n    Up to three mixed positional operands can be followed by `kwargs`. `args` binds\n    zero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.\n    An unused bundle destroys its owned arguments without calling anything.\n\n    Construct `Capture[E]()` before direct `run` or `stateful` admission.\n    This fixes E before a native callback is matched. A reusable context such\n    as `var capture = Capture[E]()` also provides `capture.args(...)`,\n    `capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and\n    `capture.kwargs(...)`; it stores no arguments and is reusable after errors.\n\n    Pure functions produce `Result[R, Never]`; raising closures retain E.\n    Raising plain functions keep their own error under the default Error\n    context; any other selected E must match it.\n    No-value callbacks return `Result[None, E]`. Native callbacks are borrowed\n    for the call; library thunk owners are consumed and retain their own error.\n    Thunks use consuming, mutable, then shared receiver priority. Pass\n    `mut_ref(thunk)` to retain a reusable owner and its updated state.\n    Empty keyword packs require K or a typed dictionary. `stateful` owns an\n    explicit state value for repeated calls through a plain native function.\n    Its owner is a mutable unary callable returning Result without raising.\n    Pass mut_ref(owner) to map or traverse while retaining its state, or move\n    owner into the operation. Mapping keeps outcomes; traversal stops on Err.\n    Existing `attempt` entry points remain available for compatibility.\n\n    Parameters:\n        E: The native closure error type, selected before inference; Error by default.\n    """\n',
+        'struct Capture[E: Movable & Deinitable = Error]:\n    """Select native errors, bind arguments, and capture one call as a Result.\n\n    `Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,\n    argument types and ownership before callback inference. Use `borrow` for\n    shared access, `mutable` for exclusive access, and `take` for consumption.\n    Up to three mixed positional operands can be followed by `kwargs`. `args` binds\n    zero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.\n    An unused bundle destroys its owned arguments without calling anything.\n\n    Construct `Capture[E]()` before direct `run` or `stateful` admission.\n    This fixes E before a native callback is matched. A reusable context such\n    as `var capture = Capture[E]()` also provides `capture.args(...)`,\n    `capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and\n    `capture.kwargs(...)`; it stores no arguments and is reusable after errors.\n\n    Pure functions produce `Result[R, Never]`; raising closures retain E.\n    Raising plain functions keep their own error under the default Error\n    context; any other selected E must match it.\n    No-value callbacks return `Result[None, E]`. Native callbacks are borrowed\n    for the call; library thunk owners are consumed and retain their own error.\n    Thunks use consuming, mutable, then shared receiver priority. Pass\n    `mut_ref(thunk)` to retain a reusable owner and its updated state.\n    Empty keyword packs require K or a typed dictionary. `stateful` owns an\n    explicit state value for repeated calls through a plain native function.\n    Its owner is a mutable unary callable returning Result without raising.\n    Pass mut_ref(owner) to map or traverse while retaining its state, or move\n    owner into the operation. Mapping keeps outcomes; traversal stops on Err.\n\n    Parameters:\n        E: The native closure error type, selected before inference; Error by default.\n    """\n',
     )
     descriptions = {
         "run": (

@@ -7,7 +7,7 @@ from fp.effects._async.kernel import Machine, Step, Wait, Driver, Clock
 from fp.effects import CancellationToken
 from fp.effects._async.scopes import CleanupMachine, ScopedMachine
 from fp.effects._async.engine import IO
-from fp.effects._async.io_resource import Resource
+from fp.effects.async_runtime import Resource
 from foundation import check
 
 @fieldwise_init

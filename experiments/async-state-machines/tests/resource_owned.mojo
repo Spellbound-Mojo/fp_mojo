@@ -6,7 +6,7 @@ from fp.effects import IOContext, ExitCase, EffectFailure
 from fp.effects._async.kernel import Step, Wait, run
 from fp.effects._async.scopes import CleanupMachine
 from fp.effects._async.engine import IO
-from fp.effects._async.io_resource import Resource
+from fp.effects.async_runtime import Resource
 from foundation import check
 
 @fieldwise_init

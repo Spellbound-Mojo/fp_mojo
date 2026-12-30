@@ -74,7 +74,7 @@ def main() raises:
     var resumed = iterated(iter(source^))
     assert_equal(resumed^.to_list(), [1, 2, 3, 4])
     var pairs = zip(iterated(range(3)), iterated(range(10, 12)))
-    assert_equal(iterated(pairs^).collect_list(), [(0, 10), (1, 11)])
+    assert_equal(iterated(pairs^).to_list(), [(0, 10), (1, 11)])
     var combined = chain(iterated(range(2)), iterated(range(2, 4)))
     assert_equal(collect_list(combined^), [0, 1, 2, 3])
     var limited = take(iterated(range(10)).map(twice), 2)

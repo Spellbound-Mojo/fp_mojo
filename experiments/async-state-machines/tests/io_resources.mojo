@@ -3,8 +3,8 @@ from std.memory import ArcPointer
 from fp.callables import BorrowOnceCallable
 from fp.effects._async.engine import Deferred
 from fp.effects._async.coordination import Queue, Semaphore
-from fp.effects._async.io_resource import Resource
-from state_machine import IO, run
+from fp.effects.async_runtime import Resource, IO
+from fp.effects._async.kernel import run
 from foundation import check
 
 

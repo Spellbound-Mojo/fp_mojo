@@ -1,5 +1,6 @@
 from fp.data import Left
-from state_machine import pure, run
+from fp.effects._async.composition import pure
+from fp.effects._async.kernel import run
 from foundation import race_first as race, timeout_after as timeout_to
 from foundation import Borrowed, check
 

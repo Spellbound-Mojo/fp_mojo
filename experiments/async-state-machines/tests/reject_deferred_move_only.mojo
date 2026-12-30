@@ -1,5 +1,5 @@
 # error: 'Deferred' parameter 'T' has 'Copyable & Deinitable' type
-from state_machine import Deferred
+from fp.effects.async_runtime import Deferred
 from coordination_owned import Owner
 
 def main():

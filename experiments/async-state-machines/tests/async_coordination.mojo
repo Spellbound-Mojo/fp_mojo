@@ -4,7 +4,11 @@ from fp.effects import CancellationToken, Outcome
 from fp.effects.coordination import _try_lock
 from fp.callables import OnceUnary
 from fp.effects._async.engine import IO, Fiber
-from state_machine import Deferred, Queue, Semaphore, Driver, Machine, Completion, Signal, callback, pure, run
+from fp.effects.async_runtime import Deferred, Queue, Semaphore
+from fp.effects._async.kernel import Driver, run
+from fp.effects.async_runtime.protocols import Machine, Signal
+from fp.effects._async.callbacks import Completion, callback
+from fp.effects._async.composition import pure
 from foundation import check
 from callbacks import Register, Withdraw
 

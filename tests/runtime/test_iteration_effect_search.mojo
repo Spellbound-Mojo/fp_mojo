@@ -3,7 +3,7 @@ from fp.iteration import iterated, find_effect, find_map_effect, fold_map_effect
 from fp.functions import pipeline
 from fp.algebra import OptionalFamily, ResultFamily, IdentityFamily, ListFamily, IorFamily, StringMonoid, Monoid
 from fp.data import Result, Ok, Err, Ior, Both
-from fp.effects import Reader, State, Writer, action, run, writer, run_writer
+from fp.effects import Reader, State, Writer, action, run, writer
 from fp.callables import Unary, MutableUnary
 from std.collections import Array, Deque
 from std.memory import ArcPointer
@@ -50,7 +50,7 @@ def basic() raises:
     assert_equal(pipeline(array2^).fold_map_effect[StringMonoid, ResultFamily[String]](i6_text).get().raise_on_err(),"012")
     assert_equal(iterated(range(5)).find_map_effect[OptionalFamily](I6Mapper(0)).value().value(),1)
     assert_equal(find_map_effect[CellFamily](range(3),i6_cell).value.value(),0)
-    assert_equal(run_writer[Writer[StringMonoid]](fold_map_effect[StringMonoid, Writer[StringMonoid]](range(3),i6_logged)),(String("log0log1log2"),String("012")))
+    assert_equal(run[Writer[StringMonoid]](fold_map_effect[StringMonoid, Writer[StringMonoid]](range(3),i6_logged)),(String("log0log1log2"),String("012")))
     var warnings=fold_map_effect[StringMonoid, IorFamily[StringMonoid]](range(3),i6_warn)
     assert_equal(warnings[Both[String,String]].left,"www")
     assert_equal(warnings[Both[String,String]].right,"012")

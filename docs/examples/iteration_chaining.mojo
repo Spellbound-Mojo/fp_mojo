@@ -30,7 +30,7 @@ def main() raises:
 
     # Standard adapters consume the wrapper through IterableOwned.
     var numbered = enumerate(iterated(range(4, 7)))
-    var pairs = iterated(numbered^).collect_list()
+    var pairs = iterated(numbered^).to_list()
     assert_equal(pairs, [(0, 4), (1, 5), (2, 6)])
     for pair in pairs:
         print(pair[0], pair[1])

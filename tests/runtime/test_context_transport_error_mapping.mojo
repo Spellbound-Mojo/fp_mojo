@@ -2,7 +2,7 @@
 from fp.algebra import ApplicativeError, ErrorMapping, ResultFamily, StringMonoid, ValidationFamily, Monad
 from fp.callables import Unary
 from fp.data import Result, Ok, Err
-from fp.effects import ReaderT, StateT, WriterT, run, run_writer, writer
+from fp.effects import ReaderT, StateT, WriterT, run, writer
 from fp.functions import pipeline
 from std.testing import assert_equal
 from context_layer_error_mapping_support import MappingMonad
@@ -46,10 +46,10 @@ def ordinary() raises:
     var logged = writer[W,Int](M.pure(Tuple(String("log"),14)))
     var written = pipeline[W](logged^).map_both(Show(),size)
     comptime assert type_of(written).I == W2
-    var write_result = run_writer[W2](written^.map(length).get())
+    var write_result = run[W2](written^.map(length).get())
     assert_equal(write_result._ok().value[0],"log")
     assert_equal(write_result._ok().value[1],2)
-    assert_equal(run_writer[W2](pipeline[W](W.fail[Int](String("writer"))).map_err(size).get())._err().value,6)
+    assert_equal(run[W2](pipeline[W](W.fail[Int](String("writer"))).map_err(size).get())._err().value,6)
     assert_equal(calls,3)
     # Stored native pointers are owned by a deferred operation.
     def first(var error: String) -> Int: return error.byte_length()
@@ -95,7 +95,7 @@ def mapping_only() raises:
     assert_equal(run[ReaderT[N,Int]](pipeline[R](R.lift(Result[Int,String](Err(String("reader"))))).map_err(size).get(),0)._err().value,6)
     assert_equal(run[StateT[N,Int]](pipeline[S](S.lift(Result[Int,String](Err(String("state"))))).map_err(size).get(),0)._err().value,5)
     var stored = writer[W,Int](Result[Tuple[String,Int],String](Err(String("writer"))))
-    assert_equal(run_writer[WriterT[N,StringMonoid]](pipeline[W](stored^).map_err(size).get())._err().value,6)
+    assert_equal(run[WriterT[N,StringMonoid]](pipeline[W](stored^).map_err(size).get())._err().value,6)
 
 def family_errors() raises:
     comptime M = MappingMonad[String,True]
@@ -152,7 +152,7 @@ def default_policy() raises:
     comptime W2 = WriterT[N,StringMonoid]
     var stored = writer[W,Int](Result[Tuple[String,Int],String](Err(String("writer"))))
     var logged = pipeline[W](stored^).map_err[Target=W2](tag).get()
-    assert_equal(run_writer[W2](logged^)._err().value,"mapped:writer")
+    assert_equal(run[W2](logged^)._err().value,"mapped:writer")
 
 def main() raises:
     ordinary()

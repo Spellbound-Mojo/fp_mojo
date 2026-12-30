@@ -8,4 +8,4 @@ def main():
     var pending = iterated(range(3)).scan_left(chain, 0)
     var moved = chain^
     _ = moved(0, 0)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

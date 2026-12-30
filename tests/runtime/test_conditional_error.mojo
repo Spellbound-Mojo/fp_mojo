@@ -1,6 +1,6 @@
 """Selective recovery shares one guard across eager and deferred families."""
 from fp.algebra import ResultFamily, ValidationFamily, ListMonoid, ListFamily, Monad, fail
-from fp.effects import ResultT, ReaderT, StateT, WriterT, OptionalT, run, run_writer, writer
+from fp.effects import ResultT, ReaderT, StateT, WriterT, OptionalT, run, writer
 from fp.algebra import StringMonoid
 from fp.functions import pipeline, kleisli
 from fp.data import Result, Ok, Err
@@ -87,13 +87,13 @@ def ce_transformers() raises:
     assert_equal(restored._ok().value[1], 5)
     comptime W = WriterT[CEF, StringMonoid]
     var written = pipeline[W](fail[W, Int](String("retry"))).recover_if(ce_match, ce_value).get()
-    var logged = run_writer[W](written^)
+    var logged = run[W](written^)
     assert_equal(logged._ok().value[0], "")
     assert_equal(logged._ok().value[1], 42)
     def log_handler(var error: String) -> W.Pure[Int]:
         return writer[W, Int](CEF.pure((String("recovered"), 90)))
     var replacement_log = pipeline[W](fail[W, Int](String("retry"))).or_else_if(ce_match, log_handler).get()
-    var replacement = run_writer[W](replacement_log^)
+    var replacement = run[W](replacement_log^)
     assert_equal(replacement._ok().value[0], "recovered")
     assert_equal(replacement._ok().value[1], 90)
     # Effect handlers may have different concrete carrier types from fail.

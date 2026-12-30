@@ -8,7 +8,8 @@ from fp.functions import pipeline
 from fp.data import ControlFlow, Continue, Break
 from fp.effects import EffectFailure
 from fp.effects._async.engine import Async
-from state_machine import IO, run
+from fp.effects.async_runtime import IO
+from fp.effects._async.kernel import run
 from foundation import check
 
 comptime DEPTH = 100_000

@@ -18,7 +18,7 @@ from fp.callables import OnceUnary
 from fp.effects import CancellationToken, Outcome
 from fp.effects.async_runtime import IO, Fiber, IORuntimeConfig, Ref
 from fp.effects._async.pool import _run_pooled
-from fp._internal.os import getrusage, RUSAGE_SELF
+from state_machine.measurement import getrusage, RUSAGE_SELF
 
 comptime FIBERS = 16
 comptime UPDATES = 200

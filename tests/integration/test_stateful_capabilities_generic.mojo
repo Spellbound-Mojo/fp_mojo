@@ -1,5 +1,5 @@
 """Third-party dictionaries, checked generic forwarding and distinct error phases."""
-from fp.effects import Stateful, LiftStateful, State, ReaderT, WriterT, get, modify, put, run, run_writer
+from fp.effects import Stateful, LiftStateful, State, ReaderT, WriterT, get, modify, put, run
 from fp.algebra import IdentityFamily, Monoid
 from fp.callables import UnaryContract, Unary, call_once
 from std.testing import assert_equal
@@ -126,7 +126,7 @@ def main() raises:
     except error:
         raise Error("unexpected construction error")
     var execution_error = 0
-    try: _ = run[S](run_writer[W](pending^), 10)
+    try: _ = run[S](run[W](pending^), 10)
     except error:
         comptime assert type_of(error) == Int
         execution_error = error

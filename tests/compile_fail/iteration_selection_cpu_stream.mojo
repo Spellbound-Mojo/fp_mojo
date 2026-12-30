@@ -1,5 +1,5 @@
 # error: invalid call to '_cpu'
-from fp.iteration._cpu_selection import _cpu
+from support.selection import _cpu
 from fp.iteration._sources import _SpanCursor
 
 

@@ -2,11 +2,12 @@
 from std.memory import ArcPointer
 from std.time import sleep, monotonic
 from fp.effects import IOContext, CancellationToken
-from state_machine import Machine, Step, Wait, Signal, Task, Sleep, bind, run
+from fp.effects.async_runtime.protocols import Machine, Step, Wait, Signal
+from fp.effects._async.kernel import Task, Sleep, run
+from fp.effects._async.composition import bind, Pure, pure
 from foundation import check, success, failure, Failure, Waiter, both
 from children import Terminal
 from fp.callables import OnceUnary
-from state_machine import Pure, pure
 
 
 @fieldwise_init

@@ -1,5 +1,5 @@
 from fp.algebra import OptionalFamily, ResultFamily, StringMonoid, traverse, sequence
-from fp.effects import Reader,State,WriterT,writer,run,run_writer
+from fp.effects import Reader,State,WriterT,writer,run
 from fp.functions import pipeline
 from fp.data import Result,Ok,Err
 from std.testing import assert_equal
@@ -50,7 +50,7 @@ def main() raises:
     for present in [False,True]:
         var source=Optional(4) if present else Optional[Int]()
         var written=pipeline(source^).traverse[W](logged).get()
-        var deferred_log=run_writer[W](written^)
+        var deferred_log=run[W](written^)
         var logged_output=run[R](deferred_log^,env)
         assert_equal(logged_output[0],"recorded" if present else "")
         assert_equal(Bool(logged_output[1]),present)

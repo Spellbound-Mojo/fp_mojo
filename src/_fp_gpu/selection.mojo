@@ -1,7 +1,6 @@
 """Queue typed selection over validated independent device sources."""
 
 from max.gpu.host import DeviceBuffer, DeviceContext
-from layout import TileTensor, row_major
 from std.memory import ImmPointer
 from std.builtin.rebind import rebind_var
 from std.builtin.device_passable import DevicePassable
@@ -12,14 +11,10 @@ from fp.iteration._selection_plan import _SelectionOutput as Operation, _Selecti
 from ._schedule import WarpPlan
 from fp._internal.levels import _MaxPositions
 from ._reduction import _SumCodec
-from ._binding import _DeviceBinding, _TensorBinding, _MappedBinding, _require_extent
+from ._binding import _DeviceBinding, _MappedBinding, _require_extent
 from ._prefix import _PrefixOutput, _PrefixRows, _PrefixSchedule, _enqueue_prefix_levels
 from ._indexed_reduction import _ReductionSchedule, _enqueue_reduction_levels
 from ._rows import _Rows, _row_requirements, _row_storage_fits
-
-
-# Runtime extents let one kernel serve different allocations and active lengths.
-comptime _Layout = type_of(row_major(Int(1)))
 
 
 def _selected_contribution[rank: Bool, T: Movable & Deinitable, R: _SelectionRule](
@@ -131,25 +126,6 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
         Self._check_size(n)
         return Self.Schedule(n)
 
-    def enqueue[
-        A: DevicePassable & Copyable & Deinitable,
-        R: _SelectionRule, bind: def(A) thin -> R,
-    ](
-        mut self, ctx: DeviceContext, inputs: DeviceBuffer[Self.dtype], args: A, n: Int,
-    ) raises:
-        """Queue work on one stream. The caller owns synchronization.
-
-        bind constructs the same pure rule from its operands on host and device.
-        It must not read the device storage or depend on a thread's position.
-        """
-        # Reject empty/short buffers before constructing a native tensor.
-        # The bound path repeats these pure checks through their shared owners.
-        Self._check_size(n)
-        _require_extent(n, min(self.capacity, len(inputs)))
-        var values = TileTensor(inputs, row_major(len(inputs))).as_imm()
-        comptime Source = _TensorBinding[Self.dtype, _Layout, type_of(values).origin]
-        self._enqueue_bound[Source, A, R, bind](ctx, values, args, n)
-
     def _enqueue_bound[
         B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
         R: _SelectionRule, bind: def(A) thin -> R,
@@ -157,7 +133,11 @@ struct Workspace[op: Operation, dtype: DType, output_dtype: DType = dtype](Movab
     ](
         mut self, ctx: DeviceContext, inputs: B.Args, args: A, n: Int,
     ) raises:
-        """Bind a validated independent source without changing the public adapter."""
+        """Validate and queue independent inputs on one stream. The caller owns synchronization.
+
+        The binding must construct the same pure rule on host and device
+        without reading device storage or depending on a thread position.
+        """
         # Ranking never writes projected values. A count-only workspace
         # can be reused across projections with different native dtypes.
         comptime assert R.Input == Self.dtype

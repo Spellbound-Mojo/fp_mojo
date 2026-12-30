@@ -36,7 +36,7 @@ def main():
     include, package = library_include(args, run.folder)
     library_before = library_inputs(include)
     cases = [CompileCase.from_source(path, int(args.optimization), include=include, werror=args.werror,
-                                     reject=rejection_markers(ROOT / path),
+                                     extra_includes=('tests',), reject=rejection_markers(ROOT / path),
                                      compile_timeout=args.compile_timeout)
              for path in declared]
     print(run.host['compiler'], f'- {len(cases)} fixtures against {include}', flush=True)

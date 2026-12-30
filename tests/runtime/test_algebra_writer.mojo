@@ -1,7 +1,7 @@
 from fp.algebra import pure, map, flat_map
 from fp.algebra import map2
 from fp.algebra import StringMonoid
-from fp.effects import Writer, WriterT, writer, run_writer, tell, listen, censor, Reader, run, lift
+from fp.effects import Writer, WriterT, writer, tell, listen, censor, Reader, run, lift
 from fp.callables import as_unary
 from std.testing import assert_equal
 from algebra_support import Add, increment as inc
@@ -19,20 +19,20 @@ def main() raises:
     var base=wrapped^.into_base()
     assert_equal(base[0],"native")
     assert_equal(base[1],7)
-    var p = run_writer[W](pure[W](3))
+    var p = run[W](pure[W](3))
     assert_equal(p[0],"")
     assert_equal(p[1],3)
-    p=run_writer[W](map[W](writer[W,Int](Tuple(String("a"),1)),as_unary(inc)))
+    p=run[W](map[W](writer[W,Int](Tuple(String("a"),1)),as_unary(inc)))
     assert_equal(p[0],"a")
     assert_equal(p[1],2)
-    p=run_writer[W](flat_map[W](writer[W,Int](Tuple(String("a"),1)),as_unary(next)))
+    p=run[W](flat_map[W](writer[W,Int](Tuple(String("a"),1)),as_unary(next)))
     assert_equal(p[0],"ab")
     assert_equal(p[1],3)
-    var t=run_writer[W](tell[W]("hi"))
+    var t=run[W](tell[W]("hi"))
     assert_equal(t[0],"hi")
-    var l=run_writer[W](listen[W](writer[W,Int](Tuple(String("a"),1))))
+    var l=run[W](listen[W](writer[W,Int](Tuple(String("a"),1))))
     assert_equal(l[0],"a")
     assert_equal(l[1][1],"a")
-    p=run_writer[W](censor[W](writer[W,Int](Tuple(String("a"),1)),as_unary(tag)))
+    p=run[W](censor[W](writer[W,Int](Tuple(String("a"),1)),as_unary(tag)))
     assert_equal(p[0],"a!")
     print("writer ok")

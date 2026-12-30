@@ -1,5 +1,6 @@
 """Async coordination preserves external payload and error origins."""
-from state_machine import Deferred, Queue, Semaphore, Driver, run
+from fp.effects.async_runtime import Deferred, Queue, Semaphore
+from fp.effects._async.kernel import Driver, run
 from foundation import Borrowed, check
 from async_coordination import value
 

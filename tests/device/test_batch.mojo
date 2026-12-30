@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
 from _fp_gpu._batch import _Axis, _OnAxis, _ZipBinding
-from _fp_gpu._records import _Columns
+from test_record_fields import _Columns
 from _fp_gpu._binding import _TensorBinding, _MappedBinding
 from _fp_gpu._materialize import _enqueue_into
 from test_loop_mapping import expected, recurrence, lower_bound

@@ -26,7 +26,7 @@ def _run_profile[P: Machine](var program: P, token: CancellationToken, config: I
     no thread. The default profile, the work-stealing one, has one
     owner, `_default_profile()` (`profile.mojo`), which `-D FP_ASYNC_PROFILE`
     overrides for qualification.
-    `Driver`, `TestControl` and `run_pair` always use the current-thread
+    `Driver` and `TestControl` always use the current-thread
     profile.
     """
     # Resolved once: the default reads the processor count (`Profile._concrete`).

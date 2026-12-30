@@ -13,7 +13,7 @@ a collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,
 directly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are
 also consuming methods. Wrap another standard adapter's result with `iterated`
 to continue chaining.
-`to_list()` and `collect_list()` are alias methods for the free `collect_list`.
+`to_list()` consumes the iterator like the free `collect_list(source)`.
 Named chains are consumed explicitly, as in `stream^.to_list()`.
 `pipeline(value)` adds the same named methods to eager value chains. Its fold
 keeps the accumulator inside the chain, while `Iter.fold_left` returns the

@@ -5,8 +5,8 @@ Applications compose `IO[T, E]` values; `IO`'s run loop sequences them and runs
 typed machines as leaves. It is implemented in `src/fp/effects/_async`; the
 public application surface is `fp.effects.async_runtime`, with extension
 contracts in its `protocols` module.
-The modules under `experiments/async-state-machines/state_machine/` forward to
-those canonical owners for the maintained qualification clients.
+Qualification clients import the runtime directly. The experimental
+`state_machine` package holds helpers for testing it.
 
 The implementation is pure Mojo: no compiler coroutine intrinsics, C backend,
 assembly, or direct FFI calls. Cats and Cats Effect inform sequencing and

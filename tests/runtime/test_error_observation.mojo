@@ -1,6 +1,6 @@
 """Error observation follows family combination, timing and branching."""
 from fp.algebra import ResultFamily, ValidationFamily, ListMonoid, ListFamily, StringMonoid, fail
-from fp.effects import ReaderT, StateT, OptionalT, WriterT, ResultT, Writer, writer, run, run_writer
+from fp.effects import ReaderT, StateT, OptionalT, WriterT, ResultT, Writer, writer, run
 from fp.functions import pipeline
 from fp.data import Result, Ok, Err
 from std.memory import ArcPointer
@@ -82,13 +82,13 @@ def eo_transformers() raises:
     def writer_effect(error: String) -> W.Pure[Int]:
         return writer[W, Int](EOF.pure((String("observed"), 0)))
     var written = pipeline[W](fail[W, Int](String("original"))).flat_tap_err(writer_effect).get()
-    assert_equal(run_writer[W](written^)._err().value, "original")
+    assert_equal(run[W](written^)._err().value, "original")
     comptime Base = Writer[StringMonoid]
     comptime Logged = ResultT[Base, String]
     def log_error(error: String) -> Logged.Pure[Int]:
         return writer[Base, EOR]((String("observed"), EOR(Ok(0))))
     var logged = pipeline[Logged](fail[Logged, Int](String("original"))).flat_tap_err(log_error).get()
-    var result = run_writer[Base](logged^)
+    var result = run[Base](logged^)
     assert_equal(result[0], "observed")
     assert_equal(result[1]._err().value, "original")
 

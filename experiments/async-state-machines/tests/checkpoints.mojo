@@ -3,8 +3,10 @@ from std.memory import ArcPointer
 from fp.callables import OnceUnary
 from fp.effects import IOContext, CancellationToken, EffectFailure
 from fp.data import Result, Err, NonEmptyList
-from state_machine import Machine, Step, Pure, Masked, bind, pure, run, uncancelable
-from state_machine.finalization import _ConstantMask
+from fp.effects.async_runtime.protocols import Machine, Step
+from fp.effects._async.composition import Pure, bind, pure
+from fp.effects._async.finalization import Masked, uncancelable, _ConstantMask
+from fp.effects._async.kernel import run
 from foundation import check, success
 
 

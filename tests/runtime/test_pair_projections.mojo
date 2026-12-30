@@ -32,7 +32,7 @@ def workflows() raises:
     comptime assert conforms_to(type_of(counted), MutableUnary)
     comptime assert not conforms_to(type_of(counted), Unary)
     var values: List[Tuple[String, Int]] = [(String("a"), 1), (String("b"), 2)]
-    assert_equal(iterated(values^).map(counted^).collect_list(), [(String("a"), 11), (String("b"), 22)])
+    assert_equal(iterated(values^).map(counted^).to_list(), [(String("a"), 11), (String("b"), 22)])
     var once = first[String](Spend(Token(7)))
     comptime assert conforms_to(type_of(once), OnceUnary)
     comptime assert not conforms_to(type_of(once), MutableUnary)

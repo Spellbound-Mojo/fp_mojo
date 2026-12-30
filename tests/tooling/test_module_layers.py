@@ -32,7 +32,8 @@ class ModuleLayerTests(unittest.TestCase):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):
                 for name in declared_imports(path):
                     parts = name.split('.')
-                    self.assertFalse({'python', 'experiments'} & set(parts), (path, name))
+                    self.assertFalse({'python', 'experiments', 'support', 'tests'} & set(parts), (path, name))
+                    self.assertFalse(parts[0].startswith('test_'), (path, name))
                     if 'numax' in parts:
                         self.assertEqual(package, 'fp_numax', (path, name))
                         self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
@@ -131,12 +132,12 @@ class ModuleLayerTests(unittest.TestCase):
     def test_ordered_iterators_do_not_depend_on_indexed_experiments(self):
         graph = dependencies(ROOT)
         private = {'iteration.' + name for name in
-                   ('_sources', '_views', '_properties', '_view_terminals', '_segments', '_selection',
-                    '_selection_plan', '_queries', '_masked', '_cpu_selection', '_contiguous',
-                    '_count_plan', '_count_policy', '_count_dispatch', '_count_equal',
+                   ('_sources', '_views', '_properties', '_view_terminals', '_selection',
+                    '_selection_plan', '_queries', '_masked', '_cpu_selection',
+                    '_count_plan', '_count_policy', '_count_dispatch',
                     '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
-            '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
+            '_view_facts', '_selection_views', '_packs', '_pack_policy', '_rank',
             '_lanes', '_cpu_lanes')}
         private.add('_internal.levels')
         self.assertTrue(private <= graph.keys())
@@ -169,7 +170,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._selection_plan', graph)
         self.assertFalse(reachable(graph, 'iteration._selection_plan') & {
             'iteration._sources', 'iteration._views', 'iteration._queries', 'iteration._masked',
-            'iteration._contiguous', '_internal.levels', 'iteration._cpu_selection'})
+            '_internal.levels', 'iteration._cpu_selection'})
 
     def test_exact_addition_policy_is_shared_and_independent_of_execution(self):
         graph = dependencies(ROOT)
@@ -194,14 +195,12 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         reached = reachable(graph, 'iteration._indexed_count')
         self.assertFalse(reached & {'iteration._rank', 'iteration._packs', 'iteration._pack_policy'})
-        for client in ('iteration._count_equal', 'iteration._selection_count'):
-            self.assertIn('iteration._indexed_count', graph[client])
-        for client in ('iteration._count_equal', 'iteration._queries'):
-            self.assertIn('iteration._count_dispatch', graph[client])
+        self.assertIn('iteration._indexed_count', graph['iteration._selection_count'])
+        self.assertIn('iteration._count_dispatch', graph['iteration._queries'])
         self.assertFalse(reached & {
             'iteration.terminals', 'iteration._terminal', 'iteration._queries',
             'iteration._masked', 'iteration._cpu_selection', 'iteration._view_terminals',
-            'iteration._views', 'iteration._selection_views', 'iteration._profile'})
+            'iteration._views', 'iteration._selection_views'})
         self.assertFalse([m for m in reached if m.startswith('algebra.')])
         self.assertNotIn('iteration._indexed_count', reachable(graph, 'iteration._view_terminals'))
         # Both actual consumers use the lower owner. An unreferenced leaf
@@ -211,7 +210,9 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual(graph['iteration._accumulation'], set())
         shared = ROOT / 'experiments/iterator-fusion/indexed_properties.mojo'
         device = ROOT / 'experiments/iterator-fusion/properties_gpu.mojo'
-        self.assertIn('fp.iteration._count_equal', declared_imports(shared))
+        self.assertIn('support.count_equal', declared_imports(shared))
+        self.assertTrue({'fp.iteration._rank', 'fp.iteration._count_dispatch', 'fp.iteration._indexed_count'}
+                        <= declared_imports(ROOT / 'tests/support/count_equal.mojo'))
         self.assertIn('indexed_properties', declared_imports(device))
 
     def test_host_strategy_choice_is_outside_the_query_and_pack_loops(self):
@@ -228,8 +229,7 @@ class ModuleLayerTests(unittest.TestCase):
 
     def test_rank_is_shared_and_independent_of_dispatch(self):
         graph = dependencies(ROOT)
-        for client in ('iteration._masked', 'iteration._count_equal'):
-            self.assertIn('iteration._rank', graph[client])
+        self.assertIn('iteration._rank', graph['iteration._masked'])
         self.assertIn('iteration._packs', graph['iteration._rank'])
         self.assertFalse(reachable(graph, 'iteration._rank') & {
             'iteration._pack_policy', 'iteration._cpu_selection', 'iteration._masked',
@@ -316,17 +316,20 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         self.assertFalse(reachable(graph, 'iteration._sources') & {
             'iteration._views', 'iteration._queries', 'iteration._selection', 'iteration._masked'})
-        self.assertIn('iteration._sources', graph['iteration._segments'])
-        self.assertNotIn('iteration._views', reachable(graph, 'iteration._segments'))
+        graph['support.segments'] = {m.removeprefix('fp.') for m in
+                                     declared_imports(ROOT / 'tests/support/segments.mojo')}
+        self.assertIn('iteration._sources', graph['support.segments'])
+        self.assertNotIn('iteration._views', reachable(graph, 'support.segments'))
 
     def test_generic_views_and_inspected_storage_have_separate_owners(self):
         graph = dependencies(ROOT)
         self.assertEqual(graph['iteration._view_facts'],
                          {'iteration._sources', 'iteration._properties'})
-        self.assertEqual(graph['iteration._profile'],
-                         {'iteration._sources', 'iteration._properties'})
+        profile = ROOT / 'tests/support/profile.mojo'
+        self.assertEqual(declared_imports(profile),
+                         {'fp.iteration._sources', 'fp.iteration._properties'})
         self.assertFalse(reachable(graph, 'iteration._views') & {
-            'iteration._profile', 'iteration._selection', 'iteration._selection_views',
+            'iteration._selection', 'iteration._selection_views',
             'iteration._selection_plan', 'iteration._queries', 'iteration._masked',
             'iteration._cpu_selection'})
         self.assertIn('iteration._views', graph['iteration._selection_views'])
@@ -334,7 +337,7 @@ class ModuleLayerTests(unittest.TestCase):
         sources = ROOT / 'src/fp/iteration'
         self.assertIn('struct _ArrayView', (sources / '_sources.mojo').read_text())
         self.assertNotIn('struct _ArrayView', (sources / '_views.mojo').read_text())
-        self.assertIn('def _inspect_ints', (sources / '_profile.mojo').read_text())
+        self.assertIn('def _inspect_ints', profile.read_text())
         self.assertNotIn('def _inspect_ints', (sources / '_properties.mojo').read_text())
 
     def test_indexed_stage_invocation_does_not_import_pipelines(self):
@@ -347,7 +350,7 @@ class ModuleLayerTests(unittest.TestCase):
     def test_logical_rules_and_plans_do_not_depend_on_storage_or_execution(self):
         graph = dependencies(ROOT)
         forbidden = {'iteration.' + name for name in (
-            '_sources', '_views', '_view_facts', '_selection_views', '_profile', '_queries',
+            '_sources', '_views', '_view_facts', '_selection_views', '_queries',
             '_masked', '_cpu_selection', '_indexed_count', '_view_terminals')}
         forbidden.add('_internal.levels')
         for module in ('_properties', '_selection', '_selection_plan', '_count_plan',
@@ -360,7 +363,7 @@ class ModuleLayerTests(unittest.TestCase):
                  for p in (ROOT / 'src').rglob('*.mojo')}
         tuple(TopologicalSorter(graph).static_order())
         forbidden = {'fp.iteration.' + name for name in (
-            '_queries', '_masked', '_cpu_selection', '_cpu_lanes', '_profile')}
+            '_queries', '_masked', '_cpu_selection', '_cpu_lanes')}
         self.assertIn('fp_gpu.arrays', graph['fp_gpu'])
         self.assertIn('fp_gpu._expression', graph['fp_gpu'])
         self.assertIn('fp_gpu.batching', graph['fp_gpu'])
@@ -422,8 +425,8 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual({m for m in graph['_fp_gpu._batch'] if not m.startswith('std.')},
                          {'_fp_gpu._binding', 'fp.iteration._views',
                           'fp.iteration._sources', 'layout.layout'})
-        self.assertIn('_fp_gpu._batch', graph['_fp_gpu._records'])
-        self.assertFalse(reachable(graph, '_fp_gpu._records') & {
+        self.assertIn('_fp_gpu._batch', declared_imports(ROOT / 'tests/device/test_record_fields.mojo'))
+        self.assertFalse(reachable(graph, '_fp_gpu._batch') & {
             '_fp_gpu._prefix', '_fp_gpu._indexed_reduction', '_fp_gpu._materialize'})
         self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
         self.assertIn('fp.iteration._views', graph['_fp_gpu._binding'])

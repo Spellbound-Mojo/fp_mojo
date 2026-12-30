@@ -129,7 +129,7 @@ def search[library: Bool](n: Int, seed: Int) -> Int:
 def collect[library: Bool](n: Int, seed: Int) -> Int:
     var items: List[Int]
     comptime if library:
-        items = iterated(range(seed, seed + n)).map(mix).collect_list()
+        items = iterated(range(seed, seed + n)).map(mix).to_list()
     else:
         items = List[Int](capacity=n)
         for i in range(seed, seed + n):

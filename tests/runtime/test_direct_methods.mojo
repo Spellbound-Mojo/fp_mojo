@@ -5,7 +5,7 @@ from fp.algebra import IdentityFamily, OptionalFamily, ResultFamily, ListFamily,
 from fp.callables import as_unary
 from fp.functions import flow, partial, Identity
 from fp.data import Result, Ok
-from fp.effects import Reader, State, Writer, action, run, run_writer, writer
+from fp.effects import Reader, State, Writer, action, run, writer
 from std.testing import assert_equal
 
 from algebra_support import ints as L, increment as inc, Add, Next
@@ -96,20 +96,20 @@ def deferred() raises:
     var ended = run[S](S.endpoint[Int](StateStep(1)), 7)
     assert_equal(ended[0], 8)
 
-    var written = run_writer[W](W.map(as_unary(inc), writer[W, Int](Tuple(String("a"), 1))))
+    var written = run[W](W.map(as_unary(inc), writer[W, Int](Tuple(String("a"), 1))))
     assert_equal(written[0], "a")
     assert_equal(written[1], 2)
-    var empty = run_writer[W](W.pure(3))
+    var empty = run[W](W.pure(3))
     assert_equal(empty[0], "")
     assert_equal(empty[1], 3)
-    var chained = run_writer[W](W.flat_map(as_unary(logged), writer[W, Int](Tuple(String("a"), 1))))
+    var chained = run[W](W.flat_map(as_unary(logged), writer[W, Int](Tuple(String("a"), 1))))
     assert_equal(chained[0], "ab")
     assert_equal(chained[1], 3)
-    var paired = run_writer[W](W.map2_lazy(Add(), writer[W, Int](Tuple(String("a"), 1)),
+    var paired = run[W](W.map2_lazy(Add(), writer[W, Int](Tuple(String("a"), 1)),
                                            Next(writer[W, Int](Tuple(String("c"), 2)))))
     assert_equal(paired[0], "ac")
     assert_equal(paired[1], 3)
-    var raised = run_writer[W](W.lift(4))
+    var raised = run[W](W.lift(4))
     assert_equal(raised[0], "")
     assert_equal(raised[1], 4)
 

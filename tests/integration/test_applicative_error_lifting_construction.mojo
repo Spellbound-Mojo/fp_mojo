@@ -1,7 +1,7 @@
 """Lifted failure constructors preserve native construction errors and timing."""
 from fp.algebra import ApplicativeError, Monad, Monoid, ResultFamily, fail
 from fp.callables import UnaryContract, BinaryContract, ThunkContract
-from fp.effects import ReaderT, StateT, WriterT, OptionalT, run, run_writer
+from fp.effects import ReaderT, StateT, WriterT, OptionalT, run
 from fp.data import Result, Ok
 from fp.functions import pipeline
 from std.testing import assert_equal
@@ -107,5 +107,5 @@ def main() raises:
     # No log exists in a failed base; failure construction must not call empty.
     comptime PlainWriter = WriterT[ResultFamily[String], AELRaisingLog]
     var failed = fail[PlainWriter, Int](String("stored"))
-    assert_equal(run_writer[PlainWriter](failed^)._err().value, "stored")
+    assert_equal(run[PlainWriter](failed^)._err().value, "stored")
     print("applicative error lifting construction: ok")

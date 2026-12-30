@@ -5,10 +5,10 @@ from std.builtin.rebind import rebind_var
 from std.os import abort
 from std.sys.info import size_of
 from fp.algebra.monoids import IntSumMonoid
-from ._advance import _Remaining
-from ._terminal import _Resumable, _resume_next
-from ._sources import _ContiguousCursor, _SpanCursor
-from .runs import _Runs, _reduce_runs
+from fp.iteration._advance import _Remaining
+from fp.iteration._terminal import _Resumable, _resume_next
+from fp.iteration._sources import _ContiguousCursor, _SpanCursor
+from fp.iteration.runs import _Runs, _reduce_runs
 
 
 @inline(.always)

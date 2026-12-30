@@ -1,8 +1,10 @@
-# error: @7 function instantiation failed
+# error: @9 function instantiation failed
 # error: comptime assert _CallbackUnit[Self.C.Value] and Self.C.Error == Self.Error
 from std.memory import ArcPointer
 from callbacks import Register
-from state_machine import Completion, callback, pure, run
+from fp.effects._async.callbacks import Completion, callback
+from fp.effects._async.composition import pure
+from fp.effects._async.kernel import run
 
 def main():
     var unit: NoneType = None

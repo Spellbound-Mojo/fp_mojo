@@ -9,16 +9,23 @@ from .protocols import OnceThunk, BinaryContract, OnceUnary, MutableUnary, Thunk
 from ._receiver import _borrow_once_as
 from ._views import _BorrowedView
 
+trait _NativeArguments(Movable, Deinitable):
+    # A consuming receiver lets native cleanup destroy the fields that
+    # remain when a callback raises after taking only part of the bundle.
+    def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](
+        deinit self, function: F
+    ) raises E -> R: ...
+
+
 @fieldwise_init
-struct _BoundThunk[B: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable,
-                   F: Movable & Deinitable, o: ImmOrigin,
-                   apply: def(F, var B) raises E thin -> R](OnceThunk, _BorrowedView):
+struct _BoundThunk[B: _NativeArguments, R: Movable & Deinitable, E: Movable & Deinitable,
+                   F: Movable & Deinitable, o: ImmOrigin, raising: Bool](OnceThunk, _BorrowedView):
     var arguments: Self.B
     var function: Pointer[Self.F, Self.o]
     comptime Out = Self.R
     comptime Error = Self.E
     def call_once(deinit self) raises Self.E -> Self.R:
-        return Self.apply(self.function[], self.arguments^)
+        return self.arguments^._invoke[Self.R, Self.E, Self.F, Self.raising](self.function[])
 
 
 

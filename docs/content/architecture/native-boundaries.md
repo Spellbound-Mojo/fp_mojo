@@ -789,9 +789,9 @@ not participate in competing native closure-trait matches. They borrow the
 callback, retain its exact type and origin, and use the existing native unary
 view for consuming calls. Copying a view copies only its borrowed handle.
 The Result bridge transfers one consumed argument bundle from
-`callables._arguments` through `_BoundThunk` and `attempt_once`, sharing
-Capture's storage, origins and invocation. The pending callable uses one
-`Optional` cell; `data._attempt._attempt_core` owns success/error capture.
+`callables._arguments` through `_BoundThunk` to `data._attempt._attempt_once`. The thunk
+borrows the callback and consumes the argument bundle. The same call
+captures success or the declared error for library thunks.
 Native invocation delegates to `callables.native`, including the literal
 no-value and explicit `Never` signatures required by Mojo 1.2. The shared
 owned unary dispatcher also serves `NativeUnary` and pipeline stages.
@@ -1404,7 +1404,7 @@ inference and is fixed: every raising native form in the traversal and effect
 generators, on the free functions, `Piped` and `Iter`, spells its declared
 error through a probe of the callback's shape (`error_probe()` and `probed()`
 in `scripts/native_signatures.py`: `_ErrorProbe`, `_BorrowErrorProbe`,
-`_BinaryErrorProbe`, `_ThunkErrorProbe`), asserts that it equals the stored
+`_BinaryErrorProbe`), asserts that it equals the stored
 callback's error, and passes it to the execution. `_BorrowErrorProbe` is a
 `BorrowCallable` whose `invoke` aborts, since search and predicate-fold
 contracts name callables; it is never invoked. Piped's per-carrier

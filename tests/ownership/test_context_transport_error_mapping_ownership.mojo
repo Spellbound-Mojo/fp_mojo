@@ -1,7 +1,7 @@
 """State and log rebinding moves owners without rollback or extra copies."""
 from fp.algebra import ApplicativeError, ErrorMapping, ResultFamily, Monoid
 from fp.callables import OnceUnary
-from fp.effects import ReaderT, StateT, WriterT, action, writer, run, run_writer
+from fp.effects import ReaderT, StateT, WriterT, action, writer, run
 from fp.functions import pipeline
 from fp.data import Result, Ok, Err
 from std.memory import ArcPointer
@@ -95,7 +95,7 @@ def writer_case(log_drops: ArcPointer[Int], capture_drops: ArcPointer[Int], call
     comptime assert not conforms_to(type_of(pending),Copyable)
     if mode == 2: return 0
     try:
-        var result = run[R2](run_writer[W2](pending^.get()),0)
+        var result = run[R2](run[W2](pending^.get()),0)
         return result._ok().value[0].value + result._ok().value[1].byte_length()
     except error:
         comptime assert type_of(error) == Int

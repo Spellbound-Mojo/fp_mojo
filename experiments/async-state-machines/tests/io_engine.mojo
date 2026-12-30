@@ -2,7 +2,9 @@
 from std.memory import ArcPointer
 from fp.callables import OnceUnary, OnceThunk
 from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure
-from state_machine import IO, Machine, Step, Wait, Task, run
+from fp.effects.async_runtime import IO
+from fp.effects.async_runtime.protocols import Machine, Step, Wait
+from fp.effects._async.kernel import Task, run
 from foundation import check, success, Failure
 
 # Stats slots: 0 callbacks invoked, 1 callbacks dropped unopened, 2 tokens

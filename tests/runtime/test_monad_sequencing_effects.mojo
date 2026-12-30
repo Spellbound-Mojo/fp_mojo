@@ -1,6 +1,6 @@
 """Sequencing retains deferred timing, state threading and transformer effects."""
 from fp.algebra import ResultFamily, ListFamily, StringMonoid
-from fp.effects import Reader, State, Writer, OptionalT, ResultT, action, run, writer, run_writer
+from fp.effects import Reader, State, Writer, OptionalT, ResultT, action, run, writer
 from fp.data import Result, Ok, Err
 from fp.functions import pipeline
 from std.memory import ArcPointer
@@ -80,15 +80,15 @@ def mse_layers() raises:
     def inspect(value: Int) -> WA: return writer[W,Int]((String('b'),value+10))
     def make() -> WA: return writer[W,Int]((String('c'),3))
     var result = pipeline[W](writer[W,Int]((String('a'),2))).flat_tap(inspect).before(make).get()
-    var written = run_writer[W](result^)
+    var written = run[W](result^)
     assert_equal(written[0],'abc')
     assert_equal(written[1],2)
     var next = pipeline[W](writer[W,Int]((String('a'),2))).followed_by(make).get()
-    var replaced = run_writer[W](next^)
+    var replaced = run[W](next^)
     assert_equal(replaced[0],'ac')
     assert_equal(replaced[1],3)
     var paired = pipeline[W](writer[W,Int]((String('a'),2))).flat_pair_with(inspect).get()
-    assert_equal(run_writer[W](paired^),(String('ab'),(2,12)))
+    assert_equal(run[W](paired^),(String('ab'),(2,12)))
     comptime O = OptionalT[ResultFamily[String]]
     comptime OR = Result[Optional[Int],String]
     def absent(value: Int) -> OR: return Ok(Optional[Int]())

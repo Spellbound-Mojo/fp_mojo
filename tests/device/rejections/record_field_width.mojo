@@ -1,5 +1,5 @@
 # error: packed fields require equal element widths
-from _fp_gpu._records import _PackedFields
+from test_record_fields import _PackedFields
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 

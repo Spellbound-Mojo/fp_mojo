@@ -123,10 +123,10 @@ The private expression `_select(_remaining_view(cursor^), rule^)` in
 `fp.iteration._views` builds a [selection](array-fusion.md#selection-by-input-position)
 over the unread positions. Call `compact(positions^._cursor())` to
 consume the matches in order. For [repeated queries](array-fusion.md#choosing-what-to-compute),
-pass the selection to `_cpu(positions^)` in `fp.iteration._cpu_selection`
+the experiments use `_cpu(positions^)` from `tests/support/selection.mojo`
 for [per-query traversal selection](array-fusion.md#choosing-a-cpu-traversal).
-The explicit controls `_scalar(positions^)` and `_packed[8](positions^)`
-remain in `fp.iteration._masked`. All three retain the original storage
+The same module supplies `_scalar(positions^)` and `_packed[8](positions^)`
+for fixed-width checks. All three retain the original storage
 origin and use the same [query interface](array-fusion.md#selection-execution-strategies).
 Only `total` and `scan` check the [exact addition limit](array-fusion.md#why-these-operations-can-run-in-parallel).
 Each query uses current operands and allocates no output buffer.
@@ -201,7 +201,7 @@ the locked Mojo 1.3.0 environment.
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src \
   -I tests/benchmarks -I experiments/iterator-fusion \
-  experiments/iterator-fusion/bench_contiguous_terminals.mojo -o /tmp/queries
+  -I tests experiments/iterator-fusion/bench_contiguous_terminals.mojo -o /tmp/queries
 pixi run --locked taskset -c 3 /tmp/queries 1048576 12
 ```
 
@@ -348,7 +348,7 @@ environment and run the source comparison with the following commands.
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src \
   -I tests/benchmarks -I experiments/iterator-fusion \
-  experiments/iterator-fusion/bench_contiguous.mojo -o /tmp/bench_contiguous
+  -I tests experiments/iterator-fusion/bench_contiguous.mojo -o /tmp/bench_contiguous
 pixi run --locked taskset -c 3 /tmp/bench_contiguous 1048576 7
 ```
 
@@ -371,8 +371,7 @@ Transforming methods consume the wrapper, pass its field to the existing free
 factory, and wrap the resulting adapter. Terminal methods pass the field to the
 existing terminal. The source conversion, callback dispatch, iteration loops,
 error handling and cleanup therefore have the same owners as free-function
-calls. `collect_list()` delegates to `to_list()`, which calls the free
-`collect_list`.
+calls. `to_list()` and the free `collect_list(source)` share one consuming loop.
 
 For a chain such as `items = iterated(xs).map(f).scan_left(add, 0)`,
 `sum(items^)` and `items^.sum()` can use the same scan loop. Both

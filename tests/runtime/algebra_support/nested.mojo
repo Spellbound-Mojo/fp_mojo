@@ -1,6 +1,6 @@
 """Shared public endpoints for mixed sums over deferred Writer computations."""
 from fp.algebra import StringMonoid
-from fp.effects import ReaderFamily, StateFamily, WriterFamily, WriterValue, Reader, State, WriterT, OptionalT, ResultT, action, writer, run, run_writer
+from fp.effects import ReaderFamily, StateFamily, WriterFamily, WriterValue, Reader, State, WriterT, OptionalT, ResultT, action, writer, run
 from fp._internal.errors import _propagate_error
 from fp.callables import OnceUnary, BorrowOnceCallable
 from fp.data import Result, Ok, Err
@@ -79,7 +79,7 @@ def finish[optional_first:Bool,stateful:Bool,V:Movable & Deinitable,o:ImmOrigin,
         # that conditional proof for the concrete native run overload.
         comptime assert S.RunCompatible[W.Unwrapped[V]]
         try:
-            var output=run[S](run_writer[W](value^),rebind_var[S.StateType](Int(environment)))
+            var output=run[S](run[W](value^),rebind_var[S.StateType](Int(environment)))
             comptime assert type_of(output)==Emit[optional_first,stateful].Output
             return rebind_var[Emit[optional_first,stateful].Output](output^)
         except error:
@@ -88,7 +88,7 @@ def finish[optional_first:Bool,stateful:Bool,V:Movable & Deinitable,o:ImmOrigin,
     else:
         comptime assert R.RunCompatible[W.Unwrapped[V],o]
         try:
-            var output=run[R](run_writer[W](value^),rebind[R.Environment](environment))
+            var output=run[R](run[W](value^),rebind[R.Environment](environment))
             comptime assert type_of(output)==Emit[optional_first,stateful].Output
             return rebind_var[Emit[optional_first,stateful].Output](output^)
         except error:

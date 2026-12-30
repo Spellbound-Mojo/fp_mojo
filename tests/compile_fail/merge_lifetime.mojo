@@ -7,4 +7,4 @@ def main():
     var source: List[Int] = [1]
     var pending = iterated(source^).map(callback)
     _ = callback^.call_once(2)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

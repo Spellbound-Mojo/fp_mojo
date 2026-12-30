@@ -4,9 +4,12 @@ from std.memory import ArcPointer
 from fp.callables import OnceUnary
 from fp.effects import CancellationToken, IOContext, ExitCase
 from fp._internal.cells import _lock_metadata
-from state_machine import Machine, Step, Wait, Signal, Driver, Clock, Sleep, Pure, Guarantee, Masked, Poll, IO, pure, guarantee, uncancelable, uncancelable_with, run
-from state_machine.scopes import _ProgramUse
-from state_machine.finalization import _ConstantMask
+from fp.effects.async_runtime.protocols import Machine, Step, Wait, Signal
+from fp.effects._async.kernel import Driver, Clock, Sleep, run
+from fp.effects._async.composition import Pure, pure
+from fp.effects._async.finalization import Guarantee, Masked, Poll, guarantee, uncancelable, uncancelable_with, _ConstantMask
+from fp.effects.async_runtime import IO
+from fp.effects._async.scopes import _ProgramUse
 from foundation import check, success, both
 
 

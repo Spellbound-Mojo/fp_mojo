@@ -4,9 +4,7 @@ from std.sys import argv, simd_width_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._sources import _SpanView
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._masked import _packed
-from fp.iteration._queries import _Query, _SelectionStrategy
+from support.selection import _cpu, _packed, _Query, _SelectionStrategy
 from fp.iteration._selection_views import _select
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from indexed_pairs import Limit

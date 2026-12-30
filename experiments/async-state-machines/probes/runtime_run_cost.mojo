@@ -25,7 +25,7 @@ from std.time import perf_counter_ns
 from fp.callables import OnceUnary
 from fp.effects import Outcome
 from fp.effects.async_runtime import IO, Fiber, Duration, IORuntimeConfig, Profile, Runtime, run
-from fp._internal.os import getrusage, RUSAGE_SELF
+from state_machine.measurement import getrusage, RUSAGE_SELF
 
 comptime ROUNDS = 6
 comptime WORKERS = 4

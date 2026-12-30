@@ -1,6 +1,6 @@
 """External capability dictionaries and exact construction versus run errors."""
 from fp.algebra import StringMonoid
-from fp.effects import Tell, Listen, Censor, Writer, ReaderT, LiftCensor, tell, listen, censor, run, run_writer
+from fp.effects import Tell, Listen, Censor, Writer, ReaderT, LiftCensor, tell, listen, censor, run
 from fp.callables import UnaryContract, Unary
 from std.testing import assert_equal
 
@@ -74,7 +74,7 @@ def main() raises:
     var text: String
     var heard: String
     try:
-        var result = run_writer[W](run[R](scoped_read^, 0))
+        var result = run[W](run[R](scoped_read^, 0))
         text = result[0]
         heard = result[1][1]
     except error: raise Error("unexpected listen failure")

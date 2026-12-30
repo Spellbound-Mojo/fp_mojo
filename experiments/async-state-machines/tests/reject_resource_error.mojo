@@ -1,6 +1,6 @@
 # error: no matching method in call to 'use'
 from fp.effects._async.engine import IO
-from fp.effects._async.io_resource import Resource
+from fp.effects.async_runtime import Resource
 
 def release(value: Int) -> IO[NoneType, Int]:
     return IO[NoneType, Int].pure(NoneType())

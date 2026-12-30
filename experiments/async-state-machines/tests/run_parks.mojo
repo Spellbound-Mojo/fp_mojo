@@ -21,7 +21,7 @@ from fp.effects import IO as SyncIO
 from fp.effects.protocols import ReaderAction
 from fp.effects.async_runtime import IO, Completion, Duration, run
 from fp.effects.async_runtime.protocols import Machine, Step, Wait, Signal
-from fp._internal.os import thread_cpu_nanoseconds
+from state_machine.measurement import thread_cpu_nanoseconds
 
 
 comptime ROUNDS = 300

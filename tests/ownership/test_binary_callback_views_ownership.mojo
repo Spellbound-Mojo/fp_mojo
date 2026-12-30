@@ -30,7 +30,7 @@ def composition_lifetime() raises:
     _ = pending^
     assert_equal(drops[], 2)
     assert_equal(ledger[].drops[0], 0)
-    assert_equal(iterated(range(2)).map_with_index(callback, start=5).collect_list(), [15,17])
+    assert_equal(iterated(range(2)).map_with_index(callback, start=5).to_list(), [15,17])
     assert_equal(ledger[].calls, 3)
     var moved = iterated(range(3)).zip_with(range(3), callback^)
     assert_equal(next(moved), 10)
@@ -121,7 +121,7 @@ def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
         _ = value
         return view
     var callback = flow(partial(add, 0), as_unary(project))
-    return iterated(range(2)).map_with_index(callback).collect_list()
+    return iterated(range(2)).map_with_index(callback).to_list()
 
 def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
@@ -133,7 +133,7 @@ def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     var callback = partial(project, 0)
     var left: List[View] = [view]
     var right: List[View] = [view]
-    return iterated(left^).zip_with(right^, callback).collect_list()
+    return iterated(left^).zip_with(right^, callback).to_list()
 
 def main() raises:
     composition_lifetime()

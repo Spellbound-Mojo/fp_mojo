@@ -11,6 +11,7 @@ from fp.iteration._selection import _Rule, _matching
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding, _ValueCapture
 from _fp_gpu.selection import Workspace
+from fp_gpu import resident
 
 
 def narrow(var value: Int) -> Int32:
@@ -231,8 +232,9 @@ def callback_operands[op: Operation, owned_native: Bool](ctx: DeviceContext) rai
     inputs.enqueue_fill(Int32(7))
     var work = Workspace[op, .int32].allocate(ctx, 33)
     for cutoff in [6, 8]:
-        work.enqueue[Threshold[owned_native], Rule, threshold[owned_native]](
-            ctx, inputs, Threshold[owned_native](Int32(cutoff)), 33
+        var source_view = resident(inputs)
+        work._enqueue_bound[type_of(source_view).B, Threshold[owned_native], Rule, threshold[owned_native]](
+            ctx, source_view^._take(), Threshold[owned_native](Int32(cutoff)), 33
         )
         ctx.synchronize()
         with work.answer.map_to_host() as mapped:

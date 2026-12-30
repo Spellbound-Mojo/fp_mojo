@@ -6,8 +6,8 @@ from std.testing import assert_equal, assert_true
 from fp.algebra import IntSumMonoid
 from fp.iteration import collect_list, run_lengths
 from fp.iteration._advance import _remaining_count
-from fp.iteration._contiguous import _contiguous_runs
-from fp.iteration._masked import _packed
+from support.contiguous import _contiguous_runs
+from support.selection import _packed
 from fp.iteration._lanes import AtLeast, _Minimum
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select

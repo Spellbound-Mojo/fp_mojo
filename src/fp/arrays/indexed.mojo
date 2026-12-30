@@ -6,7 +6,6 @@ from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled, tupled
 from fp.iteration._cpu_selection import _CPU
-from fp.iteration._queries import _Query
 from fp.iteration._selection import _Guarded, _SelectionRule, _guarded
 from fp.iteration._selection_views import _Selection, _select
 from fp.iteration._sources import _IndexedView, _SpanView
@@ -31,7 +30,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         Returns:
             The number of positions where the predicate holds.
         """
-        return _Query[_CPU[Self.V, Self.R]]._count(self._positions)
+        return _CPU[Self.V, Self.R]._count(self._positions)
 
     def compact(self, mut output: List[Scalar[Self.R.Output]]) raises -> Int:
         """Write matching projections in input order and preserve the suffix.
@@ -45,7 +44,7 @@ struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
         Raises:
             Error: The list is too short. Validation precedes all writes.
         """
-        return _Query[_CPU[Self.V, Self.R]]._compact(self._positions, Span(output))
+        return _CPU[Self.V, Self.R]._compact(self._positions, Span(output))
 
 
 comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[

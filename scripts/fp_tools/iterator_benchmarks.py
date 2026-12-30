@@ -42,7 +42,7 @@ SUITES = {
 DEFAULT_CASES = ('projection:map_dense', 'zip:lists_captured', 'stateful:snapshot_pulls',
                  'remaining:exact', 'properties:count_32', 'fusion:map_collect',
                  'fusion:filtered_zip_sum')
-INCLUDES = ('tests/benchmarks', 'experiments/iterator-fusion', 'experiments/async-state-machines/tests')
+INCLUDES = ('tests', 'tests/benchmarks', 'experiments/iterator-fusion', 'experiments/async-state-machines/tests')
 ZIP_ROUTES = ('native', 'pulls', 'zip', 'zip_with', 'sum')
 
 

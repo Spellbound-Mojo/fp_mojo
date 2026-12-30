@@ -42,7 +42,7 @@ def main() raises:
     comptime assert conforms_to(type_of(mutable), MutableUnary)
     comptime assert not conforms_to(type_of(mutable), Unary)
     var values: List[Int] = [1, 2]
-    assert_equal(iterated(values^).map(mutable^).collect_list(), [(11, 21), (22, 32)])
+    assert_equal(iterated(values^).map(mutable^).to_list(), [(11, 21), (22, 32)])
     var mixed_left = merge(Tally(0), increment)
     var mixed_right = merge(increment, Tally(0))
     assert_equal(mixed_left.call_mut(1), (11, 2))

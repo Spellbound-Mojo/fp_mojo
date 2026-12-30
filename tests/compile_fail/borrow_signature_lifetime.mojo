@@ -6,5 +6,5 @@ def main() raises:
     var callback = BorrowSignature[Int, Bool].capture(below)
     var pending = iterated(range(4)).filter(callback)
     var extracted = callback^.into_function()
-    _ = pending^.collect_list()
+    _ = pending^.to_list()
     _ = extracted(1)

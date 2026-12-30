@@ -46,7 +46,7 @@ def owners() raises:
         assert_equal(outputs[], 0)
         assert_equal(ledger[].drops[0], 0)
         var empty = scan_map(List[I5Input](), I5Carry(0, carries), callback)
-        assert_equal(len(iterated(empty^).collect_list()), 0)
+        assert_equal(len(iterated(empty^).to_list()), 0)
         assert_equal(carries[], 2)
         assert_equal(ledger[].calls, count)
         var moved = iterated(List[I5Input]()).scan_map(callback^, I5Carry(0, carries))
@@ -75,7 +75,7 @@ def copies() raises:
     var pending = iterated(range(1, 3)).scan_map(callback, 0)
     assert_equal(ledger[].factories, 1)
     assert_equal(ledger[].calls, 0)
-    assert_equal(pending^.collect_list(), [1, 3])
+    assert_equal(pending^.to_list(), [1, 3])
     assert_equal(ledger[].factories, 3)
     assert_equal(ledger[].calls, 2)
     assert_equal(ledger[].drops[0], 2)
@@ -91,7 +91,7 @@ def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     def step(increment: Int, carry: Int, item: View) -> Tuple[Int, View]: return (carry + increment, item)
     var callback = partial(step, 1)
     var source: List[View] = [view]
-    return iterated(source^).scan_map(callback, 0).collect_list()
+    return iterated(source^).scan_map(callback, 0).to_list()
 
 def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
@@ -99,7 +99,7 @@ def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
     def add(carry: Int, item: Int) -> Int: return carry + item
     def output(var carry: Int) {view} -> Tuple[Int, View]: return (carry, view)
     var callback = flow(partial(add), as_unary(output))
-    return iterated(range(2)).scan_map(callback, 0).collect_list()
+    return iterated(range(2)).scan_map(callback, 0).to_list()
 
 def main() raises:
     owners()

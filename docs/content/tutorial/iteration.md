@@ -65,8 +65,8 @@ The method names and callback arguments match the free functions, with the
 source coming from the receiver. For example, `stream^.fold_left(step, initial)`
 and `stream^.reduce(step, initial=initial)` preserve the existing fold contracts.
 `scan_left` still yields the initial snapshot before reading the source.
-The free functions remain available, and `to_list()` and `collect_list()` are
-the same consuming operation.
+Use `stream^.to_list()` to collect a chain or `collect_list(source)` to
+collect a source directly. Both consume the remaining elements in order.
 
 Plain functions, closures, and library callables keep their existing
 constraints. Move a closure with owned state into a lazy method with

@@ -39,7 +39,7 @@ def trace_alignment() raises:
     assert_equal(drops[], 4)
     assert_equal(ledger[].drops[0], 0)
     var empty = iterated(range(0)).align_with(range(0), callback^)
-    assert_equal(len(empty^.collect_list()), 0)
+    assert_equal(len(empty^.to_list()), 0)
     assert_equal(ledger[].calls, 3)
     assert_equal(ledger[].drops[0], 1)
 
@@ -68,7 +68,7 @@ def owned_payloads() raises:
     assert_equal(payloads[].drops[2], 1)
     assert_equal(captures[].drops[0], 0)
     var tail: List[Token] = [Token(4, payloads)]
-    var remaining = iterated(align_with(List[Token](), tail^, callback)).collect_list()
+    var remaining = iterated(align_with(List[Token](), tail^, callback)).to_list()
     assert_equal(remaining[0].id, 4)
     assert_equal(captures[].calls, 2)
     _ = remaining^
@@ -127,7 +127,7 @@ def external_output(owner: List[Int]) -> List[type_of(Span(owner))]:
         _ = value^
         return view
     var callback = as_unary(project)
-    return iterated(range(1)).align_with(range(2), callback).collect_list()
+    return iterated(range(1)).align_with(range(2), callback).to_list()
 
 def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
     var view = Span(owner)
@@ -138,7 +138,7 @@ def external_input(owner: List[Int]) -> List[type_of(Span(owner))]:
         return value[Both[View, Int]].left
     var callback = partial(project, 0)
     var values: List[View] = [view, view]
-    return iterated(values^).align_with(range(1), callback).collect_list()
+    return iterated(values^).align_with(range(1), callback).to_list()
 
 def main() raises:
     trace_alignment()

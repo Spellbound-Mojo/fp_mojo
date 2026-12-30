@@ -29,24 +29,7 @@ def _attempt_once[F: ThunkContract & Movable & Deinitable](var function: F) -> R
         `Ok(result)`, or `Err(error)` for its declared error.
     """
     comptime assert _OnceThunkAvailable[F], "Capture.run: thunk implements no receiver mode"
-    var pending = Optional(function^)
-    var context = Pointer(to=pending)
-    return _attempt_core[F.Out, F.Error, type_of(context),
-        _attempt_consuming[F, origin_of(pending)]](context)
-
-
-def _attempt_core[R: Movable & Deinitable, E: Movable & Deinitable, C: AnyType,
-                  apply: def(C) raises E thin -> R](context: C) -> Result[R,E]:
     try:
-        return Result[R,E](Ok(apply(context)))
+        return Result[F.Out, F.Error](Ok(call_once(function^)))
     except error:
-        return Result[R,E](Err(error^))
-
-
-def _attempt_consuming[F: ThunkContract & Movable & Deinitable, origin: MutOrigin](
-    context: Pointer[Optional[F], origin]
-) raises F.Error -> F.Out:
-    # _attempt_core borrows its native context; this boundary moves the pending
-    # owner into call_once. Result/error conversion stays shared.
-    var function = context[].take()
-    return call_once(function^)
+        return Result[F.Out, F.Error](Err(error^))

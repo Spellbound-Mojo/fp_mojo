@@ -1,15 +1,15 @@
 """Scalar and contiguous CPU traversal of positional selections."""
 
-from std.builtin.rebind import rebind_var
+from std.math import ceildiv
 from fp.algebra import SIMDSumMonoid
-from ._queries import _Query, _SelectionStrategy
+from ._queries import _SelectionStrategy
 from ._selection_count import _selection_count
 from ._selection_plan import _Membership
 from ._selection import _SelectionRule
 from ._exact_addition import _contribution
-from ._packs import _MaxPackWidth, _load, _load_one
+from ._packs import _load, _load_one
 from ._rank import _count_matches
-from ._sources import _IndexedView, _SpanView
+from ._sources import _IndexedView
 from ._selection_views import _Selection
 from ._view_terminals import _indexed_combine
 
@@ -58,7 +58,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
         comptime if full_only:
             return n // Self.w
         else:
-            return n // Self.w + Int(n % Self.w != 0)
+            return ceildiv(n, Self.w)
 
     @staticmethod
     @inline(.always)
@@ -187,34 +187,3 @@ struct _Weights[
     def _read(self, index: Int) -> Self.Element:
         var batch = Self.Strategy._pack[True, Self.complete](self.positions[], index)
         return _contribution[Self.rank](self.positions[].operands, batch.inputs, batch.mask)
-
-
-comptime _Scalar[V: _IndexedView, R: _SelectionRule] = (
-    _Query[_Batches[1, V, R]]
-)
-
-
-def _scalar[V: _IndexedView, T: Movable & Deinitable, R: _SelectionRule](
-    var positions: _Selection[V, R, T]
-) -> _Scalar[V, R] where V.Element == Scalar[R.Input] and T == Scalar[R.Output]:
-    """Read one input at a time from any compatible indexed producer."""
-    comptime Query = _Scalar[V, R]
-    return Query(rebind_var[Query.Positions](positions^))
-
-
-comptime _Packed[w: SIMDLength, o: ImmOrigin, R: _SelectionRule] = (
-    _Query[_Batches[w, _SpanView[Scalar[R.Input], o], R]]
-)
-
-
-def _packed[
-    w: SIMDLength, dtype: DType, o: ImmOrigin, T: Movable & Deinitable, R: _SelectionRule,
-](
-    var positions: _Selection[_SpanView[Scalar[dtype], o], R, T]
-) -> _Packed[w, o, R] where dtype == R.Input and T == Scalar[R.Output]:
-    """Only span-backed selections have the storage required for a wide load."""
-    # Infer native input/output types independently, as in _cpu. Restating
-    # their checked equalities preserves origins without numeric conversion.
-    comptime assert 1 <= w <= _MaxPackWidth, "masked width must be in 1 through 16"
-    comptime Packs = _Packed[w, o, R]
-    return Packs(rebind_var[Packs.S.Positions](positions^))

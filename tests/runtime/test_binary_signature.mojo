@@ -25,8 +25,8 @@ def values() raises:
     assert_equal(BinarySignature[Int, String, String].capture(rmm)(2, "b"), "9b")
     assert_equal(BinarySignature[String, String, Int].capture(mmr)("ab", "c"), 10)
     assert_equal(BinarySignature[String, String, String].capture(mmm)("a", "b"), "ab7")
-    assert_equal(iterated(range(2)).zip_with(range(3, 5), sum).collect_list(), [10, 12])
-    assert_equal(iterated(range(2)).map_with_index(sum).collect_list(), [7, 9])
+    assert_equal(iterated(range(2)).zip_with(range(3, 5), sum).to_list(), [10, 12])
+    assert_equal(iterated(range(2)).map_with_index(sum).to_list(), [7, 9])
     assert_equal(flow(sum^, partial(scale, 2))(2, 3), 24)
 
 def effects() raises:

@@ -1,6 +1,6 @@
 """Appending logs preserves scope, payload, transformer order and generic APIs."""
 from fp.algebra import Functor, StringMonoid, ResultFamily, fail
-from fp.effects import Censor, TellContract, Writer, WriterT, ReaderT, ResultT, LiftCensor, writer, tell, run, run_writer
+from fp.effects import Censor, TellContract, Writer, WriterT, ReaderT, ResultT, LiftCensor, writer, tell, run
 from fp.functions import Pipeline, pipeline
 from std.testing import assert_equal
 
@@ -25,27 +25,27 @@ def main() raises:
     assert_equal(result[1],(7,String("abc")))
     assert_equal(pipeline(append[W](writer[W,Int]((String("a"),7)),String("b"))).run(),(String("ab"),7))
     assert_equal(fluent[W](pipeline(writer[W,Int]((String("a"),7))),String("b")).run(),(String("ab"),7))
-    var notice = run_writer[W](tell[W]("a"))
+    var notice = run[W](tell[W]("a"))
     assert_equal(notice[0],"a")
     comptime assert type_of(notice[1]) == NoneType
 
     comptime R = ReaderT[W,Int]
     comptime C = LiftCensor[R,W]
     var pending = append[C](R.lift(writer[W,Int]((String("a"),7))),String("b"))
-    assert_equal(run_writer[W](run[R](pending^,0)),(String("ab"),7))
+    assert_equal(run[W](run[R](pending^,0)),(String("ab"),7))
 
     # Selecting an inner log never changes a same-typed outer log.
     comptime Nested = WriterT[W,StringMonoid]
     comptime Inner = LiftCensor[Nested,W]
     var nested = writer[Nested,Int](writer[W,Tuple[String,Int]]((String("inner"),(String("outer"),7))))
     var scoped = tell[Inner]("!",nested^)
-    var logs = run_writer[W](pipeline(scoped^).tell("?").run())
+    var logs = run[W](pipeline(scoped^).tell("?").run())
     assert_equal(logs,(String("inner!"),(String("outer?"),7)))
 
     # A retained log can be extended even when its payload is a stored failure.
     comptime T = ResultT[W,String]
     comptime TC = LiftCensor[T,W]
-    var kept = run_writer[W](tell[TC]("after",fail[T,Int](String("stored"))))
+    var kept = run[W](tell[TC]("after",fail[T,Int](String("stored"))))
     assert_equal(kept[0],"after")
     assert_equal(kept[1]._err().value,"stored")
     comptime Lost = WriterT[ResultFamily[String],StringMonoid]

@@ -6,4 +6,4 @@ def checked(value: Int) raises -> Bool:
     return value > 0
 
 def main() raises:
-    _ = iterated(range(3)).filter(checked).collect_list()
+    _ = iterated(range(3)).filter(checked).to_list()

@@ -36,7 +36,7 @@ def main() raises:
     var longer = forward^.then(partial(scale, 3)).then(plus)
     comptime assert type_of(longer).Fs.length == 5
     assert_equal(longer(2, 3), 34)
-    var snapshots = iterated(range(1, 3)).scan_left(reverse, 0).collect_list()
+    var snapshots = iterated(range(1, 3)).scan_left(reverse, 0).to_list()
     assert_equal(snapshots, [0, 3, 11])
     var thunk = flow(seven, partial(scale, 2)).then(plus)
     assert_equal(thunk(), 15)

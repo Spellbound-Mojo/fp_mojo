@@ -9,7 +9,7 @@ def projected[v: ImmOrigin](view: Span[Int, v]) -> List[Span[Int, v]]:
         _ = value^
         return view
     var callback = as_unary(project)
-    return iterated(range(2)).align_with(range(3), callback).collect_list()
+    return iterated(range(2)).align_with(range(3), callback).to_list()
 
 def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
     var local: List[Int] = [1]

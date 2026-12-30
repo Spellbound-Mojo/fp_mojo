@@ -70,7 +70,7 @@ instruction count. All clocks propagate through masks and child contexts.
 
 The public `run` polls the driver while work is runnable and otherwise parks
 in the root's poller (`Driver.park`, below); only the internal test helper
-`run_pair`, which drives two roots that cannot share one park, keeps a 1 ms
+The test helper `run_pair`, which drives two roots that cannot share one park, keeps a 1 ms
 idle sleep. A host can instead call `poll` after its own event delivery and
 use the reported deadline, call `park` itself, or give `Driver` a notifier, an
 erased repeatable callable called when an event delivered while no poll runs

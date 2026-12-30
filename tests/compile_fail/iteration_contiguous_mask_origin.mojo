@@ -1,7 +1,7 @@
 # error: origin_of(local)
 from std.collections import Array
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._masked import _packed
+from support.selection import _packed
 from fp.iteration._lanes import _Less
 from fp.iteration._selection import _matching
 from fp.iteration._selection_views import _select

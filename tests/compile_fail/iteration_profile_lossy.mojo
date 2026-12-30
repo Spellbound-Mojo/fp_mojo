@@ -1,5 +1,5 @@
 # error: integer profile requires lossless native Int bounds
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 
 
 def main():

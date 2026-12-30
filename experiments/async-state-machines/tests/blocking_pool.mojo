@@ -18,7 +18,8 @@ from std.sys import stderr
 from std.time import monotonic, sleep
 from fp.callables import OnceThunk, OnceUnary, BorrowCallable
 from fp._internal.erased import _Erased
-from fp._internal.os import getrusage, RUSAGE_SELF, Pipe, write as os_write, process_thread_count
+from fp._internal.os import Pipe, write as os_write
+from state_machine.measurement import getrusage, RUSAGE_SELF, process_thread_count
 from fp.effects import Outcome
 from fp.effects.async_runtime import IO, Interruption, BlockingPool, IORuntimeConfig, Profile, Duration, run
 from fp.effects._async.scheduling.blocking_pool import _WorkerContext, _Job, _Calls

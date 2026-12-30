@@ -1,6 +1,6 @@
 """Recursive Writer choice elimination consumes one move-only leaf."""
 from fp.algebra import pure, map, StringMonoid
-from fp.effects import Reader, WriterT, run, run_writer
+from fp.effects import Reader, WriterT, run
 from fp.functions import Identity
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -29,7 +29,7 @@ def main() raises:
     for which in range(3):
         var trace=ArcPointer(Trace(0,SIMD[DType.int64,4](0)))
         var environment=10
-        var output=run[R](run_writer[W](choose(which,trace)),environment)
+        var output=run[R](run[W](choose(which,trace)),environment)
         var actual=output[1].value
         _=output^
         assert_equal(actual,7)

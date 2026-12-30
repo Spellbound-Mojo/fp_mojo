@@ -4,7 +4,7 @@ from std.testing import assert_equal
 from fp.algebra import SIMDSumMonoid, map, map2
 from fp.arrays import Dense, Expression, indexed, run as evaluate
 from fp.callables import Unary, Binary
-from fp.effects import Reader, State, Writer, ask, modify, run, run_writer, writer
+from fp.effects import Reader, State, Writer, ask, modify, run, writer
 from test_expression_host import Fields
 
 
@@ -46,7 +46,7 @@ struct Local(Unary, Fields):
         var state = run[S](modify[S](Shift(value)), x)
         var left = writer[W, Int32]((x * 2, x * 3))
         var right = writer[W, Int32]((value, state[1]))
-        var logged = run_writer[W](map2[W](Difference(), left^, right^))
+        var logged = run[W](map2[W](Difference(), left^, right^))
         return ((value, state[1]), logged^)
 
 

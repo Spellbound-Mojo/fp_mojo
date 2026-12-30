@@ -2,7 +2,7 @@
 from fp.algebra import Functor, ErrorMapping, ResultFamily, StringMonoid
 from fp.algebra.contracts import MapBothContract, MapErrContract
 from fp.callables import UnaryContract
-from fp.effects import ReaderT, StateT, WriterT, run, run_writer
+from fp.effects import ReaderT, StateT, WriterT, run
 from fp.functions import Pipeline, pipeline
 from std.builtin.rebind import downcast
 from std.testing import assert_equal
@@ -41,7 +41,7 @@ def main() raises:
     assert_equal(result._ok().value[1],9)
     var logged = witnessed[W,Target=W2](W.pure(14),Show(),Size())
     comptime assert type_of(logged).I == W2
-    assert_equal(run_writer[W2](logged^.get())._ok().value[1],"14")
+    assert_equal(run[W2](logged^.get())._ok().value[1],"14")
     assert_equal(run[R2](witnessed[R,Target=R2](R.fail[Int](String("four")),Show(),Size()).get(),0)._err().value,4)
     assert_equal(run[S2](error_only[S](S.fail[Int](String("five")),Size()).get(),8)._err().value,4)
-    assert_equal(run_writer[W2](error_only[W](W.fail[Int](String("six")),Size()).get())._err().value,3)
+    assert_equal(run[W2](error_only[W](W.fail[Int](String("six")),Size()).get())._err().value,3)

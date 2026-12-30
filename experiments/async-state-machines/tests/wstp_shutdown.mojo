@@ -25,7 +25,7 @@ from fp.callables import OnceUnary
 from fp.effects import CancellationToken, Outcome
 from fp.effects.async_runtime import IO, Fiber, IORuntimeConfig, Profile, Runtime
 from fp.effects._async.pool import _submit_root
-from fp._internal.os import process_thread_count
+from state_machine.measurement import process_thread_count
 
 comptime WORKERS = 4
 

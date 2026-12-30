@@ -6157,34 +6157,10 @@
   },
   "effects.LiftConcurrent": {
    "declarations": [
-    "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinitable):"
+    "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable):"
    ],
    "kind": "type or alias",
    "methods": {
-    "background": [
-     {
-      "sha256": "63aa6c970ab29f7a438833b4e97f76a9b3bf632b75a2bc9dce9ebb8a30de1651",
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:"
-     }
-    ],
-    "cancel": [
-     {
-      "sha256": "59855e2d0d3fe580ffadfef33daacb435696e9d794483a55614fb20e4a31c4f1",
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:"
-     }
-    ],
-    "canceled": [
-     {
-      "sha256": "f3aa99e858d6d4061966c304805229031e88685aac4a1aa86e714fcd1ceeea3f",
-      "signature": "def canceled() -> Self.Canceled:"
-     }
-    ],
-    "cede": [
-     {
-      "sha256": "77a860e45d61963f241310f5497f832db84a8be28e34f7b3739128873397027c",
-      "signature": "def cede() -> Self.Ceded:"
-     }
-    ],
     "complete_deferred": [
      {
       "sha256": "542a6479d49a50fed031138220f669829c9001fcc1e493b4b1c4c20aabb76d67",
@@ -6201,24 +6177,6 @@
      {
       "sha256": "bd88450f6987acfbb6cf32c254cb7e5e6e73bfb20116379961bd33af0d11778b",
       "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:"
-     }
-    ],
-    "guarantee": [
-     {
-      "sha256": "79ed2420e9ac1e61216af0b5c8bea244167133fd31d26bca5ef4605ca213bc51",
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:"
-     }
-    ],
-    "guarantee_case": [
-     {
-      "sha256": "7da09899f80251be0b1edf7da8ceead11a69f014517394e58973663bb76a8102",
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:"
-     }
-    ],
-    "join": [
-     {
-      "sha256": "57583f3b0fad88ab2a52b8e8799f7d93d5411575a0f6ff6fa7ba7e587e2db37b",
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:"
      }
     ],
     "make_deferred": [
@@ -6239,40 +6197,10 @@
       "signature": "def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]:"
      }
     ],
-    "never": [
-     {
-      "sha256": "fde9ac119aa2357f19804ebae7dd6c2840596e7e2e7835be7505444b6c3989d1",
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]:"
-     }
-    ],
-    "on_cancel": [
-     {
-      "sha256": "b0ce8b5894742335988807b8a9794f2d870f96abec90e550660eea7d810c1a21",
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:"
-     }
-    ],
-    "restore": [
-     {
-      "sha256": "85d16a9c6e8547772ae605848c3b65422b471012794412356d052e5f068956b4",
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:"
-     }
-    ],
     "set_ref": [
      {
       "sha256": "f7f6d78c0fffa01426c08b71b20bd1d3b72143f0ecfb4ffea8acf53d0e64cee9",
       "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten:"
-     }
-    ],
-    "start": [
-     {
-      "sha256": "5c225fbed5acc02645a9b6bd98f76437058c1159d2ff4538d54a4a7278394363",
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:"
-     }
-    ],
-    "uncancelable": [
-     {
-      "sha256": "a23469a0c8bfdfbfe12044f884a9702f9ca24ad2d5ccd16e5d958f53adabc546",
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:"
      }
     ],
     "update_ref": [
@@ -6307,38 +6235,14 @@
   },
   "effects.LiftEvalOn": {
    "declarations": [
-    "struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, not Deinitable):"
+    "struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, _ForwardSpawn, not Deinitable):"
    ],
    "kind": "type or alias",
    "methods": {
-    "background": [
-     {
-      "sha256": "63aa6c970ab29f7a438833b4e97f76a9b3bf632b75a2bc9dce9ebb8a30de1651",
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:"
-     }
-    ],
     "background_on": [
      {
       "sha256": "68267949ca61d963e49c72208f4016e5c978efa0964b07268de417216327a733",
       "signature": "def background_on[V: Movable & Deinitable](var program: V, target: Self.Context) -> Self.BackgroundedOn[V]:"
-     }
-    ],
-    "cancel": [
-     {
-      "sha256": "59855e2d0d3fe580ffadfef33daacb435696e9d794483a55614fb20e4a31c4f1",
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:"
-     }
-    ],
-    "canceled": [
-     {
-      "sha256": "f3aa99e858d6d4061966c304805229031e88685aac4a1aa86e714fcd1ceeea3f",
-      "signature": "def canceled() -> Self.Canceled:"
-     }
-    ],
-    "cede": [
-     {
-      "sha256": "77a860e45d61963f241310f5497f832db84a8be28e34f7b3739128873397027c",
-      "signature": "def cede() -> Self.Ceded:"
      }
     ],
     "eval_on": [
@@ -6353,58 +6257,10 @@
       "signature": "def execution_context() -> Self.CurrentContext:"
      }
     ],
-    "guarantee": [
-     {
-      "sha256": "79ed2420e9ac1e61216af0b5c8bea244167133fd31d26bca5ef4605ca213bc51",
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:"
-     }
-    ],
-    "guarantee_case": [
-     {
-      "sha256": "7da09899f80251be0b1edf7da8ceead11a69f014517394e58973663bb76a8102",
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:"
-     }
-    ],
-    "join": [
-     {
-      "sha256": "57583f3b0fad88ab2a52b8e8799f7d93d5411575a0f6ff6fa7ba7e587e2db37b",
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:"
-     }
-    ],
-    "never": [
-     {
-      "sha256": "fde9ac119aa2357f19804ebae7dd6c2840596e7e2e7835be7505444b6c3989d1",
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]:"
-     }
-    ],
-    "on_cancel": [
-     {
-      "sha256": "b0ce8b5894742335988807b8a9794f2d870f96abec90e550660eea7d810c1a21",
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:"
-     }
-    ],
-    "restore": [
-     {
-      "sha256": "85d16a9c6e8547772ae605848c3b65422b471012794412356d052e5f068956b4",
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:"
-     }
-    ],
-    "start": [
-     {
-      "sha256": "5c225fbed5acc02645a9b6bd98f76437058c1159d2ff4538d54a4a7278394363",
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:"
-     }
-    ],
     "start_on": [
      {
       "sha256": "e584aa889bb6673b0f91f18662b9f76b0ca316ac85620355544def6db17732c0",
       "signature": "def start_on[V: Movable & Deinitable](var program: V, target: Self.Context) -> Self.StartedOn[V]:"
-     }
-    ],
-    "uncancelable": [
-     {
-      "sha256": "a23469a0c8bfdfbfe12044f884a9702f9ca24ad2d5ccd16e5d958f53adabc546",
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:"
      }
     ]
    },
@@ -10403,16 +10259,6 @@
     }
    ],
    "provider": "effects/operations"
-  },
-  "effects.run_writer": {
-   "kind": "function",
-   "overloads": [
-    {
-     "sha256": "6672bea72a5ef527153d5261725897dd22b7682a0262215dbdffdfd731211116",
-     "signature": "def run_writer[V: Movable & Deinitable, //, I: WriterFamily](var value: V) -> I.Unwrapped[V] where I.CarrierCompatible[V]:"
-    }
-   ],
-   "provider": "effects/writer"
   },
   "effects.scoped_io": {
    "kind": "function",
@@ -21525,12 +21371,6 @@
      {
       "sha256": "d417c522aefce34a60c2323fd960d8c15a9b55b0a2883b52835d8091e503bdaf",
       "signature": "def collect_fold[F: _UnaryViewable, o: ImmOrigin, //, M: Monoid](deinit self, ref[o] function: F) raises _CommonError[F._View[o].Error, M.Error] -> M.Value where Self.I.Element == F._View[o].Arg and F._View[o].Out == Optional[M.Value]:"
-     }
-    ],
-    "collect_list": [
-     {
-      "sha256": "12b9d5d4fbaabb7f4f3be3547857deb76b7e448b85096d59152cd7855df3e6f4",
-      "signature": "def collect_list(deinit self) -> List[Self.Element] where conforms_to(Self.Element, Deinitable):"
      }
     ],
     "combine_all": [

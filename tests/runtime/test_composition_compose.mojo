@@ -20,7 +20,7 @@ def entries() raises:
     comptime assert conforms_to(type_of(forward), Binary)
     assert_equal(forward(2, 3), 12)
     assert_equal(reverse(2, 3), 12)
-    assert_equal(iterated(range(1, 3)).scan_left(reverse, 0).collect_list(), [0, 4, 14])
+    assert_equal(iterated(range(1, 3)).scan_left(reverse, 0).to_list(), [0, 4, 14])
     var thunk = flow(plus, partial(scale, 2)).compose(seven)
     comptime assert conforms_to(type_of(thunk), Thunk)
     assert_equal(thunk(), 16)

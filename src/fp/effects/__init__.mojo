@@ -65,7 +65,7 @@ from .reader import ReaderT, Reader
 from .capabilities import LiftAsk, LiftLocal, LiftStateful, LiftTell, LiftListen, LiftCensor, LiftDefer, LiftRaise, LiftCancel, LiftSpawn, LiftConcurrent, LiftTiming, LiftTemporal, LiftBlocking, LiftEvalOn, TellContract, ask, local, get, put, modify, tell, listen, censor, defer, raise_error, start, join, cancel, never, cede, make_ref, make_deferred, get_ref, set_ref, update_ref, modify_ref, complete_deferred, get_deferred, monotonic, real_time, timed, sleep, timeout_to, timeout_after, timeout, delay_by, and_wait, blocking, interruptible, eval_on, start_on, execution_context, background, background_on
 from ._interruption import Interruption
 from .state import StateT, State
-from .writer import WriterT, Writer, WriterValue, writer, run_writer
+from .writer import WriterT, Writer, WriterValue, writer
 from .layers import OptionalT, ResultT
 from .operations import run, run_value, run_state, run_log, RunValueContract, RunStateContract, WriterValueContract, WriterLogContract, action, lift
 from .projections import LiftProject, asks, inspect

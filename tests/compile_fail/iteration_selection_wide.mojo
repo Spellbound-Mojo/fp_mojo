@@ -2,7 +2,7 @@
 from fp.iteration._lanes import _Equal, _Keep
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
-from fp.iteration._masked import _scalar
+from support.selection import _scalar
 from fp.iteration._sources import _SpanView
 
 

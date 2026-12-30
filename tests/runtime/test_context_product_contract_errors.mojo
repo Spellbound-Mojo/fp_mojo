@@ -1,7 +1,7 @@
 from context_product_contract_support import forward
 from fp.algebra import Monoid
 from fp.algebra.contracts import ProductContract
-from fp.effects import Writer, WriterT, Reader, writer, run_writer, run
+from fp.effects import Writer, WriterT, Reader, writer, run
 from std.testing import assert_equal
 
 @fieldwise_init
@@ -37,7 +37,7 @@ def main() raises:
         comptime assert ProductContract[D,type_of(left),type_of(right)].Error == Never
         var pending = forward[D](left^,right^)
         constructed = True
-        _ = run[G](run_writer[D](pending^),0)
+        _ = run[G](run[D](pending^),0)
     except error:
         comptime assert type_of(error) == Int
         code = error

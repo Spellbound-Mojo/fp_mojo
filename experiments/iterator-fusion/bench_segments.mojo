@@ -6,7 +6,7 @@ from bench_algebra import paired
 from fp.iteration import run_lengths, sum as total_of, sum_by
 from fp.iteration.runs import _reduce_runs
 from fp.iteration._sources import _IndexedView
-from fp.iteration._segments import _adjacent
+from support.segments import _adjacent
 from fp.iteration._views import _MapView
 from fp.iteration._view_facts import _int_at
 from indexed_consumers import Totals

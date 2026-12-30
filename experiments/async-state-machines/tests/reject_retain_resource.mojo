@@ -1,6 +1,6 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
 # error: identical(Pointer[String, o], Pointer[String, origin_of(p)])
-from state_machine import ScopedMachine, Step, Wait
+from fp.effects.async_runtime.protocols import ScopedMachine, Step, Wait
 from fp.effects import IOContext, CancellationToken
 
 

@@ -3,7 +3,7 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal
-from fp.iteration._segments import _Flagged
+from support.segments import _Flagged
 from fp.iteration._views import _Stride, _ZipView
 from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix

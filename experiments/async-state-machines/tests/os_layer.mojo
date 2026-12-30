@@ -6,9 +6,12 @@ from std.os import abort
 from std.sys.info import num_logical_cores
 from std.time import monotonic, sleep
 from fp._internal.os import (
-    CLOCK_MONOTONIC, CLOCK_REALTIME, OSThread, POLLIN, POLLOUT, Pipe, PollFd, RUSAGE_SELF,
-    clock_gettime, getrusage, is_close_on_exec, is_nonblocking, poll, read, realtime_nanoseconds,
-    set_close_on_exec, set_nonblocking, thread_cpu_nanoseconds, write,
+    CLOCK_MONOTONIC, CLOCK_REALTIME, OSThread, POLLIN, POLLOUT,
+    Pipe, PollFd, clock_gettime, poll, read,
+    realtime_nanoseconds, set_close_on_exec, set_nonblocking, write,
+)
+from state_machine.measurement import (
+    RUSAGE_SELF, getrusage, is_close_on_exec, is_nonblocking, thread_cpu_nanoseconds,
 )
 
 comptime millisecond = 1_000_000

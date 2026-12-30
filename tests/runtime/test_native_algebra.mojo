@@ -1,7 +1,7 @@
 """Native functions and closures as algebra and effect callbacks, without promotion."""
 from fp.algebra import (map, flat_map, traverse, pure, IdentityFamily, OptionalFamily, ResultFamily,
     ListFamily, StringMonoid)
-from fp.effects import State, Reader, Writer, run, get, modify, censor, writer, run_writer, local, action
+from fp.effects import State, Reader, Writer, run, get, modify, censor, writer, local, action
 from fp.callables import BorrowCallable
 from fp.data import Result, Ok, Err
 from std.testing import assert_equal, assert_true, assert_false
@@ -90,7 +90,7 @@ def effects() raises:
     assert_equal(run[State[Int]](modify[State[Int]](twice), 21)[1], 42)
     assert_equal(run[State[Int]](map[State[Int]](get[State[Int]](), twice), 4)[0], 8)
     comptime W = Writer[StringMonoid]
-    var logged = run_writer[W](censor[W](writer[W, Int](Tuple(String("a"), 1)), tag))
+    var logged = run[W](censor[W](writer[W, Int](Tuple(String("a"), 1)), tag))
     assert_equal(logged[0], "a!")
     var environment = Environment(5)
     var source = action[Reader[Environment], Int](ReadEnvironment())

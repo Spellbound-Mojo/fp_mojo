@@ -200,7 +200,8 @@ Local evidence is `.cache/abstraction-a5523ce/p5b-evidence.tgz` with SHA-256
 
 ### Pass 6
 
-Physical record layouts now live in `_records`. `_PackedFields` derives both
+The packed and columnar layouts now live in `tests/device/test_record_fields.mojo`.
+`_PackedFields` derives both
 typed views from one native tensor after checking equal widths and compatible
 alignment. `_Columns` retains each descriptor's native origin. Both implement
 `_RecordLayout` and delegate offset arithmetic to one helper. `_ZipBinding`

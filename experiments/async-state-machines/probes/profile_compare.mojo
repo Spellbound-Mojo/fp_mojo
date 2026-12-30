@@ -35,7 +35,8 @@ from fp.callables import OnceUnary, Unary
 from fp.data import Result, Ok
 from fp.effects import EffectFailure, Outcome
 from fp.effects.async_runtime import IO, Fiber, Completion, Duration, IORuntimeConfig, Profile, RaceResult, run
-from fp._internal.os import OSThread, getrusage, RUSAGE_SELF
+from fp._internal.os import OSThread
+from state_machine.measurement import getrusage, RUSAGE_SELF
 
 comptime ROUNDS = 6
 comptime WORKERS = 4

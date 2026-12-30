@@ -1,6 +1,8 @@
 # error: cannot implicitly convert
 from fp.effects import Outcome
-from state_machine import callback, pure, run
+from fp.effects._async.callbacks import callback
+from fp.effects._async.composition import pure
+from fp.effects._async.kernel import run
 from callback_origins import BorrowRegister
 
 def registered[o: ImmOrigin](ref[o] owner: List[Int]) -> Outcome[type_of(Span(owner)), type_of(Span(owner))]:

@@ -7,6 +7,7 @@ from std.testing import assert_equal
 from _fp_gpu._binding import _ValidPrefix, _MappedBinding, _TensorBinding
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu.selection import Workspace
+from fp_gpu import resident
 from guarded import Guarded, operation
 
 
@@ -74,8 +75,9 @@ def main() raises:
             ctx.enqueue_copy(input, host)
             rebind[DeviceBuffer[.int32]](compact.output).enqueue_fill(Int32(999))
             output.enqueue_fill(Int32(998))
-            total.enqueue[Int32, Rule, qualify](ctx, input, Int32(120), n)
-            compact.enqueue[Int32, Rule, qualify](ctx, input, Int32(120), n)
+            var source_view = resident(input)
+            total._enqueue_bound[type_of(source_view).B, Int32, Rule, qualify](ctx, source_view._args, Int32(120), n)
+            compact._enqueue_bound[type_of(source_view).B, Int32, Rule, qualify](ctx, source_view._args, Int32(120), n)
             # The prefix binding reads the count on the device. The host
             # neither waits for the scatter nor reads length between calls.
             consume(ctx, rebind[DeviceBuffer[.int32]](compact.output), compact.answer, output, n, extra)

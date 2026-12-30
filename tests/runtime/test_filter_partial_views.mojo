@@ -10,10 +10,10 @@ def fail(offset: Int, value: Int) raises Int -> Bool: raise offset + value
 
 def main() raises:
     var predicate = partial(below, 3)
-    assert_equal(iterated(range(5)).filter(predicate).collect_list(), [0, 1, 2])
-    assert_equal(iterated(range(5)).filter_not(predicate).collect_list(), [3, 4])
-    assert_equal(iterated(range(5)).take_while(predicate).collect_list(), [0, 1, 2])
-    assert_equal(iterated(range(5)).drop_while(predicate).collect_list(), [3, 4])
+    assert_equal(iterated(range(5)).filter(predicate).to_list(), [0, 1, 2])
+    assert_equal(iterated(range(5)).filter_not(predicate).to_list(), [3, 4])
+    assert_equal(iterated(range(5)).take_while(predicate).to_list(), [0, 1, 2])
+    assert_equal(iterated(range(5)).drop_while(predicate).to_list(), [3, 4])
     assert_equal(collect_list(filter(range(5), predicate)), [0, 1, 2])
     assert_equal(collect_list(filter_not(range(5), predicate)), [3, 4])
     assert_equal(collect_list(take_while(range(5), predicate)), [0, 1, 2])
@@ -26,7 +26,7 @@ def main() raises:
     assert_equal(pipeline[ListFamily](values.copy()).filter(predicate).get(), [0, 1, 2])
     assert_equal(pipeline[ListFamily](values^).filter_not(predicate).get(), [3, 4])
     var array: Array[Int, 5] = [0, 1, 2, 3, 4]
-    assert_equal(iterated(array^).take_while(predicate).collect_list(), [0, 1, 2])
+    assert_equal(iterated(array^).take_while(predicate).to_list(), [0, 1, 2])
     assert_equal(pipeline(Optional(2)).filter(predicate).get().value(), 2)
     assert_true(not pipeline(Optional[Int]()).filter(predicate).get())
     var queue = Deque[Int]()
@@ -50,7 +50,7 @@ def main() raises:
         calls += 1
         return value < 3
     # Native and shared library prefix paths retain the same stopping rule.
-    assert_equal(iterated(range(5)).drop_while(counted).collect_list(), [3, 4])
+    assert_equal(iterated(range(5)).drop_while(counted).to_list(), [3, 4])
     assert_equal(calls, 4)
     var failure = partial(fail, 7)
     var caught = False
@@ -60,4 +60,4 @@ def main() raises:
         assert_equal(error, 8)
         caught = True
     assert_true(caught)
-    assert_equal(iterated(range(3)).filter(predicate^).collect_list(), [0, 1, 2])
+    assert_equal(iterated(range(3)).filter(predicate^).to_list(), [0, 1, 2])

@@ -1,7 +1,7 @@
 """Mixed sums preserve earlier Writer and State effects on either failure."""
 from algebra_support.nested import FinishCompatible, Base, Logged, Stack, Next, Endpoint, Emit, endpoint, finish, assert_payload
 from fp.algebra import flat_map
-from fp.effects import Reader, State, run, run_writer
+from fp.effects import Reader, State, run
 from fp._internal.errors import _propagate_error
 from std.memory import ArcPointer
 from std.builtin.rebind import rebind, rebind_var

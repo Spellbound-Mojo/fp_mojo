@@ -1,5 +1,5 @@
 """The unified Writer runner transfers owners and keeps deferred cleanup timing."""
-from fp.effects import Writer, WriterT, Reader, writer, run, run_writer
+from fp.effects import Writer, WriterT, Reader, writer, run
 from fp.functions import pipeline
 from test_writer_capabilities import WCOwnedLog, WCMoveLogMonoid
 from test_state_outputs_owned import OutputOwner
@@ -16,7 +16,7 @@ def main() raises:
         var source = writer[W,OutputOwner]((WCOwnedLog("log",logs),OutputOwner(7,values)))
         var pair: Tuple[WCOwnedLog,OutputOwner]
         if mode == 0: pair = run[W](source^)
-        elif mode == 1: pair = run_writer[W](source^)
+        elif mode == 1: pair = run[W](source^)
         else: pair = pipeline(source^).run()
         assert_equal(logs[],0)
         assert_equal(values[],0)

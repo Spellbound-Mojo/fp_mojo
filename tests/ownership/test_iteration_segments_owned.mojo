@@ -6,7 +6,7 @@ from algebra_support.result_ownership import Token, trace
 from fp.algebra._accumulation import _KeyedExtremum
 from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration.runs import _reduce_runs
-from fp.iteration._segments import _adjacent
+from support.segments import _adjacent
 
 
 def observe(a: Token, b: Token) -> Token:

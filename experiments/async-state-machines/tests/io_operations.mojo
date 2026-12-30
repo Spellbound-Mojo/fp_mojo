@@ -6,9 +6,11 @@ from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure
 from fp.effects import IO as SyncIO
 from fp.effects.protocols import ReaderAction
 from fp.data import Result, Ok
-from fp.effects.async_runtime import Duration
+from fp.effects.async_runtime import Duration, IO
 from fp.effects._async.callbacks import Completion
-from state_machine import IO, Machine, Step, Wait, Task, Poll, run
+from fp.effects.async_runtime.protocols import Machine, Step, Wait
+from fp.effects._async.kernel import Task, run
+from fp.effects._async.finalization import Poll
 from foundation import check, success
 
 

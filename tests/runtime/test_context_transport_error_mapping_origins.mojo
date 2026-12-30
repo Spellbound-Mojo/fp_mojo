@@ -1,6 +1,6 @@
 """Rebinding retains both output origins and the Reader's actual run error origin."""
 from fp.algebra import ResultFamily, StringMonoid
-from fp.effects import ReaderAction, ReaderT, StateT, WriterT, run, run_writer
+from fp.effects import ReaderAction, ReaderT, StateT, WriterT, run
 from fp.functions import pipeline
 from fp.data import Result, Ok
 from std.testing import assert_equal
@@ -34,7 +34,7 @@ def origins(left: List[Int], right: List[Int]) raises:
     var state = run[S2](pipeline[S](S.pure(Span(left))).map_both(keep,replace).get(),Span(left))
     assert_equal(state._ok().value[0].unsafe_ptr() == Span(left).unsafe_ptr(),True)
     assert_equal(state._ok().value[1].unsafe_ptr() == Span(left).unsafe_ptr(),True)
-    var logged = run_writer[W2](pipeline[W](W.fail[Left](Span(left))).map_err(replace).get())
+    var logged = run[W2](pipeline[W](W.fail[Left](Span(left))).map_err(replace).get())
     assert_equal(logged._err().value.unsafe_ptr() == Span(right).unsafe_ptr(),True)
     def raised(var error: Left) raises Right {ref right} -> Int: raise Span(right)
     var pending = pipeline[R](R.fail[Int](Span(left))).raising[Right]().map_err(raised).get()

@@ -1,6 +1,6 @@
 """Fixed-error validation and outcome selection across capability families."""
 from fp.algebra import ResultFamily, ValidationFamily, ListMonoid, ListFamily, StringMonoid, fail
-from fp.effects import ResultT, ReaderT, StateT, OptionalT, WriterT, Writer, run, writer, run_writer
+from fp.effects import ResultT, ReaderT, StateT, OptionalT, WriterT, Writer, run, writer
 from fp.functions import pipeline
 from fp.data import Result, Ok, Err
 from std.memory import ArcPointer
@@ -53,13 +53,13 @@ def so_transformers() raises:
     def log_outcome(outcome: SOResult) -> W.Pure[Int]:
         return writer[W, Int](SOFamily.pure((String("observed"), 0)))
     var failed = pipeline[W](fail[W, Int](String("original"))).attempt_tap(log_outcome).get()
-    assert_equal(run_writer[W](failed^)._err().value, "original")
+    assert_equal(run[W](failed^)._err().value, "original")
     comptime B = Writer[StringMonoid]
     comptime L = ResultT[B, String]
     def retain_log(outcome: SOResult) -> L.Pure[Int]:
         return writer[B, SOResult]((String("observed"), SOResult(Ok(0))))
     var logged = pipeline[L](fail[L, Int](String("original"))).attempt_tap(retain_log).get()
-    var log_result = run_writer[B](logged^)
+    var log_result = run[B](logged^)
     assert_equal(log_result[0], "observed")
     assert_equal(log_result[1]._err().value, "original")
     comptime N = ResultT[SOFamily, String]

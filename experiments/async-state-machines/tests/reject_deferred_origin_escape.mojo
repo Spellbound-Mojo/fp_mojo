@@ -1,6 +1,6 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
 # error: identical(origin_of(o["element"]), ImmUntrackedOrigin)
-from state_machine import Deferred
+from fp.effects.async_runtime import Deferred
 from async_coordination import value
 
 def escape[o: ImmOrigin](ref[o] owner: List[Int]) -> Span[Int, ImmUntrackedOrigin]:

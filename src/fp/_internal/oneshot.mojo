@@ -197,10 +197,6 @@ struct _OneShot[T: Movable & Deinitable](Movable):
             cell.unsafe_free()
 
     @always_inline
-    def _state_ptr(self) -> Pointer[Atomic[UInt8], MutUntrackedOrigin]:
-        return Pointer[Atomic[UInt8], MutUntrackedOrigin](to=self._cell()[].state)
-
-    @always_inline
     def _write(self, var value: Self.T):
         self._cell()[].value = Optional(value^)
 

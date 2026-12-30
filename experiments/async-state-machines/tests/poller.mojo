@@ -8,7 +8,8 @@ from std.ffi import ErrNo, c_int
 from std.memory import ArcPointer
 from std.os import abort, getenv
 from std.time import monotonic, sleep
-from fp._internal.os import OSThread, Pipe, is_nonblocking, thread_cpu_nanoseconds, write
+from fp._internal.os import OSThread, Pipe, write
+from state_machine.measurement import is_nonblocking, thread_cpu_nanoseconds
 from fp._internal.time import Duration
 from fp._internal.waking import Signal
 from fp.effects._async.polling import READ_INTEREST, WRITE_INTEREST, _Interrupter, _Poller, _PollResult, _Registration, _release_registration

@@ -1,8 +1,9 @@
-# error: @14 function instantiation failed
+# error: @15 function instantiation failed
 # error: comptime assert Self.Item == ControlFlow[Self.Value, Self.F.Arg]
 from fp.callables import MutableUnary
 from fp.data import ControlFlow, Break
-from state_machine import Pure, pure, loop, run
+from fp.effects._async.composition import Pure, pure, loop
+from fp.effects._async.kernel import run
 
 @fieldwise_init
 struct Wrong(MutableUnary):

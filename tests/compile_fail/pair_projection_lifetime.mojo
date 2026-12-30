@@ -7,4 +7,4 @@ def main():
     var source: List[Tuple[Int, String]] = [(1, String("id"))]
     var pending = iterated(source^).map(callback)
     _ = callback^.call_once((2, String("id")))
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

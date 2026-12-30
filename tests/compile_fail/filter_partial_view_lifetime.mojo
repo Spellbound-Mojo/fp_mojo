@@ -8,4 +8,4 @@ def main():
     var pending = iterated(range(3)).filter(predicate)
     var moved = predicate^
     _ = moved(4)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

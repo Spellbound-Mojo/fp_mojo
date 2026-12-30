@@ -5,7 +5,7 @@ from fp.algebra import Monad, flat_map, map, StringMonoid
 from fp.algebra.protocols import _Lifting
 from fp.callables import OnceThunk, OnceUnary
 from fp.data import Result
-from fp.effects import (Outcome, Defer, Cancel, OptionalT, ResultT, ReaderT, StateT, WriterT, LiftDefer, LiftRaise, LiftCancel, LiftSpawn,
+from fp.effects import (Outcome, Defer, Cancel, Spawn, LiftConcurrent, LiftEvalOn, OptionalT, ResultT, ReaderT, StateT, WriterT, LiftDefer, LiftRaise, LiftCancel, LiftSpawn,
     delay, defer, raise_error, guarantee, on_cancel, uncancelable, canceled, start, join, cancel, never, cede, lift, run as run_layer)
 from fp.effects.async_runtime import IO, Async, Fiber, run
 
@@ -16,6 +16,18 @@ comptime OS = LiftSpawn[O, A]
 comptime R = ResultT[A, String]
 comptime RD = LiftDefer[R, A]
 comptime RS = LiftSpawn[R, A]
+
+
+def check_spawn_types[T: Spawn]():
+    comptime assert T.Family == OS.Family
+    comptime assert T.Error == OS.Error
+    comptime assert T.Handle[Int] == OS.Handle[Int]
+    comptime assert T.Canceled == OS.Canceled
+    comptime assert T.RegionPoll == OS.RegionPoll
+    comptime assert T.Ceded == OS.Ceded
+    comptime assert T.Joined[Int] == OS.Joined[Int]
+    comptime assert T.Stopped == OS.Stopped
+    comptime assert T.Forever[Int] == OS.Forever[Int]
 
 
 def check(condition: Bool, message: String):
@@ -237,6 +249,8 @@ def layers_spawn() raises:
 
 
 def main() raises:
+    check_spawn_types[LiftConcurrent[O, A]]()
+    check_spawn_types[LiftEvalOn[O, A]]()
     layers_defer_and_raise()
     layers_cancel()
     layers_spawn()

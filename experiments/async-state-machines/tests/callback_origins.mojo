@@ -1,6 +1,8 @@
 """Callback captures, values, errors and retained handles keep native origins."""
 from fp.callables import OnceUnary
-from state_machine import Completion, callback, pure, run
+from fp.effects._async.callbacks import Completion, callback
+from fp.effects._async.composition import pure
+from fp.effects._async.kernel import run
 from foundation import success, check
 
 

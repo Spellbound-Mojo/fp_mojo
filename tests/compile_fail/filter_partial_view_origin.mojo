@@ -10,5 +10,5 @@ def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
     def keep(size: Int, value: View) -> Bool: return len(value) >= size
     var predicate = partial(keep, 1)
     var source: List[View] = [view]
-    return iterated(source^).filter(predicate).collect_list()
+    return iterated(source^).filter(predicate).to_list()
 def main(): pass

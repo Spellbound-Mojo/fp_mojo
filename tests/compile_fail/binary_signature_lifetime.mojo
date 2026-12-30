@@ -8,4 +8,4 @@ def main():
     var pending = iterated(range(2)).zip_with(range(2), callback)
     var extracted = callback^.into_function()
     _ = extracted(1, 2)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

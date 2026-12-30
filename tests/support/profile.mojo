@@ -1,7 +1,7 @@
 """Owned inspected storage and the observations valid for that owner."""
 
-from ._sources import _ContiguousView, _load_span
-from ._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int
+from fp.iteration._sources import _ContiguousView, _load_span
+from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _as_int
 
 
 def _inspect_ints[dtype: DType](items: Span[Scalar[dtype], _]) -> _IntFacts:

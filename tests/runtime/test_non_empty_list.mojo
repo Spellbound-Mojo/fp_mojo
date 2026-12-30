@@ -41,7 +41,7 @@ def main() raises:
     comptime assert type_of(nested) == NonEmptyList[List[Int]]
     assert_equal(len(nested), 1)
     assert_equal(len(nested.first()), 0)
-    assert_equal(iterated(NonEmptyList(1, List[Int]([2, 3]))).collect_list(), [1, 2, 3])
+    assert_equal(iterated(NonEmptyList(1, List[Int]([2, 3]))).to_list(), [1, 2, 3])
     var mapped = map[NonEmptyListFamily](NonEmptyList(1, List[Int]([2, 3])), nel_twice)
     assert_equal(mapped^.into_list(), [2, 4, 6])
     var identity = traverse[IdentityFamily, NonEmptyListFamily](NonEmptyList(4), nel_twice)

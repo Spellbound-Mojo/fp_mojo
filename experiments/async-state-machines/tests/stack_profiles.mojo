@@ -34,7 +34,7 @@ from fp.effects import CancellationToken, EffectFailure, IOContext, Outcome
 from fp.effects.async_runtime import IO, Fiber, IORuntimeConfig, Profile, Runtime
 from fp.effects.async_runtime.protocols import Machine, Step, Wait
 from fp.effects._async.pool import _Pool, _submit_root
-from fp._internal.os import current_thread_stack_bytes
+from state_machine.measurement import current_thread_stack_bytes
 
 comptime DEPTH = 1_000_000
 comptime STACK = 1 << 20

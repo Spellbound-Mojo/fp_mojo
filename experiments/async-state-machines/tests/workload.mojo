@@ -5,7 +5,12 @@ from fp.callables import OnceUnary
 from fp.data import Result, Err, NonEmptyList
 from fp.effects import CancellationToken, IOContext, EffectFailure, ExitCase
 from fp._internal.cells import _lock_metadata
-from state_machine import IO, Machine, ScopedMachine, CleanupMachine, Step, Wait, Signal, Completion, Callback, Scope, Pure, Queue, Semaphore, Clock, Driver, callback, pure, bind
+from fp.effects.async_runtime import IO, Queue, Semaphore
+from fp.effects.async_runtime.protocols import Machine, ScopedMachine, CleanupMachine, Step, Wait, Signal
+from fp.effects._async.callbacks import Completion, Callback, callback
+from fp.effects._async.scopes import Scope
+from fp.effects._async.composition import Pure, pure, bind
+from fp.effects._async.kernel import Clock, Driver
 from foundation import timeout_after as timeout_to
 from fp.effects._async.engine import Fiber
 from foundation import check, success

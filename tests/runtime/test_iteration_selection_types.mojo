@@ -2,17 +2,15 @@
 
 from std.testing import assert_equal, assert_true
 from std.os import abort
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._masked import _packed, _scalar
+from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
 from fp.iteration._properties import _IntFacts
-from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._lanes import AtLeast, _Equal, Above, _LaneOp, _Then, _AtWidth, _Maximum, _Minimum
 from fp.iteration._selection import _Rule, _matching
 from fp.iteration._selection_views import _select
 from fp.iteration._views import _map_independent
 from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 from fp.iteration._view_facts import _facts
 from fp.functions import flow
 

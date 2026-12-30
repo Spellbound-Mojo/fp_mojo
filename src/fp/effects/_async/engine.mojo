@@ -3962,7 +3962,7 @@ struct Async[E: Movable & Deinitable](Monad, ErrorRecovery, Defer, Raise, Tempor
 
 # ===------------------------------------------------------------------=== #
 # Resource: here beside IO, since IO.background returns one; the
-# module graph stays acyclic. `io_resource` re-exports it.
+# module graph stays acyclic.
 # ===------------------------------------------------------------------=== #
 
 

@@ -1,6 +1,6 @@
 from fp.algebra import Monad, ResultFamily, ListMonoid
 from fp.functions import pipeline
-from fp.effects import ReaderT, StateT, Reader, ReaderAction, ReaderFamily, StateAction, StateFamily, WriterT, OptionalT, ResultT, run, writer, run_writer
+from fp.effects import ReaderT, StateT, Reader, ReaderAction, ReaderFamily, StateAction, StateFamily, WriterT, OptionalT, ResultT, run, writer
 from fp.callables import Unary, UnaryContract
 from fp.data import Result, Ok, Err
 from std.testing import assert_equal
@@ -45,7 +45,7 @@ def check(owner: List[Int]) raises:
     assert_equal(Pointer(to=layer._ok().value[0]) == Pointer(to=owner[0]), True)
     comptime W = WriterT[Reader[Int], ListMonoid[View]]
     var logged = writer[W, View](Reader[Int].pure(Tuple(List[View]([view]), view)))
-    var unwrapped = run_writer[W](logged^)
+    var unwrapped = run[W](logged^)
     var pair = run[Reader[Int]](unwrapped^, 0)
     assert_equal(Pointer(to=pair[0][0][0]) == Pointer(to=owner[0]), True)
     assert_equal(Pointer(to=pair[1][1]) == Pointer(to=owner[1]), True)

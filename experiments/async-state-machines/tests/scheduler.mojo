@@ -6,7 +6,10 @@ from fp._internal.cells import _lock_metadata
 from fp.effects import CancellationToken, IOContext, ExitCase
 from fp.callables import OnceUnary
 from fp.effects._async.engine import IO, Fiber
-from state_machine import Clock, Driver, Signal, Wait, Step, Sleep, Scope, ScopedMachine, CleanupMachine, pure
+from fp.effects._async.kernel import Clock, Driver, Sleep
+from fp.effects.async_runtime.protocols import Signal, Wait, Step, ScopedMachine, CleanupMachine
+from fp.effects._async.scopes import Scope
+from fp.effects._async.composition import pure
 from foundation import check, success, Yielding, Waiter, both
 
 

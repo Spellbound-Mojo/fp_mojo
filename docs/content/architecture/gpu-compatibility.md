@@ -562,7 +562,7 @@ typed scan failure, ownership and origin cases also passed. See the
 
 ### Phase 9. Share segment boundaries and stable compaction
 
-After Phase 8, use `_segments`, `_SelectionPlan`, the device workspace and
+After Phase 8, use `tests/support/segments.mojo`, `_SelectionPlan`, the device workspace and
 the [consecutive-run experiments](array-fusion.md#adjacent-pairs-and-consecutive-runs).
 Specify how a head flag resets a segment and how a selected position receives
 its output rank. Let reduction consume a mask directly when possible.
@@ -753,7 +753,8 @@ without changing the algorithms. Check reconstruction, mixed leaf types,
 unequal extents, misalignment and aliasing. Measure transferred bytes and
 temporary storage. Require an explicit conversion for any physical repacking.
 
-**Decision.** The adapters in `_records` derive both axes from one count
+**Decision.** The fixtures in `tests/device/test_record_fields.mojo`
+derive both axes from one count
 and an aligned start. `_PackedFields` takes a single immutable tensor of
 unpadded records and uses a native `TileTensor.bitcast` for the second
 view. Both fields have equal widths, compatible alignment and the same

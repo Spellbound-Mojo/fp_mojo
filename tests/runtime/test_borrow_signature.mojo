@@ -71,7 +71,7 @@ def values() raises:
     def selected(value: Int) {limit} -> Bool: return value < limit
     var predicate = BorrowSignature[Int, Bool].capture(selected)
     comptime assert conforms_to(type_of(predicate), BorrowCallable)
-    assert_equal(iterated(range(6)).filter(predicate).collect_list(), [0, 1, 2, 3])
+    assert_equal(iterated(range(6)).filter(predicate).to_list(), [0, 1, 2, 3])
     assert_equal(pipeline[List[Int]]([2, 4, 1]).filter(predicate).get(), [2, 1])
     assert_true(predicate.invoke(number))
     var projected = asks[Reader[String]](BorrowSignature[String, Int].capture(size))
@@ -142,7 +142,7 @@ def effects() raises:
     _ = Result[String, Int](Err(2)).tap_err(observer)
     _ = pipeline(Result[String, Int](Err(3))).tap_err(observer).get()
     assert_equal(total[], 5)
-    assert_equal(iterated(range(3)).tap_each(observer^).collect_list(), [0, 1, 2])
+    assert_equal(iterated(range(3)).tap_each(observer^).to_list(), [0, 1, 2])
     assert_equal(total[], 8)
 
 def aliases() raises:

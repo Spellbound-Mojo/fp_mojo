@@ -1,6 +1,6 @@
 from fp.algebra import Functor, Monad, Applicative, ListFamily, StringMonoid, ResultFamily
 from fp.functions import pipeline
-from fp.effects import Reader, ReaderT, State, StateT, Writer, WriterT, OptionalT, ResultT, run, run_writer
+from fp.effects import Reader, ReaderT, State, StateT, Writer, WriterT, OptionalT, ResultT, run
 from fp.callables import Unary, UnaryContract
 from fp.data import Result, Ok
 from std.testing import assert_equal
@@ -44,7 +44,7 @@ def main() raises:
     comptime assert not R.CarrierCompatible[Reader[String].Pure[Int]]
     assert_equal(run[R](forward[R](R.pure(1), Next[R]()), 0), 2)
     assert_equal(run[S](forward[S](S.pure(2), Next[S]()), 9)[0], 3)
-    assert_equal(run_writer[W](forward[W](W.pure(3), Next[W]()))[1], 4)
+    assert_equal(run[W](forward[W](W.pure(3), Next[W]()))[1], 4)
     var optional = run[R](forward[O](O.pure(4), Next[O]()), 0)
     assert_equal(optional.take(), 5)
     var result = run[S](forward[X](X.pure(5), Next[X]()), 9)

@@ -36,8 +36,8 @@ def main():
     print("again:", pipeline(3).then(formatter).get())
     print("moved:", pipeline(4).then(formatter^).get())
     var combine = as_binary(add)
-    print("running:", iterated(range(1, 4)).scan_left(combine, 0).collect_list())
-    print("zipped:", iterated(range(2)).zip_with(range(3, 5), combine).collect_list())
+    print("running:", iterated(range(1, 4)).scan_left(combine, 0).to_list())
+    print("zipped:", iterated(range(2)).zip_with(range(3, 5), combine).to_list())
     var sum_prefix = String("sum=")
     def format_sum(var first: Int, var second: Int) {var sum_prefix^} -> String:
         return sum_prefix + String(first + second)
@@ -46,10 +46,10 @@ def main():
     var limit = 3
     def below(value: Int) {limit} -> Bool: return value < limit
     var selected = BorrowSignature[Int, Bool].capture(below)
-    print("captured predicate:", iterated(range(5)).filter(selected).collect_list())
+    print("captured predicate:", iterated(range(5)).filter(selected).to_list())
     print("reused predicate:", pipeline[List[Int]]([1, 4, 2]).filter(selected).get())
-    print("stateful predicate:", iterated(range(5)).filter(EveryOther(0)).collect_list())
-    print("stateful projection:", iterated(range(1, 4)).pair_with(RunningKey(0)).collect_list())
+    print("stateful predicate:", iterated(range(5)).filter(EveryOther(0)).to_list())
+    print("stateful projection:", iterated(range(1, 4)).pair_with(RunningKey(0)).to_list())
     print("family projection:", pipeline[List[Int]]([1, 2, 3]).pair_with(RunningKey(0)).get())
     var predicate = EveryOther(0)
     print("borrowed mutable predicate:", iterated(range(5)).filter(mut_ref(predicate)).to_list())

@@ -1,6 +1,5 @@
 """Typed resumable work with no coroutine intrinsics or context-switch ABI."""
 from std.memory import OwnedPointer, ArcPointer
-from std.time import sleep
 from std.sys import stderr
 from std.os import abort
 from fp._internal.time import Duration, Instant
@@ -678,22 +677,6 @@ def _drive[P: Machine](var driver: Driver[P]) -> Outcome[P.Value, P.Error]:
 
 def run[P: Machine](var program: P) -> Outcome[P.Value, P.Error]:
     return run(program^, CancellationToken())
-
-
-def run_pair[P: Machine, Q: Machine](var first: P, var second: Q,
-    first_token: CancellationToken, second_token: CancellationToken
-) -> Tuple[Outcome[P.Value, P.Error], Outcome[Q.Value, Q.Error]]:
-    """Finite batch driver; each ready task gets at most one poll per round."""
-    var left = Driver(first^, first_token, Clock())
-    var right = Driver(second^, second_token, Clock())
-    while True:
-        var a = left.poll(1)
-        var b = right.poll(1)
-        if a.completed and b.completed:
-            break
-        if not a.runnable and not b.runnable:
-            sleep(0.001)
-    return (left^.finish(), right^.finish())
 
 
 struct Sleep[E: Movable & Deinitable](Machine):

@@ -11,4 +11,4 @@ def main():
     var moved = project^
     var value: Ior[Int, Int] = Left(0)
     _ = moved.call(value^)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

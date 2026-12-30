@@ -1,6 +1,5 @@
 """Uniform Writer execution keeps generic admission, exact carriers and timing."""
-from fp.effects import Writer, WriterT, WriterFamily, writer, run, run_writer, Reader, State, asks, get
-from fp.effects.writer import run_writer as legacy_run
+from fp.effects import Writer, WriterT, WriterFamily, writer, run, Reader, State, asks, get
 from fp.algebra import StringMonoid, ListMonoid, OptionalFamily, ResultFamily, IdentityFamily
 from fp.functions import pipeline
 from fp.data import Result, Err
@@ -42,8 +41,7 @@ def main() raises:
     comptime W = Writer[StringMonoid]
     assert_equal(unwrap[W](writer[W,Int]((String("log"),7))),(String("log"),7))
     assert_equal(pure_run[W](8),(String(),8))
-    assert_equal(run_writer[W](W.pure(9)),run[W](W.pure(9)))
-    assert_equal(legacy_run[W](W.pure(10)),pipeline(W.pure(10)).run())
+    assert_equal(run[W](W.pure(10)),pipeline(W.pure(10)).run())
     comptime O = WriterT[OptionalFamily,StringMonoid]
     var present = unwrap[O](O.pure(11))
     comptime assert type_of(present) == Optional[Tuple[String,Int]]

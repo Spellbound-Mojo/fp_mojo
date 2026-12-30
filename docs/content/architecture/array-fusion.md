@@ -131,7 +131,7 @@ predicate has an exact number of **candidate** positions. Its number of
 | Invocation and effects | Keep `fp.callables` and `iteration._callbacks` responsible for native signatures, captures and typed errors. Extract a common element operation when more than one traversal needs it. |
 | Sources and storage | `iteration._advance` owns remaining counts and the shortest-input rule. `fp._internal.native_collections` owns trivial Array eligibility and reads. |
 | Ordered traversal | Keep `iteration._terminal` responsible for pulling, forwarding, resumption and stopping. Keep `iteration.chaining` a forwarding layer. |
-| Indexed traversal | `iteration._sources` owns source capabilities, spans, inline arrays and native cursors. `_views` owns generic pointwise and positional composition; `_selection_views` binds typed rules to it. `_view_facts` shares conservative facts, `_profile` owns inspected storage, `_indexed_count` owns ordered searches, and `_view_terminals` owns indexed monoid folds. Counted loops share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
+| Indexed traversal | `iteration._sources` owns source capabilities, spans, inline arrays and native cursors. `_views` owns generic pointwise and positional composition; `_selection_views` binds typed rules to it. `_view_facts` shares conservative facts, `tests/support/profile.mojo` owns the experimental inspected storage, `_indexed_count` owns ordered searches, and `_view_terminals` owns indexed monoid folds. Counted loops share `fp._internal.loops._indexed`, keeping the [dependency graph](overview.md#layers-and-dependency-direction) acyclic. |
 | Host strategy selection | `iteration._packs` determines legal loads, `iteration._pack_policy` estimates their cost and `iteration._cpu_selection` binds each query. `iteration._rank` counts matches and `iteration._masked` handles search, projection and ordered output. |
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
 | Device execution | Optional `_fp_gpu` bindings construct existing independent views; the shared reducer owns row transport and reduction launches. `_fp_gpu.selection` owns its workspace and prefix execution. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
@@ -906,11 +906,11 @@ input, recurring keys, a single long run and partial blocks.
 
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/bench_segments.mojo -o /tmp/bench_segments
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/bench_segments.mojo -o /tmp/bench_segments
 pixi run --locked /tmp/bench_segments
 
 pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/segments_gpu.mojo -o /tmp/segments_gpu
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/segments_gpu.mojo -o /tmp/segments_gpu
 pixi run --locked -e device /tmp/segments_gpu
 ```
 
@@ -1090,8 +1090,10 @@ For a total, scan or compaction, `_SelectionPlan` checks arithmetic,
 reports the required output capacity and determines whether execution
 needs any input values. The plan holds no storage or execution strategy.
 
-On the CPU, `_Query` owns the positions and checks borrowed outputs
-against the plan. Its strategy can count matches, find a decisive input,
+On the CPU, indexed and managed arrays call the strategy's count and
+compaction checks directly on borrowed positions. The experimental
+`_Query` in `tests/support/selection.mojo` keeps an owner for repeated
+queries. Its strategy can count matches, find a decisive input,
 reduce contributions, write prefixes and compact matches. The `_Batches`
 implementation binds either an indexed scalar read or a span load at
 compile time. Only the strategy and its temporary reduction view count
@@ -1110,10 +1112,10 @@ to evaluate arbitrary callbacks in order.
 
 ### Choosing a CPU traversal
 
-The private `_cpu` entry point in `fp.iteration._cpu_selection` accepts
+The experimental `_cpu` entry point in `support.selection` accepts
 an indexed selection with a typed rule. It leaves validation, empty
 results and [interval counts](#how-consumers-use-the-evidence) to the
-existing query. Only a request that still needs traversal reaches
+shared strategy. Only a request that still needs traversal reaches
 the CPU policy. The policy borrows the same selection for each call.
 
 An indexed view can implement `_ContiguousView` when a complete pack
@@ -1365,11 +1367,11 @@ Both programs compare every output against a separate scalar reference.
 
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/bench_masked.mojo -o /tmp/bench_masked
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/bench_masked.mojo -o /tmp/bench_masked
 pixi run --locked /tmp/bench_masked 9
 
 pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/masked_gpu.mojo -o /tmp/masked_gpu
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/masked_gpu.mojo -o /tmp/masked_gpu
 pixi run --locked -e device /tmp/masked_gpu
 ```
 
@@ -1542,7 +1544,7 @@ Output size and arithmetic checks still run first.
 
 ### When to inspect a list
 
-For repeated queries, `_IntegerProfile[dtype]` in `iteration._profile` takes
+For repeated queries, `_IntegerProfile[dtype]` in `tests/support/profile.mojo` takes
 ownership of a list and inspects it once. Its inspection loop lives with
 the storage owner; the logical `_properties` module only describes and
 transforms facts. Use `_IntegerProfile[.int](items^)` for a list
@@ -1621,11 +1623,11 @@ the T4. The host control accepts a sample count from one through nine.
 
 ```sh
 pixi run --locked mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/bench_properties.mojo -o /tmp/bench_properties
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/bench_properties.mojo -o /tmp/bench_properties
 pixi run --locked /tmp/bench_properties 9
 
 pixi run --locked -e device mojo build --Werror -j 2 -O3 -I src -I tests/benchmarks \
-  -I experiments/iterator-fusion experiments/iterator-fusion/properties_gpu.mojo -o /tmp/properties_gpu
+  -I tests -I experiments/iterator-fusion experiments/iterator-fusion/properties_gpu.mojo -o /tmp/properties_gpu
 pixi run --locked -e device /tmp/properties_gpu
 ```
 

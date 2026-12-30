@@ -1,5 +1,5 @@
 from fp.algebra import pure, map, StringMonoid
-from fp.effects import OptionalT, Reader, WriterT, WriterFamily, run, run_writer
+from fp.effects import OptionalT, Reader, WriterT, WriterFamily, run
 from fp.functions import pipeline
 from fp.callables import OnceUnary, as_unary
 from std.memory import ArcPointer
@@ -12,7 +12,7 @@ comptime Layer = OptionalT[Base]
 def increment(var value: Int) -> Int: return value + 1
 
 def unwrap_once[I: WriterFamily, V: Movable & Deinitable](var value: V) -> I.Unwrapped[V] where I.CarrierCompatible[V]:
-    return run_writer[I](value^)
+    return run[I](value^)
 
 @fieldwise_init
 struct Next(OnceUnary):

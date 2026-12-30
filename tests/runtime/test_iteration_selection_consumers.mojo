@@ -4,13 +4,11 @@ from std.memory import ArcPointer
 from std.os import abort
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._masked import _packed, _scalar
-from fp.iteration._queries import _Query, _SelectionStrategy
+from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
 from fp.iteration._lanes import _Equal, Above, _Keep, _LaneOp, _Less, _Minimum, _Then
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 
 
 comptime Trace = ArcPointer[List[Int]]

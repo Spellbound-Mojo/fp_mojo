@@ -5,8 +5,8 @@ from std.sys.defines import get_defined_int
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._count_equal import _count_equal
-from fp.iteration._profile import _IntegerProfile
+from support.count_equal import _count_equal
+from support.profile import _IntegerProfile
 from indexed_pairs import Limit
 from indexed_properties import cases, clipped_counts, expected, key, pattern, query
 from bench_algebra import raw_sample

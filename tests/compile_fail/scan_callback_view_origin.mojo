@@ -9,5 +9,5 @@ def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
     def step(bias: Int, carry: Int, item: View) -> Tuple[Int, View]: return (carry + bias, item)
     var callback = partial(step, 0)
     var source: List[View] = [view]
-    return iterated(source^).scan_map(callback, 0).collect_list()
+    return iterated(source^).scan_map(callback, 0).to_list()
 def main(): pass

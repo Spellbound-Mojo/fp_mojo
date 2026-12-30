@@ -3,7 +3,10 @@ from std.memory import ArcPointer
 from fp.callables import OnceUnary, MutableUnary
 from fp.data import ControlFlow, Continue, Break
 from fp.effects import IOContext, ExitCase
-from state_machine import ScopedMachine, CleanupMachine, Scope, Step, Wait, Pure, pure, bind, loop, run
+from fp.effects.async_runtime.protocols import ScopedMachine, CleanupMachine, Step, Wait
+from fp.effects._async.scopes import Scope
+from fp.effects._async.composition import Pure, pure, bind, loop
+from fp.effects._async.kernel import run
 from foundation import Borrowed, check, success, Resource, Failure, both
 
 

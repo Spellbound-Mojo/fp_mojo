@@ -23,12 +23,12 @@ def scanned[A: Copyable & Deinitable, I: Iterator, F: BinaryContract & Movable &
     return scan_left[A=A, F=F](source^, initial^, callback^)
 
 def main() raises:
-    assert_equal(iterated(scan_left(range(2, 4), 2, Join(0))).collect_list(), [2, 5, 17])
-    assert_equal(iterated(range(2, 4)).scan_left(Join(0), 2).collect_list(), [2, 5, 17])
-    assert_equal(iterated(scanned(Join(0), 2, range(2, 4))).collect_list(), [2, 5, 17])
-    assert_equal(iterated(range(2, 4)).scan_left[A=Int](flip(Join(0)), 2).collect_list(), [2, 5, 17])
+    assert_equal(iterated(scan_left(range(2, 4), 2, Join(0))).to_list(), [2, 5, 17])
+    assert_equal(iterated(range(2, 4)).scan_left(Join(0), 2).to_list(), [2, 5, 17])
+    assert_equal(iterated(scanned(Join(0), 2, range(2, 4))).to_list(), [2, 5, 17])
+    assert_equal(iterated(range(2, 4)).scan_left[A=Int](flip(Join(0)), 2).to_list(), [2, 5, 17])
     var chain = flow(Join(0), Shift(10))
-    assert_equal(iterated(range(2, 4)).scan_left(chain^, 2).collect_list(), [2, 15, 57])
+    assert_equal(iterated(range(2, 4)).scan_left(chain^, 2).to_list(), [2, 15, 57])
     var calls = ArcPointer(0)
     var pending = iterated(range(1, 3)).scan_left(Step(calls), 10)
     assert_equal(calls[], 0)
@@ -44,5 +44,5 @@ def main() raises:
         except StopIteration: stopped = True
         assert_equal(stopped, True)
     assert_equal(calls[], 2)
-    assert_equal(iterated(range(0)).scan_left(Step(calls), 7).collect_list(), [7])
+    assert_equal(iterated(range(0)).scan_left(Step(calls), 7).to_list(), [7])
     assert_equal(calls[], 2)

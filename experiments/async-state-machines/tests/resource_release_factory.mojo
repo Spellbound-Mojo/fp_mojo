@@ -1,6 +1,6 @@
 from fp.callables import BorrowSignature
 from fp.effects._async.engine import IO
-from fp.effects._async.io_resource import Resource
+from fp.effects.async_runtime import Resource
 from fp.effects._async.kernel import run
 from foundation import check
 

@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from std.os import abort
 from fp.functions import as_unary, flow
-from fp.iteration._cpu_selection import _cpu
+from support.selection import _cpu
 from fp.iteration._selection import _guarded
 from fp.iteration._selection_views import _select
 from fp.iteration._sources import _SpanView

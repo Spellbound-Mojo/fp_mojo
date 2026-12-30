@@ -400,7 +400,7 @@ PACKAGE_LAYOUT = {
             ('Reader, State & Writer operations', [
                 'ask', 'asks', 'local', 'get', 'put', 'modify', 'inspect',
                 'tell', 'listen', 'censor', 'writer', 'action', 'lift',
-                'run', 'run_value', 'run_state', 'run_log', 'run_writer',
+                'run', 'run_value', 'run_state', 'run_log',
             ]),
             ('IO construction, cancellation & finalization', [
                 'defer', 'canceled', 'raise_error', 'capture_io',
@@ -523,7 +523,7 @@ METHOD_GROUPS = {
             'first', 'last', 'is_empty', 'min_by', 'max_by',
             'minimum_by_non_empty', 'maximum_by_non_empty', 'bounds',
         ]),
-        ('Collecting & side effects', ['collect_list', 'to_list', 'to_non_empty_list', 'for_each']),
+        ('Collecting & side effects', ['to_list', 'to_non_empty_list', 'for_each']),
         ('Effectful traversals & queries', [
             'traverse', 'sequence', 'traverse_tap', 'traverse_void', 'sequence_void',
             'traverse_filter', 'sequence_filter', 'filter_effect', 'flat_traverse', 'flat_sequence',

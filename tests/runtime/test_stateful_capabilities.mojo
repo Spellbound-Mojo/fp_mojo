@@ -1,6 +1,6 @@
 """State laws, explicit layer selection and unchanged transformer semantics."""
 from fp.algebra import StringMonoid, ResultFamily, flat_map, fail, pure
-from fp.effects import Stateful, LiftStateful, State, StateT, ReaderT, WriterT, OptionalT, ResultT, get, put, modify, run, run_writer, tell
+from fp.effects import Stateful, LiftStateful, State, StateT, ReaderT, WriterT, OptionalT, ResultT, get, put, modify, run, tell
 from fp.callables import Unary
 from std.testing import assert_equal
 
@@ -51,14 +51,14 @@ def main() raises:
 
     comptime W = WriterT[S, StringMonoid]
     comptime WC = LiftStateful[W, S]
-    var logged = run[S](run_writer[W](sc_bump[WC](3)), 10)
+    var logged = run[S](run[W](sc_bump[WC](3)), 10)
     assert_equal(logged[0][0], "")
     assert_equal(logged[1], 13)
     def after_log(var unused: NoneType) -> WC.Modified[SCAdd]: return sc_bump[WC](3)
-    var with_log = run[S](run_writer[W](flat_map[W](tell[W](String("kept")), after_log)), 10)
+    var with_log = run[S](run[W](flat_map[W](tell[W](String("kept")), after_log)), 10)
     assert_equal(with_log[0][0], "kept")
     assert_equal(with_log[1], 13)
-    var writer_read = run[S](run_writer[W](sc_read[WC]()), 10)
+    var writer_read = run[S](run[W](sc_read[WC]()), 10)
     assert_equal(writer_read[0][1], 10)
 
     comptime O = OptionalT[S]

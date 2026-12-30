@@ -1,5 +1,5 @@
 # error: @15 invalid call to '_packed'
-from fp.iteration._masked import _packed
+from support.selection import _packed
 from fp.iteration._lanes import _Keep, _Less
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select

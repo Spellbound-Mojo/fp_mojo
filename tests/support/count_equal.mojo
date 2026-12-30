@@ -1,17 +1,17 @@
 """Borrowed equality counting with native scalar or contiguous traversal."""
 
 from std.memory import ImmPointer
-from ._count_dispatch import _count_known_or
-from ._indexed_count import _count_indexed_or
-from ._pack_policy import _use_packs
-from ._packs import _pack_width
-from ._rank import _count_matches
-from ._lanes import _Equal
-from ._selection import _SelectionRule, _matching
-from ._sources import _IndexedView
-from ._properties import _FactInteger, _ScalarDType, _as_int
-from ._selection_plan import _Membership
-from ._view_facts import _facts
+from fp.iteration._count_dispatch import _count_known_or
+from fp.iteration._indexed_count import _count_indexed_or
+from fp.iteration._pack_policy import _use_packs
+from fp.iteration._packs import _pack_width
+from fp.iteration._rank import _count_matches
+from fp.iteration._lanes import _Equal
+from fp.iteration._selection import _SelectionRule, _matching
+from fp.iteration._sources import _IndexedView
+from fp.iteration._properties import _FactInteger, _ScalarDType, _as_int
+from fp.iteration._selection_plan import _Membership
+from fp.iteration._view_facts import _facts
 
 
 @inline(.always)

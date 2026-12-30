@@ -4,7 +4,7 @@ Select native errors and bind argument conventions before admitting a callback.
 Borrowed slots retain their origins; consumed slots and keyword packs are owned.
 Native run admission inlines to retain closure storage across generic forwards
 at O0 on Mojo 1.2; callers need no annotation. Storage, consuming transitions
-and invocation belong to callables._arguments. Its _invoke consumes the bundle,
+and invocation belong to callables._arguments. The receiver consumes the bundle,
 so native cleanup handles a partially transferred value if the callback raises.
 No allocation or type erasure is added.
 """
@@ -18,17 +18,14 @@ from fp._internal.errors import _DefaultErrorAdmits
 
 from fp.callables.products import _OptionalCell
 
-from fp.callables._arguments import _ArgumentsZ, _invoke_Z, _ArgumentsK, _invoke_K, _ArgumentsR, _invoke_R, _ArgumentsRK, _invoke_RK, _ArgumentsM, _invoke_M, _ArgumentsMK, _invoke_MK, _ArgumentsO, _invoke_O, _ArgumentsOK, _invoke_OK, _ArgumentsRR, _invoke_RR, _ArgumentsRRK, _invoke_RRK, _ArgumentsRM, _invoke_RM, _ArgumentsRMK, _invoke_RMK, _ArgumentsRO, _invoke_RO, _ArgumentsROK, _invoke_ROK, _ArgumentsMR, _invoke_MR, _ArgumentsMRK, _invoke_MRK, _ArgumentsMM, _invoke_MM, _ArgumentsMMK, _invoke_MMK, _ArgumentsMO, _invoke_MO, _ArgumentsMOK, _invoke_MOK, _ArgumentsOR, _invoke_OR, _ArgumentsORK, _invoke_ORK, _ArgumentsOM, _invoke_OM, _ArgumentsOMK, _invoke_OMK, _ArgumentsOO, _invoke_OO, _ArgumentsOOK, _invoke_OOK, _ArgumentsRRR, _invoke_RRR, _ArgumentsRRRK, _invoke_RRRK, _ArgumentsRRM, _invoke_RRM, _ArgumentsRRMK, _invoke_RRMK, _ArgumentsRRO, _invoke_RRO, _ArgumentsRROK, _invoke_RROK, _ArgumentsRMR, _invoke_RMR, _ArgumentsRMRK, _invoke_RMRK, _ArgumentsRMM, _invoke_RMM, _ArgumentsRMMK, _invoke_RMMK, _ArgumentsRMO, _invoke_RMO, _ArgumentsRMOK, _invoke_RMOK, _ArgumentsROR, _invoke_ROR, _ArgumentsRORK, _invoke_RORK, _ArgumentsROM, _invoke_ROM, _ArgumentsROMK, _invoke_ROMK, _ArgumentsROO, _invoke_ROO, _ArgumentsROOK, _invoke_ROOK, _ArgumentsMRR, _invoke_MRR, _ArgumentsMRRK, _invoke_MRRK, _ArgumentsMRM, _invoke_MRM, _ArgumentsMRMK, _invoke_MRMK, _ArgumentsMRO, _invoke_MRO, _ArgumentsMROK, _invoke_MROK, _ArgumentsMMR, _invoke_MMR, _ArgumentsMMRK, _invoke_MMRK, _ArgumentsMMM, _invoke_MMM, _ArgumentsMMMK, _invoke_MMMK, _ArgumentsMMO, _invoke_MMO, _ArgumentsMMOK, _invoke_MMOK, _ArgumentsMOR, _invoke_MOR, _ArgumentsMORK, _invoke_MORK, _ArgumentsMOM, _invoke_MOM, _ArgumentsMOMK, _invoke_MOMK, _ArgumentsMOO, _invoke_MOO, _ArgumentsMOOK, _invoke_MOOK, _ArgumentsORR, _invoke_ORR, _ArgumentsORRK, _invoke_ORRK, _ArgumentsORM, _invoke_ORM, _ArgumentsORMK, _invoke_ORMK, _ArgumentsORO, _invoke_ORO, _ArgumentsOROK, _invoke_OROK, _ArgumentsOMR, _invoke_OMR, _ArgumentsOMRK, _invoke_OMRK, _ArgumentsOMM, _invoke_OMM, _ArgumentsOMMK, _invoke_OMMK, _ArgumentsOMO, _invoke_OMO, _ArgumentsOMOK, _invoke_OMOK, _ArgumentsOOR, _invoke_OOR, _ArgumentsOORK, _invoke_OORK, _ArgumentsOOM, _invoke_OOM, _ArgumentsOOMK, _invoke_OOMK, _ArgumentsOOO, _invoke_OOO, _ArgumentsOOOK, _invoke_OOOK, _ArgumentsOOOO, _invoke_OOOO, _ArgumentsOOOOO, _invoke_OOOOO, _ArgumentsOOOOOO, _invoke_OOOOOO, _ArgumentsOOOOOOO, _invoke_OOOOOOO, _ArgumentsOOOOOOOO, _invoke_OOOOOOOO
+from fp.callables._arguments import _ArgumentsZ, _ArgumentsK, _ArgumentsR, _ArgumentsRK, _ArgumentsM, _ArgumentsMK, _ArgumentsO, _ArgumentsOK, _ArgumentsRR, _ArgumentsRRK, _ArgumentsRM, _ArgumentsRMK, _ArgumentsRO, _ArgumentsROK, _ArgumentsMR, _ArgumentsMRK, _ArgumentsMM, _ArgumentsMMK, _ArgumentsMO, _ArgumentsMOK, _ArgumentsOR, _ArgumentsORK, _ArgumentsOM, _ArgumentsOMK, _ArgumentsOO, _ArgumentsOOK, _ArgumentsRRR, _ArgumentsRRRK, _ArgumentsRRM, _ArgumentsRRMK, _ArgumentsRRO, _ArgumentsRROK, _ArgumentsRMR, _ArgumentsRMRK, _ArgumentsRMM, _ArgumentsRMMK, _ArgumentsRMO, _ArgumentsRMOK, _ArgumentsROR, _ArgumentsRORK, _ArgumentsROM, _ArgumentsROMK, _ArgumentsROO, _ArgumentsROOK, _ArgumentsMRR, _ArgumentsMRRK, _ArgumentsMRM, _ArgumentsMRMK, _ArgumentsMRO, _ArgumentsMROK, _ArgumentsMMR, _ArgumentsMMRK, _ArgumentsMMM, _ArgumentsMMMK, _ArgumentsMMO, _ArgumentsMMOK, _ArgumentsMOR, _ArgumentsMORK, _ArgumentsMOM, _ArgumentsMOMK, _ArgumentsMOO, _ArgumentsMOOK, _ArgumentsORR, _ArgumentsORRK, _ArgumentsORM, _ArgumentsORMK, _ArgumentsORO, _ArgumentsOROK, _ArgumentsOMR, _ArgumentsOMRK, _ArgumentsOMM, _ArgumentsOMMK, _ArgumentsOMO, _ArgumentsOMOK, _ArgumentsOOR, _ArgumentsOORK, _ArgumentsOOM, _ArgumentsOOMK, _ArgumentsOOO, _ArgumentsOOOK, _ArgumentsOOOO, _ArgumentsOOOOO, _ArgumentsOOOOOO, _ArgumentsOOOOOOO, _ArgumentsOOOOOOOO
 
 @fieldwise_init
 struct _ArgsZ[E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsZ
-    def __init__(out self):
-        self._arguments = _ArgumentsZ()
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_Z[R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -103,12 +100,9 @@ struct _ArgsZ[E: Movable & Deinitable](Movable):
 @fieldwise_init
 struct _ArgsK[K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsK[Self.K]
-    def __init__(out self, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsK[Self.K](options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_K[Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -171,12 +165,9 @@ struct _ArgsK[K: Movable & Deinitable, E: Movable & Deinitable](Movable):
 @fieldwise_init
 struct _ArgsR[A: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsR[Self.A, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a]):
-        self._arguments = _ArgumentsR[Self.A, Self.a](a_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_R[Self.A, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -287,12 +278,9 @@ struct _ArgsR[A: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Mo
 @fieldwise_init
 struct _ArgsRK[A: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRK[Self.A, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRK[Self.A, Self.a, Self.K](a_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RK[Self.A, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -391,12 +379,9 @@ struct _ArgsRK[A: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E
 @fieldwise_init
 struct _ArgsM[A: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsM[Self.A, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a]):
-        self._arguments = _ArgumentsM[Self.A, Self.a](a_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_M[Self.A, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -471,12 +456,9 @@ struct _ArgsM[A: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Mo
 @fieldwise_init
 struct _ArgsMK[A: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMK[Self.A, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMK[Self.A, Self.a, Self.K](a_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MK[Self.A, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -539,12 +521,9 @@ struct _ArgsMK[A: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E
 @fieldwise_init
 struct _ArgsO[A: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsO[Self.A]
-    def __init__(out self, var a_value: Self.A):
-        self._arguments = _ArgumentsO[Self.A](a_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_O[Self.A, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -619,12 +598,9 @@ struct _ArgsO[A: Movable & Deinitable, E: Movable & Deinitable](Movable):
 @fieldwise_init
 struct _ArgsOK[A: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOK[Self.A, Self.K]
-    def __init__(out self, var a_value: Self.A, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOK[Self.A, Self.K](a_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OK[Self.A, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -687,12 +663,9 @@ struct _ArgsOK[A: Movable & Deinitable, K: Movable & Deinitable, E: Movable & De
 @fieldwise_init
 struct _ArgsRR[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRR[Self.A, Self.B, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsRR[Self.A, Self.B, Self.a, Self.b](a_value, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RR[Self.A, Self.B, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -875,12 +848,9 @@ struct _ArgsRR[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b
 @fieldwise_init
 struct _ArgsRRK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRK[Self.A, Self.B, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRRK[Self.A, Self.B, Self.a, Self.b, Self.K](a_value, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRK[Self.A, Self.B, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1051,12 +1021,9 @@ struct _ArgsRRK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, 
 @fieldwise_init
 struct _ArgsRM[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRM[Self.A, Self.B, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsRM[Self.A, Self.B, Self.a, Self.b](a_value, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RM[Self.A, Self.B, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1167,12 +1134,9 @@ struct _ArgsRM[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b
 @fieldwise_init
 struct _ArgsRMK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMK[Self.A, Self.B, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRMK[Self.A, Self.B, Self.a, Self.b, Self.K](a_value, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMK[Self.A, Self.B, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1271,12 +1235,9 @@ struct _ArgsRMK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, 
 @fieldwise_init
 struct _ArgsRO[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRO[Self.A, Self.B, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B):
-        self._arguments = _ArgumentsRO[Self.A, Self.B, Self.a](a_value, b_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RO[Self.A, Self.B, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1387,12 +1348,9 @@ struct _ArgsRO[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, E
 @fieldwise_init
 struct _ArgsROK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROK[Self.A, Self.B, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsROK[Self.A, Self.B, Self.a, Self.K](a_value, b_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROK[Self.A, Self.B, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1491,12 +1449,9 @@ struct _ArgsROK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, 
 @fieldwise_init
 struct _ArgsMR[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMR[Self.A, Self.B, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsMR[Self.A, Self.B, Self.a, Self.b](a_value, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MR[Self.A, Self.B, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1607,12 +1562,9 @@ struct _ArgsMR[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b
 @fieldwise_init
 struct _ArgsMRK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRK[Self.A, Self.B, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMRK[Self.A, Self.B, Self.a, Self.b, Self.K](a_value, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRK[Self.A, Self.B, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1711,12 +1663,9 @@ struct _ArgsMRK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, 
 @fieldwise_init
 struct _ArgsMM[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMM[Self.A, Self.B, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsMM[Self.A, Self.B, Self.a, Self.b](a_value, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MM[Self.A, Self.B, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1791,12 +1740,9 @@ struct _ArgsMM[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b
 @fieldwise_init
 struct _ArgsMMK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMK[Self.A, Self.B, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMMK[Self.A, Self.B, Self.a, Self.b, Self.K](a_value, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMK[Self.A, Self.B, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1859,12 +1805,9 @@ struct _ArgsMMK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, 
 @fieldwise_init
 struct _ArgsMO[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMO[Self.A, Self.B, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B):
-        self._arguments = _ArgumentsMO[Self.A, Self.B, Self.a](a_value, b_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MO[Self.A, Self.B, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -1939,12 +1882,9 @@ struct _ArgsMO[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, E
 @fieldwise_init
 struct _ArgsMOK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOK[Self.A, Self.B, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMOK[Self.A, Self.B, Self.a, Self.K](a_value, b_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOK[Self.A, Self.B, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2007,12 +1947,9 @@ struct _ArgsMOK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, 
 @fieldwise_init
 struct _ArgsOR[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOR[Self.A, Self.B, Self.b]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsOR[Self.A, Self.B, Self.b](a_value^, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OR[Self.A, Self.B, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2123,12 +2060,9 @@ struct _ArgsOR[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, E
 @fieldwise_init
 struct _ArgsORK[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORK[Self.A, Self.B, Self.b, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsORK[Self.A, Self.B, Self.b, Self.K](a_value^, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORK[Self.A, Self.B, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2227,12 +2161,9 @@ struct _ArgsORK[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, 
 @fieldwise_init
 struct _ArgsOM[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOM[Self.A, Self.B, Self.b]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b]):
-        self._arguments = _ArgumentsOM[Self.A, Self.B, Self.b](a_value^, b_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OM[Self.A, Self.B, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2307,12 +2238,9 @@ struct _ArgsOM[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, E
 @fieldwise_init
 struct _ArgsOMK[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMK[Self.A, Self.B, Self.b, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOMK[Self.A, Self.B, Self.b, Self.K](a_value^, b_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMK[Self.A, Self.B, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2375,12 +2303,9 @@ struct _ArgsOMK[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, 
 @fieldwise_init
 struct _ArgsOO[A: Movable & Deinitable, B: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOO[Self.A, Self.B]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B):
-        self._arguments = _ArgumentsOO[Self.A, Self.B](a_value^, b_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OO[Self.A, Self.B, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2455,12 +2380,9 @@ struct _ArgsOO[A: Movable & Deinitable, B: Movable & Deinitable, E: Movable & De
 @fieldwise_init
 struct _ArgsOOK[A: Movable & Deinitable, B: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOK[Self.A, Self.B, Self.K]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOOK[Self.A, Self.B, Self.K](a_value^, b_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOK[Self.A, Self.B, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2523,12 +2445,9 @@ struct _ArgsOOK[A: Movable & Deinitable, B: Movable & Deinitable, K: Movable & D
 @fieldwise_init
 struct _ArgsRRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsRRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -2846,12 +2765,9 @@ struct _ArgsRRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -3166,12 +3082,9 @@ struct _ArgsRRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsRRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsRRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -3345,12 +3258,9 @@ struct _ArgsRRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -3521,12 +3431,9 @@ struct _ArgsRRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsRRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsRRO[Self.A, Self.B, Self.A2, Self.a, Self.b](a_value, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RRO[Self.A, Self.B, Self.A2, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -3700,12 +3607,9 @@ struct _ArgsRRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K](a_value, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -3876,12 +3780,9 @@ struct _ArgsRROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsRMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsRMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4055,12 +3956,9 @@ struct _ArgsRMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4231,12 +4129,9 @@ struct _ArgsRMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsRMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsRMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4338,12 +4233,9 @@ struct _ArgsRMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4442,12 +4334,9 @@ struct _ArgsRMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsRMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsRMO[Self.A, Self.B, Self.A2, Self.a, Self.b](a_value, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMO[Self.A, Self.B, Self.A2, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4549,12 +4438,9 @@ struct _ArgsRMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K](a_value, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4653,12 +4539,9 @@ struct _ArgsRMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsROR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsROR[Self.A, Self.B, Self.A2, Self.a, Self.a2](a_value, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROR[Self.A, Self.B, Self.A2, Self.a, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -4832,12 +4715,9 @@ struct _ArgsROR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsRORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K](a_value, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_RORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5008,12 +4888,9 @@ struct _ArgsRORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsROM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsROM[Self.A, Self.B, Self.A2, Self.a, Self.a2](a_value, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROM[Self.A, Self.B, Self.A2, Self.a, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5115,12 +4992,9 @@ struct _ArgsROM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsROMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K](a_value, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5219,12 +5093,9 @@ struct _ArgsROMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsROO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROO[Self.A, Self.B, Self.A2, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var a2_value: Self.A2):
-        self._arguments = _ArgumentsROO[Self.A, Self.B, Self.A2, Self.a](a_value, b_value^, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROO[Self.A, Self.B, Self.A2, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5326,12 +5197,9 @@ struct _ArgsROO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsROOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsROOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsROOK[Self.A, Self.B, Self.A2, Self.a, Self.K](a_value, b_value^, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ROOK[Self.A, Self.B, Self.A2, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5430,12 +5298,9 @@ struct _ArgsROOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5609,12 +5474,9 @@ struct _ArgsMRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5785,12 +5647,9 @@ struct _ArgsMRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5892,12 +5751,9 @@ struct _ArgsMRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -5996,12 +5852,9 @@ struct _ArgsMRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsMRO[Self.A, Self.B, Self.A2, Self.a, Self.b](a_value, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MRO[Self.A, Self.B, Self.A2, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6103,12 +5956,9 @@ struct _ArgsMRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K](a_value, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6207,12 +6057,9 @@ struct _ArgsMROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6314,12 +6161,9 @@ struct _ArgsMMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6418,12 +6262,9 @@ struct _ArgsMMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2](a_value, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6489,12 +6330,9 @@ struct _ArgsMMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K](a_value, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6557,12 +6395,9 @@ struct _ArgsMMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsMMO[Self.A, Self.B, Self.A2, Self.a, Self.b](a_value, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMO[Self.A, Self.B, Self.A2, Self.a, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6628,12 +6463,9 @@ struct _ArgsMMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K](a_value, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6696,12 +6528,9 @@ struct _ArgsMMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMOR[Self.A, Self.B, Self.A2, Self.a, Self.a2](a_value, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOR[Self.A, Self.B, Self.A2, Self.a, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6803,12 +6632,9 @@ struct _ArgsMOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K](a_value, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6907,12 +6733,9 @@ struct _ArgsMORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsMOM[Self.A, Self.B, Self.A2, Self.a, Self.a2](a_value, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOM[Self.A, Self.B, Self.A2, Self.a, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -6978,12 +6801,9 @@ struct _ArgsMOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K](a_value, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7046,12 +6866,9 @@ struct _ArgsMOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsMOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOO[Self.A, Self.B, Self.A2, Self.a]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var a2_value: Self.A2):
-        self._arguments = _ArgumentsMOO[Self.A, Self.B, Self.A2, Self.a](a_value, b_value^, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOO[Self.A, Self.B, Self.A2, Self.a, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7117,12 +6934,9 @@ struct _ArgsMOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsMOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsMOOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
-    def __init__(out self, a_value: Pointer[Self.A, Self.a], var b_value: Self.B, var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsMOOK[Self.A, Self.B, Self.A2, Self.a, Self.K](a_value, b_value^, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_MOOK[Self.A, Self.B, Self.A2, Self.a, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7185,12 +6999,9 @@ struct _ArgsMOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsORR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsORR[Self.A, Self.B, Self.A2, Self.b, Self.a2](a_value^, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORR[Self.A, Self.B, Self.A2, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7364,12 +7175,9 @@ struct _ArgsORR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsORRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K](a_value^, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7540,12 +7348,9 @@ struct _ArgsORRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsORM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsORM[Self.A, Self.B, Self.A2, Self.b, Self.a2](a_value^, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORM[Self.A, Self.B, Self.A2, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7647,12 +7452,9 @@ struct _ArgsORM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsORMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K](a_value^, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7751,12 +7553,9 @@ struct _ArgsORMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsORO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsORO[Self.A, Self.B, Self.A2, Self.b]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsORO[Self.A, Self.B, Self.A2, Self.b](a_value^, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_ORO[Self.A, Self.B, Self.A2, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7858,12 +7657,9 @@ struct _ArgsORO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOROK[Self.A, Self.B, Self.A2, Self.b, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOROK[Self.A, Self.B, Self.A2, Self.b, Self.K](a_value^, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OROK[Self.A, Self.B, Self.A2, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -7962,12 +7758,9 @@ struct _ArgsOROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsOMR[Self.A, Self.B, Self.A2, Self.b, Self.a2](a_value^, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMR[Self.A, Self.B, Self.A2, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8069,12 +7862,9 @@ struct _ArgsOMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K](a_value^, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8173,12 +7963,9 @@ struct _ArgsOMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsOMM[Self.A, Self.B, Self.A2, Self.b, Self.a2](a_value^, b_value, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMM[Self.A, Self.B, Self.A2, Self.b, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8244,12 +8031,9 @@ struct _ArgsOMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K](a_value^, b_value, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8312,12 +8096,9 @@ struct _ArgsOMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMO[Self.A, Self.B, Self.A2, Self.b]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2):
-        self._arguments = _ArgumentsOMO[Self.A, Self.B, Self.A2, Self.b](a_value^, b_value, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMO[Self.A, Self.B, Self.A2, Self.b, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8383,12 +8164,9 @@ struct _ArgsOMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOMOK[Self.A, Self.B, Self.A2, Self.b, Self.K]
-    def __init__(out self, var a_value: Self.A, b_value: Pointer[Self.B, Self.b], var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOMOK[Self.A, Self.B, Self.A2, Self.b, Self.K](a_value^, b_value, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OMOK[Self.A, Self.B, Self.A2, Self.b, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8451,12 +8229,9 @@ struct _ArgsOMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: ImmOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOR[Self.A, Self.B, Self.A2, Self.a2]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsOOR[Self.A, Self.B, Self.A2, Self.a2](a_value^, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOR[Self.A, Self.B, Self.A2, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8558,12 +8333,9 @@ struct _ArgsOOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOORK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOORK[Self.A, Self.B, Self.A2, Self.a2, Self.K](a_value^, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OORK[Self.A, Self.B, Self.A2, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8662,12 +8434,9 @@ struct _ArgsOORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: MutOrigin, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOM[Self.A, Self.B, Self.A2, Self.a2]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2]):
-        self._arguments = _ArgumentsOOM[Self.A, Self.B, Self.A2, Self.a2](a_value^, b_value^, a2_value)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOM[Self.A, Self.B, Self.A2, Self.a2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8733,12 +8502,9 @@ struct _ArgsOOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOMK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, a2_value: Pointer[Self.A2, Self.a2], var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOOMK[Self.A, Self.B, Self.A2, Self.a2, Self.K](a_value^, b_value^, a2_value, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOMK[Self.A, Self.B, Self.A2, Self.a2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8801,12 +8567,9 @@ struct _ArgsOOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOO[Self.A, Self.B, Self.A2]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2):
-        self._arguments = _ArgumentsOOO[Self.A, Self.B, Self.A2](a_value^, b_value^, a2_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOO[Self.A, Self.B, Self.A2, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8875,12 +8638,9 @@ struct _ArgsOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & 
 @fieldwise_init
 struct _ArgsOOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOK[Self.A, Self.B, Self.A2, Self.K]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var options: StringDict[Self.K]):
-        self._arguments = _ArgumentsOOOK[Self.A, Self.B, Self.A2, Self.K](a_value^, b_value^, a2_value^, options^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOK[Self.A, Self.B, Self.A2, Self.K, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -8943,12 +8703,9 @@ struct _ArgsOOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOO[Self.A, Self.B, Self.A2, Self.A3]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var a3_value: Self.A3):
-        self._arguments = _ArgumentsOOOO[Self.A, Self.B, Self.A2, Self.A3](a_value^, b_value^, a2_value^, a3_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOO[Self.A, Self.B, Self.A2, Self.A3, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -9014,12 +8771,9 @@ struct _ArgsOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable &
 @fieldwise_init
 struct _ArgsOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var a3_value: Self.A3, var a4_value: Self.A4):
-        self._arguments = _ArgumentsOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4](a_value^, b_value^, a2_value^, a3_value^, a4_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -9085,12 +8839,9 @@ struct _ArgsOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable 
 @fieldwise_init
 struct _ArgsOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var a3_value: Self.A3, var a4_value: Self.A4, var a5_value: Self.A5):
-        self._arguments = _ArgumentsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5](a_value^, b_value^, a2_value^, a3_value^, a4_value^, a5_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -9156,12 +8907,9 @@ struct _ArgsOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable
 @fieldwise_init
 struct _ArgsOOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var a3_value: Self.A3, var a4_value: Self.A4, var a5_value: Self.A5, var a6_value: Self.A6):
-        self._arguments = _ArgumentsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6](a_value^, b_value^, a2_value^, a3_value^, a4_value^, a5_value^, a6_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -9227,12 +8975,9 @@ struct _ArgsOOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movabl
 @fieldwise_init
 struct _ArgsOOOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, A7: Movable & Deinitable, E: Movable & Deinitable](Movable):
     var _arguments: _ArgumentsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7]
-    def __init__(out self, var a_value: Self.A, var b_value: Self.B, var a2_value: Self.A2, var a3_value: Self.A3, var a4_value: Self.A4, var a5_value: Self.A5, var a6_value: Self.A6, var a7_value: Self.A7):
-        self._arguments = _ArgumentsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7](a_value^, b_value^, a2_value^, a3_value^, a4_value^, a5_value^, a6_value^, a7_value^)
-
     def _run[R: Movable & Deinitable, X: Movable & Deinitable, F: Movable & Deinitable, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:
         var arguments = self._arguments^
-        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, _invoke_OOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7, R, X, F, raising]](arguments^, Pointer(to=function)))
+        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
@@ -9321,7 +9066,6 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
     Its owner is a mutable unary callable returning Result without raising.
     Pass mut_ref(owner) to map or traverse while retaining its state, or move
     owner into the operation. Mapping keeps outcomes; traversal stops on Err.
-    Existing `attempt` entry points remain available for compatibility.
 
     Parameters:
         E: The native closure error type, selected before inference; Error by default.
@@ -9341,7 +9085,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), False](function)
+        return Self.args()._run[R, Never, type_of(function), False](function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Self.E -> R](self, ref[q] function: F) -> Result[R, Self.E]:
@@ -9358,7 +9102,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Self.E, type_of(function), True](function)
+        return Self.args()._run[R, Self.E, type_of(function), True](function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def()](self, ref[q] function: F) -> Result[type_of(None), Never]:
@@ -9374,7 +9118,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), Never, type_of(function), False](function)
+        return Self.args()._run[type_of(None), Never, type_of(function), False](function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Self.E](self, ref[q] function: F) -> Result[type_of(None), Self.E]:
@@ -9390,7 +9134,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), Self.E, type_of(function), True](function)
+        return Self.args()._run[type_of(None), Self.E, type_of(function), True](function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Never -> R](self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
@@ -9407,7 +9151,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), True](function)
+        return Self.args()._run[R, Never, type_of(function), True](function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Never](self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
@@ -9423,7 +9167,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), Never, type_of(function), True](function)
+        return Self.args()._run[type_of(None), Never, type_of(function), True](function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](self, function: def() thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
@@ -9438,7 +9182,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), False](function)
+        return Self.args()._run[R, Never, type_of(function), False](function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](self, function: def() thin -> R) -> Result[R, Never]:
@@ -9453,7 +9197,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), False](function)
+        return Self.args()._run[R, Never, type_of(function), False](function)
 
     def run(self, function: def() thin) -> Result[type_of(None), Never]:
         """Call once and retain the exact outcome.
@@ -9464,7 +9208,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), Never, type_of(function), False](function)
+        return Self.args()._run[type_of(None), Never, type_of(function), False](function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](self, function: def() raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
@@ -9480,7 +9224,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, X, type_of(function), True](function)
+        return Self.args()._run[R, X, type_of(function), True](function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](self, function: def() raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
@@ -9496,7 +9240,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, X, type_of(function), True](function)
+        return Self.args()._run[R, X, type_of(function), True](function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](self, function: def() raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
@@ -9511,7 +9255,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), X, type_of(function), True](function)
+        return Self.args()._run[type_of(None), X, type_of(function), True](function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](self, function: def() raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
@@ -9526,7 +9270,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), True](function)
+        return Self.args()._run[R, Never, type_of(function), True](function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](self, function: def() raises Never thin -> R) -> Result[R, Never]:
@@ -9541,7 +9285,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[R, Never, type_of(function), True](function)
+        return Self.args()._run[R, Never, type_of(function), True](function)
 
     def run(self, function: def() raises Never thin) -> Result[type_of(None), Never]:
         """Call once and retain the exact outcome.
@@ -9552,7 +9296,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _ArgsZ[Self.E]()._run[type_of(None), Never, type_of(function), True](function)
+        return Self.args()._run[type_of(None), Never, type_of(function), True](function)
 
     @staticmethod
     def kwargs[K: Movable & Deinitable, //](var **values: K) -> _ArgsK[K, Self.E]:
@@ -9835,7 +9579,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsZ[Self.E]()
+        return _ArgsZ[Self.E](_ArgumentsZ())
 
     @staticmethod
     def args[A: Movable & Deinitable, //](var first: A) -> _ArgsO[A, Self.E]:
@@ -9850,7 +9594,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsO[A, Self.E](first^)
+        return _ArgsO[A, Self.E](_ArgumentsO[A](first^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, //](var first: A, var second: B) -> _ArgsOO[A, B, Self.E]:
@@ -9867,7 +9611,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOO[A, B, Self.E](first^, second^)
+        return _ArgsOO[A, B, Self.E](_ArgumentsOO[A, B](first^, second^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, //](var first: A, var second: B, var third: A2) -> _ArgsOOO[A, B, A2, Self.E]:
@@ -9886,7 +9630,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOO[A, B, A2, Self.E](first^, second^, third^)
+        return _ArgsOOO[A, B, A2, Self.E](_ArgumentsOOO[A, B, A2](first^, second^, third^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3) -> _ArgsOOOO[A, B, A2, A3, Self.E]:
@@ -9907,7 +9651,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOO[A, B, A2, A3, Self.E](first^, second^, third^, fourth^)
+        return _ArgsOOOO[A, B, A2, A3, Self.E](_ArgumentsOOOO[A, B, A2, A3](first^, second^, third^, fourth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4) -> _ArgsOOOOO[A, B, A2, A3, A4, Self.E]:
@@ -9930,7 +9674,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOO[A, B, A2, A3, A4, Self.E](first^, second^, third^, fourth^, fifth^)
+        return _ArgsOOOOO[A, B, A2, A3, A4, Self.E](_ArgumentsOOOOO[A, B, A2, A3, A4](first^, second^, third^, fourth^, fifth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5) -> _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E]:
@@ -9955,7 +9699,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E](first^, second^, third^, fourth^, fifth^, sixth^)
+        return _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E](_ArgumentsOOOOOO[A, B, A2, A3, A4, A5](first^, second^, third^, fourth^, fifth^, sixth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5, var seventh: A6) -> _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E]:
@@ -9982,7 +9726,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E](first^, second^, third^, fourth^, fifth^, sixth^, seventh^)
+        return _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E](_ArgumentsOOOOOOO[A, B, A2, A3, A4, A5, A6](first^, second^, third^, fourth^, fifth^, sixth^, seventh^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, A7: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5, var seventh: A6, var eighth: A7) -> _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E]:
@@ -10011,7 +9755,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E](first^, second^, third^, fourth^, fifth^, sixth^, seventh^, eighth^)
+        return _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E](_ArgumentsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7](first^, second^, third^, fourth^, fifth^, sixth^, seventh^, eighth^))
 
 struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
                 R: Movable & Deinitable, E: Movable & Deinitable,
@@ -10029,7 +9773,7 @@ struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
     def into_state(deinit self) -> Self.S:
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
-        var arguments = _ArgsMO[Self.S, Self.A, origin_of(self._state), Self.E](Pointer(to=self._state), value^)
+        var arguments = Capture[Self.E].mutable(self._state).take(value^)
         return arguments^._run[Self.R, Self.E, Self.F, Self.raising](self._function.value())
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)

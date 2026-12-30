@@ -4,7 +4,7 @@ from fp.algebra import (IntSumMonoid, IntProductMonoid, BoolAllMonoid, BoolAnyMo
                         StringMonoid, ListMonoid, NonEmptyListSemigroup)
 from fp.data import NonEmptyList
 from fp.iteration import combine_all, sum
-from fp.effects import Writer, tell, run_writer
+from fp.effects import Writer, tell, run
 from std.testing import assert_equal, assert_false
 
 
@@ -49,6 +49,6 @@ def main() raises:
     assert_equal(merged["b"], "b")
     assert_equal(merged["c"], "c")
     assert_equal(len(D.empty()), 0)
-    var logged = run_writer[Writer[P]](tell[Writer[P]]((7, String("done"))))
+    var logged = run[Writer[P]](tell[Writer[P]]((7, String("done"))))
     assert_equal(logged[0][0], 7)
     assert_equal(logged[0][1], "done")

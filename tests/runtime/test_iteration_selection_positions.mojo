@@ -6,7 +6,7 @@ from std.itertools import take
 from std.testing import assert_equal, assert_true
 from fp.iteration import collect_list, compact, zip_with
 from fp.iteration._advance import _remaining_count
-from fp.iteration._masked import _scalar
+from support.selection import _scalar
 from fp.iteration._lanes import AtLeast, _Minimum
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select

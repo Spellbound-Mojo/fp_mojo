@@ -1,6 +1,6 @@
 from fp.functions import pipeline
 from fp.algebra import ListFamily, OptionalFamily, StringMonoid
-from fp.effects import Reader, State, Writer, run, run_writer
+from fp.effects import Reader, State, Writer, run
 from fp.callables import MutableThunk
 from std.testing import assert_equal
 from test_algebra_third_party import Cell, CellFamily
@@ -38,7 +38,7 @@ def main() raises:
     assert_equal(run[S](pipeline[S](S.pure(2)).before(state).get(), 1), (2,1))
     comptime W = Writer[StringMonoid]
     def written() -> W.Pure[Int]: return W.pure(9)
-    assert_equal(run_writer[W](pipeline[W](W.pure(2)).followed_by(written).get())[1], 9)
+    assert_equal(run[W](pipeline[W](W.pure(2)).followed_by(written).get())[1], 9)
     def custom(x: Int) -> Cell[Int]: return Cell(x+1)
     var selected = pipeline[CellFamily](Cell(5)).flat_pair_with(custom)
     comptime assert type_of(selected).I == CellFamily

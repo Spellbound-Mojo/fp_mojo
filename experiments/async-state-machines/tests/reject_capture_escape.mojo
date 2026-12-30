@@ -1,7 +1,7 @@
 # error: invalid call to '__init__': lacking evidence to prove correctness
 # error: identical(origin_of(owner["element"]), ImmUntrackedOrigin)
 from foundation import Borrowed
-from state_machine import run
+from fp.effects._async.kernel import run
 
 
 def escape() -> Span[Int, ImmUntrackedOrigin]:

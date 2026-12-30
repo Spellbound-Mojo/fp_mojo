@@ -1,6 +1,6 @@
 """Declared recipe families drive pipeline, traversal and continuation inference."""
 from fp.algebra import IdentityFamily, ListFamily, StringMonoid
-from fp.effects import Reader, ReaderAction, ReaderT, State, Writer, IO, ResultT, ask, get, writer, delay, run, run_writer, run_io
+from fp.effects import Reader, ReaderAction, ReaderT, State, Writer, IO, ResultT, ask, get, writer, delay, run, run_io
 from fp.functions import Pipeline, pipeline
 from fp.data import Result
 from fp.callables import Unary
@@ -43,7 +43,7 @@ def main() raises:
     var s = pipeline(get[S]()).map(twice).get()
     assert_equal(run[S](s^, 3), (6, 3))
     var w = pipeline(writer[W, Int]((String("log"), 3))).map(twice).get()
-    assert_equal(run_writer[W](w^), (String("log"), 6))
+    assert_equal(run[W](w^), (String("log"), 6))
     var io = pipeline(delay[Error](read)).map(twice).get()
     var outcome = run_io(io^)
     assert_equal(outcome.take().get_or(0), 42)

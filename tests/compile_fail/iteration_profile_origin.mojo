@@ -1,6 +1,6 @@
 # error: origin_of(local["element"])
 from fp.iteration._sources import _SpanView
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 from fp.iteration._views import _gather_view
 
 

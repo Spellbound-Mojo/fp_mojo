@@ -4,7 +4,7 @@ from fp.algebra.contracts import MapContract, BindContract
 from fp.algebra import map, flat_map
 from fp.callables import UnaryContract, Unary
 from fp.functions import pipeline, Identity
-from fp.effects import Writer, ReaderT, LiftListen, listen, run_writer, run
+from fp.effects import Writer, ReaderT, LiftListen, listen, run
 from algebra_support.external import PublicMonad
 from std.testing import assert_equal
 
@@ -52,7 +52,7 @@ def main() raises:
     comptime RC = LiftListen[R, W]
     var action = listen[RC](R.pure(8))
     var result = mapped[R](action^, Identity[Tuple[Int, String]]())
-    assert_equal(run_writer[W](run[R](result^, 0))[1][0], 8)
+    assert_equal(run[W](run[R](result^, 0))[1][0], 8)
     origins(List[Int]([7, 9]))
 
 def origins(owner: List[Int]) raises:

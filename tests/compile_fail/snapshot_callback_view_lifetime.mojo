@@ -7,4 +7,4 @@ def main():
     var pending = iterated(range(2)).scan_left(callback, 0)
     var moved = callback^
     _ = moved(0, 0)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

@@ -2,9 +2,9 @@
 
 from std.builtin.rebind import rebind_var
 from fp.algebra.protocols import Semigroup
-from ._sources import _IndexedView
-from ._advance import _Source, _source
-from .runs import _Entry, _Neighbors, _merge_run, _pair_count, _same_run
+from fp.iteration._sources import _IndexedView
+from fp.iteration._advance import _Source, _source
+from fp.iteration.runs import _Entry, _Neighbors, _merge_run, _pair_count, _same_run
 
 
 def _overlap[T: Movable & Deinitable, U: Movable & Deinitable,

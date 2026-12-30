@@ -7,9 +7,7 @@ from std.collections import Array
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration._sources import _SpanView
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._masked import _packed, _scalar
-from fp.iteration._queries import _Query, _SelectionStrategy
+from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from fp.iteration._selection_views import _select
 from fp.iteration._lanes import AtLeast, _BitAnd, _Minimum, _Then
@@ -17,6 +15,7 @@ from fp.iteration._selection import _Rule, _SelectionRule
 from indexed_pairs import Limit
 from masked_inputs import Below, Guard, Sample, Sentinel, below, shapes
 from _fp_gpu.selection import Workspace
+from fp_gpu import resident
 
 
 # Only this client reserves and checks extra storage after each buffer.
@@ -89,7 +88,8 @@ def run[
     ctx.enqueue_copy(input, host)
     ctx.synchronize()
     var copied = perf_counter_ns()
-    work.enqueue[A, R, bind](ctx, input, args, n)
+    var source_view = resident(input)
+    work._enqueue_bound[type_of(source_view).B, A, R, bind](ctx, source_view^._take(), args, n)
     ctx.synchronize()
     var end = perf_counter_ns()
     var readable: type_of(end)

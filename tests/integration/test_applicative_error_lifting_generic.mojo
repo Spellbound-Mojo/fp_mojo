@@ -1,6 +1,6 @@
 """Generic forwarding preserves callback, payload, environment and error origins."""
 from fp.algebra import ApplicativeError, ResultFamily, fail
-from fp.effects import ReaderT, StateT, WriterT, OptionalT, ReaderAction, run, run_writer
+from fp.effects import ReaderT, StateT, WriterT, OptionalT, ReaderAction, run
 from fp.algebra import StringMonoid
 from fp.functions import pipeline
 from fp.data import Result
@@ -69,7 +69,7 @@ def aelg_origins(values: List[Int]) raises:
     comptime W = WriterT[ResultFamily[V], StringMonoid]
     def plain(var error: V) -> V: return error
     var written = pipeline[W](fail[W, V](view)).recover(plain).get()
-    var storage = run_writer[W](written^)
+    var storage = run[W](written^)
     comptime assert type_of(storage) == Result[Tuple[String, V], V]
     assert_equal(storage._ok().value[1][1], 12)
     comptime O = OptionalT[ResultFamily[V]]

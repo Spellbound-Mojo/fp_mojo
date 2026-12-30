@@ -734,7 +734,7 @@ child is gone. Reaping ownership is a scheduling detail, not the memory-limit
 contract. The correction passed 20 repeated runs of the resource checks.
 
 The suite keeps every program standalone: each still has its own `main` and can
-be run alone with `pixi run mojo run -I src <path>`. `scripts/suite.py`
+be run alone with `pixi run mojo run -I src -I tests <path>`. `scripts/suite.py`
 generates one driver per executable that imports the programs as top-level
 modules and calls each `main` between marker lines, builds the four
 executables in parallel into one directory (`--jobs` limits how many build at

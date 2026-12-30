@@ -8,6 +8,7 @@ from fp.callables import Unary
 from fp.iteration._lanes import Above, _LaneOp
 from fp.iteration._selection import _Rule, _Guarded, _guarded
 from _fp_gpu.selection import Workspace
+from fp_gpu import resident
 
 
 @fieldwise_init
@@ -66,9 +67,11 @@ def check[scalar: Bool](ctx: DeviceContext, capacity: Int) raises:
             rebind[DeviceBuffer[DType.float32]](work.output).enqueue_fill(Float32(91.5))
             work.answer.enqueue_fill(Int64(92))
             comptime if scalar:
-                work.enqueue[Int32, _Guarded[Above[.int32], Scale], scalar_rule](ctx, inputs, Int32(cutoff), n)
+                var source_view = resident(inputs)
+                work._enqueue_bound[type_of(source_view).B, Int32, _Guarded[Above[.int32], Scale], scalar_rule](ctx, source_view^._take(), Int32(cutoff), n)
             else:
-                work.enqueue[Int32, Rule, qualify](ctx, inputs, Int32(cutoff), n)
+                var source_view = resident(inputs)
+                work._enqueue_bound[type_of(source_view).B, Int32, Rule, qualify](ctx, source_view^._take(), Int32(cutoff), n)
             ctx.synchronize()
             with work.answer.map_to_host() as mapped:
                 var result = TileTensor(mapped, row_major[1]())
@@ -103,7 +106,8 @@ def arithmetic[op: Operation](ctx: DeviceContext) raises:
     inputs.enqueue_fill(Int32(-1))
     comptime if op == .scan:
         rebind[DeviceBuffer[DType.int64]](work.output).enqueue_fill(Int64(91))
-    work.enqueue[Int32, UnsignedRule, unsigned](ctx, inputs, Int32(-2), n)
+    var source_view = resident(inputs)
+    work._enqueue_bound[type_of(source_view).B, Int32, UnsignedRule, unsigned](ctx, source_view^._take(), Int32(-2), n)
     ctx.synchronize()
     with work.answer.map_to_host() as mapped:
         var answer = TileTensor(mapped, row_major[1]())

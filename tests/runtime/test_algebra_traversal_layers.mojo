@@ -1,6 +1,6 @@
 """Optional and Writer adapt activity and carry through the same traversal loop."""
 from fp.algebra import traverse, ListFamily, StringMonoid
-from fp.effects import Reader, OptionalT, Writer, writer, run_writer, action, run
+from fp.effects import Reader, OptionalT, Writer, writer, action, run
 from fp.callables import BorrowOnceCallable, as_unary
 from std.testing import assert_equal
 from algebra_support.iterators import Counted
@@ -38,7 +38,7 @@ def main() raises:
             assert_equal(output.take(),List[Int]() if count==0 else ints(11,12))
     for count in [0,3]:
         var pulls=0
-        var output=run_writer[W](traverse[W, ListFamily](Counted(Pointer(to=pulls),0,count),as_unary(logged)))
+        var output=run[W](traverse[W, ListFamily](Counted(Pointer(to=pulls),0,count),as_unary(logged)))
         assert_equal(output[0],"" if count==0 else "123")
         assert_equal(output[1],List[Int]() if count==0 else ints(2,4,6))
         assert_equal(pulls,count+1)

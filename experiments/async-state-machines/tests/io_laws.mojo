@@ -7,7 +7,10 @@ from std.memory import ArcPointer
 from fp.callables import OnceUnary
 from fp.data import NonEmptyList
 from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure
-from state_machine import IO, Machine, Step, Wait, Task, Poll, run
+from fp.effects.async_runtime import IO
+from fp.effects.async_runtime.protocols import Machine, Step, Wait
+from fp.effects._async.kernel import Task, run
+from fp.effects._async.finalization import Poll
 from foundation import check, success, Failure
 
 

@@ -44,7 +44,7 @@ def pure() raises:
     comptime assert conforms_to(type_of(forward), Binary)
     assert_equal(forward(2, 3), 6)
     assert_equal(backward(2, 3), 6)
-    assert_equal(iterated(range(1, 4)).scan_left(forward, 0).collect_list(), [0, 2, 5, 9])
+    assert_equal(iterated(range(1, 4)).scan_left(forward, 0).to_list(), [0, 2, 5, 9])
     var unary = flow(twice, partial(plus, 1))
     assert_equal(pipeline(Optional(3)).map(unary).get_or(0), 7)
     var thunk = flow(seven, partial(plus, 1))

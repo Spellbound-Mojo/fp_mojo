@@ -57,7 +57,7 @@ def workflows() raises:
     comptime assert conforms_to(type_of(moving), MutableUnary)
     comptime assert not conforms_to(type_of(moving), Unary)
     var values: List[Tuple[Int, Int]] = [(1, 2), (1, 2)]
-    assert_equal(iterated(values^).map(moving^).collect_list(), [(11, 31), (12, 32)])
+    assert_equal(iterated(values^).map(moving^).to_list(), [(11, 31), (12, 32)])
     var left_mutable = split(Tally(0), increment)
     assert_equal(left_mutable.call_mut((1, 2)), (11, 3))
     var right_mutable = split(increment, Tally(0))

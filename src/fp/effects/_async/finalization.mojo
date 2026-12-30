@@ -42,10 +42,6 @@ struct _ScopedCleanup[F: ScopedMachine, only_cancel: Bool = False, resource: Boo
         return .ready(Optional(_discard(outcome.take())))
 
 
-# Compatibility spelling for the original exit-only adapter.
-comptime _ExitCleanup[F: ScopedMachine, only_cancel: Bool = False] = _ScopedCleanup[F, only_cancel]
-
-
 comptime Guarantee[P: Machine, F: ScopedMachine, only_cancel: Bool = False] = Scope[Pure[NoneType, P.Error], _ProgramUse[P, NoneType], _ScopedCleanup[F, only_cancel]]
 
 

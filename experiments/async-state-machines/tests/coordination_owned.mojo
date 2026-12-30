@@ -4,8 +4,9 @@ from fp.callables import OnceUnary, BorrowCallable
 from fp.callables._receiver import _unary_once_as
 from fp.effects import CancellationToken, Permit, Ref
 from fp.effects.coordination import _TryOffer, _TryTake, _Reserve
-from state_machine import Deferred, Queue, Semaphore, Driver, run
-from state_machine.coordination import _Once
+from fp.effects.async_runtime import Deferred, Queue, Semaphore
+from fp.effects._async.kernel import Driver, run
+from fp.effects._async.attempts import _Once
 from async_coordination import value
 from foundation import check
 

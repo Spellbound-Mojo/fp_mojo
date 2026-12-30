@@ -7,8 +7,7 @@ from fp.algebra.monoids import IntSumMonoid
 from fp.iteration import run_lengths
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._advance import _remaining_count
-from fp.iteration._masked import _scalar
-from fp.iteration._cpu_selection import _cpu
+from support.selection import _scalar, _cpu
 from fp.iteration._count_policy import _preferred_count_method
 from fp.iteration._count_plan import _CountChoices
 from fp.iteration._selection_plan import _Membership
@@ -24,9 +23,9 @@ from fp.iteration._views import (
 from fp.iteration._selection_views import _select
 from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
 from fp.iteration._indexed_count import _indexed_count
-from fp.iteration._count_equal import _count_equal
+from support.count_equal import _count_equal
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 from fp.iteration._view_facts import _facts, _int_at
 
 

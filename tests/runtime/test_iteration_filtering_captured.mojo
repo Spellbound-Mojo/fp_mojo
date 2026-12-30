@@ -77,7 +77,7 @@ def consume_after_pull() raises:
         return value * 2
     var mapped = iterated(Source(0, 3, trace)).map(twice)
     assert_equal(next(mapped), 2)
-    assert_equal(mapped^.collect_list(), List[Int]([4, 6]))
+    assert_equal(mapped^.to_list(), List[Int]([4, 6]))
     # A size hint must not invoke a user-defined bounds method.
     assert_equal(trace[], List[Int]([100, 101, 102, 103]))
     trace[].clear()
@@ -139,10 +139,10 @@ def cursor_advancement() raises:
 
     # A saturated lower bound still proves that a unit range is nonempty.
     var wide = iterated(range(-2, Int.max)).filter(lambda x: x >= -1)
-    assert_equal(wide^.zip_with(range(3), combine).collect_list(), [-10, 1, 12])
+    assert_equal(wide^.zip_with(range(3), combine).to_list(), [-10, 1, 12])
     var high = iterated(range(Int.max - 3, Int.max))
     var suffix = high^.drop_while(lambda (x: Int) -> Bool: x < Int.max - 1)
-    assert_equal(suffix^.collect_list(), [Int.max - 1])
+    assert_equal(suffix^.to_list(), [Int.max - 1])
 
 
 def main() raises:

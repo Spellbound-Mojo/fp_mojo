@@ -164,9 +164,10 @@ private `_BoundThunk` that the private one-shot engine
 `fp.data._attempt._attempt_once` runs. That engine accepts `ThunkContract`
 metadata with any receiver mode, so library thunks passed to `run` use the
 same path. Execution delegates to `call_once`, preserving consuming-first
-selection and mutable-before-shared fallback. `_attempt_core` remains the sole
-conversion from a raised failure to Result. The optional pending owner is
-emptied before invocation, preserving move-only cleanup. `mut_ref(thunk)`
+selection and mutable-before-shared fallback. `_attempt_once` moves the
+thunk into that call and catches its declared error directly. Each builder
+stores one argument bundle using its fieldwise constructor.
+`mut_ref(thunk)`
 consumes only its reference and leaves original state available, and
 generic forwarding retains `Result[F.Out, F.Error]`. Mutations a target made
 before failing remain visible; capture does not catch process termination or

@@ -8,4 +8,4 @@ def main():
     var pending = iterated(List[Int]([1, 2])).map(callback)
     var moved = callback^
     _ = moved(2)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

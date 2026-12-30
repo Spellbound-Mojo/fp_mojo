@@ -41,6 +41,7 @@ def audit_report(report, *, folder, optimization, include, filter='', werror=Fal
             errors = rejection_markers(source)
             case = CompileCase.from_source(path, int(optimization), root=root,
                                            include=str(include), werror=werror, reject=errors,
+                                           extra_includes=('tests',),
                                            compile_timeout=timeout)
             if row.get('sha256') != case.source_sha256 or row.get('expected_errors') != (list(errors) if errors else None):
                 failures.append(f'{path}: source hash/expected diagnostic changed')

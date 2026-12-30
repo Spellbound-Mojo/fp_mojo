@@ -1,6 +1,6 @@
 from fp.algebra import Applicative, OptionalFamily, ResultFamily, traverse, StringMonoid
 from fp.algebra.contracts import TraverseContract
-from fp.effects import Reader,State,Writer,ReaderT,StateT,WriterT,OptionalT,ResultT,action,run,run_writer
+from fp.effects import Reader,State,Writer,ReaderT,StateT,WriterT,OptionalT,ResultT,action,run
 from fp.callables import OnceUnary,BorrowOnceCallable
 from fp.data import Result,Ok,Err
 from fp.functions import pipeline
@@ -82,7 +82,7 @@ def main() raises:
     var state=run[State[Int]](generic[State[Int]](Optional(3)),10)
     assert_equal(state[0].take(),4)
     assert_equal(state[1],10)
-    var written=run_writer[Writer[StringMonoid]](generic[Writer[StringMonoid]](Optional(3)))
+    var written=run[Writer[StringMonoid]](generic[Writer[StringMonoid]](Optional(3)))
     assert_equal(written[0],"")
     assert_equal(written[1].take(),4)
     var nested=run[I](generic[OptionalT[I]](Optional(3)),env)

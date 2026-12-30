@@ -19,5 +19,5 @@ def main():
     print("pipeline total:", pipeline[List[Int]]([1, 2, 3]).sum_by(cost).get())
     print("largest quantity:", iterated(range(1, 4)).max_by(cost).value())
     var quote = partial(priced, 3)
-    print("available quotes:", iterated(range(-1, 3)).filter_map(quote).collect_list())
+    print("available quotes:", iterated(range(-1, 3)).filter_map(quote).to_list())
     print("quoted total:", iterated(range(1, 4)).filter_map(quote).sum())

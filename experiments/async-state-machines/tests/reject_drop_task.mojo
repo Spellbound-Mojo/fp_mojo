@@ -1,6 +1,6 @@
 # error: 'task' abandoned without being explicitly destroyed
 from fp.effects import CancellationToken
-from state_machine import Task, Sleep
+from fp.effects._async.kernel import Task, Sleep
 
 
 def main():

@@ -10,7 +10,6 @@ This private module is the single owner of:
 from std.atomic import Atomic, Ordering, fence
 from std.builtin.rebind import downcast
 from std.os import abort
-from fp._internal.native_collections import _unsafe_pop
 from fp.adt.protocols import SumView, Value, _subject_field_of
 
 comptime _FIELD = 0
@@ -100,7 +99,7 @@ def _steal_fields[H: _ReclaimableHandle, C: AnyType](mut value: C, mut pending: 
         elif shape == _MANY:
             ref children = rebind[List[H]](reflect[C].field_ref[f](value))
             while children:
-                var raw = _unsafe_pop(children)._into_raw()
+                var raw = children.pop()._into_raw()
                 if H._drop_raw(raw):
                     pending.append(raw)
         elif shape == _MAYBE:
@@ -116,7 +115,7 @@ def _drain_worklist[H: _ReclaimableHandle](raw: Int):
     var pending = List[Int]()
     H._steal_cell(raw, pending)
     while pending:
-        H._steal_cell(_unsafe_pop(pending), pending)
+        H._steal_cell(pending.pop(), pending)
 
 
 def _target_has_children[H: Value, T: Value]() -> Bool:

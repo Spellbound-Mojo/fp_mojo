@@ -318,8 +318,3 @@ struct _BinaryErrorProbe[A: Movable & Deinitable, B: Movable & Deinitable, R: Mo
     comptime Second = Self.B
     comptime Out = Self.R
     comptime Error = Self.E
-
-
-struct _ThunkErrorProbe[R: Movable & Deinitable, E: Movable & Deinitable](ThunkContract):
-    comptime Out = Self.R
-    comptime Error = Self.E

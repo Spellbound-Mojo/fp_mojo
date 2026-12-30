@@ -210,7 +210,7 @@ def resume_prefix_scan() raises:
     assert_equal(trace[], [100, 101, 102, 103])
     # Resume after the first accepted item. Drop no longer tests, take
     # consumes seven, and neither the snapshot nor the callback repeats.
-    assert_equal(sums^.collect_list(), [8])
+    assert_equal(sums^.to_list(), [8])
     assert_equal(checked[], [1, 3])
     assert_equal(trace[], [100, 101, 102, 103, 104, 105, 106, 107])
 
@@ -480,12 +480,12 @@ def bounds() raises:
     # Reserve only the remaining count, even across an element type change.
     var labels = iterated(range(7, 17)).map(lambda (x) -> String: String(x))
     assert_equal(next(labels), "7")
-    var rest = labels^.collect_list()
+    var rest = labels^.to_list()
     assert_equal(rest.capacity(), List[String](capacity=9).capacity())
     assert_equal(len(rest), 9)
     assert_equal(rest[0], "8")
     assert_equal(rest[8], "16")
-    assert_equal(len(iterated(range(7, 3)).collect_list()), 0)
+    assert_equal(len(iterated(range(7, 3)).to_list()), 0)
     var trace = ArcPointer(List[Int]())
     var native = iterated(I12TraceSource(1,6,1,trace)).drop(1).take(3).enumerate()
     assert_equal(native.bounds()[0],3)

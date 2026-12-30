@@ -12,7 +12,6 @@ from std.memory import MaybeUninit
 from std.builtin.rebind import rebind_var, downcast
 from std.os import abort
 from std.sys.info import size_of
-from fp._internal.native_collections import _unsafe_drop, _unsafe_pop
 from fp.adt._stack import _ExactStack, _small_inline_cap, _SMALL_STACK_DEFAULT
 from fp.adt.protocols import Data, Value
 from fp.adt._reclaim import _FIELD, _ONE, _MANY, _MAYBE
@@ -432,22 +431,22 @@ def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A
                         comptime shape = _shape[F, In[g]]()
                         var target = memory.unsafe_offset(reflect[A].field_offset[index=g]()).unsafe_bitcast[T]()
                         comptime if shape == _ONE:
-                            target.unsafe_write(rebind_var[T](_unsafe_pop(values)))
+                            target.unsafe_write(rebind_var[T](values.pop()))
                         elif shape == _MANY:
                             var count = _size[F, Stored, g](value)
                             var items = List[R](capacity=count)
                             for _ in range(count):
-                                items.append(_unsafe_pop(values))
+                                items.append(values.pop())
                             items.reverse()
                             target.unsafe_write(rebind_var[T](items^))
                         else:
                             var item = Optional[R]()
                             if _size[F, Stored, g](value) > 0:
-                                item = Optional[R](_unsafe_pop(values))
+                                item = Optional[R](values.pop())
                             target.unsafe_write(rebind_var[T](item^))
                     else:
                         for _ in range(_size[F, Stored, g](value)):
-                            _unsafe_drop(values)
+                            _ = values.pop()
     return slot^.unsafe_assume_init()
 
 
@@ -1151,7 +1150,7 @@ def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_n
                 if owned:
                     pinned.append(frame.handle[].copy())
     if frame.owned:
-        _unsafe_drop(owned)
+        _ = owned.pop()
 
 
 def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool](
@@ -1334,10 +1333,10 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
         # Continue the frames above it until one needs another child.
         while True:
             if not frames:
-                return _unsafe_pop(values)
+                return values.pop()
             if _advance[F, C, R, E, X, rewrite](frames.unsafe_get(len(frames) - 1), values, owned, clauses, context, child) == _CHILD:
                 break
-            var frame = _unsafe_pop(frames)
+            var frame = frames.pop()
             _finish[F, R, Memo, memoize, has_next](frame, values, memo, owned, pinned)
 
 

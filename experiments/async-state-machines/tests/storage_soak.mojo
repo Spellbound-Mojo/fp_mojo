@@ -45,7 +45,8 @@ from fp.callables import OnceThunk, OnceUnary, Unary
 from fp.data import Right, Result
 from fp.effects import EffectFailure, Outcome
 from fp.effects.async_runtime import IO, Deferred, Fiber, Duration, IORuntimeConfig, RaceResult, Runtime
-from fp._internal.os import Pipe, process_resident_bytes
+from fp._internal.os import Pipe
+from state_machine.measurement import process_resident_bytes
 
 comptime ROUNDS = 300
 comptime WARMUP = 100

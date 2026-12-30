@@ -1,6 +1,6 @@
 """Shared external Box traversal checks; this entry runs Reader and State."""
 from fp.algebra import traverse, ListFamily, StringMonoid
-from fp.effects import ReaderT, StateT, OptionalT, ResultT, WriterT, action, run, writer, run_writer
+from fp.effects import ReaderT, StateT, OptionalT, ResultT, WriterT, action, run, writer
 from fp.callables import OnceUnary, BorrowOnceCallable, as_unary
 from fp.data import Result, Ok, Err
 from std.builtin.rebind import rebind_var
@@ -98,7 +98,7 @@ def check[kind:Int]() raises:
             assert_equal(stored,37 if count==5 else 0)
             assert_equal(pulls,3 if count==5 else count+1)
         elif kind==4:
-            var written=run_writer[W](traverse[W, ListFamily](Counted(Pointer(to=pulls),0,count),as_unary(writer_box)))
+            var written=run[W](traverse[W, ListFamily](Counted(Pointer(to=pulls),0,count),as_unary(writer_box)))
             comptime assert type_of(written)==Box[Tuple[String,List[Int]]]
             assert_equal(written.value[0],log)
             assert_equal(written.value[1],values)

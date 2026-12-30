@@ -1,7 +1,7 @@
 from fp.algebra import IdentityFamily, OptionalFamily, ResultFamily, ListFamily, StringMonoid, Monoid, traverse
 from fp.algebra.contracts import TraverseContract
 from fp.algebra.protocols import _Accumulate
-from fp.effects import Writer, WriterT, OptionalT, ResultT, run_writer
+from fp.effects import Writer, WriterT, OptionalT, ResultT, run
 from context_branch_admission_support import Next, OnceNext, MoveState
 from std.testing import assert_equal
 
@@ -56,5 +56,5 @@ def main() raises:
     comptime assert not W.CollectCompatible[List[Int],Next[IdentityFamily]]
     comptime Fallible=Writer[FallibleLog]
     comptime assert not Fallible._LoopCompatible[List[Int],Next[Fallible],StringAcc]
-    assert_equal(run_writer[W](traverse[W, ListFamily](List[Int]([1,2]),Next[W]()))[1],[2,3])
-    assert_equal(run_writer[W](traverse[W, OptionalFamily](Optional(2),OnceNext[W]()))[1].value(),3)
+    assert_equal(run[W](traverse[W, ListFamily](List[Int]([1,2]),Next[W]()))[1],[2,3])
+    assert_equal(run[W](traverse[W, OptionalFamily](Optional(2),OnceNext[W]()))[1].value(),3)

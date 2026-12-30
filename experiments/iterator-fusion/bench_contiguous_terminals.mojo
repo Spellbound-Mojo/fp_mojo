@@ -6,9 +6,7 @@ from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.iteration import all as all_of, any as any_of, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._masked import _packed
-from fp.iteration._queries import _Query, _SelectionStrategy
+from support.selection import _cpu, _packed, _Query, _SelectionStrategy
 from fp.iteration._views import _remaining_view
 from fp.iteration._selection_views import _select
 from indexed_pairs import Limit

@@ -25,7 +25,7 @@ class CompileFailContractTests(unittest.TestCase):
         for path in inventory('control',self.root):
             source=self.root/path
             artifact=self.binaries/path.replace('/','_').removesuffix('.mojo');artifact.write_text('synthetic binary')
-            argv=['mojo','build','-I','src','-O3','--Werror',path,'-o',str(artifact)]
+            argv=['mojo','build','-I','src','-I','tests','-O3','--Werror',path,'-o',str(artifact)]
             compiled=self.command(path+'.compile',argv,1,path+':2:5: error: expected rejection')
             rows.append(dict(path=path,sha256=sha(source),passed=True,command=argv,expected_errors=['expected rejection'],compilation=compiled,execution=None,executable_sha256=None))
         self.good=dict(report_version=2,output_directory=str(self.root/'run'),inputs_unchanged=True,compiler=PIN,optimization='3',include='src',filter='control',werror=True,tests=rows,declared_inventory=inventory('control',self.root),binary_directory=str(self.binaries),inputs={'source':'hash'},input_changes=[])

@@ -1,6 +1,6 @@
 """Deferred Cartesian application replays only natively copyable captures."""
 from fp.algebra import ListFamily, StringMonoid, map2
-from fp.effects import ReaderT, WriterT, lift, writer, run, run_writer
+from fp.effects import ReaderT, WriterT, lift, writer, run
 from std.testing import assert_equal
 from algebra_support import Add
 
@@ -24,6 +24,6 @@ def main() raises:
     var computation=map2[W](Add(),left^,right^)
     var copy=computation.copy()
     var environment=0
-    assert_output(run[R](run_writer[W](computation^),environment))
-    assert_output(run[R](run_writer[W](copy^),environment))
+    assert_output(run[R](run[W](computation^),environment))
+    assert_output(run[R](run[W](copy^),environment))
     print("Writer/Reader/List: copied deferred application, Cartesian value and log order")

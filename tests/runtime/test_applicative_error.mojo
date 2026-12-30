@@ -1,6 +1,6 @@
 """Shared recovery selects one stored-error layer and preserves base effects."""
 from fp.algebra import ApplicativeError, Monad, ResultFamily, ValidationFamily, ListFamily, ListMonoid, fail
-from fp.effects import ResultT, Reader, State, Writer, action, run, writer, run_writer
+from fp.effects import ResultT, Reader, State, Writer, action, run, writer
 from fp.algebra import StringMonoid
 from fp.functions import pipeline, kleisli
 from fp.callables import MutableUnary, OnceUnary, BorrowOnceCallable
@@ -143,7 +143,7 @@ def ae_deferred() raises:
     comptime WA = type_of(writer[W, AER]((String(), AER(Ok(0)))))
     def log(var error: String) -> WA: return writer[W, AER]((String("b"), AER(Ok(6))))
     var logged = pipeline[WT](writer[W, AER]((String("a"), AER(Err(String("bad")))))).or_else(log).get()
-    var output = run_writer[W](logged^)
+    var output = run[W](logged^)
     assert_equal(output[0], "ab")
     assert_equal(output[1]._ok().value, 6)
 

@@ -29,7 +29,7 @@ def copies() raises:
     var pending = iterated(source^).take_while(predicate)
     assert_equal(ledger[].calls, 0)
     assert_equal(ledger[].factories, 1)
-    var kept = pending^.collect_list()
+    var kept = pending^.to_list()
     assert_equal(ledger[].calls, 3)
     assert_equal(ledger[].factories, 4)
     assert_equal(ledger[].drops[0], 3)
@@ -39,7 +39,7 @@ def copies() raises:
     assert_equal(payloads[].drops[4], 1)
     _ = kept^
     var inverted: List[Token] = [Token(5, payloads), Token(6, payloads)]
-    var retained = iterated(inverted^).filter_not(predicate).collect_list()
+    var retained = iterated(inverted^).filter_not(predicate).to_list()
     assert_equal(ledger[].calls, 5)
     assert_equal(ledger[].factories, 6)
     assert_equal(payloads[].drops[5], 0)
@@ -53,7 +53,7 @@ def copies() raises:
     assert_equal(payloads[].drops[7], 1)
     var last: List[Token] = [Token(0, payloads)]
     var moved = iterated(last^).filter(predicate^)
-    var result = moved^.collect_list()
+    var result = moved^.to_list()
     assert_equal(ledger[].calls, 6)
     assert_equal(ledger[].factories, 7)
     assert_equal(ledger[].drops[0], 7)
@@ -78,7 +78,7 @@ def drop_prefix() raises:
     var source: List[Token] = [Token(1, payloads), Token(2, payloads), Token(4, payloads), Token(5, payloads)]
     var pending = iterated(source^).drop_while(predicate)
     assert_equal(ledger[].calls, 0)
-    var kept = pending^.collect_list()
+    var kept = pending^.to_list()
     assert_equal(ledger[].calls, 3)
     assert_equal(ledger[].factories, 4)
     assert_equal(payloads[].drops[1], 1)
@@ -100,7 +100,7 @@ def outside(owner: List[Int]) -> List[type_of(Span(owner))]:
     def keep(size: Int, value: View) -> Bool: return len(value) >= size
     var predicate = partial(keep, 1)
     var inputs: List[View] = [view]
-    return iterated(inputs^).filter(predicate).collect_list()
+    return iterated(inputs^).filter(predicate).to_list()
 
 
 def main() raises:

@@ -149,7 +149,7 @@ def filter_shapes() raises:
         return value > 0
     var lazy = iterated(range(3)).filter(lazy_pred)
     assert_equal(lazy_calls, 0)
-    assert_equal(lazy^.collect_list(), [1, 2])
+    assert_equal(lazy^.to_list(), [1, 2])
     assert_equal(lazy_calls, 3)
 
 

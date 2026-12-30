@@ -14,4 +14,4 @@ def main():
     var callback = Count(0)
     var pending = scan_left(range(2), 0, callback^)
     _ = callback.call_mut(0, 1)
-    _ = iterated(pending^).collect_list()
+    _ = iterated(pending^).to_list()

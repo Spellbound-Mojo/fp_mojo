@@ -23,7 +23,7 @@ def captures() raises:
     var pending = iterated(left^).zip_with(right^, callback)
     assert_equal(captured[].calls, 0)
     assert_equal(captured[].drops[7], 0)
-    var output = pending^.collect_list()
+    var output = pending^.to_list()
     assert_equal(captured[].calls, 2)
     assert_equal(output[0].id, 1)
     assert_equal(output[1].id, 2)

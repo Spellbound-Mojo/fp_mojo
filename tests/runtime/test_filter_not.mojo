@@ -142,13 +142,13 @@ def filter_not_lazy() raises:
     assert_equal(calls, 0)
     assert_equal(next(lazy), -1)
     assert_equal(calls, 1)
-    assert_equal(lazy^.collect_list(), [-3])
+    assert_equal(lazy^.to_list(), [-3])
     assert_equal(calls, 3)
     assert_equal(collect_list(filter_not(range(3), filter_not_positive)), [0])
     assert_equal(collect_list(filter_not(range(3), filter_not_lazy_counted)), [0])
     assert_equal(calls, 6)
     var library_calls = ArcPointer(0)
-    assert_equal(iterated(range(3)).filter_not(ContainerFilterPredicate(library_calls)).collect_list(), [0])
+    assert_equal(iterated(range(3)).filter_not(ContainerFilterPredicate(library_calls)).to_list(), [0])
     assert_equal(collect_list(filter_not(range(3), ContainerFilterPredicate(library_calls))), [0])
     assert_equal(library_calls[], 6)
     var state_drops = ArcPointer(0)
@@ -156,7 +156,7 @@ def filter_not_lazy() raises:
     def filter_not_owned(value: Int) {var filter_not_state^} -> Bool:
         filter_not_state.value += 1
         return filter_not_state.value % 2 == 0
-    assert_equal(iterated(range(5)).filter_not(filter_not_owned^).collect_list(), [0, 2, 4])
+    assert_equal(iterated(range(5)).filter_not(filter_not_owned^).to_list(), [0, 2, 4])
     assert_equal(state_drops[], 1)
     var filter_not_borrowed_state = ContainerMapItem(0, state_drops)
     def filter_not_borrowed_owned(value: Int) {var filter_not_borrowed_state^} -> Bool:
@@ -192,7 +192,7 @@ def filter_not_fusion() raises:
     assert_equal(pulls[], 2)
     var position = iter(range(-2, 2))
     assert_equal(next(position), -2)
-    assert_equal(iterated(position).filter_not(filter_not_positive).collect_list(), [-1, 0])
+    assert_equal(iterated(position).filter_not(filter_not_positive).to_list(), [-1, 0])
 
 
 def filter_not_ownership() raises:
@@ -290,7 +290,7 @@ def filter_not_origins(anchor: List[Int]) raises:
         return len(value) == 0
     var kept = pipeline(views^).filter_not(filter_not_empty).get()
     assert_equal(kept[0][0], 11)
-    assert_equal(iterated(iter(kept)).filter_not(filter_not_empty).collect_list()[0][1], 12)
+    assert_equal(iterated(iter(kept)).filter_not(filter_not_empty).to_list()[0][1], 12)
 
 
 def main() raises:

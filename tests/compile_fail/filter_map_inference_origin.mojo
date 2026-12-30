@@ -12,5 +12,5 @@ def wrong[o: ImmOrigin](ref[o] outer: List[Int]) -> List[Span[Int, o]]:
         return None
     var project = partial(keep, 1)
     var values: List[View] = [view]
-    return iterated(values^).filter_map(project).collect_list()
+    return iterated(values^).filter_map(project).to_list()
 def main(): pass

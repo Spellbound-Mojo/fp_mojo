@@ -1,5 +1,6 @@
 """A finite type tree: 64 nested binds, distinct from runtime loop depth."""
-from state_machine import pure, bind, run
+from fp.effects._async.composition import pure, bind
+from fp.effects._async.kernel import run
 from composition import Add
 from foundation import check
 

@@ -37,9 +37,9 @@ def main() raises:
     var rejected: List[Int] = [3, -1, 4, -1, 5]
     var rejected_lazy = rejected.copy()
     assert_equal(pipeline(rejected^).filter_not(positive).map(square).get(), [1, 1])
-    assert_equal(iterated(rejected_lazy^).filter_not(positive).map(square).collect_list(), [1, 1])
-    assert_equal(iterated(range(-1, 2)).filter_not(positive).collect_list(), [-1, 0])
-    assert_equal(iterated(range(3)).fill(7).replace(7, 9).collect_list(), [9, 9, 9])
+    assert_equal(iterated(rejected_lazy^).filter_not(positive).map(square).to_list(), [1, 1])
+    assert_equal(iterated(range(-1, 2)).filter_not(positive).to_list(), [-1, 0])
+    assert_equal(iterated(range(3)).fill(7).replace(7, 9).to_list(), [9, 9, 9])
     assert_equal(pipeline[List[Int]]([2, 3]).pair_with(square).get(), [(2, 4), (3, 9)])
     assert_equal(pipeline[List[Int]]([]).map(square).get(), List[Int]())
     var options: List[Optional[Int]] = [None, Optional(4), Optional(5)]

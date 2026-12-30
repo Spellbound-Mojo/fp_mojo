@@ -1,6 +1,6 @@
 # error: cannot implicitly convert
 from fp.effects import Outcome
-from state_machine import run
+from fp.effects._async.kernel import run
 from foundation import Borrowed, both
 
 def escape() -> Outcome[Tuple[Span[Int, ImmUntrackedOrigin], Span[Int, ImmUntrackedOrigin]], Span[Int, ImmUntrackedOrigin]]:

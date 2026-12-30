@@ -1,6 +1,6 @@
 """Reader and State over Writer use the same base log and arrow operations."""
 from fp.algebra import flat_map, map2, StringMonoid
-from fp.effects import Writer, ReaderT, StateT, writer, run_writer, run, lift, ask, get, put, listen, censor
+from fp.effects import Writer, ReaderT, StateT, writer, run, lift, ask, get, put, listen, censor
 from fp.callables import as_unary
 from std.testing import assert_equal
 from algebra_support import Add
@@ -26,7 +26,7 @@ def state_next(var value:Int)->type_of(map2[S](Add(),lift[S](writer[W,Int](Tuple
 def check_reader() raises:
     var environment=10
     var computation=flat_map[R](map2[R](Add(),lift[R](writer[W,Int](Tuple(String("a"),2))),ask[R]()),as_unary(reader_next))
-    var output=run_writer[W](listen[W](censor[W](run[R](computation^,environment),as_unary(tag))))
+    var output=run[W](listen[W](censor[W](run[R](computation^,environment),as_unary(tag))))
     assert_equal(output[0],"ab!")
     assert_equal(output[1][0],22)
     assert_equal(output[1][1],"ab!")
@@ -35,7 +35,7 @@ def check_reader() raises:
 
 def check_state() raises:
     var computation=flat_map[S](map2[S](Add(),get[S](),lift[S](writer[W,Int](Tuple(String("a"),2)))),as_unary(state_next))
-    var output=run_writer[W](run[S](computation^,10))
+    var output=run[W](run[S](computation^,10))
     assert_equal(output[0],"ab")
     assert_equal(output[1][0],25)
     assert_equal(output[1][1],13)

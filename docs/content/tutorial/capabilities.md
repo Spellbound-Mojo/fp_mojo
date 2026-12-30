@@ -175,7 +175,7 @@ replacement.
 
 In `Writer[StringMonoid]`, `emit` writes `saved`, `censor` rewrites it as
 `[saved]`, and `hear` observes the rewritten log because it listens to the
-censored computation. `run_writer[W]` returns `(log, payload)`, so the output
+censored computation. `run[W]` returns `(log, payload)`, so the output
 and the observed copy are both `[saved]`.
 
 The second stack places a ReaderT and then a StateT above the Writer.

@@ -7,4 +7,4 @@ def main():
     var pairs: List[Tuple[Int, Int]] = [(1, 2)]
     var pending = iterated(pairs^).map(callback)
     _ = callback^.call_once((3, 4))
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

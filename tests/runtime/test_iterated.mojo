@@ -93,7 +93,7 @@ def main() raises:
     var chars = iterated(words^).flat_map(codepoints_of).to_list()
     assert_equal(chars, List("helloworld".codepoints()))
     var numbered = enumerate(iterated(range(3)), start=4)
-    var pairs = iterated(numbered^).collect_list()
+    var pairs = iterated(numbered^).to_list()
     assert_equal(pairs, [(4, 0), (5, 1), (6, 2)])
     var source = iterated(range(3))
     assert_equal(next(source), 0)
@@ -101,7 +101,7 @@ def main() raises:
     var offset = 10
     def expand(var value: Int) {var offset} -> List[Int]:
         return [value, value + offset]
-    assert_equal(iterated(range(2)).flat_map(expand).collect_list(), [0, 10, 1, 11])
+    assert_equal(iterated(range(2)).flat_map(expand).to_list(), [0, 10, 1, 11])
     assert_equal(iterated(range(-2, 4)).filter(positive).map(twice).filter_map(even).scan_left(add, 0).to_list(), [0, 2, 6, 12])
     var nested: List[List[Int]] = [[], [1, 2], [], [3], []]
     assert_equal(iterated(nested^).flatten().to_list(), [1, 2, 3])
@@ -113,7 +113,7 @@ def main() raises:
     assert_equal(iterated(range(0)).fold_left(add, 10), 10)
     assert_equal(iterated(range(0)).reduce(add, initial=10), 10)
     assert_equal(iterated(range(0)).to_list(), List[Int]())
-    assert_equal(iterated(range(0)).collect_list(), List[Int]())
+    assert_equal(iterated(range(0)).to_list(), List[Int]())
     var empty_failed = False
     try:
         _ = iterated(range(0)).reduce(add)

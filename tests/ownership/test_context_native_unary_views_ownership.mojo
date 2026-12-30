@@ -26,7 +26,7 @@ def captures() raises:
     assert_equal(ledger[].drops[1], 0)
     var lazy = iterated(List[Int]([3, 4])).map(callback)
     assert_equal(ledger[].calls, 4)
-    assert_equal(lazy^.collect_list(), [4, 5])
+    assert_equal(lazy^.to_list(), [4, 5])
     var discarded = iterated(List[Int]([5])).map(callback)
     _ = discarded^
     assert_equal(ledger[].calls, 6)

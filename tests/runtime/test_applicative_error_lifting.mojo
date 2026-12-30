@@ -1,6 +1,6 @@
 """Recovery through transformer bases retains their native effects and order."""
 from fp.algebra import ApplicativeError, ResultFamily, ListFamily, StringMonoid, fail, pure
-from fp.effects import Reader, ReaderT, State, StateT, Writer, WriterT, OptionalT, ResultT, action, run, writer, run_writer
+from fp.effects import Reader, ReaderT, State, StateT, Writer, WriterT, OptionalT, ResultT, action, run, writer
 from fp.data import Result, Ok, Err
 from fp.functions import pipeline
 from fp.callables import OnceUnary, MutableUnary, BorrowOnceCallable
@@ -105,10 +105,10 @@ def ael_optional_writer() raises:
     def logged(var error: String) -> Next:
         return writer[W, Int](Result[Tuple[String, Int], String](Ok((String("handler"), 6))))
     var recovered = pipeline[W](fail[W, Int](String("bad"))).or_else(logged).get()
-    assert_equal(run_writer[W](recovered^)._ok().value, (String("handler"), 6))
+    assert_equal(run[W](recovered^)._ok().value, (String("handler"), 6))
     var source = writer[W, Int](Result[Tuple[String, Int], String](Ok((String("source"), 2))))
     var kept = pipeline[W](source^).or_else(logged).get()
-    assert_equal(run_writer[W](kept^)._ok().value, (String("source"), 2))
+    assert_equal(run[W](kept^)._ok().value, (String("source"), 2))
 
 
 def main() raises:
@@ -200,7 +200,7 @@ def ael_nested() raises:
     assert_false(run[AELRead](absent^, environment)._ok().value)
     comptime W = WriterT[AELRead, StringMonoid]
     var logged = pipeline[W](fail[W, Int](String("bad"))).recover(fallback).get()
-    var base = run_writer[W](logged^)
+    var base = run[W](logged^)
     assert_equal(run[AELRead](base^, environment)._ok().value, (String(), 10))
     # The base below State may itself be deferred.
     comptime S = StateT[AELRead, Int]

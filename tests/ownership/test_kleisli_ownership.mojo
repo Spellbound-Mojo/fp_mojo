@@ -91,7 +91,7 @@ def ko_views() raises:
     var drops = ArcPointer(0)
     var chain = kleisli[Reader[Int]](ko_reader).then(KReaderShared(KOwner("abc", drops)))
     var values: List[Int] = [1, 2]
-    var actions = iterated(values^).map(chain).collect_list()
+    var actions = iterated(values^).map(chain).to_list()
     var second = actions.pop()
     var first = actions.pop()
     assert_equal(run[Reader[Int]](first^, 0), 4)

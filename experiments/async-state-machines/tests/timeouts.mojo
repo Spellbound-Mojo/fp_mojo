@@ -4,7 +4,10 @@ from std.memory import ArcPointer
 from fp.data import Left
 from fp.effects import IOContext, CancellationToken
 from fp._internal.cells import _lock_metadata
-from state_machine import Machine, Step, Wait, Signal, Clock, Driver, Completion, callback, pure, run
+from fp.effects.async_runtime.protocols import Machine, Step, Wait, Signal
+from fp.effects._async.kernel import Clock, Driver, run
+from fp.effects._async.callbacks import Completion, callback
+from fp.effects._async.composition import pure
 from foundation import race_first as race, timeout_after as timeout_to
 from foundation import check, success
 from callbacks import Register, Withdraw

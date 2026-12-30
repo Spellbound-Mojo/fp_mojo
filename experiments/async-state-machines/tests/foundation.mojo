@@ -6,9 +6,28 @@ from fp.data import Result, Ok, Err, NonEmptyList
 from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure, ExitCase
 from fp._internal.time import Instant
 from fp._internal.waking import _Clock
-from state_machine import Machine, ScopedMachine, CleanupMachine, Step, Wait, Signal, Task, Sleep, Scope, IO, RaceResult, run, run_pair
+from fp.effects.async_runtime.protocols import Machine, ScopedMachine, CleanupMachine, Step, Wait, Signal
+from fp.effects._async.kernel import Task, Sleep, run, Driver, Clock
+from fp.effects._async.scopes import Scope
+from fp.effects.async_runtime import IO, RaceResult
 from fp._internal.time import Duration
 
+
+
+def run_pair[P: Machine, Q: Machine](var first: P, var second: Q,
+    first_token: CancellationToken, second_token: CancellationToken
+) -> Tuple[Outcome[P.Value, P.Error], Outcome[Q.Value, Q.Error]]:
+    """Finite batch driver; each ready task gets at most one poll per round."""
+    var left = Driver(first^, first_token, Clock())
+    var right = Driver(second^, second_token, Clock())
+    while True:
+        var a = left.poll(1)
+        var b = right.poll(1)
+        if a.completed and b.completed:
+            break
+        if not a.runnable and not b.runnable:
+            sleep(0.001)
+    return (left^.finish(), right^.finish())
 
 
 def both[P: Machine, Q: Machine](var left: P, var right: Q) -> IO[Tuple[P.Value, Q.Value], P.Error] where Q.Error == P.Error:

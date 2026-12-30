@@ -10,7 +10,7 @@ from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration._sources import _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration.runs import _reduce_runs
-from fp.iteration._segments import _AdjacentView, _Flagged, _RunHeads, _adjacent
+from support.segments import _AdjacentView, _Flagged, _RunHeads, _adjacent
 from fp.iteration._views import _MapView
 from fp.iteration._terminal import _drive
 

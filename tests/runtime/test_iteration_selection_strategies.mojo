@@ -5,17 +5,16 @@ from fp.callables import Unary
 from std.memory import ArcPointer
 from std.sys import simd_width_of
 from std.testing import assert_equal, assert_true
-from fp.iteration._cpu_selection import _cpu
-from fp.iteration._count_equal import _count_equal
+from support.selection import _cpu, _Query, _SelectionStrategy
+from support.count_equal import _count_equal
 from fp.iteration._masked import _Batches
 from fp.iteration._properties import _HasIntFacts, _IntFacts
-from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._lanes import _Equal, _Less
 from fp.iteration._selection import _SelectionRule, _matching
 from fp.iteration._selection_views import _Selection, _select
 from fp.iteration._selection_plan import _Membership
 from fp.iteration._sources import _ContiguousView, _SpanView
-from fp.iteration._profile import _IntegerProfile
+from support.profile import _IntegerProfile
 from fp.iteration._view_facts import _facts
 from fp.iteration._views import _reverse, _slice, _map_independent
 

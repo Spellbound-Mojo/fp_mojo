@@ -56,7 +56,7 @@ def main() raises:
         assert_equal(drops[], 0)
         var values: List[IteratedToken]
         if mode:
-            values = stream^.collect_list()
+            values = stream^.to_list()
         else:
             values = stream^.to_list()
         assert_equal(len(values), 2)

@@ -104,7 +104,7 @@ def driver_source(shard, modules, root=ROOT):
 
 def build_argv(include, shard, driver, executable, werror, optimization=3):
     directories = next(d for name, d, _ in SHARDS if name == shard)
-    return ['mojo', 'build', '-I', str(include), *[a for d in directories for a in ('-I', d)],
+    return ['mojo', 'build', '-I', str(include), *[a for d in (*directories, 'tests') for a in ('-I', d)],
             f'-O{optimization}', *(['--Werror'] if werror else []), str(driver), '-o', str(executable)]
 
 

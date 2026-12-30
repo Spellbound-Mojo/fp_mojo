@@ -4,7 +4,11 @@ from std.memory import ArcPointer
 from std.builtin.rebind import rebind_var
 from fp.data import Left, Right, Result, Err, NonEmptyList
 from fp.effects import IOContext, EffectFailure, CancellationToken
-from state_machine import Machine, Step, Wait, Signal, Driver, Clock, IO, RaceResult, pure, run, uncancelable
+from fp.effects.async_runtime.protocols import Machine, Step, Wait, Signal
+from fp.effects._async.kernel import Driver, Clock, run
+from fp.effects.async_runtime import IO, RaceResult
+from fp.effects._async.composition import pure
+from fp.effects._async.finalization import uncancelable
 from foundation import check, success, Resource, race, race_first, timeout_to, timeout_after
 
 

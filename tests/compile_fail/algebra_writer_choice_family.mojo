@@ -1,6 +1,6 @@
 # error: writer: value belongs to a different writer family
 from fp.algebra import pure, StringMonoid
-from fp.effects import Reader, WriterT, run_writer
+from fp.effects import Reader, WriterT, run
 
 comptime W=WriterT[Reader[Int],StringMonoid]
 comptime Other=WriterT[Reader[String],StringMonoid]
@@ -13,4 +13,4 @@ def main():
     # admission, even though this execution would select the valid sibling.
     var inner=W._join_left[P,Q](pure[W](3))
     var outer=W._join_left[Pair,P](inner^)
-    _=run_writer[W](outer^)
+    _=run[W](outer^)

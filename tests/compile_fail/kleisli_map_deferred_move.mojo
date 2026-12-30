@@ -12,7 +12,7 @@ def main():
         return Reader[Int].pure(x + capture.text.byte_length())
     var chain = kleisli[Reader[Int]](source).then(next_step^)
     var values: List[Int] = [1]
-    var mapped = iterated(values^).map(chain).collect_list()
+    var mapped = iterated(values^).map(chain).to_list()
     var moved = chain^
     _ = moved^.call_once(2)
     var action = mapped.pop()

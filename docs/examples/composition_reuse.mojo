@@ -40,7 +40,7 @@ def main() raises:
     var mirrored = compose(partial(scale, 3), add_one)
     print("mirrored:", mirrored(2))
     var combine = flow(add, partial(scale, 2))
-    print("running:", iterated(range(1, 4)).scan_left(combine, 0).collect_list())
+    print("running:", iterated(range(1, 4)).scan_left(combine, 0).to_list())
     var rendered = price^.then(display).then(excited)
     print("extended:", rendered(1), rendered(2))
     print("extended reverse:", mirrored^.then(display)(2))

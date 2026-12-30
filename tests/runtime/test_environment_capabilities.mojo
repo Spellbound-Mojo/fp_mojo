@@ -1,6 +1,6 @@
 """Explicit environment selection, scope laws, and representation-preserving lifts."""
 from fp.algebra import StringMonoid, pure, flat_map, fail
-from fp.effects import Ask, Local, LiftAsk, LiftLocal, Reader, ReaderT, StateT, WriterT, OptionalT, ResultT, ask, local, run, run_writer, put, writer
+from fp.effects import Ask, Local, LiftAsk, LiftLocal, Reader, ReaderT, StateT, WriterT, OptionalT, ResultT, ask, local, run, put, writer
 from fp.callables import BorrowCallable, as_unary
 from std.testing import assert_equal
 
@@ -55,12 +55,12 @@ def main() raises:
 
     comptime W = WriterT[R, StringMonoid]
     comptime WC = LiftLocal[W, R]
-    var writer_base = run_writer[W](scoped[WC](program[WC]()))
+    var writer_base = run[W](scoped[WC](program[WC]()))
     var logged = run[R](writer_base^, env)
     assert_equal(logged[0], "")
     assert_equal(logged[1], 7)
     var existing = writer[W, Int](pure[R](Tuple(String("kept"), 8)))
-    var existing_base = run_writer[W](scoped[WC](existing^))
+    var existing_base = run[W](scoped[WC](existing^))
     var existing_log = run[R](existing_base^, env)
     assert_equal(existing_log[0], "kept")
     assert_equal(existing_log[1], 8)

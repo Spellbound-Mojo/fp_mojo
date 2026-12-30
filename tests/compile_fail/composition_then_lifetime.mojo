@@ -7,4 +7,4 @@ def main():
     var pending = iterated(range(2)).map(chain)
     var extended = chain^.then(plus)
     _ = extended(1)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

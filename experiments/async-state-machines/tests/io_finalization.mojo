@@ -2,7 +2,10 @@
 from std.memory import ArcPointer
 from fp.callables import OnceUnary, BorrowOnceCallable
 from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure, ExitCase
-from state_machine import IO, Machine, Step, Wait, Task, Poll, run
+from fp.effects.async_runtime import IO
+from fp.effects.async_runtime.protocols import Machine, Step, Wait
+from fp.effects._async.kernel import Task, run
+from fp.effects._async.finalization import Poll
 from foundation import check, success, Failure
 
 # Stats slots: 0 cleanup polls, 1 cleanups that observed cancellation,

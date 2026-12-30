@@ -1086,24 +1086,10 @@ struct LiftSpawn[I: Monad & _Lifting, C: Spawn](Spawn, not Deinitable):
         return Self.C.background(program^)
 
 
-struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinitable):
-    """Lift a selected Concurrent capability through OptionalT or ResultT.
-
-    The handles are the base's: a cell made through the layer is the base's
-    cell, shared with base programs. Creation, reads, writes, and updates lift
-    the base's carriers, so each produces the layer's success. Spawn and Cancel
-    members delegate to LiftSpawn, which admits only layers whose programs are
-    base programs.
-
-    Parameters:
-        I: OptionalT or ResultT over C.Family.
-        C: The Concurrent capability of its immediate base.
-    """
-    comptime _Spawning = LiftSpawn[Self.I, Self.C]
-    comptime _Selected = Self._Spawning._Selected
-    comptime _Lifts[V: Movable & Deinitable] = _ErrorCompatible[Never, Self.I.LiftError[V]]
-    comptime Family = Self.I
-    comptime Error = Self.C.Error
+trait _ForwardSpawn(Spawn):
+    # Mojo checks default methods before equating inherited associated types.
+    # Name the selected capability in the signature as well as the body.
+    comptime _Spawning: Spawn
     comptime RegionPoll = Self._Spawning.RegionPoll
     comptime Canceled = Self._Spawning.Canceled
     comptime Stopped = Self._Spawning.Stopped
@@ -1123,21 +1109,9 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
     comptime Started[V: Movable & Deinitable] = Self._Spawning.Started[V]
     comptime Joined[T: Movable & Deinitable] = Self._Spawning.Joined[T]
     comptime Forever[A: Movable & Deinitable] = Self._Spawning.Forever[A]
-    comptime RefHandle[T: Movable & Deinitable] = Self.C.RefHandle[T]
-    comptime DeferredHandle[T: Copyable & Deinitable] = Self.C.DeferredHandle[T]
-    comptime RefMade[T: Movable & Deinitable] = Self.I.Lifted[Self.C.RefMade[T]]
-    comptime DeferredMade[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredMade[T]]
-    comptime RefRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.RefRead[T]]
-    comptime RefWritten = Self.I.Lifted[Self.C.RefWritten]
-    comptime UpdateCompatible[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.UpdateCompatible[T, F] and Self._Lifts[Self.C.RefUpdated[T, F]]
-    comptime RefUpdated[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefUpdated[T, F]]
-    comptime ModifyCompatible[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.ModifyCompatible[T, A, F] and Self._Lifts[Self.C.RefModified[T, A, F]]
-    comptime RefModified[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefModified[T, A, F]]
-    comptime DeferredCompleted = Self.I.Lifted[Self.C.DeferredCompleted]
-    comptime DeferredRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredRead[T]]
 
     @staticmethod
-    def canceled() -> Self.Canceled:
+    def canceled() -> Self._Spawning.Canceled:
         """Delegate to LiftSpawn.
 
         Returns:
@@ -1146,7 +1120,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.canceled()
 
     @staticmethod
-    def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:
+    def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self._Spawning.Guaranteed[V, Q]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1163,7 +1137,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.guarantee(program^, finalizer^)
 
     @staticmethod
-    def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:
+    def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self._Spawning.OnCanceled[V, Q]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1180,7 +1154,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.on_cancel(program^, finalizer^)
 
     @staticmethod
-    def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:
+    def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self._Spawning.CaseGuaranteed[V, F]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1197,7 +1171,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.guarantee_case(program^, finalizer^)
 
     @staticmethod
-    def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:
+    def restore[V: Movable & Deinitable](poll: Self._Spawning.RegionPoll, var program: V) -> Self._Spawning.Restored[V]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1213,7 +1187,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.restore(poll, program^)
 
     @staticmethod
-    def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:
+    def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self._Spawning.Uncanceled[F]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1228,7 +1202,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.uncancelable(body^)
 
     @staticmethod
-    def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:
+    def start[V: Movable & Deinitable](var program: V) -> Self._Spawning.Started[V]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1243,7 +1217,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.start(program^)
 
     @staticmethod
-    def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:
+    def join[T: Movable & Deinitable](var fiber: Self._Spawning.Handle[T]) -> Self._Spawning.Joined[T]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1258,7 +1232,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.join[T](fiber^)
 
     @staticmethod
-    def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:
+    def cancel[T: Movable & Deinitable](fiber: Self._Spawning.Handle[T]) -> Self._Spawning.Stopped:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1273,7 +1247,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.cancel[T](fiber)
 
     @staticmethod
-    def never[A: Movable & Deinitable]() -> Self.Forever[A]:
+    def never[A: Movable & Deinitable]() -> Self._Spawning.Forever[A]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1285,7 +1259,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.never[A]()
 
     @staticmethod
-    def cede() -> Self.Ceded:
+    def cede() -> Self._Spawning.Ceded:
         """Delegate to LiftSpawn.
 
         Returns:
@@ -1294,7 +1268,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return Self._Spawning.cede()
 
     @staticmethod
-    def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:
+    def background[V: Movable & Deinitable](var program: V) -> Self._Spawning.Backgrounded[V]:
         """Delegate to LiftSpawn.
 
         Parameters:
@@ -1308,6 +1282,37 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         """
         return Self._Spawning.background(program^)
 
+
+struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable):
+    """Lift a selected Concurrent capability through OptionalT or ResultT.
+
+    The handles are the base's: a cell made through the layer is the base's
+    cell, shared with base programs. Creation, reads, writes, and updates lift
+    the base's carriers, so each produces the layer's success. Spawn and Cancel
+    members delegate to LiftSpawn, which admits only layers whose programs are
+    base programs.
+
+    Parameters:
+        I: OptionalT or ResultT over C.Family.
+        C: The Concurrent capability of its immediate base.
+    """
+    comptime _Spawning = LiftSpawn[Self.I, Self.C]
+    comptime _Selected = Self._Spawning._Selected
+    comptime _Lifts[V: Movable & Deinitable] = _ErrorCompatible[Never, Self.I.LiftError[V]]
+    comptime Family = Self.I
+    comptime Error = Self.C.Error
+    comptime RefHandle[T: Movable & Deinitable] = Self.C.RefHandle[T]
+    comptime DeferredHandle[T: Copyable & Deinitable] = Self.C.DeferredHandle[T]
+    comptime RefMade[T: Movable & Deinitable] = Self.I.Lifted[Self.C.RefMade[T]]
+    comptime DeferredMade[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredMade[T]]
+    comptime RefRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.RefRead[T]]
+    comptime RefWritten = Self.I.Lifted[Self.C.RefWritten]
+    comptime UpdateCompatible[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.UpdateCompatible[T, F] and Self._Lifts[Self.C.RefUpdated[T, F]]
+    comptime RefUpdated[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefUpdated[T, F]]
+    comptime ModifyCompatible[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.ModifyCompatible[T, A, F] and Self._Lifts[Self.C.RefModified[T, A, F]]
+    comptime RefModified[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefModified[T, A, F]]
+    comptime DeferredCompleted = Self.I.Lifted[Self.C.DeferredCompleted]
+    comptime DeferredRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredRead[T]]
     @staticmethod
     def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:
         """Lift the base's carrier that creates a cell.
@@ -1449,7 +1454,7 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, not Deinit
         return _lift_as[Never, Self.I](Self.C.get_deferred[T](deferred))
 
 
-struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, not Deinitable):
+struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, _ForwardSpawn, not Deinitable):
     """Lift a selected EvalOn capability through OptionalT or ResultT.
 
     A layer program is a base program, so it is evaluated on a context as the
@@ -1468,25 +1473,6 @@ struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, not Deinitable):
     comptime _Lifts[V: Movable & Deinitable] = _ErrorCompatible[Never, Self.I.LiftError[V]]
     comptime Family = Self.I
     comptime Error = Self.C.Error
-    comptime RegionPoll = Self._Spawning.RegionPoll
-    comptime Canceled = Self._Spawning.Canceled
-    comptime Stopped = Self._Spawning.Stopped
-    comptime Ceded = Self._Spawning.Ceded
-    comptime Backgrounded[V: Movable & Deinitable] = Self._Spawning.Backgrounded[V]
-    comptime GuaranteeCompatible[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Spawning.GuaranteeCompatible[V, Q]
-    comptime Guaranteed[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Spawning.Guaranteed[V, Q]
-    comptime OnCanceled[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Spawning.OnCanceled[V, Q]
-    comptime CaseCompatible[V: Movable & Deinitable, F: Movable & Deinitable] = Self._Spawning.CaseCompatible[V, F]
-    comptime CaseGuaranteed[V: Movable & Deinitable, F: Movable & Deinitable] = Self._Spawning.CaseGuaranteed[V, F]
-    comptime UncancelableCompatible[F: UnaryContract & Movable & Deinitable] = Self._Spawning.UncancelableCompatible[F]
-    comptime Uncanceled[F: UnaryContract & Movable & Deinitable] = Self._Spawning.Uncanceled[F]
-    comptime RestoreCompatible[V: Movable & Deinitable] = Self._Spawning.RestoreCompatible[V]
-    comptime Restored[V: Movable & Deinitable] = Self._Spawning.Restored[V]
-    comptime Handle[T: Movable & Deinitable] = Self._Spawning.Handle[T]
-    comptime StartCompatible[V: Movable & Deinitable] = Self._Spawning.StartCompatible[V]
-    comptime Started[V: Movable & Deinitable] = Self._Spawning.Started[V]
-    comptime Joined[T: Movable & Deinitable] = Self._Spawning.Joined[T]
-    comptime Forever[A: Movable & Deinitable] = Self._Spawning.Forever[A]
 
     comptime Context = Self.C.Context
     comptime EvalOnCompatible[V: Movable & Deinitable] = Self._Selected and Self.I.CarrierCompatible[V] and Self.C.EvalOnCompatible[V]
@@ -1494,178 +1480,6 @@ struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, not Deinitable):
     comptime StartedOn[V: Movable & Deinitable] = Self.I.Lifted[Self.C.StartedOn[V]]
     comptime BackgroundedOn[V: Movable & Deinitable] = Self.C.BackgroundedOn[V]
     comptime CurrentContext = Self.I.Lifted[Self.C.CurrentContext]
-    @staticmethod
-    def canceled() -> Self.Canceled:
-        """Delegate to LiftSpawn.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Spawning.canceled()
-
-    @staticmethod
-    def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-            Q: The finalizer's unit carrier type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's guaranteed carrier.
-        """
-        return Self._Spawning.guarantee(program^, finalizer^)
-
-    @staticmethod
-    def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-            Q: The finalizer's unit carrier type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Spawning.on_cancel(program^, finalizer^)
-
-    @staticmethod
-    def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-            F: The base provider's case finalizer type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Spawning.guarantee_case(program^, finalizer^)
-
-    @staticmethod
-    def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            poll: The region's poll, borrowed.
-            program: The program, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Spawning.restore(poll, program^)
-
-    @staticmethod
-    def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            F: A once-callable taking RegionPoll and returning a layer carrier.
-
-        Args:
-            body: The region's factory, consumed.
-
-        Returns:
-            The base's masked carrier.
-        """
-        return Self._Spawning.uncancelable(body^)
-
-    @staticmethod
-    def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            program: The program, consumed.
-
-        Returns:
-            The destination family's carrier of the fiber's handle.
-        """
-        return Self._Spawning.start(program^)
-
-    @staticmethod
-    def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            T: The layer program's success type.
-
-        Args:
-            fiber: The handle, consumed.
-
-        Returns:
-            The destination family's carrier of the outcome.
-        """
-        return Self._Spawning.join[T](fiber^)
-
-    @staticmethod
-    def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            T: The layer program's success type.
-
-        Args:
-            fiber: The handle, borrowed.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Spawning.cancel[T](fiber)
-
-    @staticmethod
-    def never[A: Movable & Deinitable]() -> Self.Forever[A]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            A: The success type the carrier declares.
-
-        Returns:
-            The destination family's carrier.
-        """
-        return Self._Spawning.never[A]()
-
-    @staticmethod
-    def cede() -> Self.Ceded:
-        """Delegate to LiftSpawn.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Spawning.cede()
-
-    @staticmethod
-    def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:
-        """Delegate to LiftSpawn.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            program: The program, consumed.
-
-        Returns:
-            The base's resource.
-        """
-        return Self._Spawning.background(program^)
-
     @staticmethod
     def eval_on[V: Movable & Deinitable](var program: V, target: Self.Context) -> Self.EvaluatedOn[V]:
         """Evaluate a layer program on a context as the base's program.

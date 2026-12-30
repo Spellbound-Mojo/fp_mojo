@@ -70,8 +70,6 @@ def error_probe(mode, inputs, result, error):
         return f'_BorrowErrorProbe[{inputs[0]}, {result}, {error}]'
     if mode == 'binary':
         return f'_BinaryErrorProbe[{inputs[0]}, {inputs[1]}, {result}, {error}]'
-    if mode == 'thunk':
-        return f'_ThunkErrorProbe[{result}, {error}]'
     return f'_ErrorProbe[{inputs[0]}, {result}, {error}]'
 
 

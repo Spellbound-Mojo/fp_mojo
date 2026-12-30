@@ -7,4 +7,4 @@ def main():
     var pending = iterated(range(3)).filter_map(project)
     var moved = project^
     _ = moved(0)
-    _ = pending^.collect_list()
+    _ = pending^.to_list()

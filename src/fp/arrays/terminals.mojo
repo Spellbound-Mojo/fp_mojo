@@ -18,7 +18,6 @@ from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
-from fp.iteration._queries import _Query
 from .indexed import Indexed, Selection, indexed
 
 
@@ -210,7 +209,7 @@ def prepare[
 def _selection[V: _IndexedView, R: _SelectionRule, o: MutOrigin, //, route: _Backend, compact: Bool](
     job: Selection[V, R], output: Span[Scalar[R.Output], o],
 ) raises -> Int:
-    comptime Query = _Query[_CPU[V, R, route]]
+    comptime Query = _CPU[V, R, route]
     comptime if compact:
         return Query._compact(job._positions, output)
     else:

@@ -339,6 +339,8 @@ var program = guarantee[LiftCancel[Opt, Async[Int]]](lookup(), noted^)
 The layer's own absence or stored error is a base success: it runs `guarantee`
 finalizers and is not a cancellation. Finalizers are the layer's unit programs,
 their results discarded, and `guarantee_case` takes the base's case finalizer.
+For the spawn and cancellation methods available on both `LiftConcurrent`
+and `LiftEvalOn`, see [`LiftSpawn`](../reference/effects.md#LiftSpawn).
 A fiber started through `LiftSpawn[OptionalT[Async[E]], Async[E]]` is a
 `Fiber[Optional[T], E]`, and joining it produces absence inside a successful
 `Outcome`. A cell made through `LiftConcurrent` is the base's cell. Timeouts

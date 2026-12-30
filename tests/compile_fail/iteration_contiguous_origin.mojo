@@ -1,6 +1,6 @@
 # error: origin_of(local["element"])
 from fp.iteration._sources import _SpanCursor
-from fp.iteration._contiguous import _contiguous_runs
+from support.contiguous import _contiguous_runs
 
 
 def check(anchor: List[Int]):

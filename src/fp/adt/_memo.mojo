@@ -5,6 +5,7 @@ matches and folds share one compact memo owner without pulling `Dict` code or
 stack space into hot traversal loops.
 """
 from std.builtin.rebind import rebind_var
+from std.memory import unsafe_memset_zero
 from std.memory.alloc import unsafe_alloc
 from std.sys.info import align_of, size_of
 from fp.adt.protocols import Value
@@ -22,11 +23,11 @@ def _memo_slot(key: Int, shift: Int) -> Int:
 
 
 @always_inline
-def _alloc_zero_keys(cap: Int) -> Pointer[Int, MutUntrackedOrigin]:
-    var keys = unsafe_alloc[Int](cap)
-    for i in range(cap):
-        keys.unsafe_offset(i).unsafe_write(0)
-    return keys
+def _unsafe_alloc_zeroed[T: AnyType](cap: Int) -> Pointer[T, MutUntrackedOrigin]:
+    """Allocate cap elements of a type whose zero bit pattern is valid."""
+    var storage = unsafe_alloc[T](cap)
+    unsafe_memset_zero(storage, cap)
+    return storage
 
 
 struct _NoMemo(Copyable, Movable):
@@ -55,7 +56,7 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         self._cap = _MEMO_INIT_CAP
         self._len = 0
         self._shift = _MEMO_INIT_SHIFT
-        self._keys = _alloc_zero_keys(_MEMO_INIT_CAP)
+        self._keys = _unsafe_alloc_zeroed[Int](_MEMO_INIT_CAP)
         self._vals = unsafe_alloc[Self.V](_MEMO_INIT_CAP, alignment=align_of[Self.V]())
         self._zero = None
 
@@ -72,7 +73,7 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         var old_vals = self._vals
         var new_cap = old_cap * 2
         var new_shift = self._shift - 1
-        var new_keys = _alloc_zero_keys(new_cap)
+        var new_keys = _unsafe_alloc_zeroed[Int](new_cap)
         var new_vals = unsafe_alloc[Self.V](new_cap, alignment=align_of[Self.V]())
         var mask = new_cap - 1
         for i in range(old_cap):
@@ -210,14 +211,6 @@ def _next_pow2_at_least(n: Int, floor: Int = _MEMO_INIT_CAP) -> Tuple[Int, Int]:
     return (cap, shift)
 
 
-@always_inline
-def _alloc_zero_stamps(cap: Int) -> Pointer[UInt32, MutUntrackedOrigin]:
-    var stamps = unsafe_alloc[UInt32](cap)
-    for i in range(cap):
-        stamps.unsafe_offset(i).unsafe_write(UInt32(0))
-    return stamps
-
-
 struct _GenMemoTable[V: Copyable & Deinitable](Movable):
     """Reusable open-addressed 2-word `(UInt64, UInt64) -> V` table with O(1) generation clear.
 
@@ -248,7 +241,7 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         self._ka = unsafe_alloc[UInt64](self._cap)
         self._kb = unsafe_alloc[UInt64](self._cap)
         self._vals = unsafe_alloc[Self.V](self._cap, alignment=align_of[Self.V]())
-        self._stamps = _alloc_zero_stamps(self._cap)
+        self._stamps = _unsafe_alloc_zeroed[UInt32](self._cap)
 
     def __deinit__(deinit self):
         for i in range(self._cap):
@@ -294,7 +287,7 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         var new_ka = unsafe_alloc[UInt64](new_cap)
         var new_kb = unsafe_alloc[UInt64](new_cap)
         var new_vals = unsafe_alloc[Self.V](new_cap, alignment=align_of[Self.V]())
-        var new_stamps = _alloc_zero_stamps(new_cap)
+        var new_stamps = _unsafe_alloc_zeroed[UInt32](new_cap)
         var mask = new_cap - 1
         for i in range(old_cap):
             var st = old_stamps.unsafe_offset(i)[]
