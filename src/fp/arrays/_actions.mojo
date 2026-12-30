@@ -40,7 +40,8 @@ struct _Needs(Copyable):
     var upload: Int
     var download: Int
     var scratch: Int
-    var known: Optional[Int]
+    var hits: Optional[Int]
+    var needs_input: Bool
     var width: Int
 
 
@@ -49,7 +50,7 @@ def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dty
 ) -> _Needs:
     var n = len(view)
     return _Needs(w > 1 and n >= w and _can_pack(view), _prefer_packs[dtype, w, result](n),
-                  True, 0, download, 0, None, n)
+                  True, 0, download, 0, None, True, n)
 
 
 trait _Targets:
@@ -159,8 +160,10 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
         comptime assert Self.P.Error == Never and Self.F.Error == Never
         comptime Plan = _SelectionPlan[Operation.compact if Self.compact else Operation.count, Self.D, Self.Y]
         var proof = Plan(n, _guarded(self.pred.copy(), self.project.copy()), _facts(view))
-        if not proof.needs_input:
-            spec.known = proof.known_count.copy()
+        # A nonempty compact still needs the values at every matching
+        # position. Only the selection plan can discharge that traversal.
+        spec.hits = proof.known_count.copy()
+        spec.needs_input = proof.needs_input
         return spec^
 
     def known(self, n: Int) raises -> Self.Out:
@@ -211,7 +214,7 @@ def _rows[C: DType, Y: DType, scan: Bool](
     var width = _width(n, rows)
     var finals = rows * size_of[Scalar[C]]()
     return _Needs(False, False, True, finals if scan else 0,
-                  finals + n * size_of[Scalar[Y]](), 0, None, width)
+                  finals + n * size_of[Scalar[Y]](), 0, None, True, width)
 
 
 @fieldwise_init

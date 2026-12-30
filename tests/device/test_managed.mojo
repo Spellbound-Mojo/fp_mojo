@@ -15,6 +15,7 @@ def step(var a: Int32, var b: Int32) -> Tuple[Int32, Int16]:
 
 def main() raises:
     var ctx = DeviceContext()
+    check_estimates(ctx)
     var ex = Executor(ctx)
     var xs: List[Int16] = [0, 2, 0, 3, 4]
     var job = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
@@ -133,3 +134,35 @@ def main() raises:
         assert_equal(ex._store.traffic.uploaded - before.uploaded, 2*len(items))
         assert_equal(ex._store.traffic.downloaded - before.downloaded, 8 + 4*hits)
         assert_equal(ex._store.traffic.waits - before.waits, 1 + Int(hits > 0))
+
+
+def check_estimates(ctx: DeviceContext[]) raises:
+    from fp.arrays import DenseCosts
+    var ex = Executor(ctx)
+    ex.tuning.interpolate = True
+    var xs = List[Int32](length=1536, fill=1)
+    var mirror = ex.upload(xs)
+    ex.finish()
+    var data = source(xs, mirror)
+    var before = ex._store.traffic.copy()
+    var rates = DenseCosts(10, 8, 1, 0, 0, 0, 0)
+    for n in [128, 384]:
+        var part = slot[0]().slice(0, 3*n, 3)
+        ex.tuning.record(ex.explain(part, Dense(), data), rates)
+    var job = slot[0]().slice(0, 768, 3)
+    var info = ex.explain(job, Dense(), data)
+    assert_true(info.estimate_source() == .interpolated and info.waits())
+    assert_true(not ex.explain(job, Dense(), source(xs)).device_cost)
+    var different = slot[0]().slice(0, 512, 2)
+    assert_true(not ex.explain(different, Dense(), data).device_cost)
+    ex.force = Backend.scalar
+    assert_true(ex.explain(job, Dense(), data).decision.backend == Backend.scalar)
+    ex.force = None
+    assert_equal(ex._store.traffic.waits, before.waits)
+    assert_equal(ex._store.traffic.uploaded, before.uploaded)
+    assert_equal(ex._store.traffic.downloaded, before.downloaded)
+    assert_equal(ex._store.traffic.allocations, before.allocations)
+    assert_equal(ex._store.traffic.pinned, before.pinned)
+    assert_equal(ex.run(job, Dense(), data)[255], 1)
+    assert_equal(ex._store.traffic.waits, before.waits + 1)
+    assert_equal(ex._store.traffic.uploaded, before.uploaded)

@@ -64,6 +64,7 @@ trait _Node(Movable, Deinitable):
     # Project demand down to leaves only after binding the complete job.
     # Rebase each use relative to the one interval staged for its slot.
     comptime Symbols: String
+    comptime SingleInput: Bool
     comptime Windowed: Bool
     comptime Projected[*Bs: ArrayBinding & Copyable]: ArrayBinding
     def _demand[i: Int](self, domain: _Stride) -> _Interval: ...
@@ -98,6 +99,7 @@ struct _Input[index: Int](_Node):
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
     comptime Symbols = String("")
+    comptime SingleInput = True
     comptime Windowed = False
     comptime Projected[*Bs: ArrayBinding & Copyable] = Bs[Self.index].Sliced
 
@@ -132,6 +134,7 @@ struct _Slice[N: _Node](_Node):
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C]
     comptime Symbols = Self.N.Symbols
+    comptime SingleInput = Self.N.SingleInput
     comptime Windowed = True
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs]
 
@@ -174,6 +177,7 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
     var stage: Self.F
 
     comptime Symbols = Self.N.Symbols + _unary_symbol[Self.F]()
+    comptime SingleInput = Self.N.SingleInput
     comptime Windowed = Self.N.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Projected[*Bs]]
 
@@ -223,6 +227,7 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C] and Self.R.Accepts[C] and C.Accepts[Self.F]
     comptime Symbols = Self.N.Symbols + Self.R.Symbols + _binary_symbol[Self.F]()
+    comptime SingleInput = False
     comptime Windowed = Self.N.Windowed or Self.R.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs].Zipped[Self.R.Projected[*Bs], Self.F]
 

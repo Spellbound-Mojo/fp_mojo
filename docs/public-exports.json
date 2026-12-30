@@ -2336,6 +2336,13 @@
    "kind": "type or alias",
    "provider": "arrays/_execution"
   },
+  "arrays.EstimateSource": {
+   "declarations": [
+    "comptime EstimateSource = _EstimateSource"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
   "arrays.Exclusion": {
    "declarations": [
     "comptime Exclusion = _Exclusion"
@@ -2577,6 +2584,24 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "estimate_source": [
+     {
+      "sha256": "56d738d20a2c7c8ab4b0515b20d09ab3a5156b928b9be32bb988daae09acc27e",
+      "signature": "def estimate_source(self) -> EstimateSource:"
+     }
+    ],
+    "interpolation_bounds": [
+     {
+      "sha256": "c0a60bc3174d42c14089b05dbc8ea81857f337ec6b601599209bf2248eac71e0",
+      "signature": "def interpolation_bounds(self) -> Optional[Tuple[Int, Int]]:"
+     }
+    ],
+    "proven_count": [
+     {
+      "sha256": "328fe2e43c90ca9e5568a67a8297e77d05593d7e88c675aa8c94603684da2aa5",
+      "signature": "def proven_count(self) -> Optional[Int]:"
+     }
+    ],
     "waits": [
      {
       "sha256": "98184986c791366ca6e225302b272c0ed3e564cef6fd6e5fe69f85ef533d53d5",

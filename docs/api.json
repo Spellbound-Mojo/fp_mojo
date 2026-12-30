@@ -17351,6 +17351,18 @@
     "Copyable"
    ]
   },
+  "arrays.EstimateSource": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "alias",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_execution",
+   "signature": "comptime EstimateSource = _EstimateSource",
+   "summary": "Origin of placement costs. Cases are absent, supplied, exact and interpolated.",
+   "traits": []
+  },
   "arrays.Exclusion": {
    "aliases": [],
    "description": "",
@@ -19319,6 +19331,54 @@
    ],
    "kind": "struct",
    "methods": {
+    "estimate_source": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The source of the estimates, independent of forced execution.",
+       "type": "EstimateSource"
+      },
+      "signature": "def estimate_source(self) -> EstimateSource",
+      "summary": "Identify the costs considered during inspection."
+     }
+    ],
+    "interpolation_bounds": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The two measured input lengths for interpolation, otherwise None.",
+       "type": "Optional[Tuple[Int, Int]]"
+      },
+      "signature": "def interpolation_bounds(self) -> Optional[Tuple[Int, Int]]",
+      "summary": "Inspect the evidence used for a length estimate."
+     }
+    ],
+    "proven_count": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The proven number of matches or a dense count, when known.\nA nonempty compact still needs its projected values.",
+       "type": "Optional[Int]"
+      },
+      "signature": "def proven_count(self) -> Optional[Int]",
+      "summary": "Read a proven count without evaluating the selection."
+     }
+    ],
     "waits": [
      {
       "args": [],
@@ -19470,7 +19530,7 @@
   },
   "arrays.Tuning": {
    "aliases": [],
-   "description": "Set uses to the number of completed calls sharing a compilation.\nEach call still pays for its own transfers and completion. Set\nscratch_limit to the available temporary device bytes.",
+   "description": "Set uses to the number of completed calls sharing a compilation.\nEach call still pays for its own transfers and completion. Set\nscratch_limit to the available temporary device bytes. Set interpolate\nto True to estimate between compatible measured lengths. It defaults\nto False. Record comparable workloads on the same executor.",
    "fields": [
     {
      "description": "",
@@ -19481,6 +19541,11 @@
      "description": "",
      "name": "scratch_limit",
      "type": "Int"
+    },
+    {
+     "description": "",
+     "name": "interpolate",
+     "type": "Bool"
     }
    ],
    "kind": "struct",

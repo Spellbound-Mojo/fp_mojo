@@ -64,6 +64,20 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse({m for m in reachable(graph, 'iteration._placement')
                           if m.startswith('arrays.')})
 
+    def test_calibration_is_independent_of_physical_execution(self):
+        graph = dependencies(ROOT)
+        self.assertIn('arrays._calibration', graph['arrays._execution'])
+        self.assertFalse(graph['arrays._calibration'])
+        for owner in ('arrays._plan', 'arrays._actions', 'iteration._placement'):
+            self.assertNotIn('arrays._calibration', reachable(graph, owner))
+        # Inspection can consume supplied measurements, never time a job.
+        for path in (ROOT / 'src/fp/arrays').glob('*.mojo'):
+            self.assertNotIn('std.time', declared_imports(path), path)
+        for package in ('fp_gpu', '_fp_gpu'):
+            for path in (ROOT / 'src' / package).rglob('*.mojo'):
+                self.assertNotIn('fp.arrays._calibration', declared_imports(path), path)
+                self.assertNotIn('._estimate(', path.read_text(), path)
+
     def test_gpu_adapters_use_public_max_interfaces(self):
         for package in ('fp_gpu', '_fp_gpu'):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):

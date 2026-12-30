@@ -8,5 +8,5 @@ from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan
 from .terminals import prepare, run
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._lanes import Above, AtLeast
-from ._execution import Execution, Executor, source, Report, DenseCosts, Exclusion, Backend, Tuning
+from ._execution import Execution, Executor, source, Report, DenseCosts, Exclusion, Backend, Tuning, EstimateSource
 from ._math import add, subtract, multiply, square, square_root, absolute, convert, positive_quotient

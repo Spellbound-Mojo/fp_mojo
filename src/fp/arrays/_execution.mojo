@@ -11,6 +11,7 @@ from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._placement import _Backend, _Cost, _Decision, _Estimates, _Exclusion, _Placement
 from fp.iteration._packs import _can_pack
+from ._calibration import _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
 from ._plan import Plan, _Node, _Query, _fits_axis, _Interval, _Forked
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan
@@ -34,36 +35,23 @@ struct DenseCosts(Copyable):
     var submit: Float64
     var wait: Float64
 
+    def _between(self, other: Self, fixed: Float64, execution: Float64) -> Self:
+        return Self(
+            _blend(self.scalar, other.scalar, execution),
+            _blend(self.simd, other.simd, execution),
+            _blend(self.device, other.device, execution),
+            _blend(self.upload, other.upload, fixed),
+            _blend(self.download, other.download, fixed),
+            _blend(self.submit, other.submit, fixed),
+            _blend(self.wait, other.wait, fixed),
+        )
+
     def _validate(self) raises:
         var fields = (self.scalar, self.simd, self.device, self.upload, self.download, self.submit, self.wait)
         comptime for i in range(7):
             var x = fields[i]
             if x < 0 or not isfinite(x):
                 raise Error("expected finite nonnegative costs")
-
-
-@fieldwise_init
-struct _Workload(Copyable):
-    # The type names include the entire computation, terminal and static
-    # sharing choice. They are local to this executable, never serialized.
-    var target: String
-    var plan: StaticString
-    var action: StaticString
-    var symbols: String
-    var dtype: DType
-    var length: Int
-    var contiguous: Bool
-    var upload: Int
-    var download: Int
-    var scratch: Int
-
-    def matches(self, other: Self) -> Bool:
-        return (
-            self.length == other.length and self.contiguous == other.contiguous
-            and self.upload == other.upload and self.download == other.download
-            and self.scratch == other.scratch and self.dtype == other.dtype
-            and self.symbols == other.symbols and self.target == other.target and self.plan == other.plan and self.action == other.action
-        )
 
 
 @fieldwise_init
@@ -79,13 +67,17 @@ struct Tuning(Movable):
 
     Set uses to the number of completed calls sharing a compilation.
     Each call still pays for its own transfers and completion. Set
-    scratch_limit to the available temporary device bytes.
+    scratch_limit to the available temporary device bytes. Set interpolate
+    to True to estimate between compatible measured lengths. It defaults
+    to False. Record comparable workloads on the same executor.
     """
     var uses: Int
     var scratch_limit: Int
+    var interpolate: Bool
     var _samples: List[_Sample]
 
     def __init__(out self):
+        self.interpolate = False
         self.uses = 1
         self.scratch_limit = Int.max
         self._samples = List[_Sample]()
@@ -104,25 +96,58 @@ struct Tuning(Movable):
         Raises:
             Error: Missing workload or invalid rates.
         """
-        if not report._workload:
+        if not report._evidence or not report._evidence.value().recordable:
             raise Error("calibration requires an identifiable managed workload")
         rates._validate()
         if compilation < 0 or scratch < 0 or not isfinite(compilation) or not isfinite(scratch):
             raise Error("expected finite nonnegative preparation costs")
-        var sample = _Sample(report._workload.value().copy(), rates.copy(), compilation, scratch)
-        for i in range(len(self._samples)):
-            if self._samples[i].key.matches(sample.key):
-                self._samples[i] = sample^
-                return
-        self._samples.append(sample^)
+        var sample = _Sample(report._evidence.value().key.copy(), rates.copy(), compilation, scratch)
+        var found = self._find(sample.key)
+        if found:
+            self._samples[found.value()] = sample^
+        else:
+            self._samples.append(sample^)
 
-    def _lookup(self, key: _Workload) raises -> Optional[_Sample]:
+    def _find(self, key: _Workload) -> Optional[Int]:
+        for i in range(len(self._samples)):
+            if self._samples[i].key.matches(key):
+                return Optional(i)
+        return None
+
+    def _estimate(self, mut evidence: _Evidence, mut costs: Optional[DenseCosts]) -> Float64:
+        ref key = evidence.key
+        var found = self._find(key)
+        var compilation: Float64
+        var scratch: Float64
+        if found:
+            ref sample = self._samples[found.value()]
+            costs = sample.rates.copy()
+            compilation = sample.compilation
+            scratch = sample.scratch
+        elif self.interpolate and key.stride > 0:
+            var bounds = _Bracket()
+            for i in range(len(self._samples)):
+                bounds.consider(key, self._samples[i].key, i)
+            if not bounds.lower or not bounds.upper:
+                return 0
+            ref a = self._samples[bounds.lower.value()]
+            ref b = self._samples[bounds.upper.value()]
+            var (fixed, execution) = bounds.weights(key.size.length)
+            costs = a.rates._between(b.rates, fixed, execution)
+            compilation = _blend(a.compilation, b.compilation, fixed)
+            scratch = _blend(a.scratch, b.scratch, fixed)
+            evidence.interval = (bounds.start, bounds.stop)
+        else:
+            return 0
+        return compilation / Float64(self.uses) + scratch * Float64(key.size.scratch)
+
+    def _validate(self) raises:
         if self.uses < 1 or self.scratch_limit < 0:
             raise Error("expected positive reuse and a nonnegative scratch budget")
-        for sample in self._samples:
-            if sample.key.matches(key):
-                return Optional(sample.copy())
-        return None
+
+
+comptime EstimateSource = _EstimateSource
+"""Origin of placement costs. Cases are absent, supplied, exact and interpolated."""
 
 
 comptime Exclusion = _Exclusion
@@ -156,7 +181,42 @@ struct Report(Copyable):
     var calibrated: Bool
     var preparation_cost: Float64
     var movement_cost: Float64
-    var _workload: Optional[_Workload]
+    var _evidence: Optional[_Evidence]
+
+    def estimate_source(self) -> EstimateSource:
+        """Identify the costs considered during inspection.
+
+        Returns:
+            The source of the estimates, independent of forced execution.
+        """
+        if self.calibrated:
+            return .exact
+        if self.interpolation_bounds():
+            return .interpolated
+        return .supplied if self.scalar_cost else .absent
+
+    def interpolation_bounds(self) -> Optional[Tuple[Int, Int]]:
+        """Inspect the evidence used for a length estimate.
+
+        Returns:
+            The two measured input lengths for interpolation, otherwise None.
+        """
+        if self._evidence:
+            return self._evidence.value().interval.copy()
+        return None
+
+    def proven_count(self) -> Optional[Int]:
+        """Read a proven count without evaluating the selection.
+
+        Returns:
+            The proven number of matches or a dense count, when known.
+            A nonempty compact still needs its projected values.
+        """
+        if self.known_count:
+            return self.known_count.copy()
+        if self._evidence:
+            return self._evidence.value().key.hits.copy()
+        return None
 
     def waits(self) -> Bool:
         """Whether successful execution of this decision requires completion.
@@ -324,21 +384,30 @@ struct _Inputs[*Xs: _Source]:
         var limit = job._index_limit()
         var upload = 0
         var resident = False
+        var stride = 0
+        var source_type = Self.Result[N]
         comptime for i in range(Self.Xs.length):
             comptime if N.Uses[i]:
                 limit = max(limit, len(args[i]))
+                var area = job._demand[i](resources.domain)
+                comptime if N.SingleInput:
+                    source_type = Self.Xs[i].D
+                    # A single input chain is affine after validated slice
+                    # composition. A merged interval cannot prove a stride.
+                    if len(host) > 1:
+                        stride = (len(area) - 1) // (len(host) - 1)
                 if args[i]._resident():
                     # A current mirror retains original coordinates.
                     resources.areas[i] = _Interval(0, len(args[i]))
                     resident = True
                 else:
-                    resources.areas[i] = job._demand[i](resources.domain)
+                    resources.areas[i] = area^
                     upload += len(resources.areas[i]) * size_of[Scalar[Self.Xs[i].D]]()
         comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
         comptime assert Self.Binding[N] == Indexed[V]
         var spec = action.needs(rebind[Indexed[V]](host._binding)._view)
-        if spec.known and (not policy.force or policy.force.value() == .scalar):
-            return (_known(policy, len(host), spec.known.value(), resident), host^, resources^)
+        if not spec.needs_input and (not policy.force or policy.force.value() == .scalar):
+            return (_known(policy, len(host), spec.hits.value(), resident), host^, resources^)
         comptime if E._Admits[N, A]:
             resources.layout = ex._size(action, len(host), spec)
         comptime plan = reflect[N].name()
@@ -347,29 +416,29 @@ struct _Inputs[*Xs: _Source]:
             "?" not in N.Symbols and "?" not in A.Symbols
             and (A.Symbols != "" or "<unprintable>" not in reflect[A].name())
         )
-        var key = _Workload(
+        var identity = _Identity(
             policy.target.copy(), plan, terminal, N.Symbols + A.Symbols, Self.Result[N],
-            len(host), _can_pack(rebind[Indexed[V]](host._binding)._view),
-            upload + spec.upload, spec.download, spec.scratch,
+            _can_pack(rebind[Indexed[V]](host._binding)._view),
         )
+        var size = _Dimensions(len(host), upload + spec.upload, spec.download, spec.scratch)
+        var key = _Workload(identity^, size.copy(), source_type,
+                            stride if spec.width == len(host) else 0, resident, spec.packs, spec.hits.copy())
+        var evidence = _Evidence(key^, identifiable, None)
         ref tuning = ex._tuning()
-        var sample = tuning._lookup(key)
-        # The workload is usable only if each function is identifiable.
+        tuning._validate()
         var preparation: Float64 = 0
-        var calibrated = identifiable and Bool(sample) and not policy.costs
-        if calibrated:
-            ref measurement = sample.value()
-            policy.costs = measurement.rates.copy()
-            preparation = measurement.compilation / Float64(tuning.uses) + measurement.scratch * Float64(spec.scratch)
+        var calibrated = False
+        if identifiable and not policy.costs:
+            preparation = tuning._estimate(evidence, policy.costs)
+            calibrated = Bool(policy.costs) and not evidence.interval
         var info = _describe(
             len(host), packs=spec.packs, prefer=spec.prefer, accelerator=policy.target != "cpu",
             storage=spec.fits and spec.scratch <= tuning.scratch_limit, limit=limit,
-            upload=key.upload, download=key.download, scratch=key.scratch, resident=resident,
+            upload=size.upload, download=size.download, scratch=size.scratch, resident=resident,
             allow_transfer=True, allow_wait=True, costs=policy.costs, force=policy.force,
             preparation=preparation, calibrated=calibrated, encodable=E._Admits[N, A],
         )
-        comptime if identifiable:
-            info._workload = key^
+        info._evidence = evidence^
         return (info^, host^, resources^)
 
     @staticmethod

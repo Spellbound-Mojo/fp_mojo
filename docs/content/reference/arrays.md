@@ -370,6 +370,26 @@ distributions can still change performance. Unidentifiable callbacks
 and metadata-only answers cannot be recorded. Setting `executor.costs`
 explicitly overrides the calibration table. Clear it with `None`.
 
+#### Estimate between measured lengths
+
+Set `executor.tuning.interpolate = True` to opt in. Record two or more
+comparable lengths with `tuning.record`. The executor uses the nearest
+shorter and longer measurements when there is no exact match. Estimates
+require a single input with a consistent stride, representation, residency
+and pack eligibility. Multiple rows and zipped inputs use exact lookup.
+No estimate is extrapolated. Leave this option off for workloads whose
+cost changes unpredictably with the data.
+
+Inspect `info.estimate_source()` to see which costs were available.
+The `EstimateSource` cases are `.supplied`, `.exact`, `.interpolated`
+and `.absent`. Only exact matches set `info.calibrated`. For interpolation,
+`info.interpolation_bounds()` gives the two measured lengths. Otherwise
+it returns `None`. The decision still honors eligibility and overrides.
+
+`info.proven_count()` returns a known match count, including when
+every position matches and compaction must still write the results.
+An unknown count returns `None`. Inspecting the job reads no values.
+
 ### Continue on the device
 
 Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,

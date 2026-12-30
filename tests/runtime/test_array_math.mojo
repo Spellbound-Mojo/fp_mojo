@@ -51,11 +51,16 @@ def check_proof() raises:
     assert_equal(ex.run(keep, Count(), source(empty)), 0)
     var universal = slot[0]().map(positive_quotient(Int32.min)).select(AtLeast(Int32.min), add(Int32(0)))
     assert_equal(ex.run(universal, Count(), source(xs)), len(xs))
+    var full = ex.explain(universal, Compact(), source(xs))
+    assert_true(not full.known_count)
+    assert_equal(full.proven_count().value(), len(xs))
+    assert_true(full.download_bytes > 0)
     var written = ex.run(universal, Compact(), source(xs))
     assert_equal(written[2], Int32.min)
     assert_equal(written[3], Int32.min // 2)
     var unknown = slot[0]().map(stage[opaque](Int32(60))).select(Above(Int32(60)), add(Int32(0)))
     assert_true(not ex.explain(unknown, Count(), source(xs)).known_count)
+    assert_true(not ex.explain(unknown, Compact(), source(xs)).proven_count())
     # Both stages capture one scalar. Only the named operation has a proof
     # and a stable calibration identity.
     from fp.arrays import DenseCosts
