@@ -63,7 +63,7 @@ def inputs() -> List[Int32]:
 def reference(xs: List[Int32], delta: Int32) raises -> List[Local.Out]:
     var zero = (Int32(0), Int32(0))
     var cpu = List[Local.Out](length=n, fill=(zero, zero))
-    evaluate(Expression(indexed(Span(xs))).map(Local(delta)), Dense(), cpu)
+    evaluate(Expression(indexed(xs)).map(Local(delta)), Dense(), cpu)
     for i in range(n):
         var x = xs[i]
         var expected = ((x + delta, 2 * x + delta), (3 * x + delta, x - delta))

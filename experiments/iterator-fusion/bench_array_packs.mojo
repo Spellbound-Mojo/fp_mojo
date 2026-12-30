@@ -22,7 +22,7 @@ struct Shift(Unary):
 def materialize[automatic: Bool](
     source: List[Int16], offset: Int32, mut out: List[Int32],
 ) raises:
-    var job = Expression(indexed(Span(source))).slice(1, len(source)).map(Shift(offset))
+    var job = Expression(indexed(source)).slice(1, len(source)).map(Shift(offset))
     comptime if automatic:
         run(job, Dense(), out)
     else:

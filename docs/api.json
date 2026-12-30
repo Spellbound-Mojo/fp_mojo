@@ -16919,29 +16919,6 @@
    "summary": "A reusable computation with a statically selected natural result.",
    "traits": []
   },
-  "arrays.ArraySource": {
-   "aliases": [
-    {
-     "description": "",
-     "name": "Host"
-    },
-    {
-     "description": "",
-     "name": "D"
-    }
-   ],
-   "description": "",
-   "fields": [],
-   "kind": "trait",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_execution",
-   "signature": "trait ArraySource(Movable, Deinitable, Sized)",
-   "summary": "A borrowed scalar slot. Keep its storage stable during execution.",
-   "traits": [
-    "Sized"
-   ]
-  },
   "arrays.AtLeast": {
    "aliases": [
     {
@@ -17042,11 +17019,10 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Count(_Direct, _GuardRequest)",
+   "signature": "struct Count(_GuardRequest)",
    "summary": "Request just the number of matches, without evaluating any projection.",
    "traits": [
     "Copyable",
-    "_Direct",
     "_GuardRequest"
    ]
   },
@@ -17058,11 +17034,10 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Dense(_Direct)",
+   "signature": "struct Dense(Copyable, Deinitable)",
    "summary": "Request one output per input position in the original order.",
    "traits": [
-    "Copyable",
-    "_Direct"
+    "Copyable"
    ]
   },
   "arrays.Exclusion": {
@@ -17077,25 +17052,31 @@
    "summary": "SIMD eligibility or the reason a scalar traversal is required.",
    "traits": []
   },
-  "arrays.Execution": {
+  "arrays.Executor": {
    "aliases": [],
    "description": "",
-   "fields": [],
-   "kind": "trait",
+   "fields": [
+    {
+     "description": "",
+     "name": "force",
+     "type": "Optional[_Backend]"
+    }
+   ],
+   "kind": "struct",
    "methods": {
     "explain": [
      {
       "args": [
        {
         "convention": "",
-        "description": "",
+        "description": "The computation to bind.",
         "name": "job",
         "type": "J",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "",
+        "description": "Lists or spans in input order.",
         "name": "args",
         "type": "*Xs",
         "variadic": true
@@ -17105,14 +17086,14 @@
       "error": "Error",
       "parameters": [
        {
-        "description": "",
+        "description": "The reusable job type.",
         "inferred": false,
         "name": "J",
         "type": "ArrayJob",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The borrowed input types.",
         "inferred": false,
         "name": "Xs",
         "type": "Sized & Movable & Deinitable",
@@ -17120,9 +17101,9 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "Error: The input domain or request is invalid.",
       "returns": {
-       "doc": "",
+       "doc": "The validated host execution report.",
        "type": "Report"
       },
       "signature": "def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable](self, job: J, *args: *Xs,) raises -> Report",
@@ -17132,21 +17113,21 @@
       "args": [
        {
         "convention": "",
-        "description": "A reusable computation.",
+        "description": "The computation to bind.",
         "name": "job",
-        "type": "Plan[N]",
+        "type": "J",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "The requested result.",
+        "description": "Count positions or matches.",
         "name": "request",
-        "type": "T",
+        "type": "Count",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "Borrowed sources in slot order.",
+        "description": "Lists or spans in input order.",
         "name": "args",
         "type": "*Xs",
         "variadic": true
@@ -17156,179 +17137,28 @@
       "error": "Error",
       "parameters": [
        {
-        "description": "Dense or Count.",
-        "inferred": true,
-        "name": "T",
-        "type": "_Direct",
-        "variadic": false
-       },
-       {
-        "description": "The inferred plan structure.",
+        "description": "The reusable job type.",
         "inferred": false,
-        "name": "N",
-        "type": "_Node",
+        "name": "J",
+        "type": "_Steps",
         "variadic": false
        },
        {
-        "description": "Borrowed scalar lists, spans or source descriptors.",
+        "description": "The borrowed input types.",
         "inferred": false,
         "name": "Xs",
-        "type": "Movable & Deinitable",
+        "type": "Sized & Movable & Deinitable",
         "variadic": true
        }
       ],
       "raises": true,
-      "raises_doc": "Error: The job, input domain or configuration is invalid.",
+      "raises_doc": "Error: The input domain or request is invalid.",
       "returns": {
-       "doc": "The host strategy, validated length and scratch requirements.",
+       "doc": "The host report for counting without the final projection.",
        "type": "Report"
       },
-      "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
-      "summary": "Plan a host result with one source per slot."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Forked[N, L, R, costly]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "L",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "R",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "costly",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
-      "summary": "Plan both consumers, including shared temporary storage."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Query[N, P, F]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "T",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "P",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "T",
-        "type": "_GuardRequest",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
-      "summary": "Plan or evaluate a guarded count or stable projection."
+      "signature": "def explain[J: _Steps, *Xs: Sized & Movable & Deinitable](self, job: J, request: Count, *args: *Xs,) raises -> Report",
+      "summary": "Inspect a count without consuming the reusable job."
      },
      {
       "args": [
@@ -17659,14 +17489,14 @@
       "args": [
        {
         "convention": "",
-        "description": "",
+        "description": "The computation to bind.",
         "name": "job",
         "type": "J",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "",
+        "description": "Lists or spans in input order.",
         "name": "args",
         "type": "*Xs",
         "variadic": true
@@ -17676,14 +17506,14 @@
       "error": "Error",
       "parameters": [
        {
-        "description": "",
+        "description": "The reusable job type.",
         "inferred": false,
         "name": "J",
         "type": "ArrayJob",
         "variadic": false
        },
        {
-        "description": "",
+        "description": "The borrowed input types.",
         "inferred": false,
         "name": "Xs",
         "type": "Sized & Movable & Deinitable",
@@ -17691,9 +17521,9 @@
        }
       ],
       "raises": true,
-      "raises_doc": "",
+      "raises_doc": "Error: Validation or execution failed.",
       "returns": {
-       "doc": "",
+       "doc": "The owned result in the type specified by the job.",
        "type": "J._Default[_Arguments[*Xs]].Out"
       },
       "signature": "def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](mut self, job: J, *args: *Xs,) raises -> J._Default[_Arguments[*Xs]].Out",
@@ -17703,21 +17533,21 @@
       "args": [
        {
         "convention": "",
-        "description": "A reusable computation.",
+        "description": "The computation to bind.",
         "name": "job",
-        "type": "Plan[N]",
+        "type": "J",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "The requested result.",
+        "description": "Count positions or matches.",
         "name": "request",
-        "type": "T",
+        "type": "Count",
         "variadic": false
        },
        {
         "convention": "",
-        "description": "Borrowed sources in slot order.",
+        "description": "Lists or spans in input order.",
         "name": "args",
         "type": "*Xs",
         "variadic": true
@@ -17727,179 +17557,28 @@
       "error": "Error",
       "parameters": [
        {
-        "description": "Dense or Count.",
-        "inferred": true,
-        "name": "T",
-        "type": "_Direct",
-        "variadic": false
-       },
-       {
-        "description": "The inferred plan structure.",
+        "description": "The reusable job type.",
         "inferred": false,
-        "name": "N",
-        "type": "_Node",
+        "name": "J",
+        "type": "_Steps",
         "variadic": false
        },
        {
-        "description": "Borrowed scalar lists, spans or source descriptors.",
+        "description": "The borrowed input types.",
         "inferred": false,
         "name": "Xs",
-        "type": "Movable & Deinitable",
+        "type": "Sized & Movable & Deinitable",
         "variadic": true
        }
       ],
       "raises": true,
       "raises_doc": "Error: Validation or execution failed.",
       "returns": {
-       "doc": "An independent host list or the validated length.",
-       "type": "_Arguments[*Xs].Direct[N, T].Out"
+       "doc": "The number of positions or matches.",
+       "type": "J._Count[_Arguments[*Xs]].Out"
       },
-      "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Direct[N, T].Out",
-      "summary": "Return an owned result."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Forked[N, L, R, costly]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "L",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "R",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "costly",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "_Arguments[*Xs].Pair[L, R, costly].Out"
-      },
-      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> _Arguments[*Xs].Pair[L, R, costly].Out",
-      "summary": "Return two separately owned dense outputs in branch order."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Query[N, P, F]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "T",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "P",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "T",
-        "type": "_GuardRequest",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "_Arguments[*Xs].Keep[P, F, T].Out"
-      },
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Keep[P, F, T].Out",
-      "summary": "Plan or evaluate a guarded count or stable projection."
+      "signature": "def run[J: _Steps, *Xs: Sized & Movable & Deinitable](mut self, job: J, request: Count, *args: *Xs,) raises -> J._Count[_Arguments[*Xs]].Out",
+      "summary": "Count positions or matches without running the final projection."
      },
      {
       "args": [
@@ -18268,7 +17947,7 @@
         "variadic": false
        },
        {
-        "description": "Scalar lists, spans or source descriptors.",
+        "description": "Scalar lists or spans.",
         "inferred": false,
         "name": "Xs",
         "type": "Sized & Movable & Deinitable",
@@ -18399,7 +18078,7 @@
         "variadic": false
        },
        {
-        "description": "Scalar lists, spans or source descriptors.",
+        "description": "Scalar lists or spans.",
         "inferred": false,
         "name": "Xs",
         "type": "Sized & Movable & Deinitable",
@@ -18498,33 +18177,13 @@
    },
    "parameters": [],
    "provider": "arrays/_jobs",
-   "signature": "trait Execution(Movable, Deinitable)",
-   "summary": "Run host jobs with an optional scalar or SIMD override.",
-   "traits": []
-  },
-  "arrays.Executor": {
-   "aliases": [],
-   "description": "",
-   "fields": [
-    {
-     "description": "",
-     "name": "force",
-     "type": "Optional[_Backend]"
-    }
-   ],
-   "kind": "struct",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_jobs",
-   "signature": "struct Executor(Execution)",
+   "signature": "struct Executor(Movable, Deinitable)",
    "summary": "Inspect or override scalar and SIMD execution on the host.",
-   "traits": [
-    "Execution"
-   ]
+   "traits": []
   },
   "arrays.Expression": {
    "aliases": [],
-   "description": "Wrap an existing binding with `Expression(indexed(span))` or\n`Expression(tensor(source))`. Each step consumes its inputs. The job owns\nits stages and retains all borrows. Keep the backing storage live and\nimmutable through the last use, including queued work.\n\nStages must be pure, repeatable, shared and non-raising. Each argument\nmust exactly match its input element type. Reads may be skipped or\nrepeated. Construction takes constant work per step and performs no\nelement reads, allocation of results, submission, transfer or wait.",
+   "description": "Wrap an existing binding with `Expression(indexed(span))` or\n`Expression(resident(source))`. Each step consumes its inputs. The job owns\nits stages and retains all borrows. Keep the backing storage live and\nimmutable through the last use, including queued work.\n\nStages must be pure, repeatable, shared and non-raising. Each argument\nmust exactly match its input element type. Reads may be skipped or\nrepeated. Construction takes constant work per step and performs no\nelement reads, allocation of results, submission, transfer or wait.",
    "fields": [],
    "kind": "struct",
    "methods": {
@@ -18665,6 +18324,64 @@
       "args": [
        {
         "convention": "var",
+        "description": "",
+        "name": "other",
+        "type": "Expression[R]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "Z",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "R",
+        "type": "ArrayBinding",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A, var Z) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Expression[Self.B.Zipped[R, type_of(_stage[f]())]]"
+      },
+      "signature": "def zip_with[ A: Movable & Deinitable, Z: Movable & Deinitable, Y: Movable & Deinitable, R: ArrayBinding, //, f: def(var A, var Z) thin -> Y, ](deinit self, var other: Expression[R]) -> Expression[Self.B.Zipped[R, type_of(_stage[f]())]]",
+      "summary": "Combine corresponding positions with a static binary function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
         "description": "The right input, consumed with this one.",
         "name": "other",
         "type": "Expression[R]",
@@ -18717,10 +18434,11 @@
     }
    ],
    "provider": "arrays/_expression",
-   "signature": "struct Expression[B: ArrayBinding](Movable, Sized)",
+   "signature": "struct Expression[B: ArrayBinding](_StaticMaps, Sized)",
    "summary": "A lazy job over a borrowed span or a MAX tensor.",
    "traits": [
-    "Sized"
+    "Sized",
+    "_StaticMaps"
    ]
   },
   "arrays.Indexed": {
@@ -18895,6 +18613,64 @@
       "args": [
        {
         "convention": "var",
+        "description": "",
+        "name": "other",
+        "type": "Indexed[W]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "W",
+        "type": "_IndexedView",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A, var B) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Self.Zipped[Indexed[W], type_of(_stage[f]())]"
+      },
+      "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, W: _IndexedView, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Indexed[W]) -> Self.Zipped[Indexed[W], type_of(_stage[f]())]",
+      "summary": "Combine corresponding positions with a static binary function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
         "description": "The second expression, consumed with this one.",
         "name": "other",
         "type": "Indexed[W]",
@@ -18947,12 +18723,13 @@
     }
    ],
    "provider": "arrays/indexed",
-   "signature": "struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable))",
+   "signature": "struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where conforms_to(V, Copyable))",
    "summary": "An expression with stable length and independent reads.",
    "traits": [
     "ArrayBinding",
     "Copyable",
-    "Sized"
+    "Sized",
+    "_StaticMaps"
    ]
   },
   "arrays.ParallelMonoid": {
@@ -19083,7 +18860,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "A guarded job for Count or Compact. Mapping it records a\nprojection evaluated only for matches during compaction.",
+       "doc": "A guarded job that returns matching values in order. Mapping it records a\nprojection evaluated only for matches during compaction.",
        "type": "_Query[Self.N, P, _Pass[P.Arg]]"
       },
       "signature": "def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]",
@@ -19180,7 +18957,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "A job for a Dense request returning two separately owned lists.",
+       "doc": "A job returning two separately owned lists.",
        "type": "_Forked[Self.N, L, R, expensive]"
       },
       "signature": "def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](deinit self, var left: L, var right: R,) -> _Forked[Self.N, L, R, expensive]",
@@ -19347,52 +19124,6 @@
       },
       "signature": "def scan[ C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]",
       "summary": "Describe an ordered scan with one seed per row supplied at execution."
-     }
-    ],
-    "select": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The owned test.",
-        "name": "predicate",
-        "type": "P",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The owned projection.",
-        "name": "projection",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "A total Boolean test.",
-        "inferred": false,
-        "name": "P",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "A projection defined on matches.",
-        "inferred": false,
-        "name": "F",
-        "type": "Unary & Copyable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "A job whose bind method produces a native selection.",
-       "type": "_Query[Self.N, P, F]"
-      },
-      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable](deinit self, var predicate: P, var projection: F,) -> _Query[Self.N, P, F]",
-      "summary": "Record a guarded projection for later binding."
      }
     ],
     "slice": [
@@ -19577,6 +19308,7 @@
    "traits": [
     "ArrayJob",
     "_Runnable",
+    "_StaticMaps",
     "_Steps"
    ]
   },
@@ -19994,9 +19726,61 @@
      },
      "signature": "def indexed[T: Copyable & Deinitable, o: ImmOrigin](items: Span[T, o],) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]",
      "summary": "Borrow stable contiguous storage for independent reads."
+    },
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "A list kept stable through the last read.",
+       "name": "items",
+       "type": "List[T]",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "An element with trivial copy and destruction.",
+       "inferred": false,
+       "name": "T",
+       "type": "Copyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "The same borrowed view as an explicit span, including for an empty list.",
+      "type": "Indexed[_SpanView[T, origin_of(items[0])]]"
+     },
+     "signature": "def indexed[T: Copyable & Deinitable](items: List[T],) -> Indexed[_SpanView[T, origin_of(items[0])]] where _TrivialArrayElement[T]",
+     "summary": "Borrow an entire list for independent reads."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "Zero-based input position. Omit it for the first input.",
+       "inferred": false,
+       "name": "index",
+       "type": "Int",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A plan reading the input at that position.",
+      "type": "Plan[_Input[index]]"
+     },
+     "signature": "def indexed[index: Int = 0]() -> Plan[_Input[index]] where index >= 0",
+     "summary": "Refer to an input supplied when binding a job."
     }
    ],
-   "provider": "arrays/indexed",
+   "provider": "arrays/_jobs",
    "summary": ""
   },
   "arrays.multiply": {
@@ -20625,111 +20409,6 @@
     }
    ],
    "provider": "arrays/_terminals",
-   "summary": ""
-  },
-  "arrays.slot": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "Zero-based input position. Omit it for the first input.",
-       "inferred": false,
-       "name": "index",
-       "type": "Int",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "A plan reading the input at that position.",
-      "type": "Plan[_Input[index]]"
-     },
-     "signature": "def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0",
-     "summary": "Refer to an input supplied when binding a job."
-    }
-   ],
-   "provider": "arrays/_jobs",
-   "summary": ""
-  },
-  "arrays.source": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [
-      {
-       "convention": "",
-       "description": "",
-       "name": "xs",
-       "type": "Span[Scalar[dtype], o]",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "",
-       "inferred": false,
-       "name": "dtype",
-       "type": "DType",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "o",
-       "type": "ImmOrigin",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "",
-      "type": "_Operand[dtype, o]"
-     },
-     "signature": "def source[dtype: DType, o: ImmOrigin](xs: Span[Scalar[dtype], o]) -> _Operand[dtype, o]",
-     "summary": "Borrow the exact contiguous host range as one scalar slot."
-    },
-    {
-     "args": [
-      {
-       "convention": "",
-       "description": "Storage kept stable until execution returns.",
-       "name": "xs",
-       "type": "List[Scalar[dtype]]",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "Native scalar element type.",
-       "inferred": false,
-       "name": "dtype",
-       "type": "DType",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "A descriptor borrowing the original storage.",
-      "type": "_Operand[dtype, origin_of(xs[0])]"
-     },
-     "signature": "def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]",
-     "summary": "Borrow a host list as one slot in a heterogeneous job."
-    }
-   ],
-   "provider": "arrays/_execution",
    "summary": ""
   },
   "arrays.square": {

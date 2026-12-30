@@ -2,7 +2,7 @@
 
 from std.testing import assert_equal, assert_true
 from fp.algebra import Monoid
-from fp.arrays import ParallelMonoid, Above, Compact, Count, Dense, Reduction, indexed, run, slot, stage
+from fp.arrays import ParallelMonoid, Above, Compact, Count, Dense, Reduction, indexed, run, stage
 from fp.iteration._packs import _can_pack, _pack_width
 from fp.iteration._pack_policy import _eligible, _use_packs
 from test_array_terminals import Small, divide
@@ -46,8 +46,8 @@ def main() raises:
     for i in range(2100):
         xs.append(Int16(i % 7))
         ys.append(Int16(i % 5))
-    var structured = slot[0]().zip_with(slot[1](), stage[pair]()).bind(
-        indexed(Span(xs)), indexed(Span(ys))
+    var structured = indexed[0]().zip_with(indexed[1](), stage[pair]()).bind(
+        indexed(xs), indexed(ys)
     )
     assert_true(not _can_pack(structured._binding._view))
     var pairs = List[Tuple[Int16, Int16]](length=len(xs), fill=(Int16(0), Int16(0)))
@@ -56,10 +56,10 @@ def main() raises:
         assert_equal(pairs[i], (xs[i], ys[i]))
     for stride in [1, 2]:
         for n in [0, 1, 1024, 1031]:
-            var job = slot[0]().slice(1, 1040).map(stage[add_one]()).zip_with(
-                slot[1]().slice(2, 2 + n * stride, stride), stage[difference]()
+            var job = indexed[0]().slice(1, 1040).map(stage[add_one]()).zip_with(
+                indexed[1]().slice(2, 2 + n * stride, stride), stage[difference]()
             ).map(stage[twice]()).map(stage[twice]())
-            var dense = job.bind(indexed(Span(xs)), indexed(Span(ys)))
+            var dense = job.bind(indexed(xs), indexed(ys))
             assert_equal(len(dense), n)
             ref v = dense._binding._view
             comptime w = _pack_width[type_of(v), .int32]()

@@ -2,8 +2,8 @@
 
 **15 of 15 phases complete · starting revision `16f4ca6` on `main`.**
 The guarded projection ran on scalar CPU, SIMD and native MAX, and in
-a separate MAX Graph experiment. The Python experiment is outside the
-[supported execution paths](principles.md#python-free-execution).
+a separate MAX Graph experiment. Pass 147 retired that experiment.
+See the [current execution contract](principles.md#python-free-execution).
 The [support review](#support-and-ownership-review)
 summarizes which operations can share execution and what each caller must supply.
 All new interfaces below are proposals. Existing host calls keep their
@@ -294,8 +294,11 @@ blocker before claiming compatibility or extending the adapter.
 
 #### Reproduce the MAX Graph client
 
-Use the isolated Linux lock in `experiments/max-graph` on a High-RAM T4.
-The root `device` environment remains sufficient for `native.mojo`.
+These commands record the historical Graph experiment. The last tree
+containing `experiments/max-graph` was `fd86438`. Current native clients
+use the root `device` environment and live in `experiments/native`.
+
+The Graph experiment used the isolated Linux lock on a High-RAM T4.
 Run the following commands from the repository root. All four precompiled
 packages must be visible to MAX's kernel loader. The include path used
 while compiling the extension alone does not establish that visibility.
@@ -599,7 +602,7 @@ and keep both unchanged until completion. The binding checks descriptor
 capacity. It cannot validate an arbitrary external device count on the
 host without waiting.
 
-The native client `experiments/max-graph/compact.mojo` uses the Graph
+The native client `experiments/native/compact.mojo` uses the Graph
 example's guarded division. It covers rejected zero divisors, no matches,
 all matches, alternating and periodic runs. A [CUDA trace](gpu-compatibility-validation.json)
 records 24 consecutive scatter and consumer pairs on one stream, with

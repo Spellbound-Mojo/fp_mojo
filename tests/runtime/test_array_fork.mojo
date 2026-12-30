@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from std.memory import ArcPointer
 from fp.callables import Unary
-from fp.arrays import Above, Compact, Count, positive_quotient, Backend, Executor, Dense, add, convert, slot, source
+from fp.arrays import Above, Count, positive_quotient, Backend, Executor, add, convert, indexed
 
 
 @fieldwise_init
@@ -21,22 +21,20 @@ def check[expensive: Bool]() raises:
     var count = ArcPointer(Int(0))
     var xs: List[Int16] = [1, 2, 3, 4, 5, 6, 7]
     var ex = Executor(force=Backend.scalar)
-    var skipped = slot[0]().map(Observe(count.copy())).map(positive_quotient(Int32(60))).select(
-        Above(Int32(60)), add(Int32(0))
-    )
-    assert_equal(ex.run(skipped, Count(), source(xs)), 0)
-    assert_equal(len(ex.run(skipped, Compact(), source(xs))), 0)
+    var skipped = indexed[0]().map(Observe(count.copy())).map(positive_quotient(Int32(60))).filter(Above(Int32(60))).map(add(Int32(0)))
+    assert_equal(ex.run(skipped, Count(), xs), 0)
+    assert_equal(len(ex.run(skipped, xs)), 0)
     assert_equal(count[], 0)
-    var job = slot[0]().map(Observe(count.copy())).slice(2, 7, 2).fork[expensive](
+    var job = indexed[0]().map(Observe(count.copy())).slice(2, 7, 2).fork[expensive](
         add(Int32(1)), convert[.int32, .int16]()
     )
     comptime if not expensive:
-        var direct = slot[0]().map(Observe(count.copy())).slice(2, 7, 2).fork(
+        var direct = indexed[0]().map(Observe(count.copy())).slice(2, 7, 2).fork(
             add(Int32(1)), convert[.int32, .int16]()
         )
         comptime assert type_of(direct) == type_of(job)
-        assert_equal(ex.explain(direct, Dense(), xs).scratch_bytes, 0)
-    var plan = ex.explain(job, Dense(), source(xs))
+        assert_equal(ex.explain(direct, xs).scratch_bytes, 0)
+    var plan = ex.explain(job, xs)
     assert_equal(plan.length, 3)
     assert_equal(plan.scratch_bytes, 12 if expensive else 0)
     assert_equal(count[], 0)
@@ -48,7 +46,7 @@ def check[expensive: Bool]() raises:
     xs.resize(4, 0)
     var failed = False
     try:
-        _ = ex.run(job, Dense(), source(xs))
+        _ = ex.run(job, xs)
     except:
         failed = True
     assert_true(failed)
@@ -69,10 +67,8 @@ def check_selection_consumers() raises:
             xs[i] = Int16(i+1)
         var reads = ArcPointer(Int(0))
         var projections = ArcPointer(Int(0))
-        var query = slot[0]().map(Observe(reads.copy())).map(convert[.int32, .int16]()).select(
-            Above(Int16(0)), Observe(projections.copy())
-        )
-        var values = ex.run(query, Compact(), source(xs))
+        var query = indexed[0]().map(Observe(reads.copy())).map(convert[.int32, .int16]()).filter(Above(Int16(0))).map(Observe(projections.copy()))
+        var values = ex.run(query, xs)
         # The completed compact result already owns its cardinality.
         assert_equal(len(values), hits)
         for i in range(len(values)):
@@ -81,11 +77,11 @@ def check_selection_consumers() raises:
         assert_equal(projections[], hits)
         reads[] = 0
         projections[] = 0
-        assert_equal(ex.run(query, Count(), source(xs)), hits)
+        assert_equal(ex.run(query, Count(), xs), hits)
         assert_equal(reads[], len(xs))
         assert_equal(projections[], 0)
 
-        var chained = slot().filter(Above(Int16(0))).map(Observe(reads.copy())).filter(
+        var chained = indexed().filter(Above(Int16(0))).map(Observe(reads.copy())).filter(
             Above(Int32(2))
         ).map(convert[.int32, .int16]()).map(Observe(projections.copy()))
         reads[] = 0

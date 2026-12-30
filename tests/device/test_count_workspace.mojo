@@ -3,8 +3,8 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import Above, Count, slot, stage
-from fp_gpu import CountWorkspace, CompactWorkspace, tensor, enqueue
+from fp.arrays import Above, Count, indexed
+from fp_gpu import CountWorkspace, CompactWorkspace, resident, enqueue
 from test_expression_host import divide_into
 
 
@@ -37,8 +37,8 @@ def main() raises:
     var data = ctx.enqueue_create_buffer[.int16](capacity + 1)
     var src = TileTensor(data, row_major(capacity + 1)).as_imm()
     for n in [0, 1, 32, 33, capacity, 5, 0]:
-        var job = slot[0]().slice(0, n).select(Above[.int16](0), stage[divide_into](Int32(60)))
-        var selected = job.bind(tensor(src))
+        var job = indexed[0]().slice(0, n).filter(Above[.int16](0)).map[divide_into](Int32(60))
+        var selected = job.bind(resident(src))
         data.enqueue_fill(1)
         enqueue(ctx, selected, Count(), work)
         ctx.synchronize()
@@ -50,16 +50,16 @@ def main() raises:
         with work.count().map_to_host() as out:
             assert_equal(out.as_span()[0], Int64(0))
     # The count contract never invokes the projection, even on matches.
-    var same = slot[0]().slice(0, capacity).select(Above[.int16](-1), stage[forbidden]())
-    enqueue(ctx, same.bind(tensor(src)), Count(), work)
+    var same = indexed[0]().slice(0, capacity).filter(Above[.int16](-1)).map[forbidden]()
+    enqueue(ctx, same.bind(resident(src)), Count(), work)
     ctx.synchronize()
     with work.count().map_to_host() as out:
         assert_equal(out.as_span()[0], Int64(capacity))
     work.count().enqueue_fill(-71)
     var rejected = False
     try:
-        var bigger = slot[0]().select(Above[.int16](0), stage[forbidden]())
-        enqueue(ctx, bigger.bind(tensor(src)), Count(), work)
+        var bigger = indexed[0]().filter(Above[.int16](0)).map[forbidden]()
+        enqueue(ctx, bigger.bind(resident(src)), Count(), work)
     except:
         rejected = True
     assert_true(rejected)

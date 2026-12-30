@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal
 from std.time import perf_counter_ns
 from fp.arrays import Dense, Expression
-from fp_gpu import enqueue, tensor
+from fp_gpu import enqueue, resident
 from guarded import Chain, chain
 from cases import sample, expected
 
@@ -25,7 +25,7 @@ def main() raises:
         values[i] = Int32(sample(i))
     var source = TileTensor(x, row_major(n)).as_imm()
     var output = TileTensor(y, row_major(n))
-    var mapped = tensor(source).map[SIMD[.int32, 2], Chain[.int32, .int64], chain[.int32, .int64]](
+    var mapped = resident(source).map[SIMD[.int32, 2], Chain[.int32, .int64], chain[.int32, .int64]](
         SIMD[.int32, 2](24, -7)
     )
     var job = Expression(mapped^)

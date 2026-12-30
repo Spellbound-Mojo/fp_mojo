@@ -16,7 +16,7 @@ from fp.iteration._pack_policy import _eligible, _prefer_packs
 from fp.iteration._packs import _pack_width
 from ._expression import ArrayBinding, Expression
 from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
-from .indexed import Indexed, indexed
+from .indexed import Indexed, _borrow
 from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
 from ._stages import _Pass
 
@@ -130,7 +130,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
     ) raises -> Self.Out:
         comptime if Self.Policy.Store:
             var shared = _Write[Self.D]().host(job^, backend)
-            return self._outputs(indexed(Span(shared)), backend)
+            return self._outputs(_borrow(Span(shared)), backend)
         else:
             comptime assert conforms_to(V, Copyable)
             return self._outputs(job._binding, backend)
@@ -269,7 +269,7 @@ struct _Scan[
         comptime assert V.Element == Self.X and _NativeScalar[Self.C] and _NativeScalar[Self.Y]
         var finals = List[Scalar[Self.c]](length=self.request.rows, fill=0)
         var output = List[Scalar[Self.y]](length=len(job), fill=0)
-        var starts = Expression(indexed(rebind[Span[Scalar[Self.c], Self.o]](self.seeds)))
+        var starts = Expression(_borrow(rebind[Span[Scalar[Self.c], Self.o]](self.seeds)))
         comptime assert Scalar[Self.c] == Self.C and V.Element == Self.X
         _host_run(job, self.request, starts, rebind[List[Self.C]](finals), rebind[List[Self.Y]](output))
         return rebind_var[Self.Out]((finals^, output^))

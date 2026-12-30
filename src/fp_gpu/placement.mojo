@@ -16,7 +16,7 @@ from fp.arrays._jobs import Plan, _Query, _Counting, _Forked
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding
 from .arrays import _Submitted
 from ._buffers import _Buffers
-from ._expression import TensorExpr, resident as _resident, tensor
+from ._expression import TensorExpr, resident
 from .terminals import enqueue, _require_device
 
 
@@ -163,7 +163,7 @@ __extension DeviceBuffer(_NativeSlot):
         # Copy only the shared MAX handle. Its borrow must be separate
         # from the pack used to obtain the remaining arguments.
         var buffer = rebind[Self](args[Bs.length]).copy()
-        return _queue(ex, job, action, args, *bound, _resident(buffer))
+        return _queue(ex, job, action, args, *bound, resident(buffer))
 
 
 __extension TileTensor(_NativeSlot):
@@ -175,9 +175,11 @@ __extension TileTensor(_NativeSlot):
     def _fp_next[N: _Node, A: _Queued, Xs: TypeList[Trait=Movable & Deinitable, ...], *Bs: ArrayBinding & Copyable](
         mut ex: Executor, job: N, action: A, args: VariadicPack[False, *Xs], *bound: *Bs,
     ) raises -> A.Out:
+        # Restate the native layout and engine before as_imm. Mojo 1.3
+        # cannot infer this tile signature from the extension receiver.
         comptime T = TileTensor[Self.dtype, Self.LayoutType, Self.origin, Engine=Self.Engine]
         comptime assert Self == T
-        return _queue(ex, job, action, args, *bound, tensor(rebind[T](args[Bs.length]).as_imm()))
+        return _queue(ex, job, action, args, *bound, resident(rebind[T](args[Bs.length]).as_imm()))
 
 
 # The output precision depends only on the input element types. This
@@ -269,12 +271,6 @@ struct Executor(Movable):
         """Queue both consumers, retaining any shared intermediate through finish."""
         return _queue(self, job._producer(), _Branches[L, R, costly](job.left.copy(), job.right.copy()), args)
 
-    def submit[N: _Node, *Bs: Movable & Deinitable](
-        mut self, job: Plan[N], *args: *Bs,
-    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]] where Bs[0] != Dense:
-        """Submit a dense job and retain its full result on the stream."""
-        return self.submit[N, *Bs](job, Dense(), *args)
-
     def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], *args: *Bs,
     ) raises -> _Pending[P, F, True] where Bs[0] != Compact and Bs[0] != Count:
@@ -288,7 +284,7 @@ struct Executor(Movable):
         return _Pending[P, F, False](self.submit[N, P, F, Count, *Bs](job.job, Count(), *args))
 
     def submit[N: _Node, *Bs: Movable & Deinitable](
-        mut self, job: Plan[N], request: Dense, *args: *Bs,
+        mut self, job: Plan[N], *args: *Bs,
     ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]]:
         """Queue a dense producer on resident tensor slots without a wait."""
         comptime d = _ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]

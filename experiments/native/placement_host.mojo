@@ -22,7 +22,7 @@ def main() raises:
     for i in range(n):
         xs.append(Int32(sample(i)))
     var output = List[Int64](length=n, fill=0)
-    var job = Expression(indexed(Span(xs))).map(chain[.int32, .int64](SIMD[.int32, 2](24, -7)))
+    var job = Expression(indexed(xs)).map(chain[.int32, .int64](SIMD[.int32, 2](24, -7)))
     evaluate(job, output)
     for _ in range(3):
         var start = perf_counter_ns()

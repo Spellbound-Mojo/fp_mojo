@@ -2,7 +2,7 @@
 
 from std.testing import assert_equal
 from max.gpu.host import DeviceContext
-from fp.arrays import slot, Above, convert, add, multiply, subtract, positive_quotient
+from fp.arrays import indexed, Above, convert, add, multiply, subtract, positive_quotient
 from fp_gpu import Executor
 from test_expression_host import divide_into, keep_divisor
 
@@ -10,7 +10,7 @@ from test_expression_host import divide_into, keep_divisor
 def main() raises:
     var ctx = DeviceContext()
     var ex = Executor(ctx)
-    var job = slot().filter(Above(Int16(0))).map[divide_into](Int32(60))
+    var job = indexed().filter(Above(Int16(0))).map[divide_into](Int32(60))
     for hits in [0, 2, 4]:
         var items = List[Int16](length=4, fill=0)
         for i in range(hits):
@@ -30,12 +30,12 @@ def main() raises:
     var offsets: List[Int32] = [1, 0, 4, 1]
     var left = ex.upload(xs)
     var right = ex.upload(offsets)
-    var arithmetic = slot().map(convert[.int16, .int32]()).map(multiply(Int32(2))).map(
+    var arithmetic = indexed().map(convert[.int16, .int32]()).map(multiply(Int32(2))).map(
         subtract(Int32(4))
-    ).zip_with(slot[1](), add[.int32]()).map(positive_quotient(Int32(60)))
+    ).zip_with(indexed[1](), add[.int32]()).map(positive_quotient(Int32(60)))
     var answer = ex.submit(arithmetic, left, right)
     assert_equal(ex.read(answer), [Int32(0), 0, 0, 20])
-    var guarded = slot().filter(Above(Int16(0))).filter[keep_divisor]().map[divide_into](
+    var guarded = indexed().filter(Above(Int16(0))).filter[keep_divisor]().map[divide_into](
         Int32(60)
     ).filter(Above(Int32(16))).map(add(Int32(1)))
     var output = ex.submit(guarded, left)

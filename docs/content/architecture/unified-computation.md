@@ -52,6 +52,55 @@ Migrate callers directly and leave no compatibility names.
 | 155 | Teach the three starting points, publish migration examples and update the API inventory. |
 | 156 | Qualify source and package clients, diagnostics, documentation, Apple silicon and CUDA with native execution controls. |
 
+The two forms of `indexed` retain distinct ownership guarantees. Supplying
+a list or span creates a view with its original borrow. Calling `indexed()`
+or `indexed[i]()` describes a reusable input position. Static functions
+and scalar captures use the same stage constructors. A bound view can also
+consume a move-only operation. A reusable plan needs copyable stages so it
+can be bound again. The host executor resolves explicit counts through
+the same request as `job^.count()`.
+
+The optional NuMax import extends the same plan type. Native MAX queueing
+borrows rank-one tiles on the caller's stream. The typed adapter preserves
+layout and engine information when the inputs come from a variadic pack.
+The workspace and pending-result forms share the same view of a compacted
+prefix, so neither needs a host read of the count.
+
+### Pass 156 verification
+
+The [migration guide](../reference/arrays.md#migrating-to-indexed) covers
+the changes from `fd86438` through `da21dd5`. The last change folded
+tile binding into `resident` and removed the explicit dense request from
+`submit`. The device checks were rebuilt after both changes. The full
+Linux host suite and the ARM array tests used the same host code with
+one earlier docstring in `Expression`.
+
+The checks used Mojo 1.3.0 (`421b1046`). Each set of four configurations
+covered source and precompiled imports at O0 and O3.
+
+| Check | Result |
+|---|---|
+| Linux host suite at O3 with warnings as errors | 1,158 checks passed from source and 1,158 from the package |
+| Linux compile-time diagnostics | 2,946 expected rejections against the package at each of O0 and O3 |
+| Focused Linux array checks in four configurations | 32 runs and 48 rejection checks passed |
+| Documentation and tooling | 147 examples passed in four configurations, 118 tooling tests passed, the generated API was current and the strict site build passed |
+| Native device clients built on Linux | 24 host runs, 68 rejection checks, 104 CUDA builds and 44 Apple GPU cross-compiles passed |
+| Optional NuMax 0.5.0 on Linux | 4 CPU runs and 4 CUDA builds passed |
+| Apple M2 Max | 32 ARM array runs and 132 ARM and Metal client runs passed, including both NuMax clients |
+| High-RAM Tesla T4 | 108 CUDA runs passed, including 4 NuMax runs |
+
+All 164 Apple runs passed again with Python access denied. All 108
+CUDA binaries passed again in a filesystem without Python, each with
+a fresh home and cache. Both environments rejected a Python-dependent
+control. The CUDA clients were built on Linux for `nvidia:sm_75` and
+`x86-64-v3`. Both remote hosts ran NuMax with `NUMAX_FALLBACK=raise`.
+
+Separate source and package probes confirmed that the compiler rejects
+imports of `slot`, `source`, `ArraySource`, `Execution` and `fp_gpu.tensor`.
+A call to `submit(job, Dense(), x)` failed the device input constraint in
+both configurations. The corresponding `submit(job, x)` client ran on
+Metal and CUDA.
+
 ### Implementation plan for passes 138–146
 
 | Pass | Change and check |
@@ -88,7 +137,7 @@ supplies the matching stream and keeps borrowed storage live. The executor
 retains queued allocations and upload snapshots until completion. A read
 can reuse pinned storage once earlier transfers have completed. A fork can
 therefore share intermediate device storage without a host round trip.
-See the [array reference](../reference/arrays.md) for migration examples.
+See the [array reference](../reference/arrays.md#migrating-to-indexed) for migration examples.
 
 ### Pass 146 verification
 
@@ -1588,7 +1637,7 @@ iteration and effects on the host.
 
 #### Two consumers of one compact result
 
-Use the [existing compact result](../reference/arrays.md#multiple-slots-and-terminal-results).
+Use the [existing compact result](../reference/arrays.md#multiple-inputs-and-terminal-results).
 A new combined terminal would duplicate information already owned by the
 list or workspace. On Linux, instrumentation at O0 and O3 showed four
 producer reads for four positions and exactly zero, two or four projections
@@ -2657,7 +2706,7 @@ can also receive a count and alone cannot prove that output was written.
 
 ### 88. Qualification
 
-The [reference](../reference/arrays.md#multiple-slots-and-terminal-results)
+The [reference](../reference/arrays.md#multiple-inputs-and-terminal-results)
 pairs each fluent form with the explicit request. The count example uses
 two imports, down from three at `b80ddbb`. It no longer looks up the
 input length or passes a terminal to the executor. The row example

@@ -1,6 +1,6 @@
 """Optional numerical jobs over native NuMax storage.
 
-Import slot here to extend the ordinary FP plan with FloatLike maps.
+Import indexed here to extend the ordinary FP plan with FloatLike maps.
 A mapped result is an owned tensor on the input's context. Keep
 inputs alive and unchanged through completion of asynchronous device work.
 """
@@ -10,7 +10,7 @@ from std.sys.info import CompilationTarget
 from std.sys import has_accelerator, simd_width_of
 from std.sys.defines import is_defined
 from layout import TensorLayout
-from fp.arrays import Plan, slot
+from fp.arrays import Plan, indexed
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord, reduce_all
 from numax.core.tensor import Static
@@ -67,9 +67,9 @@ struct _Mapped[f: _Kernel](Copyable):
         """Compose pure, total, lane-independent functions without allocating."""
         return _Mapped[_then[Self.f, g, ...]]()
 
-    def specialize[T: FloatLike](self) -> type_of(slot().map[Self.f[T]]()):
+    def specialize[T: FloatLike](self) -> type_of(indexed().map[Self.f[T]]()):
         """Bind a concrete element type for standard FP slots and terminals."""
-        return slot().map[Self.f[T]]()
+        return indexed().map[Self.f[T]]()
 
     def run[d: DType](self, x: List[Scalar[d]]) raises -> List[Scalar[d]] where d.is_floating_point():
         """Apply this same job to an ordinary host list."""
@@ -192,11 +192,11 @@ struct _Bound[f: _Binary, d: DType](Copyable):
 def _require_root[P: AnyType]():
     # The generic function has no concrete Unary.Arg until NuMax picks a
     # width. Never discard a slice, earlier operation or different slot.
-    comptime assert P == type_of(slot()), "numerical jobs start at unmodified slot zero"
+    comptime assert P == type_of(indexed()), "numerical jobs start at unmodified slot zero"
 
 
 trait _Numerical:
-    def zip_with[f: _Binary](self, right: type_of(slot[1]())) -> _Zipped[f]: ...
+    def zip_with[f: _Binary](self, right: type_of(indexed[1]())) -> _Zipped[f]: ...
 
     def map[d: DType, //, f: _Binary](self, value: Scalar[d]) -> _Bound[f, d]: ...
 
@@ -204,7 +204,7 @@ trait _Numerical:
 
 
 __extension Plan(_Numerical):
-    def zip_with[f: _Binary](self, right: type_of(slot[1]())) -> _Zipped[f]:
+    def zip_with[f: _Binary](self, right: type_of(indexed[1]())) -> _Zipped[f]:
         """Combine two equal static tensors by position."""
         _require_root[Self]()
         return _Zipped[f]()

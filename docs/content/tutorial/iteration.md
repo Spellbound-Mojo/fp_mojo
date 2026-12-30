@@ -228,11 +228,15 @@ forwarding rule applies to `reduce_optional`, both `reduce` forms, `fold_until`,
 ## Reuse an independent computation
 
 An iterator consumes its source. To repeat the same independent work on
-several lists, build a plan once. For example, a job that keeps positive
+several lists, start a job with `indexed()` from `fp.arrays`. For example, a job that keeps positive
 readings and adds five can run on today’s readings and again on tomorrow’s.
 Supply the current input when calling `job.run`.
 
 <!-- example: docs/examples/array_job.mojo -->
+
+For a single read, `indexed(xs).map[transform]().at(i)` borrows the
+list and returns an optional result. The static function is the same one
+you would pass to `indexed().map[transform]()`.
 
 Try `job^.count().run(xs)` after reading the values.
 It returns two and skips the addition. A count still

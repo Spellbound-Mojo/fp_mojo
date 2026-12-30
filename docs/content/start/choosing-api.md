@@ -1,17 +1,26 @@
 # Choose an API for your task
 
-Choose by how the program reads its inputs and when it should do the work.
-For example, a first-match search can stop early. A reusable price adjustment
-can process every position independently.
+Start with how you need to read the data.
+
+- **`pipeline(value)`** composes operations on a value. Use it when each step
+  needs the previous result as a whole.
+- **`iterated(source)`** pulls a sequence in order. Use it to stop at
+  the first match or carry state between elements.
+- **`indexed`** describes independent positions. Use `indexed(xs)` to
+  borrow a list or span now, or `indexed()` to supply inputs later.
+
+Import `pipeline` and `iterated` from `fp`, and `indexed` from `fp.arrays`.
+For generic floating-point maps on NuMax tensors, import the same `indexed`
+from `fp_numax` to enable its numerical overloads.
 
 | What you want to do | Start with | Finish with |
 |---|---|---|
 | Transform or recover one `Result` | Direct `Result` methods (`map`, `flat_map`, `recover`, `fill`, `void`) | `get_or`, `get_or_else`, `value_or`, `to_optional`, or `raise_on_err` |
 | Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` (or `pipeline_values(dict^)`) | `.get()`, `.run(...)`, or a value terminal (`.fold`, `.get_or`, `.raise_on_err`) |
 | Stream a sequence lazily without intermediate lists | `iterated(source)` | `.to_list()`, `.fold_left`, `.sum_by`, `.find`, or a `for` loop |
-| Reuse independent operations on lists | `slot()` from `fp.arrays` | `job.run(xs)` |
-| Read a borrowed span directly | `indexed(Span(xs))` | `.at(i)` or an explicit output buffer |
-| Queue work on resident MAX tensors | `job.bind(tensor(xs))` | `enqueue` with explicit storage and completion |
+| Reuse independent operations on lists | `indexed()` from `fp.arrays` | `job.run(xs)` |
+| Read a borrowed list or span directly | `indexed(xs)` | `.at(i)` |
+| Queue work on resident MAX tensors | `executor.submit(job, xs)` | `executor.read(result)` or `executor.finish()` |
 | Catch a raising Mojo call into a `Result` | `Capture[E]` (`.args`, `.borrow`, `.mutable`, `.take`, `.kwargs`) | `.run(callback)` |
 | Keep mutable state across repeated captured calls | `Capture[E]().stateful(step, state^)` | Pass `mut_ref(owner)` to `.map` / `.traverse`; read `state()` or consume `into_state()` |
 | Store a reusable function or effect chain | `flow`, `compose`, `partial`, or `kleisli[Family]` | Pass by name directly to `pipeline`, `iterated`, or `Result` |
@@ -47,7 +56,7 @@ Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
 
 ## Reuse independent array work
 
-Start with `slot().filter(Above(Int32(0))).map(add(Int32(5)))` for a list
+Start with `indexed().filter(Above(Int32(0))).map(add(Int32(5)))` for a list
 of independent Int32 values. A job can run many times with different lists.
 Call `job.run(xs)` with a list or span. NuMax numerical maps follow
 the tensor's device. With native MAX buffers, use `executor.submit(job, x)`

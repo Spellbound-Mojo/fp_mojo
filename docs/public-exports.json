@@ -2263,13 +2263,6 @@
    "kind": "type or alias",
    "provider": "arrays/_plan"
   },
-  "arrays.ArraySource": {
-   "declarations": [
-    "trait ArraySource(Movable, Deinitable, Sized):"
-   ],
-   "kind": "type or alias",
-   "provider": "arrays/_execution"
-  },
   "arrays.AtLeast": {
    "declarations": [
     "struct AtLeast[dtype: DType](_Comparison):"
@@ -2293,14 +2286,14 @@
   },
   "arrays.Count": {
    "declarations": [
-    "struct Count(_Direct, _GuardRequest):"
+    "struct Count(_GuardRequest):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
   "arrays.Dense": {
    "declarations": [
-    "struct Dense(_Direct):"
+    "struct Dense(Copyable, Deinitable):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
@@ -2312,9 +2305,9 @@
    "kind": "type or alias",
    "provider": "arrays/_execution"
   },
-  "arrays.Execution": {
+  "arrays.Executor": {
    "declarations": [
-    "trait Execution(Movable, Deinitable):"
+    "struct Executor(Movable, Deinitable):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2324,16 +2317,8 @@
       "signature": "def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable]( self, job: J, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "73844521f2c24d02357b8afcf9966da1028fbe190e76ebd118c8f3e376372ce3",
-      "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "746950f426fc901f071ab7e27eca1dbb3c3114f1dd761a889c30554c72345f29",
-      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "b6ee93b3028d4d55f1c4b84013b7ddec33eeefbbe256e3bb4d039c292b5647fa",
-      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable]( self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
+      "sha256": "7449c6d30ff391c1ad795e6639c5d4b1b353c3dfa859e4808271c8d79958b549",
+      "signature": "def explain[J: _Steps, *Xs: Sized & Movable & Deinitable]( self, job: J, request: Count, *args: *Xs, ) raises -> Report:"
      },
      {
       "sha256": "e18a334b65d96a5cb2d6e2c831d3c0d1392c5809d09f5bad18404f7b35d067aa",
@@ -2358,16 +2343,8 @@
       "signature": "def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable]( mut self, job: J, *args: *Xs, ) raises -> J._Default[_Arguments[*Xs]].Out:"
      },
      {
-      "sha256": "083766b4e4411efd408206424fa3876dd62dbcaf7d51de7e55154623048b833d",
-      "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> _Arguments[*Xs].Direct[N, T].Out:"
-     },
-     {
-      "sha256": "9681af07188c9c1005a0825c7340d228c767febc4ccfb347812c57c1247368d6",
-      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> _Arguments[*Xs].Pair[L, R, costly].Out:"
-     },
-     {
-      "sha256": "cb280d5d611fca6088329001938be1cd3d9d6da2f77c65340fa7eb7c8a4a74d4",
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> _Arguments[*Xs].Keep[P, F, T].Out:"
+      "sha256": "2fc94778c3f54647c65affd8f8e7f46f47e21dc86960e21a7890fa1fc6b67125",
+      "signature": "def run[J: _Steps, *Xs: Sized & Movable & Deinitable]( mut self, job: J, request: Count, *args: *Xs, ) raises -> J._Count[_Arguments[*Xs]].Out:"
      },
      {
       "sha256": "aea45bb74ebbf9d11c51bab857afc393596a69d5e8a4d91492172a7b1d64c594",
@@ -2407,16 +2384,9 @@
    },
    "provider": "arrays/_jobs"
   },
-  "arrays.Executor": {
-   "declarations": [
-    "struct Executor(Execution):"
-   ],
-   "kind": "type or alias",
-   "provider": "arrays/_jobs"
-  },
   "arrays.Expression": {
    "declarations": [
-    "struct Expression[B: ArrayBinding](Movable, Sized):"
+    "struct Expression[B: ArrayBinding](_StaticMaps, Sized):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2446,6 +2416,10 @@
     ],
     "zip_with": [
      {
+      "sha256": "c6086f1816ad0ca33e46129ba589f11a164e23b8689f5e62fd255575d20cfaa9",
+      "signature": "def zip_with[ A: Movable & Deinitable, Z: Movable & Deinitable, Y: Movable & Deinitable, R: ArrayBinding, //, f: def(var A, var Z) thin -> Y, ](deinit self, var other: Expression[R]) -> Expression[Self.B.Zipped[R, type_of(_stage[f]())]]:"
+     },
+     {
       "sha256": "a837b8ab10163f1c682deed038fd705d7c2d525a0b8d2a5a0aeb0c8710895903",
       "signature": "def zip_with[R: ArrayBinding, F: Binary]( deinit self, var other: Expression[R], var stage: F, ) -> Expression[Self.B.Zipped[R, F]]:"
      }
@@ -2455,7 +2429,7 @@
   },
   "arrays.Indexed": {
    "declarations": [
-    "struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable)):"
+    "struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where conforms_to(V, Copyable)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2484,6 +2458,10 @@
      }
     ],
     "zip_with": [
+     {
+      "sha256": "7b88b728281b0832f7d0a630156901417c7e97a286532dfef6cf604cd09f8a98",
+      "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, W: _IndexedView, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Indexed[W]) -> Self.Zipped[Indexed[W], type_of(_stage[f]())]:"
+     },
      {
       "sha256": "cbe84299ead376ec6b3f16a7adb4a3aa1cc14067ebfe56e8760cd17240a58638",
       "signature": "def zip_with[W: _IndexedView, F: Binary]( deinit self, var other: Indexed[W], var stage: F, ) -> Indexed[_UnaryMap[_Pairs[Self.V, W], Tupled[F]]] where ( Self.V.Element == F.First and W.Element == F.Second and F.Error == Never ):"
@@ -2561,12 +2539,6 @@
      {
       "sha256": "58e1477c50b5d3b08bccf63db93496db2ffb42d9ab44607e8a4893d7a51c7517",
       "signature": "def scan[ C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]:"
-     }
-    ],
-    "select": [
-     {
-      "sha256": "61c60f9851df3f4407cfde111602523e9da8d99b893d7d787830823ac5029931",
-      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable]( deinit self, var predicate: P, var projection: F, ) -> _Query[Self.N, P, F]:"
      }
     ],
     "slice": [
@@ -2691,9 +2663,17 @@
     {
      "sha256": "8013c2f1626c94265de6acb59bdd007d1113b7b945f9cf1ee2b6cf4718424cd5",
      "signature": "def indexed[T: Copyable & Deinitable, o: ImmOrigin]( items: Span[T, o], ) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]:"
+    },
+    {
+     "sha256": "78798e7cdcc0fec487e2e0dff593af54c75a9b78dc1ebe451c1c2b73ce700d71",
+     "signature": "def indexed[T: Copyable & Deinitable]( items: List[T], ) -> Indexed[_SpanView[T, origin_of(items[0])]] where _TrivialArrayElement[T]:"
+    },
+    {
+     "sha256": "45a3170ed014940b71e58a5afdb7dee5b791fcd34f88e2738551e8deb85f6fee",
+     "signature": "def indexed[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:"
     }
    ],
-   "provider": "arrays/indexed"
+   "provider": "arrays/_jobs"
   },
   "arrays.multiply": {
    "kind": "function",
@@ -2772,30 +2752,6 @@
     }
    ],
    "provider": "arrays/_terminals"
-  },
-  "arrays.slot": {
-   "kind": "function",
-   "overloads": [
-    {
-     "sha256": "dae110d6df1ec64c18c5a59f50bdff9132fda8211ed9495ccd0b5d544b530de1",
-     "signature": "def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:"
-    }
-   ],
-   "provider": "arrays/_jobs"
-  },
-  "arrays.source": {
-   "kind": "function",
-   "overloads": [
-    {
-     "sha256": "f70070d91f095080a54f96ad57f02e9dffd6205ec7adb2a89ab754203918dcba",
-     "signature": "def source[dtype: DType, o: ImmOrigin](xs: Span[Scalar[dtype], o]) -> _Operand[dtype, o]:"
-    },
-    {
-     "sha256": "aceee2d08d3f38668a4830be589ad9d85d329a7ab83f5720f368c12f7db0ae56",
-     "signature": "def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:"
-    }
-   ],
-   "provider": "arrays/_execution"
   },
   "arrays.square": {
    "kind": "function",

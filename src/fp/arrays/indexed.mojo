@@ -4,6 +4,7 @@ from std.builtin.rebind import downcast, rebind_var
 from ._expression import ArrayBinding, _MapStage, _ZipStage, _SelectionStages
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Binary, Unary
+from ._stages import _StaticMaps, stage as _stage
 from fp.functions.tupled import Tupled, tupled
 from fp.iteration._cpu_selection import _CPU
 from fp.iteration._selection import _Guarded, _SelectionRule, _guarded
@@ -53,7 +54,7 @@ comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
 
 
 @fieldwise_init
-struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copyable)):
+struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where conforms_to(V, Copyable)):
     """An expression with stable length and independent reads.
 
     Transformations consume the expression and retain its borrows. Callbacks
@@ -109,6 +110,11 @@ struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copy
         """
         return Indexed(_slice(self._view^, start, stop, step))
 
+    comptime _Mapped[F: Unary & Copyable] = Self.Mapped[F]
+
+    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]:
+        return self^._map(op^)
+
     def map[F: Unary](deinit self, var stage: F) -> Indexed[_UnaryMap[Self.V, F]] where (
         Self.V.Element == F.Arg and F.Error == Never
     ):
@@ -124,6 +130,14 @@ struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copy
             A lazy expression with the stage's output type.
         """
         return Indexed(_map_independent(self._view^, stage^))
+
+    # Keep the native right operand and its origin in the signature.
+    def zip_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
+        W: _IndexedView, //, f: def(var A, var B) thin -> Y,
+    ](deinit self, var other: Indexed[W]) -> Self.Zipped[Indexed[W], type_of(_stage[f]())]:
+        """Combine corresponding positions with a static binary function."""
+        return self^._zip_with(other^, _stage[f]())
 
     def zip_with[W: _IndexedView, F: Binary](
         deinit self, var other: Indexed[W], var stage: F,
@@ -193,19 +207,7 @@ struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copy
         return self^.select(predicate^, projection^)
 
 
-def indexed[T: Copyable & Deinitable, o: ImmOrigin](
+def _borrow[T: Copyable & Deinitable, o: ImmOrigin](
     items: Span[T, o],
 ) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]:
-    """Borrow stable contiguous storage for independent reads.
-
-    Parameters:
-        T: An element with trivial copy and destruction.
-        o: The native span origin retained by the expression.
-
-    Args:
-        items: A span whose elements stay unchanged throughout evaluation.
-
-    Returns:
-        A lazy expression over all positions, including an empty domain.
-    """
     return Indexed(_SpanView(items))

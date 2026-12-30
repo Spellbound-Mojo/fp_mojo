@@ -6,7 +6,7 @@ from max.gpu.host import DeviceContext
 from nn.slice import slice_dim_as_view
 from fp.iteration._sources import _check_slice
 from std.sys.info import size_of
-from fp_gpu import Batch, ProductWords, ScalarWords, enqueue_scan, tensor
+from fp_gpu import Batch, ProductWords, ScalarWords, enqueue_scan, resident
 from _fp_gpu._rows import _Rows as _Dense
 
 
@@ -38,9 +38,9 @@ def enqueue[
     _check_slice(Int(source.dim[0]()), 0, count, 1)
     _check_slice(Int(left.dim[0]()), 0, batches, 1)
     _check_slice(Int(right.dim[0]()), 0, batches, 1)
-    var items = tensor(slice_dim_as_view[dtype, 0](source, 0, count, 1))
-    var seeds = tensor(slice_dim_as_view[dtype, 0](left, 0, batches, 1)).pair(
-        tensor(slice_dim_as_view[dtype, 0](right, 0, batches, 1))
+    var items = resident(slice_dim_as_view[dtype, 0](source, 0, count, 1))
+    var seeds = resident(slice_dim_as_view[dtype, 0](left, 0, batches, 1)).pair(
+        resident(slice_dim_as_view[dtype, 0](right, 0, batches, 1))
     )
     comptime Item = ScalarWords[dtype]
     comptime Carry = ProductWords[Item, Item]

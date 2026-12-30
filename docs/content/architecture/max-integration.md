@@ -148,8 +148,8 @@ dependency on either layer. The signed index bounds remain unchanged.
 
 Record arguments come from the same product binding that consumes their
 axes. Paired batches use the ordinary zip binding. The only consumer of the
-device-length view lives in `experiments/max-graph/compact.mojo`, which now
-owns it. Retain the launch pair and scoped borrow for native encoding.
+device-length view lives in `experiments/native/compact.mojo` and owns
+it. Retain the launch pair and scoped borrow for native encoding.
 A stored expression owns its captures, whereas one-shot submission may only
 borrow them. Copying a user capture to unify the two would be observable.
 

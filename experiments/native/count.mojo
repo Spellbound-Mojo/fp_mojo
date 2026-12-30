@@ -2,7 +2,7 @@
 
 from std.testing import assert_equal
 from std.time import perf_counter_ns
-from fp.arrays import Above, Backend, Count, Executor, indexed, positive_quotient, slot, source
+from fp.arrays import Above, Backend, Count, Executor, indexed, positive_quotient
 from fp.arrays.terminals import _selection
 
 
@@ -18,12 +18,12 @@ def count[d: DType, //, layer: Int](
             hits += Int(pred(x))
         return hits
     elif layer == 1:
-        var positions = indexed(Span(xs)).select(pred^, projection^)
+        var positions = indexed(xs).select(pred^, projection^)
         var unused = List[Scalar[d]]()
         return _selection[.scalar, False](positions, unused)
     else:
-        var job = slot[0]().select(pred^, projection^)
-        return ex.run(job, Count(), source(xs))
+        var job = indexed[0]().filter(pred^).map(projection^)
+        return ex.run(job, Count(), xs)
 
 
 def check[d: DType]() raises:

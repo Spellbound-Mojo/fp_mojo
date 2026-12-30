@@ -9,4 +9,4 @@ def fail(var arg: Int32) raises Int32 -> Int32:
 
 def main():
     var xs: List[Int32] = [1]
-    _ = Expression(indexed(Span(xs))).map(as_unary(fail))
+    _ = Expression(indexed(xs)).map(as_unary(fail))

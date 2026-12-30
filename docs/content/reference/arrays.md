@@ -1,7 +1,15 @@
 # fp.arrays
 
-Build a job with `slot()` and pass its inputs to `job.run`. The job
-stores the operations and constants. You can reuse it with new arrays.
+Import `indexed` from `fp.arrays`. Supply the input now to read selected
+positions, or later to reuse a job.
+
+| When the input is available | Example | Result |
+|---|---|---|
+| Now | `indexed(xs).map[transform]().at(i)` | An optional value at position `i` |
+| Later | `var job = indexed().map[transform]()` | A job you can run on different inputs with `job.run(xs)` |
+
+Both forms build lazy operations. A view borrows its list or span. A job
+stores only the operations, bounds and constants until you supply its inputs.
 
 <!-- example: docs/examples/array_job.mojo -->
 
@@ -22,7 +30,8 @@ over budget. Swapping the lists gives the amounts under budget.
 
 ## Work with bound inputs
 
-Use `indexed(Span(values))` when each position can be read independently.
+Use `indexed(values)` for a list or span. To borrow a range, use
+`indexed(Span(values)[1:5])`.
 Each transformation consumes the expression. A named expression moves with
 `^`. The original owner must stay live and its values stable through the last
 read. For a stream or a callback that depends on evaluation order, use
@@ -37,12 +46,12 @@ every position and leaves the unused suffix intact.
 
 ## Bind a plan to inputs
 
-Import `slot` from `fp.arrays`. For example,
-`var job = slot[0]().slice(1, 9, 2).map(shift).zip_with(slot[1](), combine)`
+For example,
+`var job = indexed().slice(1, 9, 2).map(shift).zip_with(indexed[1](), combine)`
 defines a job without choosing storage. Use
-`job.bind(indexed(Span(xs)), indexed(Span(ys)))` for spans or
-`job.bind(tensor(xs_device), tensor(ys_device))` for MAX inputs.
-Append `.select(test, project)` before binding for a guarded job.
+`job.bind(indexed(xs), indexed(ys))` for spans or
+`job.bind(resident(xs_device), resident(ys_device))` for MAX inputs.
+Append `.filter(test).map(project)` before binding for a guarded job.
 
 Use `drop(n)` to skip up to n positions and `take(n)` to retain up to n.
 Each uses the length at its place in the plan when the inputs arrive.
@@ -50,7 +59,7 @@ A nonpositive take keeps nothing and a nonpositive drop skips nothing.
 Apply these operations before a filter. A strict `slice` still rejects
 out-of-range bounds even if a later take would discard everything.
 
-Slots are zero-based. `slot()` and `slot[0]()` name the same input. A slot
+Inputs are zero-based. `indexed()` and `indexed[0]()` name the same input. A slot
 can recur in either branch. The element types,
 origins and availability are checked at specialization. Binding validates
 each slice against the new inputs and copies the referenced descriptors
@@ -63,16 +72,16 @@ For a plan, use `.map[transform]()` for a named function taking a
 value by borrow or by `var` and returning its result. Use `.filter[positive]()` for
 a Boolean test, `.zip_with[difference](other)` for a two-argument
 function, or `.map[offset_by](Int32(2))` to fix its second argument.
-For an explicit adapter or a bound expression, import `stage` from
-`fp.arrays` and use `.map(stage[offset_by](Int32(2)))`. That scalar
-is copied when the job is constructed. The function is a compile-time
+Use the same map and zip syntax on a borrowed view. The scalar is copied
+when the operation is constructed. If you need the operation itself as a
+value, import `stage` from `fp.arrays` and write `stage[offset_by](Int32(2))`. The function is a compile-time
 parameter. It must be non-raising, and all code reached from a GPU job
 must compile for the target. A dynamic closure over host storage cannot
 be used here. Chain maps to compose operations in the job. Within a
 kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
 
 A custom operation needs only its function and any scalar argument.
-For instance, `slot().map[normalize]().zip_with[combine](slot[1]())`
+For instance, `indexed().map[normalize]().zip_with[combine](indexed[1]())`
 uses the same functions for scalar, SIMD and compatible MAX inputs.
 
 A predicate accepts a scalar capture too. This example skips a header
@@ -98,7 +107,7 @@ satisfy the original type and error contracts.
 With [NuMax](https://github.com/ehsanmok/numax/tree/v0.5.0) installed
 in the caller's environment, import `ndtr` from `numax.special`.
 For a list of standard scores in Float32,
-`slot().map[ndtr[Float32]]().filter(AtLeast(Float32(0.95)))`
+`indexed().map[ndtr[Float32]]().filter(AtLeast(Float32(0.95)))`
 describes the upper tail in cumulative probabilities. Pass this job
 to `ex.run` or use `Count()` to request only its size. FP imports
 remain unchanged.
@@ -117,9 +126,9 @@ completion.
 ### Run one numerical job on CPU or GPU
 
 With the optional `fp_numax` package and NuMax 0.5.0, use
-`from fp_numax import slot` and `from numax.special import log_expit, ndtr`.
+`from fp_numax import indexed` and `from numax.special import log_expit, ndtr`.
 Leave the numerical functions generic. For example, define
-`var score = slot().map[ndtr]().map[log_expit]()` once.
+`var score = indexed().map[ndtr]().map[log_expit]()` once.
 
 For a contiguous floating vector `xs`, choose `score.run(xs)` to keep
 every value or `score.sum(xs)` to obtain only the sum. Each call
@@ -143,8 +152,8 @@ and preserve the input type.
 
 For example, write directly to `out` with `score.run_into(out, xs)`.
 With `xlogy` imported from `numax.special`, use
-`slot().zip_with[xlogy](slot[1]()).run_into(out, xs, ys)` to combine
-two tensors. Use `slot().map[xlogy](Float32(0.5)).run_into(out, xs)`
+`indexed().zip_with[xlogy](indexed[1]()).run_into(out, xs, ys)` to combine
+two tensors. Use `indexed().map[xlogy](Float32(0.5)).run_into(out, xs)`
 to supply one right-hand scalar for every element.
 
 Append `.map[f]()` after either a zip or a scalar binding to evaluate
@@ -154,11 +163,11 @@ generic `map_kernel` for unary functions.
 
 A unary job can also run directly on a floating list or span. For
 example, this custom function works on ordinary host values and on
-the tensor returned by `linspace`. Import `slot` from `fp_numax`,
+the tensor returned by `linspace`. Import `indexed` from `fp_numax`,
 `FloatLike` from `numax.core` and `linspace` from `numax.core.tensor`.
 
 Define `def twice[T: FloatLike](x: T) -> T` with the body
-`return x + x`. Build `var job = slot().map[twice]()` once. For a
+`return x + x`. Build `var job = indexed().map[twice]()` once. For a
 device context `gpu`, create
 `var x = linspace[1024, DType.float32](0.0, 1.0, gpu)`.
 `var y = job.run(x)` keeps the result on that GPU. Use `y.to_host()`
@@ -166,7 +175,7 @@ to read it, keeping `x` alive until the read completes. The same
 `job.run(xs)` on a host list returns a list.
 
 For `score`, `score.specialize[Float32]()` produces a standard FP job. A generic map chain starts at the original
-`slot()`. Specialize first to use ordinary filters and other FP stages.
+`indexed()`. Specialize first to use ordinary filters and other FP stages.
 See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
 for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
 for build instructions.
@@ -175,7 +184,7 @@ for build instructions.
 
 Import `ArrayBinding` and `Expression` from `fp.arrays`. Bind each input
 once with `Expression(indexed(span))` or, in a MAX client,
-`Expression(tensor(source))`. Use two bindings of the same kind. Each
+`Expression(resident(source))`. Use two bindings of the same kind. Each
 can have its own length, element type and storage origin.
 
 The generic job in `tests/device/test_expression_host.mojo` takes every
@@ -187,7 +196,7 @@ The function takes `left: Expression[L]` and `right: Expression[R]`,
 with `L: ArrayBinding` and `R: ArrayBinding`. Its body builds
 `left^.slice(1, stop, 2).map(shift(offset)).zip_with(right^, Difference()).select(Above(Int16(0)), Transform[True](numerator))`.
 The client in `tests/device/test_expressions.mojo` describes the same
-computation with `slot` and `stage`. It binds one plan twice and compares
+computation with `indexed` and static functions. It binds one plan twice and compares
 host and GPU results with independent arithmetic.
 
 The return type records the stages and borrows. For a dense result,
@@ -299,7 +308,8 @@ results from a previous submission.
 
 ## Lazy tensor expressions
 
-Import `tensor` from `fp_gpu` and pass an immutable rank-one MAX tensor.
+Import `resident` from `fp_gpu` and pass an immutable rank-one MAX tile
+or a device buffer.
 The returned `TensorExpr` retains tensor descriptors and explicit operands.
 Transformations consume their inputs. Submission borrows the expression,
 so it can feed multiple consumers. Keep every referenced buffer stable and
@@ -307,7 +317,7 @@ disjoint from the outputs until completion.
 
 | Expression | Meaning |
 |---|---|
-| `tensor(x).slice(start, stop, step)` | Take a checked half-open interval with a positive stride. Bounds and stride must fit signed 32-bit launch indices. |
+| `resident(x).slice(start, stop, step)` | Take a checked half-open interval with a positive stride. Bounds and stride must fit signed 32-bit launch indices. |
 | `x^.map[A, F, build](args)` | Construct a total non-raising unary stage from device operands. A map may change the element type. |
 | `x^.zip_with[T, combine](y^)` | Apply a pure thin binary function at corresponding positions through the shorter length. |
 | `x^.pair(y^)` | Build a native pair. Nest pairs and use `fp.functions.split` to transform their fields independently. |
@@ -434,23 +444,23 @@ input can rule out SIMD. In that case forcing SIMD gives an unavailable
 decision and running raises. Clearing `ex.force` restores local selection.
 Input length never triggers an upload.
 
-### Multiple slots and terminal results
+### Multiple inputs and terminal results
 
 A concrete job returns its natural result. An explicit request lets
 you reuse a plan for different results.
 
-| Job | Natural result | Equivalent request |
+| Job | Natural result | Optional host executor request |
 |---|---|---|
-| Input, slice, map or zip | One list | `Dense()` |
-| Filter or selection, including later maps | Matching values in order | `Compact()` |
-| Fork | Two independent lists | `Dense()` |
+| Input, slice, map or zip | One list | No separate request |
+| Filter or selection, including later maps | Matching values in order | No separate request |
+| Fork | Two independent lists | No separate request |
 | `.count()` on a dense or filtered plan | Length or number of matches | `Count()` |
 | `.combine_all[P]()` on a dense or guarded plan | One value, including the identity for no matches | No separate request |
 | `.reduce[P]()` | One combined value | `Reduction[P]()` |
 | `.prefix[P](rows)` | Totals and prefixes | `Prefix[P](rows)` |
 | `.scan[step](rows)` | Final carries and emissions | `scan[step](rows)` |
 
-Pass one list, span or `source(xs)` descriptor per slot. For a
+Pass one list or span per input. For a
 two-input selection, `job.run(xs, ys)` returns matching values in order.
 If you also need their count, use `len(values)` on that result.
 `ex.run(job, Count(), xs, ys)` starts a fresh evaluation.
@@ -460,7 +470,7 @@ the same request for inspection and execution. Both require
 an explicit `ParallelMonoid`. A reduction requires a nonempty input.
 A prefix over empty rows gives one identity per row.
 
-Use `slot().filter[positive]().map[divide]().combine_all[Sum]()` to
+Use `indexed().filter[positive]().map[divide]().combine_all[Sum]()` to
 combine only the matches in input order. Rejected positions contribute
 the monoid identity without calling `divide`. A dense plan can also use
 `combine_all[Sum]()`. Both forms return the identity on an empty input.
@@ -471,7 +481,7 @@ without granting any arithmetic permission.
 For a prefix, set `reverse=True` to accumulate from the end and
 `exclusive=True` to exclude the current item. Both default to false.
 
-For a complete scan use `var job = slot().scan[step](rows)` and
+For a complete scan use `var job = indexed().scan[step](rows)` and
 `job.run(seeds, xs)`. Each invocation borrows the seed list or span.
 Use the same argument order with `ex.explain`. With an
 explicit request, pass seeds between the request and the first slot.
@@ -563,6 +573,26 @@ Use `executor.finish()` for completion alone. Queued submissions
 keep results on device and never fall back to a CPU after an error.
 External buffer owners must stay live and unchanged until completion.
 See `tests/device/test_chain.mojo` for a complete example.
+
+## Migrating to indexed
+
+| Earlier call | Current call |
+|---|---|
+| `slot()` or `slot[1]()` | `indexed()` or `indexed[1]()` from the same package |
+| `ex.run(job, source(xs))` | `job.run(xs)` or `ex.run(job, xs)` when using a CPU override |
+| `Expression(indexed(Span(xs))).map(stage[f]())` for a positional read | `indexed(xs).map[f]()` |
+| `plan.select(predicate, projection)` | `plan.filter(predicate).map(projection)` |
+| `ex.run(plan, Dense(), xs)` or `ex.run(query, Compact(), xs)` | Omit the output request. The same applies to `ex.explain`. |
+| `E: Execution` as a host executor parameter | Accept `Executor` directly. Generic jobs can still use `J: ArrayJob`. |
+| `fp_gpu.tensor(tile)` | `fp_gpu.resident(tile)` for a read-only tile, or pass the tile directly to `submit`. |
+| `executor.submit(job, Dense(), x)` | `executor.submit(job, x)` |
+| `ArraySource` as an input parameter | Accept the actual list or span, preserving its origin. |
+
+The bound `select` operation, `Count()` on a reusable plan, and low-level
+`Dense()` and `Compact()` requests retain their separate uses. For example,
+`ex.run(job, Count(), xs)` lets you keep the original job to compute values
+later. Use `Expression` for a helper that takes a generic `ArrayBinding` or
+for typed terminals that require a bound expression.
 
 ## Migrating from automatic placement
 

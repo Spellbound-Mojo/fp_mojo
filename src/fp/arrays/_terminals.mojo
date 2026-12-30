@@ -46,18 +46,13 @@ trait _RowRequest(Copyable, Deinitable):
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]: ...
 
 
-trait _Direct(Copyable, Deinitable):
-    """A dense request without state, seeds or an algebra."""
-    pass
-
-
 trait _GuardRequest(Copyable, Deinitable):
     """Keep a list argument distinct from an explicit guarded request."""
     pass
 
 
 @fieldwise_init
-struct Count(_Direct, _GuardRequest):
+struct Count(_GuardRequest):
     """Request just the number of matches, without evaluating any projection."""
     pass
 
@@ -69,7 +64,7 @@ struct Compact(_GuardRequest):
 
 
 @fieldwise_init
-struct Dense(_Direct):
+struct Dense(Copyable, Deinitable):
     """Request one output per input position in the original order."""
     pass
 

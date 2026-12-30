@@ -3,9 +3,9 @@
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
-from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed, slot, stage
+from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed
 from fp.callables import Binary, Unary
-from fp.arrays import ArrayJob, ArraySource, Execution, Executor, Dense, Count, Compact, Backend, source, convert, add, subtract
+from fp.arrays import ArrayJob, Executor, Count, Backend, convert, add, subtract
 
 
 trait Fields(DevicePassable, Copyable):
@@ -81,28 +81,28 @@ def guarded_divide(var x: Int32, var numerator: Int32) -> Int32:
     return numerator // x
 
 
-def evaluate[E: Execution, J: ArrayJob, *Xs: Sized & Movable & Deinitable](
-    mut ex: E, job: J, *inputs: *Xs,
+def evaluate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
+    mut ex: Executor, job: J, *inputs: *Xs,
 ) raises -> type_of(ex.run(job, *inputs)):
     return ex.run(job, *inputs)
 
 
-def shared_job[E: Execution, Y: ArraySource](
-    mut ex: E, rhs: Y, backend: Backend, shift_by: Int32,
+def shared_job[Y: Sized & Movable & Deinitable](
+    mut ex: Executor, rhs: Y, backend: Backend, shift_by: Int32,
 ) raises -> Int:
     # The shorter right slot occurs twice.
     var xs = List[Int16](length=len(rhs)+3, fill=0)
     for i in range(len(xs)):
         xs[i] = Int16(i % 7)
-    var left = source(xs)
-    var producer = slot[0]().map(convert[.int16, .int32]()).map(add(shift_by)).zip_with(
-        slot[1](), subtract[.int32]()
-    ).zip_with(slot[1](), subtract[.int32]())
+    var left = Span(xs)
+    var producer = indexed[0]().map(convert[.int16, .int32]()).map(add(shift_by)).zip_with(
+        indexed[1](), subtract[.int32]()
+    ).zip_with(indexed[1](), subtract[.int32]())
     var plan = ex.explain(producer, left, rhs)
     assert_true(plan.decision.backend == backend)
     var dense = evaluate(ex, producer, left, rhs)
     assert_equal(len(dense), len(rhs))
-    var query = producer^.select(Greater(Int32(0)), stage[guarded_divide](Int32(60)))
+    var query = producer^.filter(Greater(Int32(0))).map[guarded_divide](Int32(60))
     var count = ex.explain(query, Count(), left, rhs)
     var compact = ex.explain(query, left, rhs)
     assert_true(count.decision.backend == backend and compact.decision.backend == backend)
@@ -120,17 +120,17 @@ def shared_job[E: Execution, Y: ArraySource](
     return hits
 
 
-def check_width[E: Execution, //, d: DType](mut ex: E, backend: Backend) raises:
+def check_width[d: DType](mut ex: Executor, backend: Backend) raises:
     # Independent expected values exercise both signs, tails and a nonzero
     # input offset. Every instantiation submits the same logical operations.
     comptime T = Scalar[d]
     var xs = List[T](length=260, fill=0)
     for i in range(257):
         xs[i+2] = T(i % 5)
-    var job = slot[0]().slice(2, 259).map(add(T(1))).select(Greater(T(3)), add(T(2)))
-    var detail = ex.explain(job, Compact(), source(xs))
+    var job = indexed[0]().slice(2, 259).map(add(T(1))).filter(Greater(T(3))).map(add(T(2)))
+    var detail = ex.explain(job, xs)
     assert_true(detail.decision.backend == backend)
-    var values = ex.run(job, Compact(), source(xs))
+    var values = ex.run(job, xs)
     assert_equal(len(values), 102)
     for i in range(len(values)):
         assert_equal(values[i], T(6 + i % 2))
@@ -140,17 +140,17 @@ def keep_divisor(var x: Int16) -> Bool:
     return divide_into(x, 60) != 30
 
 
-def check_guards[E: Execution](mut ex: E, backend: Backend) raises:
+def check_guards(mut ex: Executor, backend: Backend) raises:
     # A zero at the front and in the tail must never reach either division.
     var xs = List[Int16](length=257, fill=0)
     for i in range(len(xs)):
         xs[i] = Int16(i % 8)
-    var split = slot().fork(add(Int16(1)), convert[.int16, .int32]())
+    var split = indexed().fork(add(Int16(1)), convert[.int16, .int32]())
     var (shifted, widened) = evaluate(ex, split, xs)
     comptime assert type_of(shifted) == List[Int16] and type_of(widened) == List[Int32]
     assert_equal(shifted[3], 4)
     assert_equal(widened[3], 3)
-    var job = slot().filter(Greater(Int16(0))).filter[keep_divisor]().map[divide_into](
+    var job = indexed().filter(Greater(Int16(0))).filter[keep_divisor]().map[divide_into](
         Int32(60)
     ).filter(Greater(Int32(16))).map(add(Int32(1)))
     assert_true(ex.explain(job, xs).decision.backend == backend)
@@ -164,7 +164,7 @@ def check_guards[E: Execution](mut ex: E, backend: Backend) raises:
         assert_equal(values[i], Int32(61 if i % 2 == 0 else 21))
 
 
-def check_widths[E: Execution](mut ex: E, backend: Backend) raises:
+def check_widths(mut ex: Executor, backend: Backend) raises:
     check_width[.int8](ex, backend)
     check_width[.uint8](ex, backend)
     check_width[.int16](ex, backend)
@@ -177,31 +177,31 @@ def main() raises:
     var inputs = List[Int32](length=1031, fill=1)
     for target in [Backend.scalar, Backend.simd]:
         var ex = Executor(force=target)
-        _ = shared_job(ex, source(inputs), target, 1)
+        _ = shared_job(ex, inputs, target, 1)
         check_widths(ex, target)
         check_guards(ex, target)
     var none = List[Int32]()
     var auto = Executor()
-    assert_equal(shared_job(auto, source(none), Backend.scalar, 1), 0)
+    assert_equal(shared_job(auto, none, Backend.scalar, 1), 0)
     var xs: List[Int16] = [99, 4, 99, 2, 99, 1, 99, 6, 99, 7]
     var ys: List[Int16] = [3, 4, 5, 3]
     var numerator = Int32(60)
-    var query = job(Expression(indexed(Span(xs))), Expression(indexed(Span(ys))), 2, numerator)
-    var plan = slot[0]().slice(1, 10, 2).map(stage[offset_by](Int32(2))).zip_with(
-        slot[1](), stage[difference]()
-    ).select(Above(0), stage[divide_into](numerator))
-    assert_equal(plan.bind(indexed(Span(xs)), indexed(Span(ys))).count(), 2)
+    var query = job(Expression(indexed(xs)), Expression(indexed(ys)), 2, numerator)
+    var plan = indexed[0]().slice(1, 10, 2).map[offset_by](Int32(2)).zip_with[difference](
+        indexed[1]()
+    ).filter(Above(0)).map[divide_into](numerator)
+    assert_equal(plan.bind(indexed(xs), indexed(ys)).count(), 2)
     var short: List[Int16] = [3]
-    assert_equal(plan.bind(indexed(Span(xs)), indexed(Span(short))).count(), 1)
+    assert_equal(plan.bind(indexed(xs), indexed(short)).count(), 1)
     var failed = False
     try:
-        _ = plan.bind(indexed(Span(short)), indexed(Span(xs)))
+        _ = plan.bind(indexed(short), indexed(xs))
     except:
         failed = True
     assert_true(failed)
-    var dense = slot[1]().zip_with(slot[0](), Difference())
+    var dense = indexed[1]().zip_with(indexed[0](), Difference())
     var offsets: List[Int32] = [5, 2]
-    var bound = dense.bind(indexed(Span(short)), indexed(Span(offsets)))
+    var bound = dense.bind(indexed(short), indexed(offsets))
     assert_equal(len(bound), 1)
     assert_equal(bound^.into_binding().at(0).value(), 2)
     numerator = 1
@@ -213,13 +213,13 @@ def main() raises:
     assert_equal(query.compact(output), 2)
     assert_equal(output, expected)
     assert_equal(query.count(), 2)
-    var empty = job(Expression(indexed(Span(xs))), Expression(indexed(Span(ys)).slice(0, 0)), 2, numerator)
+    var empty = job(Expression(indexed(xs)), Expression(indexed(ys).slice(0, 0)), 2, numerator)
     assert_equal(empty.count(), 0)
     assert_equal(empty.compact(output), 0)
     assert_equal(output, expected)
     var rejected = False
     try:
-        _ = Expression(indexed(Span(xs))).slice(0, len(xs), 0)
+        _ = Expression(indexed(xs)).slice(0, len(xs), 0)
     except:
         rejected = True
     assert_true(rejected)

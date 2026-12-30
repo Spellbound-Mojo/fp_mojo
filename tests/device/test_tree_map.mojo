@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.callables import Unary
 from fp.functions import Split, split
-from fp_gpu import ProductWords, ScalarWords, tensor
+from fp_gpu import ProductWords, ScalarWords, resident
 
 
 @fieldwise_init
@@ -42,9 +42,9 @@ def check[scale: Bool](ctx: DeviceContext) raises:
     c.enqueue_fill(-3)
     var result = ctx.enqueue_create_buffer[.int32](100)
     result.enqueue_fill(-999)
-    var x = tensor(TileTensor(a, row_major(33)).as_imm())
-    var y = tensor(TileTensor(b, row_major(33)).as_imm())
-    var z = tensor(TileTensor(c, row_major(33)).as_imm())
+    var x = resident(TileTensor(a, row_major(33)).as_imm())
+    var y = resident(TileTensor(b, row_major(33)).as_imm())
+    var z = resident(TileTensor(c, row_major(33)).as_imm())
     var rows = x^.pair(y^).pair(z^).map[Int32, Tree[scale], build[scale]](Int32(2))
     var failed = False
     try:

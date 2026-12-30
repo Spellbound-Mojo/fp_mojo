@@ -18,7 +18,7 @@ from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
-from .indexed import Indexed, Selection, indexed
+from .indexed import Indexed, Selection, _borrow
 
 
 def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int:
@@ -201,7 +201,7 @@ def prepare[
     plan.validate(len(storage))
     comptime if Policy.Store:
         _dense(job, rebind[Span[V.Element, o]](storage))
-        return rebind_var[Ready](Expression(indexed(storage[:plan.length])))
+        return rebind_var[Ready](Expression(_borrow(storage[:plan.length])))
     else:
         return rebind_var[Ready](job^)
 

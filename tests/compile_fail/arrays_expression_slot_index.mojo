@@ -1,6 +1,7 @@
-# error: invalid call to 'slot': violated constraint
-from fp.arrays import slot
+# error: no matching function in call to 'indexed'
+# error: expected '(index >= Int(0))'
+from fp.arrays import indexed
 
 
 def main():
-    _ = slot[-1]()
+    _ = indexed[-1]()

@@ -2,7 +2,7 @@
 
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import slot, Above, add
+from fp.arrays import indexed, Above, add
 from fp_gpu import Executor
 
 
@@ -11,7 +11,7 @@ def check[d: DType](mut ex: Executor) raises:
     var xs = List[T](length=260, fill=0)
     for i in range(257):
         xs[i+2] = T(i % 5)
-    var job = slot().slice(2, 259).map(add(T(1))).select(Above(T(3)), add(T(2)))
+    var job = indexed().slice(2, 259).map(add(T(1))).filter(Above(T(3))).map(add(T(2)))
     var x = ex.upload(xs)
     var snapshot = ex._store.traffic.copy()
     var submitted = ex.submit(job, x)

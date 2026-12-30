@@ -4,7 +4,7 @@ from nn.slice import slice_dim_as_view
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp.arrays import Above, Compact, Dense, slot, stage
+from fp.arrays import Above, Compact, indexed
 from fp_gpu import Executor, resident
 from test_expression_host import divide_into
 
@@ -34,12 +34,12 @@ def main() raises:
     var xs: List[Int16] = [-1, 1, 2, -1]
     var x = ex.upload(xs)
     xs[1] = -1
-    var first = slot[0]().map(stage[shift]())
+    var first = indexed[0]().map[shift]()
     var y = ex.submit(first, x)
-    var guarded = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
+    var guarded = indexed[0]().filter(Above[.int16](0)).map[divide_into](Int32(60))
     var work = ex.submit(guarded, Compact(), y)
-    var twice = slot[0]().map(stage[double]())
-    var z = ex.submit(twice, Dense(), resident(work.count()))
+    var twice = indexed[0]().map[double]()
+    var z = ex.submit(twice, resident(work.count()))
     assert_true(ex._store.pending)
     assert_true(not ex._store.download)
     var answer = ex.read(z)
@@ -56,18 +56,18 @@ def main() raises:
     ex._store.pending = True
     var failed = False
     try:
-        _ = ex.submit(first, Dense(), resident(x))
+        _ = ex.submit(first, resident(x))
     except:
         failed = True
     assert_true(failed)
     ex.finish()
-    var another = ex.submit(first, Dense(), resident(x))
+    var another = ex.submit(first, resident(x))
     ex.finish()
     assert_equal(ex.read(another)[1], 2)
 
     from fp.arrays import add
-    var combined = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60))).map(add(Int32(1)))
-    var next = slot[0]().map(stage[or_missing]())
+    var combined = indexed[0]().filter(Above[.int16](0)).map[divide_into](Int32(60)).map(add(Int32(1)))
+    var next = indexed[0]().map[or_missing]()
     for matches in [0, 2, 4]:
         var input = List[Int16](length=4, fill=0)
         for i in range(matches):
@@ -76,7 +76,7 @@ def main() raises:
         var snapshot = ex.upload(input)
         var compact = ex.submit(combined, resident(snapshot))
         var output = ex.submit(next, resident(compact))
-        var counter = slot().filter(Above(Int16(0))).count()
+        var counter = indexed().filter(Above(Int16(0))).count()
         var count = ex.submit(counter, resident(snapshot))
         var doubled = ex.submit(twice, resident(count))
         var again = ex.submit(twice, resident(compact.count()))
@@ -130,7 +130,7 @@ def main() raises:
             assert_equal(ex.read(compact)[0], 61)
 
     # A direct read must also finish a pending submission.
-    var none = slot().take(0).filter(Above(Int16(0)))
+    var none = indexed().take(0).filter(Above(Int16(0)))
     var blank = ex.submit(none, resident(x))
     var last = ex._store.traffic.copy()
     assert_equal(len(ex.read(blank)), 0)
@@ -140,7 +140,7 @@ def main() raises:
 
 def destinations(ctx: DeviceContext[]) raises:
     var ex = Executor(ctx)
-    var job = slot().map[shift]()
+    var job = indexed().map[shift]()
     var dst: List[Int16] = [-8, -8, -8, -8]
     var padded: List[Int16] = [-9, 1, 3, 7, -8]
     var x = ex.upload(Span(padded)[1:4])
@@ -151,9 +151,9 @@ def destinations(ctx: DeviceContext[]) raises:
     var tile = TileTensor(output, row_major(len(output)))
     var next = ex.submit(job, tile)
     var evens = slice_dim_as_view[DType.int16, 0](tile.as_imm(), 0, 4, 2)
-    var pair = slot().zip_with[plus](slot[1]())
+    var pair = indexed().zip_with[plus](indexed[1]())
     var mixed = ex.submit(pair, x, evens)
-    var explicit = ex.submit(pair, Dense(), resident(x), tile.as_imm())
+    var explicit = ex.submit(pair, resident(x), resident(tile.as_imm()))
     assert_equal(ex._store.traffic.waits, before.waits)
     assert_equal(ex._store.traffic.uploaded, before.uploaded)
     assert_equal(ex._store.traffic.downloaded, before.downloaded)

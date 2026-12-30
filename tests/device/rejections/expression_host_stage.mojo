@@ -3,7 +3,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from fp.arrays import Expression
 from fp.functions import as_unary
-from fp_gpu import tensor
+from fp_gpu import resident
 
 
 def main() raises:
@@ -15,4 +15,4 @@ def main() raises:
     def host(var value: Int16) {ref xs} -> Int16:
         return xs[0] + value
 
-    _ = Expression(tensor(x)).map(as_unary(host))
+    _ = Expression(resident(x)).map(as_unary(host))

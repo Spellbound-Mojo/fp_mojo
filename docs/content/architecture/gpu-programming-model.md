@@ -8,7 +8,8 @@ The table tracks implementation and the results below record targeted checks.
 
 The goal is a common programming model for CPU and native MAX devices.
 Phase 6 tested the same operations in a separate Python MAX Graph client.
-That experiment stays outside the [Python-free library](principles.md#python-free-execution).
+Pass 147 retired that experiment. The [Python-free library](principles.md#python-free-execution)
+keeps the native clients and scan checks.
 
 ## Scope and dependencies
 
@@ -339,7 +340,7 @@ Caller-owned dense outputs hold final carries and emissions, with validated
 capacity and disjoint output ranges. Submission queues one kernel and allocates
 no workspace or storage inside a step.
 
-The `experiments/max-graph/recurrence.mojo` consumer supplies a bounded,
+The `tests/support/recurrence.mojo` consumer supplies a bounded,
 non-associative two-state recurrence with scalar emissions. Its native client
 compares every output and final carry with host `scan` for signed 16-bit and
 32-bit values, forward and reverse traversal, varying initial states, empty
@@ -363,7 +364,7 @@ origins and while loops across source/package imports at O0/O3.
 
 ### Phase 5 contract and decision
 
-The private `experiments/max-graph/dag_native.mojo` probe represents an immutable
+The private `experiments/native/dag_native.mojo` probe represents an immutable
 expression table with two integer columns. A negative leaf tag selects the
 payload alternative. Binary nodes contain ordered child indices. Validation
 requires children before parents and every node reachable from the two final
@@ -457,20 +458,21 @@ Graph control took 1282, 989 and 991 us. Other shapes and run ordering showed
 variation. These four observations per configuration are a functional cost
 probe. Choosing a strategy threshold needs more samples and controlled ordering.
 
-Use the pinned full MAX environment and the existing
+The historical Graph checks used the pinned full MAX environment and the
 [Graph build instructions](gpu-compatibility.md#reproduce-the-max-graph-client)
-on a High-RAM T4. From `experiments/max-graph`, after precompiling the extension,
-run the additional client with the same build directory.
+on a High-RAM T4. After precompilation, the additional client used the
+same build directory from `experiments/max-graph`.
 
 ```sh
 pixi run --locked python scan.py "$build/fp_guarded.mojoc"
 ```
 
-The native client and DAG cost probe can run in the same remote environment.
+On a machine with a compatible GPU, run the current native clients from
+the repository root.
 
 ```sh
-pixi run --locked mojo run --Werror -I ../../src scan_native.mojo
-pixi run --locked mojo run --Werror -O3 -I ../../src dag_native.mojo
+pixi run --locked -e device mojo run --Werror -I src -I tests tests/device/test_scan_native.mojo
+pixi run --locked -e device mojo run --Werror -O3 -I src experiments/native/dag_native.mojo
 ```
 
 The first extension build needed explicit native tensor conformance evidence.

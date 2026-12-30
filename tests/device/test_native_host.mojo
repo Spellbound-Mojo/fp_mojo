@@ -3,7 +3,7 @@
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp_gpu.terminals import _require_device
-from fp.arrays import indexed, slot, Dense, run
+from fp.arrays import indexed, Dense, run
 from test_expression_host import HostOffset
 
 
@@ -20,7 +20,7 @@ def main() raises:
     ctx.synchronize()
     for i in range(4):
         source[i] = Int16(i)
-    var offset = slot[0]().map(HostOffset([Int32(9)]))
+    var offset = indexed[0]().map(HostOffset([Int32(9)]))
     var output = List[Int32](length=4, fill=0)
     var host = offset.bind(indexed(source.as_span()))
     run(host, Dense(), output)

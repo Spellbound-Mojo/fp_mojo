@@ -1,15 +1,18 @@
 """Describe a computation once and run it against the supplied inputs."""
 
 from std.builtin.rebind import rebind_var
+from fp._internal.native_collections import _TrivialArrayElement
+from fp.iteration._sources import _SpanView
+from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._placement import _Backend
 from ._terminals import (
-    scan as _scan, Count, Compact, _GuardRequest, Reduction, _CombineAll, Prefix,
-    _RowRequest, _Recurrence, _Result, _Direct, Scan, Dense,
+    scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
+    _RowRequest, _Recurrence, _Result, Scan,
 )
-from ._stages import stage as _stage, _Pass, _IsIdentity
+from ._stages import stage as _stage, _StaticMaps, _Pass, _IsIdentity
 from ._expression import ArrayBinding, Expression
 from ._plan import ArrayJob, _Natural, _Node, _Input, _Map, _Slice, _Zip, _Contribution, _After, _And
 from ._actions import _Write
@@ -18,7 +21,7 @@ from ._execution import _Arguments, _Evaluate, Report
 
 # Mojo 1.3 supports the variadic default on concrete jobs. Calling it
 # through an abstract job loses the witness for the input pack. Generic
-# clients use Execution.run, which accepts the same pack and result.
+# clients use Executor.run, which accepts the same pack and result.
 trait _Runnable(ArrayJob):
     def run[*Xs: Sized & Movable & Deinitable](
         self, *inputs: *Xs,
@@ -33,7 +36,7 @@ trait _Runnable(ArrayJob):
 
 # A runtime function argument cannot supply a thin compile-time
 # parameter. Keep that adaptation common to plain and guarded plans.
-trait _Steps(_Runnable):
+trait _Steps(_Runnable, _StaticMaps):
     comptime _Count[C: _Natural]: _Result
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]: ...
@@ -42,7 +45,8 @@ trait _Steps(_Runnable):
         """Describe a reusable length or match count without collecting values."""
         return _Counting(self^)
 
-    comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable
+    def _static_map[G: Unary & Copyable](deinit self, var op: G) -> Self._Mapped[G]:
+        return self^.map(op^)
 
     def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
 
@@ -61,19 +65,6 @@ trait _Steps(_Runnable):
     ](deinit self, value: Scalar[d]) -> Self._Filtered[type_of(_stage[f](value))]:
         """Bind a scalar as the second argument of a static predicate."""
         return self^.filter(_stage[f](value))
-
-    def map[A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R](
-        deinit self,
-    ) -> Self._Mapped[type_of(_stage[f]())]:
-        """Map a static function without storing a function pointer."""
-        return self^.map(_stage[f]())
-
-    def map[
-        A: Movable & Deinitable, R: Movable & Deinitable, d: DType,
-        //, f: def(var A, var Scalar[d]) thin -> R,
-    ](deinit self, value: Scalar[d]) -> Self._Mapped[type_of(_stage[f](value))]:
-        """Bind a scalar as the second argument of a static function."""
-        return self^.map(_stage[f](value))
 
 
 @fieldwise_init
@@ -401,7 +392,7 @@ struct Plan[N: _Node](_Steps):
             right: Total stage for the second output.
 
         Returns:
-            A job for a Dense request returning two separately owned lists.
+            A job returning two separately owned lists.
         """
         return _Forked[Self.N, L, R, expensive](self._node^, left^, right^)
 
@@ -417,31 +408,48 @@ struct Plan[N: _Node](_Steps):
             predicate: The owned test.
 
         Returns:
-            A guarded job for Count or Compact. Mapping it records a
+            A guarded job that returns matching values in order. Mapping it records a
             projection evaluated only for matches during compaction.
         """
-        return self^.select(predicate^, _Pass[P.Arg]())
-
-    def select[P: Unary & Copyable, F: Unary & Copyable](
-        deinit self, var predicate: P, var projection: F,
-    ) -> _Query[Self.N, P, F]:
-        """Record a guarded projection for later binding.
-
-        Parameters:
-            P: A total Boolean test.
-            F: A projection defined on matches.
-
-        Args:
-            predicate: The owned test.
-            projection: The owned projection.
-
-        Returns:
-            A job whose bind method produces a native selection.
-        """
-        return _Query(self._node^, predicate^, projection^)
+        return _Query(self._node^, predicate^, _Pass[P.Arg]())
 
 
-def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:
+def indexed[T: Copyable & Deinitable, o: ImmOrigin](
+    items: Span[T, o],
+) -> Indexed[_SpanView[T, o]] where _TrivialArrayElement[T]:
+    """Borrow stable contiguous storage for independent reads.
+
+    Parameters:
+        T: An element with trivial copy and destruction.
+        o: The native span origin retained by the expression.
+
+    Args:
+        items: A span whose elements stay unchanged throughout evaluation.
+
+    Returns:
+        A lazy expression over all positions, including an empty domain.
+    """
+    return _borrow(items)
+
+
+def indexed[T: Copyable & Deinitable](
+    items: List[T],
+) -> Indexed[_SpanView[T, origin_of(items[0])]] where _TrivialArrayElement[T]:
+    """Borrow an entire list for independent reads.
+
+    Parameters:
+        T: An element with trivial copy and destruction.
+
+    Args:
+        items: A list kept stable through the last read.
+
+    Returns:
+        The same borrowed view as an explicit span, including for an empty list.
+    """
+    return indexed(Span(items))
+
+
+def indexed[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:
     """Refer to an input supplied when binding a job.
 
     Parameters:
@@ -453,24 +461,56 @@ def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:
     return Plan(_Input[index]())
 
 
-trait Execution(Movable, Deinitable):
-    """Run host jobs with an optional scalar or SIMD override."""
+struct Executor(Movable, Deinitable):
+    """Inspect or override scalar and SIMD execution on the host."""
+    var force: Optional[_Backend]
 
-    def _strategy(self) -> Optional[_Backend]: ...
+    def __init__(out self, *, var force: Optional[_Backend] = None):
+        self.force = force^
 
-    # Lists, spans and descriptors are sized. An unconstrained pack also
+    # Lists and spans are sized. An unconstrained pack also
     # matches explicit terminals and can steal the reduction or scan call.
     def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
         self, job: J, *args: *Xs,
     ) raises -> Report:
-        """Inspect the natural result without evaluating the job."""
-        return _Evaluate[True](self._strategy()).natural(job, *args)
+        """Inspect the natural result without evaluating the job.
+
+        Parameters:
+            J: The reusable job type.
+            Xs: The borrowed input types.
+
+        Args:
+            job: The computation to bind.
+            args: Lists or spans in input order.
+
+        Returns:
+            The validated host execution report.
+
+        Raises:
+            Error: The input domain or request is invalid.
+        """
+        return _Evaluate[True](self.force.copy()).natural(job, *args)
 
     def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
         mut self, job: J, *args: *Xs,
     ) raises -> J._Default[_Arguments[*Xs]].Out:
-        """Return the owned result described by the job."""
-        return _Evaluate[False](self._strategy()).natural(job, *args)
+        """Return the owned result described by the job.
+
+        Parameters:
+            J: The reusable job type.
+            Xs: The borrowed input types.
+
+        Args:
+            job: The computation to bind.
+            args: Lists or spans in input order.
+
+        Returns:
+            The owned result in the type specified by the job.
+
+        Raises:
+            Error: Validation or execution failed.
+        """
+        return _Evaluate[False](self.force.copy()).natural(job, *args)
 
     def run_into[N: _Node, d: DType, *Xs: Sized & Movable & Deinitable](
         mut self, job: Plan[N], mut output: List[Scalar[d]], *args: *Xs,
@@ -483,7 +523,7 @@ trait Execution(Movable, Deinitable):
         Parameters:
             N: Inferred plan structure.
             d: Native result dtype.
-            Xs: Scalar lists, spans or source descriptors.
+            Xs: Scalar lists or spans.
 
         Args:
             job: The dense computation.
@@ -499,7 +539,7 @@ trait Execution(Movable, Deinitable):
         mut self, job: Plan[N], output: Span[Scalar[d], o], *args: *Xs,
     ) raises:
         """Write into a disjoint mutable span using the synchronous executor."""
-        _ = _Evaluate[False](self._strategy()).dispatch(job, _Write[d, True, o](output), *args)
+        _ = _Evaluate[False](self.force.copy()).dispatch(job, _Write[d, True, o](output), *args)
 
     def run_into[N: _Node, P: Unary & Copyable, F: Unary & Copyable, d: DType, *Xs: Sized & Movable & Deinitable](
         mut self, job: _Query[N, P, F], mut output: List[Scalar[d]], *args: *Xs,
@@ -514,7 +554,7 @@ trait Execution(Movable, Deinitable):
             P: Membership predicate.
             F: Projection applied to matches.
             d: Native result dtype.
-            Xs: Scalar lists, spans or source descriptors.
+            Xs: Scalar lists or spans.
 
         Args:
             job: The guarded computation.
@@ -540,77 +580,51 @@ trait Execution(Movable, Deinitable):
         var owned = _Arguments[*Xs].keep(job.predicate, job.projection, Compact())
         comptime assert type_of(owned).Y == d
         var action = owned^.to_span(rebind[Span[Scalar[type_of(owned).Y], o]](output))
-        return _Evaluate[False](self._strategy()).dispatch(job, action, *args)
+        return _Evaluate[False](self.force.copy()).dispatch(job, action, *args)
 
-    def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
-        self, job: Plan[N], request: T, *args: *Xs,
+    def explain[J: _Steps, *Xs: Sized & Movable & Deinitable](
+        self, job: J, request: Count, *args: *Xs,
     ) raises -> Report:
-        """Plan a host result with one source per slot.
+        """Inspect a count without consuming the reusable job.
 
         Parameters:
-            T: Dense or Count.
-            N: The inferred plan structure.
-            Xs: Borrowed scalar lists, spans or source descriptors.
+            J: The reusable job type.
+            Xs: The borrowed input types.
 
         Args:
-            job: A reusable computation.
-            request: The requested result.
-            args: Borrowed sources in slot order.
+            job: The computation to bind.
+            request: Count positions or matches.
+            args: Lists or spans in input order.
 
         Returns:
-            The host strategy, validated length and scratch requirements.
+            The host report for counting without the final projection.
 
         Raises:
-            Error: The job, input domain or configuration is invalid.
+            Error: The input domain or request is invalid.
         """
-        return _Evaluate[True](self._strategy()).direct(job, request, *args)
+        return _Evaluate[True](self.force.copy()).dispatch(job, job._count[_Arguments[*Xs]](request), *args)
 
-    def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
-        mut self, job: Plan[N], request: T, *args: *Xs,
-    ) raises -> _Arguments[*Xs].Direct[N, T].Out:
-        """Return an owned result.
+    def run[J: _Steps, *Xs: Sized & Movable & Deinitable](
+        mut self, job: J, request: Count, *args: *Xs,
+    ) raises -> J._Count[_Arguments[*Xs]].Out:
+        """Count positions or matches without running the final projection.
 
         Parameters:
-            T: Dense or Count.
-            N: The inferred plan structure.
-            Xs: Borrowed scalar lists, spans or source descriptors.
+            J: The reusable job type.
+            Xs: The borrowed input types.
 
         Args:
-            job: A reusable computation.
-            request: The requested result.
-            args: Borrowed sources in slot order.
+            job: The computation to bind.
+            request: Count positions or matches.
+            args: Lists or spans in input order.
 
         Returns:
-            An independent host list or the validated length.
+            The number of positions or matches.
 
         Raises:
             Error: Validation or execution failed.
         """
-        return _Evaluate[False](self._strategy()).direct(job, request, *args)
-
-    def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
-        self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
-    ) raises -> Report:
-        """Plan both consumers, including shared temporary storage."""
-        return _Evaluate[True](self._strategy()).natural(job, *args)
-
-    def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
-        mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
-    ) raises -> _Arguments[*Xs].Pair[L, R, costly].Out:
-        """Return two separately owned dense outputs in branch order."""
-        return _Evaluate[False](self._strategy()).natural(job, *args)
-
-    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](
-        self, job: _Query[N, P, F], request: T, *args: *Xs,
-    ) raises -> Report:
-        """Plan or evaluate a guarded count or stable projection."""
-        return _Evaluate[True](self._strategy()).dispatch(job, _Arguments[*Xs].keep(job.predicate, job.projection, request), *args)
-
-    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](
-        mut self, job: _Query[N, P, F], request: T, *args: *Xs,
-    ) raises -> _Arguments[*Xs].Keep[P, F, T].Out:
-        """Plan or evaluate a guarded count or stable projection."""
-        return _Evaluate[False](self._strategy()).dispatch(job, _Arguments[*Xs].keep(job.predicate, job.projection, request), *args)
+        return _Evaluate[False](self.force.copy()).dispatch(job, job._count[_Arguments[*Xs]](request), *args)
 
     def explain[
         N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
@@ -618,7 +632,7 @@ trait Execution(Movable, Deinitable):
         self, job: Plan[N], request: Reduction[P], *args: *Xs,
     ) raises -> Report:
         """Plan a reduction over independent input slots."""
-        return _Evaluate[True](self._strategy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
+        return _Evaluate[True](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
     def run[
         N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
@@ -626,7 +640,7 @@ trait Execution(Movable, Deinitable):
         mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
     ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:
         """Evaluate a reduction over independent input slots."""
-        return _Evaluate[False](self._strategy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
+        return _Evaluate[False](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
     def explain[
         N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
@@ -634,7 +648,7 @@ trait Execution(Movable, Deinitable):
         self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
     ) raises -> Report:
         """Plan a prefix over independent input slots."""
-        return _Evaluate[True](self._strategy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
+        return _Evaluate[True](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
     def run[
         N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
@@ -642,7 +656,7 @@ trait Execution(Movable, Deinitable):
         mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
     ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:
         """Evaluate a prefix over independent input slots."""
-        return _Evaluate[False](self._strategy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
+        return _Evaluate[False](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
     def explain[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
@@ -669,7 +683,7 @@ trait Execution(Movable, Deinitable):
         self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,
     ) raises -> Report:
         """Plan a scan over independent input slots."""
-        return _Evaluate[True](self._strategy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)
+        return _Evaluate[True](self.force.copy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)
 
     def run[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
@@ -678,15 +692,4 @@ trait Execution(Movable, Deinitable):
         mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,
     ) raises -> type_of(_Arguments[*Xs].bind(request, seeds)).Out:
         """Evaluate a scan over independent input slots."""
-        return _Evaluate[False](self._strategy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)
-
-
-struct Executor(Execution):
-    """Inspect or override scalar and SIMD execution on the host."""
-    var force: Optional[_Backend]
-
-    def __init__(out self, *, var force: Optional[_Backend] = None):
-        self.force = force^
-
-    def _strategy(self) -> Optional[_Backend]:
-        return self.force.copy()
+        return _Evaluate[False](self.force.copy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)

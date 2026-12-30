@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Dense, Expression
-from fp_gpu import ProductWords, ScalarWords, enqueue, tensor
+from fp_gpu import ProductWords, ScalarWords, enqueue, resident
 from test_pure_host import Local, inputs, n, reference
 
 
@@ -28,7 +28,7 @@ def main() raises:
     var input = TileTensor(data, row_major(n)).as_imm()
     for delta in [Int32(-4), 0, 3]:
         var cpu = reference(xs, delta)
-        var job = Expression(tensor(input)).map(Local(delta))
+        var job = Expression(resident(input)).map(Local(delta))
         result.enqueue_fill(-91)
         var failed = False
         try:

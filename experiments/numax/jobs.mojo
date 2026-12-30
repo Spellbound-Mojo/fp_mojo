@@ -7,29 +7,29 @@ from numax.special import log_expit, ndtr, xlogy
 from max.gpu.host import DeviceContext
 from numax.core import FloatLike, TensorView
 from numax.core.tensor import Static, asarray, zeros
-from fp.arrays import Above, AtLeast, Count, Execution
-from fp_numax import slot
+from fp.arrays import Above, AtLeast, Count, Executor
+from fp_numax import indexed
 
 
-def statistics[E: Execution](mut ex: E) raises:
+def statistics(mut ex: Executor) raises:
     var xs = List[Float32](length=67, fill=-1)
     xs[0] = 0
     xs[1] = 1
     xs[66] = 2
-    var normal = slot().map[ndtr]().specialize[Float32]()
+    var normal = indexed().map[ndtr]().specialize[Float32]()
     var cdf = ex.run(normal, xs)
     assert_equal(cdf[0], Float32(0.5))
     assert_true(abs(cdf[1] - 0.84134475) < 1e-6)
     var high = normal^.filter(AtLeast(Float32(0.95)))
     assert_equal(ex.run(high, Count(), xs), 1)
 
-    var scores = slot().filter(Above(Float32(0))).map[log_expit[Float32]]()
+    var scores = indexed().filter(Above(Float32(0))).map[log_expit[Float32]]()
     var logs = ex.run(scores, xs)
     assert_equal(len(logs), 2)
     assert_true(abs(logs[0] + 0.31326169) < 1e-6)
     assert_true(abs(logs[1] + 0.12692801) < 1e-6)
 
-    var weighted = slot().zip_with[xlogy[Float32]](slot[1]())
+    var weighted = indexed().zip_with[xlogy[Float32]](indexed[1]())
     var values = ex.run(weighted, xs, cdf)
     assert_equal(values[0], Float32(0))
     assert_true(abs(values[1] + 0.17275378) < 1e-6)
@@ -49,8 +49,8 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     var values: List[Float32] = [-1, 0, 1, 2]
     var owner = asarray(values^, ctx)
     var view = TensorView(owner.tile(), owner.context())
-    var job = slot().map[ndtr]()
-    var custom = slot().map[twice]()
+    var job = indexed().map[ndtr]()
+    var custom = indexed().map[twice]()
     var original: List[Float32] = [-1, 0, 1, 2]
     var on_input = custom.run(view)
     assert_true(on_input.on_host() == owner.on_host())
@@ -124,10 +124,10 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
         assert_equal(job.sum(right), Float32(8.5))
     job.run_into(right, left)
     combined.run_into(left, right)
-    var paired = slot().zip_with[xlogy](slot[1]())
+    var paired = indexed().zip_with[xlogy](indexed[1]())
     paired.run_into(result, left, right)
     var pairs = result.to_host()
-    var bound = slot().map[xlogy](Float32(0.5))
+    var bound = indexed().map[xlogy](Float32(0.5))
     bound.run_into(result, left)
     var weighted = result.to_host()
     for i in range(len(data)):
@@ -139,10 +139,10 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
 
     # One user-defined binary operation, either two arrays or a scalar.
     # The same unary continuation also runs on the width-one remainder.
-    var both = slot().zip_with[combine](slot[1]()).map[twice]()
+    var both = indexed().zip_with[combine](indexed[1]()).map[twice]()
     both.run_into(result, left, right)
     var fused = result.to_host()
-    var fixed = slot().map[combine](Float32(0.5)).map[twice]()
+    var fixed = indexed().map[combine](Float32(0.5)).map[twice]()
     fixed.run_into(result, left)
     var broadcast = result.to_host()
     for i in range(len(data)):

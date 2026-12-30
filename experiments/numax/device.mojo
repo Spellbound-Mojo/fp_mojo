@@ -7,7 +7,7 @@ from std.testing import assert_equal, assert_true
 from numax.core.tensor import zeros
 from numax.fft import rfft
 from fp.arrays import multiply
-from fp_numax import slot
+from fp_numax import indexed
 from fp_gpu import Executor
 from jobs import tensors
 
@@ -21,7 +21,7 @@ def spectrum(ctx: DeviceContext[]) raises:
     var raw: List[Float32] = [0.5, 0.5, 0, 0, 0, 0, 0, 0]
     var samples = ex.upload(raw)
     var signal = zeros[DType.float32, 8](ctx)
-    var scale = slot().map(multiply(Float32(2)))
+    var scale = indexed().map(multiply(Float32(2)))
     ex.submit_into(scale, signal.tile(), samples)
     ex.finish()
 
@@ -29,7 +29,7 @@ def spectrum(ctx: DeviceContext[]) raises:
     # returned owners alive until the FP consumer has finished reading them.
     var (real, imag) = rfft[gpu=True](signal^)
     assert_true(not real.on_host() and not imag.on_host())
-    var energy = slot().zip_with[power](slot[1]())
+    var energy = indexed().zip_with[power](indexed[1]())
     var bins = ex.submit(energy, real.tile(), imag.tile())
     var values = ex.read(bins)
     _ = (real^, imag^)
@@ -48,12 +48,12 @@ def probabilities(ctx: DeviceContext[]) raises:
     var x = ex.upload(raw)
     var logits = ctx.enqueue_create_buffer[DType.float32](len(raw))
     var probs = ctx.enqueue_create_buffer[DType.float32](len(raw))
-    ex.submit_into(slot().map(multiply(Float32(2))), logits, x)
+    ex.submit_into(indexed().map(multiply(Float32(2))), logits, x)
     comptime rows = row_major[2, 4]()
     softmax[DType.float32, type_of(rows), "gpu"](
         TileTensor(logits, rows).as_imm(), TileTensor(probs, rows), ctx=ctx
     )
-    var percent = ex.submit(slot().map(multiply(Float32(100))), probs)
+    var percent = ex.submit(indexed().map(multiply(Float32(100))), probs)
     var values = ex.read(percent)
     _ = (x^, logits^, probs^)
     # The first row is uniform. The last logit in row two is two below its peers.
@@ -67,7 +67,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     var host = zeros[DType.float32, 17]()
     var device = zeros[DType.float32, 17](ctx)
     var output = zeros[DType.float32, 17](ctx)
-    var job = slot().map[ndtr]()
+    var job = indexed().map[ndtr]()
     var on_cpu = job.run(host)
     assert_true(on_cpu.on_host())
     var failed = False
@@ -79,7 +79,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     assert_equal(host[0], Float32(0))
     failed = False
     try:
-        slot().zip_with[xlogy](slot[1]()).run_into(output, device, host)
+        indexed().zip_with[xlogy](indexed[1]()).run_into(output, device, host)
     except:
         failed = True
     assert_true(failed)
@@ -88,7 +88,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     # a transfer. Check the other direction with a host source.
     failed = False
     try:
-        slot().map[xlogy](Float32(1)).run_into(output, host)
+        indexed().map[xlogy](Float32(1)).run_into(output, host)
     except error:
         failed = "context" in String(error)
     assert_true(failed)

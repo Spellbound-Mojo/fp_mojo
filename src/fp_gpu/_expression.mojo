@@ -128,7 +128,7 @@ struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
         plan.validate(Int(storage.dim[0]()))
         comptime if Plan.Store:
             self.enqueue_into(ctx, storage)
-            return rebind_var[Ready](tensor(storage.as_imm())._prefix(plan.length))
+            return rebind_var[Ready](resident(storage.as_imm())._prefix(plan.length))
         else:
             return rebind_var[Ready](self^)
 
@@ -176,12 +176,18 @@ def _zip[L: _DeviceBinding, R: _DeviceBinding, T: Movable & Deinitable,
     return TensorExpr[Z](Z.Args(left^._take(), right^._take()), n)
 
 
-def tensor[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
+def _tile[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
     source: ImmTileTensor[dtype, L, o, Engine=E]
 ) -> TensorExpr[_TensorBinding[dtype, L, o, E]]:
-    """Borrow a rank-one tensor without copying its elements."""
     comptime assert source.flat_rank == 1
     return TensorExpr[_TensorBinding[dtype, L, o, E]](source.copy(), Int(source.dim[0]()))
+
+
+def resident[dtype: DType, L: TensorLayout, o: ImmOrigin, E: TensorEngine](
+    source: ImmTileTensor[dtype, L, o, Engine=E]
+) -> TensorExpr[_TensorBinding[dtype, L, o, E]]:
+    """Borrow a rank-one tile without copying its elements."""
+    return _tile(source)
 
 
 # Only the MAX binding needs a native launch representation. Stored stages
@@ -247,10 +253,12 @@ struct TensorSelection[B: _DeviceBinding, P: Unary & Copyable, F: Unary & Copyab
         ](ctx, self._stages, work)
 
 
+# Mojo 1.3 resolves all overloads together in type_of. Keep native
+# constructors private so resident's result types never refer to themselves.
 def _vector[dtype: DType](
     buffer: DeviceBuffer[dtype],
-) -> type_of(tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())):
-    return tensor(TileTensor(buffer, row_major(len(buffer))).as_imm())
+) -> type_of(_tile(TileTensor(buffer, row_major(len(buffer))).as_imm())):
+    return _tile(TileTensor(buffer, row_major(len(buffer))).as_imm())
 
 
 def resident[dtype: DType](
@@ -263,17 +271,19 @@ def resident[dtype: DType](
     return _vector(buffer)
 
 
-def _live[B: _DeviceBinding, L: _DeviceBinding](
-    var values: TensorExpr[B], var length: TensorExpr[L],
-) -> TensorExpr[_ValidPrefix[B, L]]:
-    comptime Live = _ValidPrefix[B, L]
+def _live[dtype: DType, result: DType](
+    work: CompactWorkspace[dtype, result],
+) -> TensorExpr[_ValidPrefix[type_of(_vector(work.output())).B, type_of(_vector(work.count())).B]]:
+    var values = _vector(work.output())
+    var length = _vector(work.count())
+    comptime Live = _ValidPrefix[type_of(values).B, type_of(length).B]
     var n = len(values)
     return TensorExpr[Live](Live.Args(values^._take(), length^._take()), n)
 
 
 def resident[dtype: DType, result: DType](
     work: CompactWorkspace[dtype, result],
-) -> type_of(_live(_vector(work.output()), _vector(work.count()))):
+) -> type_of(_live(work)):
     """Borrow a queued compact result as capacity-many optional positions.
 
     Submit on the producer stream after a successful compaction. The
@@ -281,18 +291,18 @@ def resident[dtype: DType, result: DType](
     yield None without reading output storage. Keep both buffers live
     and unchanged through completion, including after submission errors.
     """
-    return _live(_vector(work.output()), _vector(work.count()))
+    return _live(work)
 
 
 def resident[dtype: DType, result: DType](
     pending: _Submitted[True, dtype, result],
-) -> type_of(_live(_vector(pending._work.output()), _vector(pending._work.count()))):
+) -> type_of(_live(pending._work)):
     """Borrow the live prefix as optional positions without a host wait."""
-    return resident(pending._work)
+    return _live(pending._work)
 
 
 def resident[dtype: DType, result: DType](
     pending: _Submitted[False, dtype, result],
 ) -> type_of(_vector(pending.count())):
     """Borrow the submitted count as a single device position."""
-    return resident(pending.count())
+    return _vector(pending.count())

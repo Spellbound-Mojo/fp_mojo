@@ -10,7 +10,7 @@ error contracts, and edge cases, follow the links to each package reference.
 from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter, traverse
 
 # Reusable independent array work
-from fp.arrays import Above, Count, Execution, Executor, add, slot
+from fp.arrays import Above, Count, Executor, add, indexed
 
 # Exhaustive pattern matching
 import fp  # fp.match(...), fp.rewrite(...), fp.when[...]
@@ -72,17 +72,18 @@ for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
 
 | Goal | Expression |
 |---|---|
-| Define a reusable job | `var job = slot().filter(Above(Int32(0))).map(add(Int32(5)))` |
+| Read one position of a borrowed list or span | `indexed(xs).map[transform]().at(i)` |
+| Define a reusable job | `var job = indexed().filter(Above(Int32(0))).map(add(Int32(5)))` |
 | Keep just the matching results | `job.run(xs)` |
-| Skip a header and keep at most 100 positions | `slot().drop(1).take(100)` |
-| Reuse a count with a fixed threshold | `var counts = slot().filter[above](limit).count()` |
+| Skip a header and keep at most 100 positions | `indexed().drop(1).take(100)` |
+| Reuse a count with a fixed threshold | `var counts = indexed().filter[above](limit).count()` |
 | Run the count | `counts.run(xs)` |
 | Count without the final map | `ex.run(job, Count(), xs)` |
-| Combine two lists through the shorter one | `slot().zip_with[combine](slot[1]()).run(xs, ys)` |
-| Apply named static functions | `slot().filter[positive]().map[transform]()` |
-| Reduce under an explicit parallel algebra | `slot().reduce[Sum]()` |
-| Compute per-row suffixes | `slot().prefix[Sum, reverse=True](rows=2)` |
-| Run a seeded scan | `slot().scan[advance](rows=2).run(seeds, xs)` |
+| Combine two lists through the shorter one | `indexed().zip_with[combine](indexed[1]()).run(xs, ys)` |
+| Apply named static functions | `indexed().filter[positive]().map[transform]()` |
+| Reduce under an explicit parallel algebra | `indexed().reduce[Sum]()` |
+| Compute per-row suffixes | `indexed().prefix[Sum, reverse=True](rows=2)` |
+| Run a seeded scan | `indexed().scan[advance](rows=2).run(seeds, xs)` |
 | Inspect placement without running | `ex.explain(job, xs)` |
 | Queue a resident job | `gpu.submit(job, x)` |
 

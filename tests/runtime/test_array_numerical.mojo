@@ -3,17 +3,17 @@
 from std.testing import assert_equal, assert_false
 from std.utils.numerics import nan, inf
 from fp.algebra import Monoid
-from fp.arrays import ParallelMonoid, Executor, Execution, Backend, slot, Above, AtLeast, Count, square_root
+from fp.arrays import ParallelMonoid, Executor, Backend, indexed, Above, AtLeast, Count, square_root
 
 
-def check[E: Execution](mut ex: E) raises:
+def check(mut ex: Executor) raises:
     var xs = List[Float32](length=67, fill=-1)
     xs[0] = nan[DType.float32]()
     xs[1] = -0.0
     xs[2] = 4
     xs[65] = 9
     xs[66] = inf[DType.float32]()
-    var job = slot().filter(Above(Float32(0))).map(square_root[.float32]())
+    var job = indexed().filter(Above(Float32(0))).map(square_root[.float32]())
     assert_false(Bool(ex.explain(job, Count(), xs).known_count))
     assert_equal(ex.run(job, Count(), xs), 3)
     var expected: List[Float32] = [2, 3, xs[66]]
@@ -25,19 +25,19 @@ def check[E: Execution](mut ex: E) raises:
     var ys = List[UInt64](length=67, fill=0)
     ys[1] = UInt64.max
     ys[66] = UInt64.max - 1
-    var keep = slot().filter(AtLeast(UInt64.max - 1))
+    var keep = indexed().filter(AtLeast(UInt64.max - 1))
     var wide: List[UInt64] = [ys[1], ys[66]]
     assert_equal(ex.run(keep, ys), wide)
     assert_equal(ex.run(keep, Count(), ys), 2)
 
 
 def spans(xs: List[Int32]) raises:
-    from fp.arrays import source, subtract
+    from fp.arrays import subtract
 
     var ex = Executor()
     var lhs = Span(xs)[1:4]
     var rhs: List[Int32] = [3, 1]
-    var job = slot().zip_with(slot[1](), subtract[.int32]())
+    var job = indexed().zip_with(indexed[1](), subtract[.int32]())
     var expected: List[Int32] = [1, 6]
     assert_equal(ex.run(job, lhs, rhs), expected)
     var dst: List[Int32] = [-9, -9, -9]
@@ -53,9 +53,9 @@ def spans(xs: List[Int32]) raises:
         failed = True
     assert_equal(failed, True)
     assert_equal(dst, [Int32(1), 1, 6])
-    assert_equal(ex.run(job, source(lhs), Span(rhs)), expected)
+    assert_equal(ex.run(job, lhs, Span(rhs)), expected)
     assert_equal(ex.explain(job, lhs, Span(rhs)).length, 2)
-    assert_equal(ex.run(slot().count(), lhs[:0]), 0)
+    assert_equal(ex.run(indexed().count(), lhs[:0]), 0)
 
 
 struct Product(Monoid):
@@ -83,8 +83,8 @@ def products() raises:
     var xs = List[Int32](length=67, fill=0)
     xs[1] = 3
     xs[66] = 6
-    var job = slot().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
-    var guarded = slot().filter(Above(Int32(0))).map[ratio]()
+    var job = indexed().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
+    var guarded = indexed().filter(Above(Int32(0))).map[ratio]()
     var dst = List[Int32](length=len(xs), fill=-1)
     assert_equal(ex.run_into(guarded, dst, Span(xs)[:0]), 0)
     assert_equal(ex.run_into(guarded, dst, Span(xs)[2:50]), 0)
@@ -95,7 +95,7 @@ def products() raises:
         failed = True
     assert_equal(failed, True)
     assert_equal(dst[0], -1)
-    var dense = slot().combine_all[SmallProduct]()
+    var dense = indexed().combine_all[SmallProduct]()
     assert_equal(ex.run(dense, xs), 0)
     assert_equal(ex.run(dense, Span(xs)[:0]), 1)
     assert_equal(ex.run(job, Span(xs)[:0]), 1)

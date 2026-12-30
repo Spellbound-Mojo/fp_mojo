@@ -1,6 +1,7 @@
 """Describe independent operations without choosing an executor."""
 
 from fp.callables.protocols import Binary, Unary
+from ._stages import _StaticMaps, stage as _stage
 from fp.iteration._selection import _ValidGuard
 from fp.iteration._views import _Stride, _window
 
@@ -67,11 +68,11 @@ comptime _SelectionStages[B: ArrayBinding, P: Unary, F: Unary] = (
 
 
 @fieldwise_init
-struct Expression[B: ArrayBinding](Movable, Sized):
+struct Expression[B: ArrayBinding](_StaticMaps, Sized):
     """A lazy job over a borrowed span or a MAX tensor.
 
     Wrap an existing binding with `Expression(indexed(span))` or
-    `Expression(tensor(source))`. Each step consumes its inputs. The job owns
+    `Expression(resident(source))`. Each step consumes its inputs. The job owns
     its stages and retains all borrows. Keep the backing storage live and
     immutable through the last use, including queued work.
 
@@ -112,6 +113,11 @@ struct Expression[B: ArrayBinding](Movable, Sized):
         """
         return Expression(self._binding^.slice(start, stop, step))
 
+    comptime _Mapped[F: Unary & Copyable] = Expression[Self.B.Mapped[F]]
+
+    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]:
+        return self^.map(op^)
+
     def map[F: Unary](deinit self, var stage: F) -> Expression[Self.B.Mapped[F]]:
         """Apply an independent operation to each requested value.
 
@@ -125,6 +131,14 @@ struct Expression[B: ArrayBinding](Movable, Sized):
             A lazy expression with the same length and the new element type.
         """
         return Expression(self._binding^._map(stage^))
+
+    # Keep the native right operand and its origin in the signature.
+    def zip_with[
+        A: Movable & Deinitable, Z: Movable & Deinitable, Y: Movable & Deinitable,
+        R: ArrayBinding, //, f: def(var A, var Z) thin -> Y,
+    ](deinit self, var other: Expression[R]) -> Expression[Self.B.Zipped[R, type_of(_stage[f]())]]:
+        """Combine corresponding positions with a static binary function."""
+        return self^.zip_with(other^, _stage[f]())
 
     def zip_with[R: ArrayBinding, F: Binary](
         deinit self, var other: Expression[R], var stage: F,

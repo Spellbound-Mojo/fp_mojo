@@ -111,3 +111,25 @@ def stage[
 # Both identities keep the original argument check at binding.
 comptime _Pass[T: Movable & Deinitable] = type_of(stage[identity[T]]())
 comptime _IsIdentity[F: Unary] = F == Identity[F.Arg] or (F.Arg == F.Out and F == _Pass[F.Arg])
+
+
+# A reusable job stores copyable stages. A bound view can also consume
+# move-only callables. Thin functions and scalar captures are copyable
+# in both cases, so share their adaptation without narrowing either API.
+trait _StaticMaps(Movable, Deinitable):
+    comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable
+
+    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]: ...
+
+    def map[A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R](
+        deinit self,
+    ) -> Self._Mapped[type_of(stage[f]())]:
+        """Map a static function without storing a function pointer."""
+        return self^._static_map(stage[f]())
+
+    def map[
+        A: Movable & Deinitable, R: Movable & Deinitable, d: DType,
+        //, f: def(var A, var Scalar[d]) thin -> R,
+    ](deinit self, value: Scalar[d]) -> Self._Mapped[type_of(stage[f](value))]:
+        """Bind a scalar as the second argument of a static function."""
+        return self^._static_map(stage[f](value))

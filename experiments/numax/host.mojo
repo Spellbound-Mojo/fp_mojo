@@ -17,8 +17,8 @@ def main() raises:
 
 def packed_cdf[d: DType, width: SIMDLength]() raises:
     """Use the existing indexed API when each position is already a SIMD value."""
-    from fp.arrays import indexed, Dense, run
-    from fp_numax import slot
+    from fp.arrays import Dense, run
+    from fp_numax import indexed
     from numax.special import ndtr
     from std.testing import assert_true
 
@@ -27,9 +27,9 @@ def packed_cdf[d: DType, width: SIMDLength]() raises:
     for i in range(len(rows)):
         for j in range(width):
             rows[i][j] = Scalar[d](i * width + j - width) / Scalar[d](width)
-    var job = slot().map[ndtr]().specialize[Pack]()
+    var job = indexed().map[ndtr]().specialize[Pack]()
     var out = List[Pack](length=len(rows), fill=-1)
-    run(job.bind(indexed(Span(rows))), Dense(), out)
+    run(job.bind(indexed(rows)), Dense(), out)
     for i in range(len(rows)):
         for j in range(width):
             assert_true(abs(out[i][j] - ndtr(rows[i][j])) < Scalar[d](1e-6))

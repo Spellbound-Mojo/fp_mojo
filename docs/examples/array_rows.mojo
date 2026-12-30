@@ -1,5 +1,5 @@
 from fp.algebra import SIMDSumMonoid
-from fp.arrays import ParallelMonoid, slot
+from fp.arrays import ParallelMonoid, indexed
 
 
 struct Sum(ParallelMonoid):
@@ -13,11 +13,11 @@ def advance(var carry: Int32, var item: Int32) -> Tuple[Int32, Int16]:
 
 def main() raises:
     var xs: List[Int32] = [1, 2, 3, 4]
-    print(slot().reduce[Sum]().run(xs))
-    var suffix = slot().prefix[Sum, reverse=True, exclusive=True](rows=2)
+    print(indexed().reduce[Sum]().run(xs))
+    var suffix = indexed().prefix[Sum, reverse=True, exclusive=True](rows=2)
     var (totals, remaining) = suffix.run(xs)
     print(totals[0], remaining[0], remaining[1])
     var seeds: List[Int32] = [10, 20]
-    var job = slot().scan[advance](rows=2)
+    var job = indexed().scan[advance](rows=2)
     var (finals, before) = job.run(seeds, xs)
     print(finals[1], before[2], before[3])

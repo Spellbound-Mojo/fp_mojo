@@ -10,8 +10,8 @@ from fp.iteration._selection import _ValidGuard
 from fp.iteration._placement import _Backend, _Decision, _Exclusion
 from ._expression import ArrayBinding, Expression
 from ._plan import _Node, ArrayJob, _Natural
-from ._terminals import _Seeded, _Result, _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
-from .indexed import Indexed, indexed
+from ._terminals import _Seeded, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
+from .indexed import Indexed, _borrow
 from ._stages import _Pass
 from ._actions import _Action, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
 
@@ -57,74 +57,11 @@ def _describe(n: Int, spec: _Needs, force: Optional[_Backend]) -> Report:
     return Report(decision^, reason, n, spec.scratch, spec.hits.copy() if known else None, spec.hits.copy())
 
 
-trait ArraySource(Movable, Deinitable, Sized):
-    """A borrowed scalar slot. Keep its storage stable during execution."""
-    comptime Host: ArrayBinding & Copyable
-    comptime D: DType
-
-    def _host(self) -> Self.Host: ...
-
-
-@fieldwise_init
-struct _Operand[dtype: DType, o: ImmOrigin](ArraySource):
-    comptime Host = Indexed[_SpanView[Scalar[Self.dtype], Self.o]]
-    comptime D = Self.dtype
-    var data: Span[Scalar[Self.dtype], Self.o]
-
-    def __len__(self) -> Int:
-        return len(self.data)
-
-    def _host(self) -> Self.Host:
-        return indexed(self.data)
-
-
-def source[dtype: DType, o: ImmOrigin](xs: Span[Scalar[dtype], o]) -> _Operand[dtype, o]:
-    """Borrow the exact contiguous host range as one scalar slot."""
-    return _Operand(xs)
-
-
-def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:
-    """Borrow a host list as one slot in a heterogeneous job.
-
-    Parameters:
-        dtype: Native scalar element type.
-
-    Args:
-        xs: Storage kept stable until execution returns.
-
-    Returns:
-        A descriptor borrowing the original storage.
-    """
-    return source(Span(xs))
-
-
-comptime _Host[X: ArraySource]: ArrayBinding & Copyable = X.Host
-
-
-struct _Inputs[*Xs: ArraySource]:
-    comptime Binding[N: _Node] = N.Bound[*Self.Xs.Map[_Host]()]
-    comptime Result[N: _Node] = _ScalarDType[Self.Binding[N].Element]
-
-    @staticmethod
-    def host[N: _Node, *Bs: ArrayBinding & Copyable](
-        job: N, args: VariadicPack[False, *Self.Xs], *bound: *Bs,
-    ) raises -> Expression[Self.Binding[N]]:
-        # Extend the native variadic pack one descriptor at a time, retaining
-        # each span's independent origin across the binding boundary.
-        comptime i = Bs.length
-        comptime if i == Self.Xs.length:
-            comptime assert Self.Binding[N] == N.Bound[*Bs]
-            return rebind_var[Expression[Self.Binding[N]]](job._bind[*Bs](bound))
-        else:
-            return Self.host(job, args, *bound, args[i]._host())
-
-# Use the native binding to derive the owned result, even before a list
-# has been borrowed. The temporary exists only in type_of. Every actual
-# descriptor is formed from its caller's storage by apply below.
+# Result type inference needs the slot element type before any list is
+# borrowed. Only the type uses a static origin. Actual bindings below
+# always retain the independent origins supplied by the caller.
 comptime _List[X: Movable & Deinitable] = List[Scalar[_ScalarDType[_OwnedElement[X]]]]
-comptime _Descriptor[X: Movable & Deinitable]: ArraySource = (
-    downcast[X, ArraySource] if conforms_to(X, ArraySource) else type_of(source(_List[X]()))
-)
+comptime _Host[X: Movable & Deinitable]: ArrayBinding & Copyable = Indexed[_SpanView[Scalar[_ScalarDType[_OwnedElement[X]]], ImmStaticOrigin]]
 
 
 trait _Invocation(Movable, Deinitable):
@@ -154,12 +91,7 @@ trait _Invocation(Movable, Deinitable):
         else:
             return self^.dispatch(job, request, *args)
 
-    def direct[J: ArrayJob, T: _Direct, *Xs: Movable & Deinitable](
-        deinit self, job: J, request: T, *args: *Xs,
-    ) raises -> Self.Out[_Arguments[*Xs].Direct[J._Parent, T]]:
-        return self^.dispatch(job, _Arguments[*Xs].Direct[J._Parent, T](), *args)
-
-    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+    def invoke[N: _Node, A: _Result, *Ss: ArrayBinding & Copyable](
         mut self, job: N, action: A, *sources: *Ss,
     ) raises -> Self.Out[A]: ...
 
@@ -169,13 +101,13 @@ struct _Evaluate[inspect: Bool](_Invocation):
     comptime Out[A: _Result] = Report if Self.inspect else A.Out
     var force: Optional[_Backend]
 
-    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+    def invoke[N: _Node, A: _Result, *Ss: ArrayBinding & Copyable](
         mut self, job: N, action: A, *sources: *Ss,
     ) raises -> Self.Out[A]:
         # Bind exactly once, including for known answers. Invalid slices
         # must still fail before a terminal can skip the element reads.
-        var host = _Inputs[*Ss].host(job, sources)
-        comptime B = _Inputs[*Ss].Binding[N]
+        var host = job._bind[*Ss](sources)
+        comptime B = N.Bound[*Ss]
         comptime V = downcast[B._Source, _IndexedView]
         comptime assert B == Indexed[V]
         var spec: _Needs
@@ -202,12 +134,12 @@ struct _Evaluate[inspect: Bool](_Invocation):
 # each slot, then prepend the borrowed descriptors in reverse call order.
 # Each pointer stays inside the call that created its descriptor.
 @fieldwise_init
-struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
+struct _Slot[I: _Invocation, S: ArrayBinding & Copyable, o: ImmOrigin](_Invocation):
     comptime Out[A: _Result] = Self.I.Out[A]
     var operation: Self.I
     var item: ImmPointer[Self.S, Self.o]
 
-    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+    def invoke[N: _Node, A: _Result, *Ss: ArrayBinding & Copyable](
         mut self, job: N, action: A, *sources: *Ss,
     ) raises -> Self.Out[A]:
         return self.operation.invoke(job, action, self.item[], *sources)
@@ -215,7 +147,7 @@ struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
 
 # The element type of an IterableOwned does not expose a span's origin.
 # Construct the descriptor where Span still names it, then pass it to
-# the same continuation as lists and explicit descriptors.
+# the same continuation as lists.
 trait _SpanInput:
     def _fp_scan[I: _Invocation, N: _Node, A: _Result, *Xs: Movable & Deinitable](
         self, var operation: I, job: N, request: A, *args: *Xs,
@@ -244,14 +176,14 @@ __extension Span(_SpanInput):
     ](self, var operation: I, job: N, action: A, *args: *Xs) raises -> I.Out[A]:
         comptime T = Span[Scalar[d], Self.origin]
         comptime assert Self == T, "expected a native scalar span"
-        var item = source(rebind[T](self))
+        var item = _borrow(rebind[T](self))
         return _Arguments[*Xs].apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
 
 
 # Natural and explicit requests construct their typed actions here. Keep
 # that resolution outside both the plan and its physical consumers.
 struct _Arguments[*Xs: Movable & Deinitable](_Natural):
-    comptime Result[N: _Node] = _Inputs[*Self.Xs.Map[_Descriptor]()].Result[N]
+    comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Host]()].Element]
     comptime Bound[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
@@ -303,10 +235,6 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
     ) -> Self.Pair[L, R, expensive]:
         return Self.Pair[L, R, expensive](left.copy(), right.copy())
 
-    comptime Direct[N: _Node, T: _Direct]: _Result & Defaultable = (
-        Self.Length if T == Count else Self.Write[N]
-    )
-
     @staticmethod
     def apply[i: Int, I: _Invocation, N: _Node, A: _Result](
         var operation: I, job: N, action: A, *args: *Self.Xs,
@@ -315,16 +243,13 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
             return operation.invoke(job, action)
         else:
             comptime X = Self.Xs[i]
-            comptime if conforms_to(X, ArraySource):
-                ref item = rebind[downcast[X, ArraySource]](args[i])
-                return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
-            elif conforms_to(X, _SpanInput):
+            comptime if conforms_to(X, _SpanInput):
                 comptime d = _ScalarDType[_OwnedElement[X]]
                 return rebind[downcast[X, _SpanInput]](args[i])._fp_slot[d, i](
                     operation^, job, action, *args
                 )
             else:
                 comptime T = _List[X]
-                comptime assert X == T, "expected a scalar list, span or source descriptor"
-                var item = source(rebind[T](args[i]))
+                comptime assert X == T, "expected a scalar list or span"
+                var item = _borrow(Span(rebind[T](args[i])))
                 return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)

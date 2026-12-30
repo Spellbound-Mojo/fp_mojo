@@ -26,8 +26,8 @@ def divide(var x: Int32) -> Int32:
 def rows[reverse: Bool, exclusive: Bool](n: Int) raises:
     var xs: List[Int32] = [2, 0, -1, 5, 1, 2]
     var starts: List[Int32] = [3, 7]
-    var job = Expression(indexed(Span(xs))).slice(0, 2 * n)
-    var seeds = Expression(indexed(Span(starts)))
+    var job = Expression(indexed(xs)).slice(0, 2 * n)
+    var seeds = Expression(indexed(starts))
     var output = List[Int32](length=7, fill=-77)
     var final = List[Int32](length=3, fill=-77)
     var emitted = List[Int16](length=7, fill=-88)
@@ -72,7 +72,7 @@ def main() raises:
         rows[True, False](n)
         rows[True, True](n)
     var xs: List[Int32] = [3, 0, -2, 5]
-    var input = Expression(indexed(Span(xs)))
+    var input = Expression(indexed(xs))
     var short = List[Int32](length=3, fill=-9)
     var failed = False
     try:

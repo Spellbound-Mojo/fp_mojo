@@ -3,8 +3,8 @@
 from std.testing import assert_equal, assert_true
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import (
-    slot, stage, source, Backend, Executor, Execution, Exclusion, ParallelMonoid,
-    Count, Compact, Dense, Scan, Prefix, Reduction, Above,
+    indexed, Backend, Executor, Exclusion, ParallelMonoid,
+    Count, Scan, Prefix, Reduction, Above,
 )
 
 
@@ -32,59 +32,59 @@ def accepts(var x: Int32) -> Bool:
     return 12 // x > 4
 
 
-def client[E: Execution](mut executor: E) raises:
+def client(mut executor: Executor) raises:
     var xs: List[Int32] = [0, 1, 2, 3]
-    var length = slot().map[project]().count()
+    var length = indexed().map[project]().count()
     assert_equal(length.run(xs), 4)
     assert_equal(executor.run(length, xs), 4)
     assert_equal(executor.explain(length, xs).known_count.value(), 4)
-    var n = slot().filter(Above(Int32(1))).map[project]().count()
+    var n = indexed().filter(Above(Int32(1))).map[project]().count()
     assert_equal(n.run(Span(xs)), 2)
     assert_equal(executor.run(n, xs), 2)
-    var plan = slot()
-    comptime assert type_of(plan) == type_of(slot[0]())
-    var matches = slot[0]().select(Above(Int32(0)), stage[project]())
-    var filtered = slot[0]().filter(Above(Int32(0)))
+    var plan = indexed()
+    comptime assert type_of(plan) == type_of(indexed[0]())
+    var matches = indexed[0]().filter(Above(Int32(0))).map[project]()
+    var filtered = indexed[0]().filter(Above(Int32(0)))
     var kept = executor.run(filtered, xs)
     assert_equal(len(kept), 3)
     assert_equal(kept[0], 1)
     assert_equal(kept[2], 3)
     var projected = filtered^.map[project]()
     var cutoff = Int16(1)
-    var captured = slot().filter[higher](cutoff).filter[higher](Int16(2))
+    var captured = indexed().filter[higher](cutoff).filter[higher](Int16(2))
     cutoff = 4
     assert_equal(executor.run(captured, xs)[0], 3)
-    assert_equal(executor.run(slot().filter[higher](cutoff), Count(), xs), 0)
-    var custom = slot().filter[positive]().map[project]()
+    assert_equal(executor.run(indexed().filter[higher](cutoff), Count(), xs), 0)
+    var custom = indexed().filter[positive]().map[project]()
     assert_equal(executor.run(custom, xs)[1], 6)
-    assert_equal(executor.run(slot().slice(1, 4).map[project](), xs)[2], 4)
+    assert_equal(executor.run(indexed().slice(1, 4).map[project](), xs)[2], 4)
     comptime assert type_of(projected) == type_of(matches)
-    assert_equal(executor.run(projected, Compact(), xs)[0], 12)
-    var guarded = slot().filter[positive]().filter[accepts]().map[project]().filter(Above(Int32(6)))
+    assert_equal(executor.run(projected, xs)[0], 12)
+    var guarded = indexed().filter[positive]().filter[accepts]().map[project]().filter(Above(Int32(6)))
     assert_equal(executor.run(guarded, Count(), xs), 1)
     assert_equal(executor.run(guarded, xs)[0], 12)
-    var middle = slot().drop(1).take(2)
+    var middle = indexed().drop(1).take(2)
     assert_equal(executor.run(middle, xs), [Int32(1), 2])
     var shorter: List[Int32] = [3, 4]
     assert_equal(executor.run(middle, shorter), [Int32(4)])
     assert_equal(len(executor.run(middle, List[Int32]())), 0)
-    assert_equal(executor.run(slot().drop(Int.min).take(Int.max), xs), xs)
-    assert_equal(executor.run(slot().drop(Int.max), Count(), xs), 0)
-    assert_equal(executor.run(slot().take(Int.min), Count(), xs), 0)
+    assert_equal(executor.run(indexed().drop(Int.min).take(Int.max), xs), xs)
+    assert_equal(executor.run(indexed().drop(Int.max), Count(), xs), 0)
+    assert_equal(executor.run(indexed().take(Int.min), Count(), xs), 0)
     var dense = executor.run(plan, xs)
-    comptime assert type_of(dense) == type_of(executor.run(plan, Dense(), xs))
-    assert_equal(executor.run(plan, Dense(), xs), dense)
-    assert_equal(executor.run[type_of(plan).N, type_of(xs)](plan, Count(), xs), 4)
+    comptime assert type_of(dense) == type_of(plan.run(xs))
+    assert_equal(plan.run(xs), dense)
+    assert_equal(executor.run(plan, Count(), xs), 4)
     assert_equal(executor.run(matches, Count(), xs), 3)
-    assert_equal(executor.run(matches, Compact(), xs)[2], 4)
+    assert_equal(executor.run(matches, xs)[2], 4)
     assert_equal(executor.run(plan, Reduction[SmallSum](), xs), 6)
     var (sums, values) = executor.run(plan, Prefix[SmallSum](2), xs)
     assert_equal(sums[1], 5)
     assert_equal(values[2], 2)
-    var total = slot().reduce[SmallSum]()
+    var total = indexed().reduce[SmallSum]()
     assert_equal(total.run(xs), 6)
     assert_equal(executor.run(total, xs), 6)
-    var suffix = slot().prefix[SmallSum, reverse=True, exclusive=True](rows=2)
+    var suffix = indexed().prefix[SmallSum, reverse=True, exclusive=True](rows=2)
     var (rsums, suffixes) = executor.run(suffix, xs)
     assert_equal(suffix.run(xs)[0], sums)
     assert_equal(rsums, sums)
@@ -94,7 +94,7 @@ def client[E: Execution](mut executor: E) raises:
     assert_equal(zeros, [Int32(0), 0])
     assert_equal(len(empty), 0)
     for bad_rows in [0, 3]:
-        var invalid = slot().prefix[SmallSum](bad_rows)
+        var invalid = indexed().prefix[SmallSum](bad_rows)
         var failed = False
         try:
             _ = executor.run(invalid, xs)
@@ -109,11 +109,11 @@ def client[E: Execution](mut executor: E) raises:
     assert_true(rejected)
     var seeds: List[Int32] = [1, 2]
     var scan = Scan[Int32, Int32, Int16, step](2)
-    assert_equal(executor.explain(plan, scan, seeds, source(xs)).length, 4)
+    assert_equal(executor.explain(plan, scan, seeds, xs).length, 4)
     var (finals, emitted) = executor.run(plan, scan, seeds, xs)
     assert_equal(finals[1], 7)
     assert_equal(emitted[3], 4)
-    var reverse = slot().scan[step, reverse=True](rows=2)
+    var reverse = indexed().scan[step, reverse=True](rows=2)
     var (backward, prior) = executor.run(reverse, seeds, xs)
     var padded: List[Int32] = [-1, 1, 2, -1]
     var section = Span(padded)[1:3]
@@ -132,7 +132,7 @@ def client[E: Execution](mut executor: E) raises:
         var rejected = False
         try:
             if inspect:
-                _ = executor.explain(plan, scan, seeds, source(xs))
+                _ = executor.explain(plan, scan, seeds, xs)
             else:
                 _ = executor.run(plan, scan, seeds, xs)
         except e:
@@ -140,8 +140,8 @@ def client[E: Execution](mut executor: E) raises:
         assert_true(rejected)
     xs[0] = 42
     assert_equal(dense[0], 0)
-    var sliced = slot[0]().slice(1, 4, 2)
-    assert_equal(executor.explain(sliced, Dense(), xs).length, 2)
+    var sliced = indexed[0]().slice(1, 4, 2)
+    assert_equal(executor.explain(sliced, xs).length, 2)
 
 
 def main() raises:
@@ -150,34 +150,34 @@ def main() raises:
     public_zip(ex)
     var xs: List[Int32] = [1, 2]
     ex.force = Backend.simd
-    assert_true(ex.explain(slot[0](), Dense(), xs).simd == Exclusion.layout)
+    assert_true(ex.explain(indexed[0](), xs).simd == Exclusion.layout)
     var failed = False
     try:
-        _ = ex.run(slot[0](), Dense(), xs)
+        _ = ex.run(indexed[0](), xs)
     except:
         failed = True
     assert_true(failed)
     from fp.arrays import add
-    var chained = slot[0]().select(Above(Int32(0)), stage[project]()).map(add(Int32(2)))
+    var chained = indexed[0]().filter(Above(Int32(0))).map[project]().map(add(Int32(2)))
     var data: List[Int32] = [0, 3, 0, 6]
     ex.force = None
-    assert_equal(ex.run(chained, Count(), source(data)), 2)
-    var output = ex.run(chained, Compact(), source(data))
+    assert_equal(ex.run(chained, Count(), data), 2)
+    var output = ex.run(chained, data)
     assert_equal(output[0], 6)
     assert_equal(output[1], 4)
 
 
-def public_zip[E: Execution](mut ex: E) raises:
+def public_zip(mut ex: Executor) raises:
     from fp.arrays import convert, subtract, positive_quotient
     var xs: List[Int16] = [4, 2, -1, 8, 99]
     var ys: List[Int32] = [1, 2, 1, 3]
-    var job = slot[0]().map(convert[.int16, .int32]()).zip_with(
-        slot[1](), subtract[.int32]()
-    ).select(Above(Int32(0)), positive_quotient(Int32(60)))
+    var job = indexed[0]().map(convert[.int16, .int32]()).zip_with(
+        indexed[1](), subtract[.int32]()
+    ).filter(Above(Int32(0))).map(positive_quotient(Int32(60)))
     var info = ex.explain(job, xs, ys)
     assert_equal(info.length, 4)
-    assert_equal(ex.run(slot[0]().zip_with(slot[1](), subtract[.int32]()), Dense(), ys, ys)[1], 0)
-    assert_equal(ex.run(job, Count(), xs, source(ys)), 2)
+    assert_equal(ex.run(indexed[0]().zip_with(indexed[1](), subtract[.int32]()), ys, ys)[1], 0)
+    assert_equal(ex.run(job, Count(), xs, ys), 2)
     var values = ex.run(job, xs, ys)
     comptime assert type_of(values) == List[Int32]
     assert_equal(job.run(xs, Span(ys)), values)

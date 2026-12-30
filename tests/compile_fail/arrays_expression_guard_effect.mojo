@@ -1,5 +1,5 @@
 # error: no matching method in call to 'filter'
-from fp.arrays import slot
+from fp.arrays import indexed
 
 
 def checked(var x: Int32) raises -> Bool:
@@ -7,4 +7,4 @@ def checked(var x: Int32) raises -> Bool:
 
 
 def main():
-    _ = slot().filter[checked]()
+    _ = indexed().filter[checked]()

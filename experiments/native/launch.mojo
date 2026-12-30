@@ -4,7 +4,7 @@ from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
 from support.lanes import _AtWidth
-from fp_gpu import tensor
+from fp_gpu import resident
 from guarded import Guarded, stage
 
 
@@ -19,7 +19,7 @@ def enqueue[
     var n = Int(values.dim[0]())
     if n != Int(output.dim[0]()):
         raise Error("guarded projection requires equal input and output extents")
-    var projected = tensor(values).map[
+    var projected = resident(values).map[
         Scalar[dtype], _AtWidth[Guarded[dtype], 1], stage[dtype]
     ](numerator)
     projected.enqueue_into(ctx, output)

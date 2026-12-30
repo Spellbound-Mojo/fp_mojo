@@ -3,7 +3,7 @@
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from fp_gpu import tensor
+from fp_gpu import resident
 from test_expression_host import shift, Transform
 
 
@@ -17,7 +17,7 @@ def check[uses: Int, costly: Bool](ctx: DeviceContext, n: Int) raises:
     out1.enqueue_fill(-2)
     out2.enqueue_fill(-3)
     var src = TileTensor(inputs, row_major(66)).as_imm()
-    var expr = tensor(src).slice(0, 2*n, 2).map[Int32, Transform[False], shift](Int32(5))
+    var expr = resident(src).slice(0, 2*n, 2).map[Int32, Transform[False], shift](Int32(5))
     var ready = expr^.prepare[uses, costly](ctx, TileTensor(temp, row_major(34)))
     assert_equal(len(ready), n)
     ready.enqueue_into(ctx, TileTensor(out1, row_major(34)))
@@ -35,7 +35,7 @@ def check[uses: Int, costly: Bool](ctx: DeviceContext, n: Int) raises:
     if n > 0:
         var failed = False
         try:
-            _ = tensor(src).slice(0, n).map[Int32, Transform[False], shift](Int32(5)).prepare[
+            _ = resident(src).slice(0, n).map[Int32, Transform[False], shift](Int32(5)).prepare[
                 2, True
             ](ctx, TileTensor(temp, row_major(n-1)))
         except:
@@ -51,13 +51,13 @@ def main() raises:
         check[1, True](ctx, n)
         check[2, False](ctx, n)
         check[2, True](ctx, n)
-    from fp.arrays import slot, add, convert, multiply
+    from fp.arrays import indexed, add, convert, multiply
     from fp_gpu import Executor
     var xs: List[Int16] = [0, 1, 2, 3, 4, 5, 6]
     comptime for index in range(2):
         comptime costly = index == 1
         var ex = Executor(ctx)
-        var job = slot[0]().slice(2, 7, 2).map(multiply(Int16(3))).fork[costly](
+        var job = indexed[0]().slice(2, 7, 2).map(multiply(Int16(3))).fork[costly](
             add(Int16(1)), convert[.int16, .int32]()
         )
         var data = ex.upload(xs)

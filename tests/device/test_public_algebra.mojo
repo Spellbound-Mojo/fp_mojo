@@ -6,7 +6,7 @@ from std.testing import assert_equal, assert_true
 from fp.arrays import Expression, Prefix, Reduction, Scan
 from fp.algebra import SIMDSumMonoid
 from fp_gpu import (
-    Batch, ParallelMonoid, ProductWords, ScalarWords, tensor,
+    Batch, ParallelMonoid, ProductWords, ScalarWords, resident,
     enqueue_reduce, enqueue_prefix, enqueue, reduction_scratch, prefix_scratch,
 )
 
@@ -36,8 +36,8 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
         h[i] = Int32(i%7 + 1)
     ctx.enqueue_copy(data, host)
     var input = TileTensor(data, row_major(100)).as_imm()
-    var source = Expression(tensor(input).slice(0, count))
-    var starts = Expression(tensor(input).slice(0, 3).pair(tensor(input).slice(3, 6)))
+    var source = Expression(resident(input).slice(0, count))
+    var starts = Expression(resident(input).slice(0, 3).pair(resident(input).slice(3, 6)))
     var scratch = ctx.enqueue_create_buffer[.int32](prefix_scratch[Word](shape))
     var answer = ctx.enqueue_create_buffer[.int32](3)
     var prefix = ctx.enqueue_create_buffer[.int32](count+1)
@@ -84,7 +84,7 @@ def check[reverse: Bool, exclusive: Bool](ctx: DeviceContext, n: Int) raises:
             assert_equal(TileTensor(sums, row_major(3))[0], total)
     var failed = False
     try:
-        enqueue_prefix[Bounded, Word](ctx, tensor(input).slice(0, count), Batch(3, n+1), scratch, answer, prefix)
+        enqueue_prefix[Bounded, Word](ctx, resident(input).slice(0, count), Batch(3, n+1), scratch, answer, prefix)
     except:
         failed = True
     assert_true(failed)
@@ -99,7 +99,7 @@ def alternating(ctx: DeviceContext) raises:
         h[i] = Int32.max if i % 2 == 0 else -Int32.max
     var data = ctx.enqueue_create_buffer[.int32](n)
     ctx.enqueue_copy(data, host)
-    var source = tensor(TileTensor(data, row_major(n)).as_imm())
+    var source = resident(TileTensor(data, row_major(n)).as_imm())
     var scratch = ctx.enqueue_create_buffer[.int32](reduction_scratch[Word](n))
     var answer = ctx.enqueue_create_buffer[.int32](1)
     enqueue_reduce[Bounded, Word](ctx, source, scratch, answer)

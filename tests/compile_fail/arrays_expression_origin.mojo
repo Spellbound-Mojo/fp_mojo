@@ -1,5 +1,5 @@
 # error: origin_of(local["element"])
-from fp.arrays import Expression, indexed
+from fp.arrays import indexed
 from fp.functions import as_binary, as_unary
 
 
@@ -17,11 +17,11 @@ def project(var x: Int16) -> Int16:
 
 def check(anchor: List[Int16]) raises:
     var local: List[Int16] = [1]
-    var outside = Expression(indexed(Span(anchor))).zip_with(
-        Expression(indexed(Span(anchor))), as_binary(add)
+    var outside = indexed(anchor).zip_with(
+        indexed(anchor), as_binary(add)
     ).select(as_unary(keep), as_unary(project))
-    var inside = Expression(indexed(Span(anchor))).zip_with(
-        Expression(indexed(Span(local))), as_binary(add)
+    var inside = indexed(anchor).zip_with(
+        indexed(local), as_binary(add)
     ).select(as_unary(keep), as_unary(project))
     outside = inside^
     _ = outside.count()
