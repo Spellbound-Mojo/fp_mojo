@@ -1,19 +1,19 @@
 # fp.arrays
 
-Start with `slot()` to describe a reusable computation. A plan holds
-its operations and constants. Supply lists or spans when asking an executor
-to inspect or run the plan.
+Build a job with `slot()` and pass its inputs to `job.run`. The job
+stores the operations and constants. You can reuse it with new arrays.
 
 <!-- example: docs/examples/array_job.mojo -->
 
-The result contains 8 and 12 in that order. Use `ex.run(job, Count(), xs)`
-to get the number of matches without adding five.
-`explain` inspects placement without reading the values. A host executor
-can choose scalar or SIMD execution. Supplying `fp_gpu.Executor(ctx)`
-also permits a synchronous GPU result, including transfers and a wait.
-The plan and terminal stay the same. See [managed requests](#multiple-slots-and-terminal-results)
-for the result types and [calibration](#calibrate-automatic-placement)
-for optional measurements.
+The result contains 8 and 12 in that order. To count without adding five,
+use `job^.count().run(xs)`. To reuse the same job afterwards, pass a
+`Count()` request to a [host executor](#inspect-host-execution).
+
+| Input storage | How to run | Where the result lives |
+|---|---|---|
+| Lists or spans | `job.run(xs)` | An owned host value |
+| NuMax tensor or view | [Numerical maps](#run-one-numerical-job-on-cpu-or-gpu) use `job.run(x)` | A tensor on the input context |
+| MAX device buffer or tile | [Queue](#continue-on-the-device) with `executor.submit(job, x)` | On the submitting stream until an explicit read |
 
 A zip stops at the shorter input. Here the second call counts positions
 over budget. Swapping the lists gives the amounts under budget.
@@ -71,24 +71,9 @@ must compile for the target. A dynamic closure over host storage cannot
 be used here. Chain maps to compose operations in the job. Within a
 kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
 
-To [calibrate](#calibrate-automatic-placement) a custom function, give it
-a name when you adapt it. The same stage works with the scalar, SIMD and
-GPU executors when its implementation is legal on that target.
-
-| Function | Use in a plan |
-| --- | --- |
-| Unary | `.map(stage[normalize, name="scores.normalize"]())` |
-| Predicate | `.filter(stage[eligible, name="scores.eligible"]())` |
-| Binary | `.zip_with(other, stage[combine, name="scores.combine"]())` |
-| Binary with a fixed right operand | `.map(stage[boost, name="scores.boost"](Int32(5)))` |
-
-Choose a distinct name for each operation. Two functions with the same
-name and signature can share measurements. The library reserves the
-`fp.` prefix and `?`. Omitting the name keeps an opaque function usable
-for execution. Calibration requires an identity for every operation that
-survives simplification, including those in composed predicates. Naming
-a function adds no kernel arguments and does not promise that a device
-can execute it.
+A custom operation needs only its function and any scalar argument.
+For instance, `slot().map[normalize]().zip_with[combine](slot[1]())`
+uses the same functions for scalar, SIMD and compatible MAX inputs.
 
 A predicate accepts a scalar capture too. This example skips a header
 and counts readings strictly above a threshold.
@@ -103,7 +88,7 @@ To finish building it instead, move it with `var n = job^.count()`.
 
 A count can run on the GPU even if the final projection needs host
 storage. For example, `filter(p).map(f).count()` has the same placement
-requirements and measurements as `filter(p).count()`. In
+requirements as `filter(p).count()`. In
 `filter(p).map(f).filter(q).count()`, the second predicate reads the
 result of `f`, so its implementation still matters. All stages must
 satisfy the original type and error contracts.
@@ -162,8 +147,25 @@ With `xlogy` imported from `numax.special`, use
 two tensors. Use `slot().map[xlogy](Float32(0.5)).run_into(out, xs)`
 to supply one right-hand scalar for every element.
 
-For an ordinary Float32 sequence, `score.specialize[Float32]()`
-produces a standard FP job. A generic map chain starts at the original
+Append `.map[f]()` after either a zip or a scalar binding to evaluate
+the continuation inside the same NuMax operation. These binary forms
+use the completing `run_into` terminal. NuMax 0.5.0 exposes its queued
+generic `map_kernel` for unary functions.
+
+A unary job can also run directly on a floating list or span. For
+example, this custom function works on ordinary host values and on
+the tensor returned by `linspace`. Import `slot` from `fp_numax`,
+`FloatLike` from `numax.core` and `linspace` from `numax.core.tensor`.
+
+Define `def twice[T: FloatLike](x: T) -> T` with the body
+`return x + x`. Build `var job = slot().map[twice]()` once. For a
+device context `gpu`, create
+`var x = linspace[1024, DType.float32](0.0, 1.0, gpu)`.
+`var y = job.run(x)` keeps the result on that GPU. Use `y.to_host()`
+to read it, keeping `x` alive until the read completes. The same
+`job.run(xs)` on a host list returns a list.
+
+For `score`, `score.specialize[Float32]()` produces a standard FP job. A generic map chain starts at the original
 `slot()`. Specialize first to use ordinary filters and other FP stages.
 See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
 for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
@@ -412,57 +414,30 @@ the written prefix. A single use or a cheap job preserves the original
 expression and needs no slots. The tensor counterpart is
 `job^.into_binding().prepare[2, True](ctx, storage)` on the supplied stream.
 
-## Automatic dense execution
+## Inspect host execution
 
-A portable job can be written entirely with `fp.arrays`. Use
-`var executor = Executor()` from that package for a host-only client.
-An application with MAX can instead supply `fp_gpu.Executor(ctx)`.
-A generic function taking `mut executor: E` with `E: Execution` uses
-the same plan, request, inputs and return type on either path.
-Pass ordinary lists or native spans directly, including a subrange
-like `Span(xs)[1:5]`. Slots can mix both forms. Use `X: ArraySource` to accept a borrowed
-descriptor from either `fp.arrays.source(xs)` or `fp_gpu.source(xs, mirror)`.
-Use `J: ArrayJob` for a function that accepts plain, guarded, forked
-or complete jobs. For a parameter `job: J`, the return type
-`type_of(executor.run(job, xs))` preserves the concrete scalar, list or pair of
-lists. The `evaluate` function in `tests/device/test_expression_host.mojo`
-also forwards a variable number of slots.
+Use `Executor()` from `fp.arrays` for inspection, destination writes
+or explicit requests. `ex.run(job, xs)` and `job.run(xs)` use the same
+host binding. Generic helpers taking `J: ArrayJob` use `ex.run(job, xs)`.
+Mojo 1.3 supports the variadic method on a concrete job but cannot
+resolve that method through the generic trait.
 
-For example, on an Int16 list `xs`, build
-`var job = slot().map(convert[.int16, .int32]()).map(add(Int32(2)))`.
-Inspect `executor.explain(job, xs)` and call
-`executor.run(job, xs)`. Each run returns an independent list.
-Use `subtract[.int32]()` with `zip_with` to combine two inputs and
-`subtract(Int32(2))` with `map` for a constant right operand.
-`positive_quotient(Int32(60))` emits zero at nonpositive positions.
-For a shorter output, append `.filter(predicate)` to keep matching
-inputs in order. Add `.map(project)` to transform just
-the matches. This is the same job as `.select(predicate, project)`.
-Further filters and maps stay inside the guard. In
-`slot().filter(p).map(f).filter(q).map(g)`, only inputs passing `p`
-reach `f` and `q`. A count needs `f` to test `q` and skips `g`.
-Compaction can evaluate `f` again on matches. Keep every stage pure
-and repeatable.
+`ex.explain(job, xs)` validates the inputs without invoking the stages.
+The report includes `length`, `scratch_bytes`, `decision.backend` and
+`simd`. A `known_count` means the entire answer can be supplied without
+reading values. `proven_count()` also includes the cardinality of a
+nonempty compaction that still has to write projected values.
 
-Use `job^.fork(left, right)` to request two dense maps. Pass the resulting
-job and `xs` to `executor.run` to receive a pair of independent lists.
-Each consumer reads the producer directly, just as with
-`fork[False]`. Use `fork[True]` to store an expensive producer once.
-
-A synchronous MAX run authorizes staging and a wait when placement
-selects the device. The executor retains the context and reuses buffers.
-If a stored stage has no native device representation, the managed
-executor reports `Exclusion.layout` for the GPU and can run on eligible
-host inputs. Forcing the GPU then fails before submission. Explicit
-tensor bindings still require device-compatible stages at compile time.
-After a submission error keep the executor alive and call
-`executor.finish()` successfully before reuse.
+Use `Executor(force=Backend.scalar)` or `Executor(force=Backend.simd)`
+to check a specific host traversal. An incompatible layout or a short
+input can rule out SIMD. In that case forcing SIMD gives an unavailable
+decision and running raises. Clearing `ex.force` restores local selection.
+Input length never triggers an upload.
 
 ### Multiple slots and terminal results
 
-With just a job and its inputs, `run` returns the natural result below.
-`explain` and `calibrate` infer the same request and return a placement
-report. The explicit and inferred forms share calibration data.
+A concrete job returns its natural result. An explicit request lets
+you reuse a plan for different results.
 
 | Job | Natural result | Equivalent request |
 |---|---|---|
@@ -475,36 +450,13 @@ report. The explicit and inferred forms share calibration data.
 | `.prefix[P](rows)` | Totals and prefixes | `Prefix[P](rows)` |
 | `.scan[step](rows)` | Final carries and emissions | `scan[step](rows)` |
 
-Attach the result when defining a complete job, or supply the request
-after the job to reuse a plan for different results.
-Pass one list, span or source descriptor per slot. For a guarded
-two-input job, `executor.run(job, xs, ys)` returns a new
-list in input order. The same arguments work with `executor.explain` and `executor.calibrate`.
-If you need both the values and their count, keep this list and use
-`len(values)`. Calling `run` again with `Count()` starts a separate
-request. Use `Count()` alone when you can skip the projection.
-
-Use `source(xs)` from `fp.arrays` for an explicit host descriptor or
-`source(ys, mirror)` from `fp_gpu` to supply a current copy on this
-stream. For a span, the mirror must cover exactly that range.
-Keep both copies identical and stable. A repeated slot shares its upload.
-The upload covers the first through last demanded position, including
-any gaps. For instance, a zip with a three-element input can consume
-just three contiguous positions from a longer input. All original
-bounds are still validated. Two distinct slots remain independent even
-when supplied the same list.
-
-| Managed request | Result |
-|---|---|
-| `Dense()` | A list with one entry per position |
-| `Count()` | The length or the number of matches, skipping the final projection |
-| `Compact()` | A list containing just the matching projections |
-| `Reduction[P]()` | One scalar |
-| `Prefix[P](rows)` | A pair of lists containing row totals and prefixes |
-| `scan[step](rows)` | A pair of lists containing final carries and emissions |
+Pass one list, span or `source(xs)` descriptor per slot. For a
+two-input selection, `job.run(xs, ys)` returns matching values in order.
+If you also need their count, use `len(values)` on that result.
+`ex.run(job, Count(), xs, ys)` starts a fresh evaluation.
 
 Attach `reduce[P]()` or `prefix[P](rows)` to a dense plan to reuse
-the same request for inspection, calibration and execution. Both require
+the same request for inspection and execution. Both require
 an explicit `ParallelMonoid`. A reduction requires a nonempty input.
 A prefix over empty rows gives one identity per row.
 
@@ -512,8 +464,6 @@ Use `slot().filter[positive]().map[divide]().combine_all[Sum]()` to
 combine only the matches in input order. Rejected positions contribute
 the monoid identity without calling `divide`. A dense plan can also use
 `combine_all[Sum]()`. Both forms return the identity on an empty input.
-Automatic placement handles empty inputs on the host. Forcing a device
-on an empty input raises the usual placement error.
 The same explicit `ParallelMonoid` permission as for `reduce` applies.
 Floating-point and wide integer inputs can be counted or compacted
 without granting any arithmetic permission.
@@ -522,116 +472,27 @@ For a prefix, set `reverse=True` to accumulate from the end and
 `exclusive=True` to exclude the current item. Both default to false.
 
 For a complete scan use `var job = slot().scan[step](rows)` and
-`ex.run(job, seeds, xs)`. The same order works for inspection and
-calibration. Each invocation borrows its seed list or span. Calibration
-requires an identifiable transition. An opaque step can still be
-inspected and run. With an
+`job.run(seeds, xs)`. Each invocation borrows the seed list or span.
+Use the same argument order with `ex.explain`. With an
 explicit request, pass seeds between the request and the first slot.
 `scan[step](rows)` infers `C`, `X` and `Y` from a static non-raising
 `def step(var carry: C, var item: X) -> Tuple[C, Y]`. The result has
 the same type as `Scan[C, X, Y, step](rows)`. Use
 `scan[step, reverse=True](rows)` for a right-to-left scan.
 Use explicit codecs and `enqueue` for structured device words.
-Row terminals traverse each host row in order. For a compact result,
-`download_bytes` includes the count and the maximum possible prefix.
-The executor reads the count before transferring the valid prefix.
-If a proof supplies the answer, `known_count` reports it. A dense count
-requires only valid shapes.
+Row terminals traverse each host row in order.
 
 Here each row contains two positions. The reverse exclusive prefix gives
 the sum still to come. The scan emits the carry before each step.
 
 <!-- example: docs/examples/array_rows.mojo -->
 
-### Calibrate automatic placement
-
-Use `Costs(scalar, simd, device, upload, download, submit, wait)` from
-`fp.arrays` or `fp_gpu` for any terminal. An inspection reports the first
-applicable estimate in this order.
-
-| `info.estimate_source()` | Evidence |
-|---|---|
-| `.supplied` | Rates set in `executor.costs` |
-| `.exact` | A matching measurement on this executor |
-| `.interpolated` | Two compatible measurements when interpolation is enabled |
-| `.absent` | No applicable estimate |
-
-Costs cannot make an ineligible route available. Check `info.decision`
-and the route exclusions before forcing a backend.
-
-Automatic placement defaults to an eligible host path for a host
-result. Call `info = executor.calibrate(job, xs)` to measure a
-repeatable job on this executor. Calibration runs every eligible backend,
-including transfers and waits for a GPU result. It discards the first
-time for each route and records the median of five warm batches in
-nanoseconds. Use representative data and allow for repeated evaluations.
-Only calibration performs this timing. Both `explain` and `run` use
-existing measurements.
-
-Clear `executor.force` before comparing routes. An empty input or known
-answer returns a report without timing. A failed call leaves earlier
-measurements intact. The returned report reflects current settings,
-including any explicit `executor.costs`. Unmeasured routes have no
-price. Rerun calibration after expanding the temporary storage budget
-to include a newly eligible device.
-
-Use the argument list from `run` for a fork, guarded count, compact
-result, reduction or prefix. For a scan, row and seed validation still
-applies. The pinned compiler leaves the transition function's identity
-unprintable. Calibration rejects such a scan before evaluation.
-Ordinary scan execution is unaffected.
-
-Call `calibrate` once for each representative input. Here two completed
-compactions supply an estimate for the same job at a third length.
-
-<!-- example: docs/examples/array_calibration.mojo -->
-
-You can also supply rates measured on the intended target.
-With `info = executor.explain(job, Dense(), xs)`, use
-`executor.tuning.record(info, rates, compilation=cost, scratch=per_byte)`.
-See the rate units below. Set `executor.tuning.uses` to the expected
-number of calls sharing compilation and `executor.tuning.scratch_limit`
-to the temporary device byte budget. A new inspection shows
-`calibrated`, `preparation_cost`, `movement_cost` and the three totals.
-Preparation includes the amortized compilation and scratch charges.
-Avoid counting transfers or waits twice with end-to-end measurements.
-
-Use a report for the same job, target, layout, size and residency.
-Measurements stay local to the executor. Captured values and data
-distributions can still change performance. Unidentifiable callbacks
-and metadata-only answers cannot be recorded. Setting `executor.costs`
-explicitly overrides the calibration table. Clear it with `None`.
-
-#### Estimate between measured lengths
-
-Set `executor.tuning.interpolate = True` to opt in. Record two or more
-comparable lengths with `calibrate` or `tuning.record`. The executor uses the nearest
-shorter and longer measurements when there is no exact match. Estimates
-require consistent pack eligibility and the same representation, starting
-offset, stride and residency for every input use. This includes zipped
-inputs and repeated uses of one slot. Multiple rows use exact lookup.
-Both neighbours must use the same measurement convention. A manual
-rate and a timed call cannot bracket an estimate.
-No estimate is extrapolated. Leave this option off for workloads whose
-cost changes unpredictably with the data.
-
-Only exact matches set `info.calibrated`. For interpolation,
-`info.interpolation_bounds()` gives the two measured lengths. Otherwise
-it returns `None`. The decision still honors eligibility and overrides.
-
-`info.proven_count()` returns a known match count, including when
-every position matches and compaction must still write the results.
-An unknown count returns `None`. Inspecting the job reads no values.
-
 ### Reuse output storage
 
 Use `ex.run_into(job, output, xs)` for a dense job. Supply a mutable
 list or span of the exact result type with at least one initialized
-slot per output position. Any suffix stays untouched. The usual
-synchronous placement and completion rules apply. The call returns
-no value. Keep the destination disjoint from all inputs. Timings from
-`calibrate(job, xs)` describe allocating a result and do not apply to
-`run_into`.
+slot per output position. Keep the destination disjoint from the inputs.
+Any suffix stays untouched. The call returns no value.
 
 For a guarded job, `var n = ex.run_into(job, output, xs)` writes matches
 in order. Provide space for every candidate before filtering. Only the
@@ -652,11 +513,22 @@ Submission alone performs no host transfer or wait.
 
 ### Continue on the device
 
+Create `var executor = Executor(ctx)` from `fp_gpu`. A raw device
+buffer or tile borrows the submitting stream from the caller. Supply
+only inputs and destinations valid on that stream. Raw tiles do not
+carry a context that FP can compare. NuMax tensors expose their
+contexts and FP checks those before dispatch.
+
 Use `var x = executor.upload(xs)` once, then
 `var y = executor.submit(job, x)`. To upload just a range, pass
 `Span(xs)[1:5]`. A dense job returns a device buffer. Pass it directly
 to another job on this stream. Inputs can mix device buffers, rank-one
 MAX tiles and explicit bindings. Keep their owners alive through completion.
+
+A fork returns two device buffers in branch order. For an expensive
+producer, the executor keeps the shared temporary through completion.
+For reductions, prefixes and scans use [typed submissions](#parallel-algebra-and-ordered-scans)
+with explicit device storage and scratch.
 
 A guarded job queues stable compaction. A guarded job ending in `count()`
 queues only membership testing. Import `resident` from `fp_gpu` and use
@@ -692,38 +564,16 @@ keep results on device and never fall back to a CPU after an error.
 External buffer owners must stay live and unchanged until completion.
 See `tests/device/test_chain.mojo` for a complete example.
 
-### Caller-owned transfer buffers
+## Migrating from automatic placement
 
-For a portable one-input plan and a synchronous host result, import
-`execute`, `Backend` and `Costs` from `fp_gpu`. Use
-`execute(ctx, job, Dense(), source, output, staged, destination, allow_transfer=True, allow_wait=True, costs=Optional(rates))`.
-The first two buffers are MAX host buffers. The last two are matching
-device buffers. Keep all four disjoint and live. The source must be ready
-for host reads. Use exactly one output slot per result. The job must
-specialize for both bindings.
-
-Use `explain` with the same arguments to inspect a request before any
-submission. Its `Report` gives the first exclusion for each route, the
-decision, logical length, estimated scalar, SIMD and device costs, and
-the byte counts for the device candidate. Missing rates give absent
-estimates. A denied override reports `.unavailable`. Execution raises
-before touching the output in that case.
-
-The returned decision has `backend` and `reason` fields. A capability
-constraint, an explicit override, a cost comparison or residence can
-decide placement. Use `force=Optional(Backend.simd)` to require a path.
-An unavailable forced path raises before submission. Both permissions
-default to false. With equal or absent costs the host result stays local.
-Set `resident=True` only for an identical, already staged copy.
-
-Supply measured rates in one time unit as
-`Costs(scalar, simd, device, upload, download, submit, wait)`.
-The first three are per result, the next two per byte and the last two
-fixed per call. Include fixed copy costs in the fixed terms. Values must
-be finite and nonnegative. The CPU needs no staging. Device output always
-moves back. On a submission or wait error, keep the owners live until
-quiescence is independently established. The executor propagates the
-failure. Use `enqueue` for a queued result that stays on the accelerator.
+| Earlier code | Current equivalent |
+|---|---|
+| `fp_gpu.Executor(ctx).run` on host data | Use `job.run(xs)` on the host. For the GPU, explicitly upload, submit and read using the same executor. |
+| `source(xs, mirror)` | Pass either the current host input to `run` or the device buffer to `submit`. |
+| `execute` with paired host and device buffers | Use MAX copies and `submit_into` with a disjoint destination. |
+| `stage[fn, name="app.fn"]()` | Use `stage[fn]()` or the direct `.map[fn]()` spelling. |
+| `Costs`, `Tuning`, `EstimateSource`, `calibrate` and estimate fields | Remove the configuration. Measure explicitly in application benchmarks. |
+| `Backend.device` or GPU placement reports | Choose resident storage and submit on its stream. Host reports describe CPU execution only. |
 
 ## Host SIMD traversal
 

@@ -1236,8 +1236,8 @@ Use `stage[boost, name="scores.boost"](Int32(5))` for a function taking
 a value and a right-hand scalar. The same optional `name` works on
 `stage[transform, name="scores.transform"]()` and
 `stage[combine, name="scores.combine"]()` in a map or zip.
-The [calibration example](../reference/arrays.md#calibrate-automatic-placement) demonstrates a named
-operation with an executor supplied by the caller.
+This historical interface was retired in
+[pass 144](unified-computation.md#execution-follows-the-inputs).
 
 A name identifies the operation for measurement in this executable.
 Give different functions different names, even when they take and return
@@ -1330,10 +1330,10 @@ library path. Both sessions were released.
 
 The Apple silicon host passed 92 ARM and Metal checks across 23 clients,
 including the custom-stage and count cases. The runner checked each
-process for Python library loads. The last available logs also confirm
-all four NuMax host checks and the optimized NuMax device client with
-source imports. The MacBook disconnected before the remaining optional
-results, the second benchmark and the sandbox reruns could be verified.
+process for Python library loads. The complete log recovered after the disconnect confirms
+both benchmarks, all eight optional NuMax configurations and the sandbox
+reruns of the 92 base and eight optional clients. The Python control was
+rejected as expected.
 
 ## Verification and change control
 

@@ -12,13 +12,13 @@ from fp.iteration._view_facts import _facts
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._placement import _Backend
-from fp.iteration._pack_policy import _prefer_packs
-from fp.iteration._packs import _pack_width, _can_pack
+from fp.iteration._pack_policy import _eligible, _prefer_packs
+from fp.iteration._packs import _pack_width
 from ._expression import ArrayBinding, Expression
 from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, indexed
 from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
-from ._stages import _symbol, _Pass
+from ._stages import _Pass
 
 
 def _write_host[B: ArrayBinding, dtype: DType, o: MutOrigin](
@@ -35,34 +35,15 @@ def _write_host[B: ArrayBinding, dtype: DType, o: MutOrigin](
 struct _Needs(Copyable):
     var packs: Bool
     var prefer: Bool
-    var fits: Bool
-    var upload: Int
-    var download: Int
     var scratch: Int
     var hits: Optional[Int]
     var needs_input: Bool
-    var width: Int
 
 
 def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dtype](
-    view: V, download: Int,
+    view: V,
 ) -> _Needs:
-    var n = len(view)
-    return _Needs(w > 1 and n >= w and _can_pack(view), _prefer_packs[dtype, w, result](n),
-                  True, 0, download, 0, None, True, n)
-
-
-trait _Targets:
-    """Map a terminal to a native adapter without importing its implementation."""
-    comptime Write[d: DType, into: Bool, o: MutOrigin]: AnyType
-    comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: AnyType
-    comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool, o: MutOrigin]: AnyType
-    comptime Reduce[P: ParallelMonoid]: AnyType
-    comptime Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: AnyType
-    comptime Scan[
-        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
-    ]: AnyType
+    return _Needs(_eligible[w](view), _prefer_packs[dtype, w, result](len(view)), 0, None, True)
 
 
 @fieldwise_init
@@ -71,8 +52,6 @@ struct _Length(_Result, Defaultable):
 
 
 trait _Action(_Result):
-    comptime Symbols: String = ""
-    comptime Adapter[G: _Targets]: AnyType
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs: ...
 
@@ -94,7 +73,6 @@ comptime _OutputSpan[d: DType, into: Bool, o: MutOrigin] = (
 struct _Write[dtype: DType, into: Bool = False, o: MutOrigin = MutUnsafeUntrackedOrigin](
     _Action, Defaultable where not into,
 ):
-    comptime Adapter[G: _Targets] = G.Write[Self.dtype, Self.into, Self.o]
     comptime Out = type_of(None) if Self.into else List[Scalar[Self.dtype]]
     var output: _OutputSpan[Self.dtype, Self.into, Self.o]
 
@@ -104,7 +82,7 @@ struct _Write[dtype: DType, into: Bool = False, o: MutOrigin = MutUnsafeUntracke
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
         comptime if Self.into:
             _require_slots(len(view), len(self.output))
-        return _needs[Self.dtype, _pack_width[V, Self.dtype]()](view, len(view) * size_of[Scalar[Self.dtype]]())
+        return _needs[Self.dtype, _pack_width[V, Self.dtype]()](view)
 
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,
@@ -120,8 +98,6 @@ struct _Write[dtype: DType, into: Bool = False, o: MutOrigin = MutUnsafeUntracke
 
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
-    comptime Adapter[G: _Targets] = G.Fork[Self.L, Self.R, Self.expensive]
-    comptime Symbols = _symbol[Self.L]() + _symbol[Self.R]()
     comptime Policy = _Evaluation[2, Self.expensive]
     comptime D = _ScalarDType[Self.L.Arg]
     comptime A = _ScalarDType[Self.L.Out]
@@ -137,7 +113,6 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         comptime a = _pack_width[_UnaryMap[V, Self.L], Self.A]()
         comptime b = _pack_width[_UnaryMap[V, Self.R], Self.B]()
         spec.packs = spec.packs and min(a, b) > 1 and len(view) >= max(a, b)
-        spec.download = len(view) * (size_of[Self.L.Out]() + size_of[Self.R.Out]())
         spec.scratch = Self.Policy(len(view)).required_space() * size_of[V.Element]()
         return spec^
 
@@ -176,8 +151,6 @@ comptime _Kept[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _Selec
 
 @fieldwise_init
 struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, dest: MutOrigin = MutUnsafeUntrackedOrigin](_Action):
-    comptime Adapter[G: _Targets] = G.Select[Self.P, Self.F, Self.compact, Self.into, Self.dest]
-    comptime Symbols = _symbol[Self.P]() + _symbol[Self.F]()
     comptime Rule = _Guarded[Self.P, Self.F]
     comptime D = Self.Rule.Input
     comptime Y = Self.Rule.Output
@@ -196,8 +169,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bo
             _require_slots(len(view), len(self.output))
         comptime w = _selection_width[V, Self.Rule, Self.compact]()
         var n = len(view)
-        var bytes = size_of[Int64]() + (n * size_of[Scalar[Self.Y]]() if Self.compact else 0)
-        var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](view, bytes)
+        var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](view)
         comptime assert _ValidGuard[Self.P, Self.F]
         comptime Plan = _SelectionPlan[Operation.compact if Self.compact else Operation.count, Self.D, Self.Y]
         var proof = Plan(n, _guarded(self.pred.copy(), self.project.copy()), _facts(view))
@@ -232,7 +204,6 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bo
 
 @fieldwise_init
 struct _Reduce[P: ParallelMonoid](_Action):
-    comptime Adapter[G: _Targets] = G.Reduce[Self.P]
     comptime Out = Self.P.Algebra.Value
     comptime D = _ScalarDType[Self.Out]
     var request: Reduction[Self.P]
@@ -241,8 +212,7 @@ struct _Reduce[P: ParallelMonoid](_Action):
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
         if not self.allow_empty:
             _require_reduction(len(view))
-        comptime size = size_of[Self.Out]()
-        return _needs[Self.D, _pack_width[V, Self.D]()](view, size)
+        return _needs[Self.D, _pack_width[V, Self.D]()](view)
 
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,
@@ -250,25 +220,20 @@ struct _Reduce[P: ParallelMonoid](_Action):
         comptime assert V.Element == Self.Out
         return _reduce(job, self.request, backend)
 
-def _rows[C: DType, Y: DType, scan: Bool](
-    n: Int, rows: Int,
-) raises -> _Needs:
-    var width = _width(n, rows)
-    var finals = rows * size_of[Scalar[C]]()
-    return _Needs(False, False, True, finals if scan else 0,
-                  finals + n * size_of[Scalar[Y]](), 0, None, True, width)
+def _rows(n: Int, rows: Int) raises -> _Needs:
+    _ = _width(n, rows)
+    return _Needs(False, False, 0, None, True)
 
 
 @fieldwise_init
 struct _Prefix[P: ParallelMonoid, reverse: Bool, exclusive: Bool](_Action):
-    comptime Adapter[G: _Targets] = G.Prefix[Self.P, Self.reverse, Self.exclusive]
     comptime D = _ScalarDType[Self.P.Algebra.Value]
     comptime Values = List[Scalar[Self.D]]
     comptime Out = Tuple[Self.Values, Self.Values]
     var request: Prefix[Self.P, Self.reverse, Self.exclusive]
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        return _rows[Self.D, Self.D, False](len(view), self.request.rows)
+        return _rows(len(view), self.request.rows)
 
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,
@@ -286,7 +251,6 @@ struct _Scan[
     C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
     step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
 ](_Action):
-    comptime Adapter[G: _Targets] = G.Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse, Self.o]
     comptime c = _ScalarDType[Self.C]
     comptime y = _ScalarDType[Self.Y]
     comptime Out = _Recurrence[Self.C, Self.X, Self.Y, Self.step, Self.reverse].Out
@@ -297,7 +261,7 @@ struct _Scan[
         comptime assert _NativeScalar[Self.C] and _NativeScalar[Self.Y]
         if len(self.seeds) != self.request.rows:
             raise Error("scan requires one seed per sequence")
-        return _rows[Self.c, Self.y, True](len(view), self.request.rows)
+        return _rows(len(view), self.request.rows)
 
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,

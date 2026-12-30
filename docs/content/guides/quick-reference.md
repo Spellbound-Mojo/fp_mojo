@@ -66,25 +66,25 @@ and [`fp.iteration`](../reference/iteration.md).
 
 ## Independent array jobs (`fp.arrays`)
 
-Start with `var ex = Executor()`. Supply lists of scalars at the call site.
-For a portable function, accept `mut ex: E` with `E: Execution`. A MAX
-caller can supply `fp_gpu.Executor(ctx)` for synchronous GPU execution.
+Use `job.run(xs)` for lists and spans. For optional NuMax numerical
+maps, the tensor determines the device. Use `Executor()` from `fp.arrays`
+for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
 
 | Goal | Expression |
 |---|---|
 | Define a reusable job | `var job = slot().filter(Above(Int32(0))).map(add(Int32(5)))` |
-| Keep just the matching results | `ex.run(job, xs)` |
+| Keep just the matching results | `job.run(xs)` |
 | Skip a header and keep at most 100 positions | `slot().drop(1).take(100)` |
 | Reuse a count with a fixed threshold | `var counts = slot().filter[above](limit).count()` |
-| Run the count | `ex.run(counts, xs)` |
+| Run the count | `counts.run(xs)` |
 | Count without the final map | `ex.run(job, Count(), xs)` |
-| Combine two lists through the shorter one | `ex.run(slot[0]().zip_with[combine](slot[1]()), xs, ys)` |
+| Combine two lists through the shorter one | `slot().zip_with[combine](slot[1]()).run(xs, ys)` |
 | Apply named static functions | `slot().filter[positive]().map[transform]()` |
 | Reduce under an explicit parallel algebra | `slot().reduce[Sum]()` |
 | Compute per-row suffixes | `slot().prefix[Sum, reverse=True](rows=2)` |
-| Run a seeded scan | `ex.run(slot().scan[advance](rows=2), seeds, xs)` |
+| Run a seeded scan | `slot().scan[advance](rows=2).run(seeds, xs)` |
 | Inspect placement without running | `ex.explain(job, xs)` |
-| Measure a repeatable job explicitly | `ex.calibrate(job, xs)` |
+| Queue a resident job | `gpu.submit(job, x)` |
 
 Use pure, non-raising stages. See [array jobs](../reference/arrays.md)
 for input lifetimes, row operations, device eligibility and queued calls.

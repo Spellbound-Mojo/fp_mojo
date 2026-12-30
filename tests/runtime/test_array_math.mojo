@@ -38,7 +38,7 @@ def check_proof() raises:
         assert_equal(Bool(info.known_count), numerator <= 60)
         if numerator <= 60:
             assert_equal(info.known_count.value(), 0)
-            assert_equal(info.upload_bytes + info.download_bytes + info.scratch_bytes, 0)
+            assert_equal(info.scratch_bytes, 0)
         var hits = ex.run(q, Count(), source(xs))
         var out = ex.run(q, Compact(), source(xs))
         assert_equal(hits, Int(numerator > 60) + Int(numerator // 2 > 60))
@@ -54,21 +54,12 @@ def check_proof() raises:
     var full = ex.explain(universal, Compact(), source(xs))
     assert_true(not full.known_count)
     assert_equal(full.proven_count().value(), len(xs))
-    assert_true(full.download_bytes > 0)
     var written = ex.run(universal, Compact(), source(xs))
     assert_equal(written[2], Int32.min)
     assert_equal(written[3], Int32.min // 2)
     var unknown = slot[0]().map(stage[opaque](Int32(60))).select(Above(Int32(60)), add(Int32(0)))
     assert_true(not ex.explain(unknown, Count(), source(xs)).known_count)
     assert_true(not ex.explain(unknown, Compact(), source(xs)).proven_count())
-    # Both stages capture one scalar. Only the named operation has a proof
-    # and a stable calibration identity.
-    from fp.arrays import Costs
-    var named = slot[0]().map(positive_quotient(Int32(60)))
-    ex.tuning.record(ex.explain(named, Dense(), xs), Costs(1, 2, 3, 0, 0, 0, 0))
-    assert_true(ex.explain(named, Dense(), xs).calibrated)
-    var opaque_job = slot[0]().map(stage[opaque](Int32(60)))
-    assert_true(not ex.explain(opaque_job, Dense(), xs).calibrated)
     var bad = slot[0]().slice(0, len(xs)+1).map(positive_quotient(Int32(60))).select(
         Above(Int32(60)), add(Int32(0))
     )

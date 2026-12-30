@@ -2,7 +2,6 @@
 
 from std.sys import simd_width_of
 from std.sys.info import size_of
-from ._placement import _Placement
 from ._packs import _can_pack
 from ._sources import _IndexedView
 
@@ -24,12 +23,15 @@ def _prefer_packs[dtype: DType, w: SIMDLength, result: DType = dtype](n: Int) ->
         # complete pack. Preserve the measured short-input crossover.
         return n >= 256 or (n >= 128 and n % w == 0)
 
+
+@inline(.always)
+def _eligible[V: _IndexedView, //, w: SIMDLength](view: V) -> Bool:
+    """Require a compatible layout and at least one full pack."""
+    return w > 1 and len(view) >= w and _can_pack(view)
+
+
 @inline(.always)
 def _use_packs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dtype](
     view: V,
 ) -> Bool:
-    var options = _Placement(
-        device_input=False, device_output=False, queued=False, host=True,
-        packs=w > 1 and _can_pack(view), accelerator=False,
-    )
-    return options.choose(_prefer_packs[dtype, w, result](len(view))) == .simd
+    return _eligible[w](view) and _prefer_packs[dtype, w, result](len(view))

@@ -54,8 +54,7 @@ def spans(xs: List[Int32]) raises:
     assert_equal(failed, True)
     assert_equal(dst, [Int32(1), 1, 6])
     assert_equal(ex.run(job, source(lhs), Span(rhs)), expected)
-    assert_equal(ex.explain(job, lhs, Span(rhs)).upload_bytes, 16)
-    assert_equal(ex.calibrate(job, lhs, rhs).length, 2)
+    assert_equal(ex.explain(job, lhs, Span(rhs)).length, 2)
     assert_equal(ex.run(slot().count(), lhs[:0]), 0)
 
 
@@ -101,7 +100,6 @@ def products() raises:
     assert_equal(ex.run(dense, Span(xs)[:0]), 1)
     assert_equal(ex.run(job, Span(xs)[:0]), 1)
     assert_equal(ex.run(job, Span(xs)[2:50]), 1)
-    assert_equal(ex.explain(job, xs).download_bytes, 4)
     for backend in [Backend.scalar, Backend.simd]:
         ex.force = backend
         assert_equal(ex.run(job, xs), 8)

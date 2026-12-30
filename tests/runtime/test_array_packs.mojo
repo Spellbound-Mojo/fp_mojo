@@ -4,7 +4,7 @@ from std.testing import assert_equal, assert_true
 from fp.algebra import Monoid
 from fp.arrays import ParallelMonoid, Above, Compact, Count, Dense, Reduction, indexed, run, slot, stage
 from fp.iteration._packs import _can_pack, _pack_width
-from fp.iteration._pack_policy import _use_packs
+from fp.iteration._pack_policy import _eligible, _use_packs
 from test_array_terminals import Small, divide
 
 
@@ -63,6 +63,7 @@ def main() raises:
             assert_equal(len(dense), n)
             ref v = dense._binding._view
             comptime w = _pack_width[type_of(v), .int32]()
+            assert_equal(_eligible[w](v), w > 1 and n >= w and _can_pack(v))
             assert_true(_can_pack(v) == (stride == 1 or n < 2))
             if n >= 1024:
                 assert_true(_use_packs[.int32, w](v) == (stride == 1 and w > 1))

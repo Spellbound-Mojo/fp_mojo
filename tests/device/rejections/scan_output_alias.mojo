@@ -1,7 +1,7 @@
 # error: aliasing values passed mutably to 'final' argument and passed mutably to 'output' argument
 from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
-from recurrence import enqueue
+from support.recurrence import enqueue
 
 
 def main() raises:

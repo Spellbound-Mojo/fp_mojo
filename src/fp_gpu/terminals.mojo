@@ -7,7 +7,6 @@ from fp.arrays._expression import Expression
 from fp.arrays._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _width
 from fp.algebra._parallel import ParallelMonoid
 from fp.callables.protocols import Unary
-from fp.iteration._placement import _Placement
 from _fp_gpu.selection import Operation
 from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._rows import _Rows
@@ -22,11 +21,7 @@ from .algebra import enqueue_prefix, enqueue_reduce, enqueue_scan
 def _require_device(ctx: DeviceContext) raises:
     # Tensor inputs and outputs remain on the supplied stream. Reject a
     # CPU context before any submission, including a proven fill.
-    var options = _Placement(
-        device_input=True, device_output=True, queued=True,
-        host=False, packs=False, accelerator=ctx.api() != "cpu",
-    )
-    if options.choose() == .unavailable:
+    if ctx.api() == "cpu":
         raise Error("queued array execution requires an accelerator")
 
 

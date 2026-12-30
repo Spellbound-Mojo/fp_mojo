@@ -37,10 +37,10 @@ def check[expensive: Bool]() raises:
         comptime assert type_of(direct) == type_of(job)
         assert_equal(ex.explain(direct, Dense(), xs).scratch_bytes, 0)
     var plan = ex.explain(job, Dense(), source(xs))
-    assert_equal(plan.upload_bytes, 10)
+    assert_equal(plan.length, 3)
     assert_equal(plan.scratch_bytes, 12 if expensive else 0)
     assert_equal(count[], 0)
-    var (a, b) = ex.run(job, Dense(), source(xs))
+    var (a, b) = job.run(xs)
     assert_equal(count[], 3 if expensive else 6)
     a[0] = -1
     assert_equal(b[0], 6)

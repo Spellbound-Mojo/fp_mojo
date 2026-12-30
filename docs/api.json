@@ -16909,7 +16909,7 @@
   },
   "arrays.ArrayJob": {
    "aliases": [],
-   "description": "Use this bound to accept plain, guarded and forked plans in the same\nfunction. Pass a job and its inputs to an Execution. The concrete\njob and input types determine the return type of run. No backend or\ninput storage is captured by the interface.",
+   "description": "Use this bound to accept plain, guarded and forked plans in the same\nfunction. Use executor.run(job, inputs...) for a generic job. The concrete\njob and input types determine the return type of run. No backend or\ninput storage is captured by the interface.",
    "fields": [],
    "kind": "trait",
    "methods": {},
@@ -16930,14 +16930,14 @@
      "name": "D"
     }
    ],
-   "description": "Use this bound for generic clients that accept either descriptor.\nD is the scalar dtype. Keep the underlying storage stable through\neach synchronous call. Device staging is internal to the executor.",
+   "description": "",
    "fields": [],
    "kind": "trait",
    "methods": {},
    "parameters": [],
    "provider": "arrays/_execution",
    "signature": "trait ArraySource(Movable, Deinitable, Sized)",
-   "summary": "A borrowed slot descriptor returned by source, with or without a mirror.",
+   "summary": "A borrowed scalar slot. Keep its storage stable during execution.",
    "traits": [
     "Sized"
    ]
@@ -17016,7 +17016,7 @@
    "parameters": [],
    "provider": "arrays/_execution",
    "signature": "comptime Backend = _Backend",
-   "summary": "The scalar, SIMD, device or unavailable outcome of placement.",
+   "summary": "The scalar, SIMD or unavailable outcome of a host request.",
    "traits": []
   },
   "arrays.Compact": {
@@ -17032,56 +17032,6 @@
    "traits": [
     "Copyable",
     "_GuardRequest"
-   ]
-  },
-  "arrays.Costs": {
-   "aliases": [],
-   "description": "Movement rates are per byte. Submission and completion are fixed costs\nfor this operation, including the fixed overhead of any transfers.",
-   "fields": [
-    {
-     "description": "",
-     "name": "scalar",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "simd",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "device",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "upload",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "download",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "submit",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "wait",
-     "type": "Float64"
-    }
-   ],
-   "kind": "struct",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_execution",
-   "signature": "struct Costs(Copyable)",
-   "summary": "Measured costs in one time unit. Execution rates are per result.",
-   "traits": [
-    "Copyable"
    ]
   },
   "arrays.Count": {
@@ -17115,18 +17065,6 @@
     "_Direct"
    ]
   },
-  "arrays.EstimateSource": {
-   "aliases": [],
-   "description": "",
-   "fields": [],
-   "kind": "alias",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_execution",
-   "signature": "comptime EstimateSource = _EstimateSource",
-   "summary": "Origin of placement costs. Cases are absent, supplied, exact and interpolated.",
-   "traits": []
-  },
   "arrays.Exclusion": {
    "aliases": [],
    "description": "",
@@ -17136,586 +17074,15 @@
    "parameters": [],
    "provider": "arrays/_execution",
    "signature": "comptime Exclusion = _Exclusion",
-   "summary": "Why a backend was excluded, or eligible when available.",
+   "summary": "SIMD eligibility or the reason a scalar traversal is required.",
    "traits": []
   },
   "arrays.Execution": {
    "aliases": [],
-   "description": "Use this bound in generic clients. Host-only execution requires no\ndevice libraries. Accelerator execution requires portable stages.",
+   "description": "",
    "fields": [],
    "kind": "trait",
    "methods": {
-    "calibrate": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "J",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "J",
-        "type": "ArrayJob",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Sized & Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](mut self, job: J, *args: *Xs,) raises -> Report",
-      "summary": "Measure eligible completed calls for the natural result."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "A repeatable, identifiable computation.",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "The requested result.",
-        "name": "request",
-        "type": "T",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "Borrowed sources in slot order.",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "Dense or Count.",
-        "inferred": true,
-        "name": "T",
-        "type": "_Direct",
-        "variadic": false
-       },
-       {
-        "description": "The inferred plan structure.",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "Borrowed scalar lists, spans or source descriptors.",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "Error: Invalid or forced placement, unidentified work or a failed call.",
-      "returns": {
-       "doc": "A fresh placement report. Empty work requires no measurement.",
-       "type": "Report"
-      },
-      "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
-      "summary": "Measure eligible completed calls and record their warm costs locally."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Forked[N, L, R, costly]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "L",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "R",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "costly",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
-      "summary": "Measure both branches as one completed request."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "_Query[N, P, F]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "T",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "P",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "Unary & Copyable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "T",
-        "type": "_GuardRequest",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
-      "summary": "Measure a guarded count or stable projection unless its answer is known."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Reduction[P]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "P",
-        "type": "ParallelMonoid",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
-      "summary": "Measure an ordered reduction, including its owned scalar result."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Prefix[P, reverse, exclusive]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "P",
-        "type": "ParallelMonoid",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "reverse",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "exclusive",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
-      "summary": "Measure a prefix with its validated row geometry."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Scan[C, X, Y, step, reverse]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "seeds",
-        "type": "List[C]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "C",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "X",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Y",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "step",
-        "type": "def(var C, var X) thin -> Tuple[C, Y]",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "reverse",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
-      "summary": "Validate the seeds and require an identifiable transition before timing."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Scan[C, X, Y, step, reverse]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "seeds",
-        "type": "Span[C, o]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "C",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "X",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Y",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "step",
-        "type": "def(var C, var X) thin -> Tuple[C, Y]",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "reverse",
-        "type": "Bool",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "o",
-        "type": "ImmOrigin",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "Movable & Deinitable",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,) raises -> Report",
-      "summary": "Validate the seeds and require an identifiable transition before timing."
-     }
-    ],
     "explain": [
      {
       "args": [
@@ -17813,7 +17180,7 @@
       "raises": true,
       "raises_doc": "Error: The job, input domain or configuration is invalid.",
       "returns": {
-       "doc": "The placement decision, exclusions and candidate byte counts.",
+       "doc": "The host strategy, validated length and scratch requirements.",
        "type": "Report"
       },
       "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
@@ -18382,13 +17749,13 @@
        }
       ],
       "raises": true,
-      "raises_doc": "Error: Validation, placement, submission or completion failed.",
+      "raises_doc": "Error: Validation or execution failed.",
       "returns": {
        "doc": "An independent host list or the validated length.",
        "type": "_Arguments[*Xs].Direct[N, T].Out"
       },
       "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Direct[N, T].Out",
-      "summary": "Return an owned result. Reserve staging only on the device path."
+      "summary": "Return an owned result."
      },
      {
       "args": [
@@ -18883,7 +18250,7 @@
         "variadic": true
        }
       ],
-      "description": "Reserve one initialized slot per result. Keep output disjoint from\nevery input. A device route includes the transfer and wait.",
+      "description": "Reserve one initialized slot per result. Keep output disjoint from\nevery input.",
       "error": "Error",
       "parameters": [
        {
@@ -18909,7 +18276,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "Error: Invalid bounds, insufficient space, unavailable placement\nor failure during submission or completion.",
+      "raises_doc": "Error: Invalid bounds, insufficient space, or an unavailable CPU strategy.",
       "returns": null,
       "signature": "def run_into[N: _Node, d: DType, *Xs: Sized & Movable & Deinitable](mut self, job: Plan[N], mut output: List[Scalar[d]], *args: *Xs,) raises",
       "summary": "Write a dense job into an existing list, leaving its suffix intact."
@@ -19040,7 +18407,7 @@
        }
       ],
       "raises": true,
-      "raises_doc": "Error: Invalid bounds, insufficient space, unavailable placement\nor failure during submission or completion.",
+      "raises_doc": "Error: Invalid bounds, insufficient space, or an unavailable CPU strategy.",
       "returns": {
        "doc": "The number of positions written.",
        "type": "Int"
@@ -19130,25 +18497,15 @@
     ]
    },
    "parameters": [],
-   "provider": "arrays/_execution",
+   "provider": "arrays/_jobs",
    "signature": "trait Execution(Movable, Deinitable)",
-   "summary": "Common synchronous interface for independent scalar array plans.",
+   "summary": "Run host jobs with an optional scalar or SIMD override.",
    "traits": []
   },
   "arrays.Executor": {
    "aliases": [],
    "description": "",
    "fields": [
-    {
-     "description": "",
-     "name": "costs",
-     "type": "Optional[Costs]"
-    },
-    {
-     "description": "",
-     "name": "tuning",
-     "type": "Tuning"
-    },
     {
      "description": "",
      "name": "force",
@@ -19158,9 +18515,9 @@
    "kind": "struct",
    "methods": {},
    "parameters": [],
-   "provider": "arrays/_execution",
+   "provider": "arrays/_jobs",
    "signature": "struct Executor(Execution)",
-   "summary": "Place synchronous array jobs on scalar or SIMD host execution.",
+   "summary": "Inspect or override scalar and SIMD execution on the host.",
    "traits": [
     "Execution"
    ]
@@ -20214,11 +19571,12 @@
      "variadic": false
     }
    ],
-   "provider": "arrays/_plan",
+   "provider": "arrays/_jobs",
    "signature": "struct Plan[N: _Node](_Steps)",
    "summary": "A reusable expression without storage, sizes or an executor.",
    "traits": [
     "ArrayJob",
+    "_Runnable",
     "_Steps"
    ]
   },
@@ -20290,7 +19648,7 @@
   },
   "arrays.Report": {
    "aliases": [],
-   "description": "Byte counts describe the device candidate. Estimates are absent when\nno rates were supplied. For compaction, download bytes give the upper\nbound including the count. Only the chosen device path moves data or waits.",
+   "description": "",
    "fields": [
     {
      "description": "",
@@ -20299,17 +19657,7 @@
     },
     {
      "description": "",
-     "name": "scalar",
-     "type": "Exclusion"
-    },
-    {
-     "description": "",
      "name": "simd",
-     "type": "Exclusion"
-    },
-    {
-     "description": "",
-     "name": "device",
      "type": "Exclusion"
     },
     {
@@ -20319,94 +19667,17 @@
     },
     {
      "description": "",
-     "name": "upload_bytes",
-     "type": "Int"
-    },
-    {
-     "description": "",
-     "name": "download_bytes",
-     "type": "Int"
-    },
-    {
-     "description": "",
      "name": "scratch_bytes",
      "type": "Int"
     },
     {
      "description": "",
-     "name": "resident",
-     "type": "Bool"
-    },
-    {
-     "description": "",
-     "name": "scalar_cost",
-     "type": "Optional[Float64]"
-    },
-    {
-     "description": "",
-     "name": "simd_cost",
-     "type": "Optional[Float64]"
-    },
-    {
-     "description": "",
-     "name": "device_cost",
-     "type": "Optional[Float64]"
-    },
-    {
-     "description": "",
      "name": "known_count",
      "type": "Optional[Int]"
-    },
-    {
-     "description": "",
-     "name": "calibrated",
-     "type": "Bool"
-    },
-    {
-     "description": "",
-     "name": "preparation_cost",
-     "type": "Float64"
-    },
-    {
-     "description": "",
-     "name": "movement_cost",
-     "type": "Float64"
     }
    ],
    "kind": "struct",
    "methods": {
-    "estimate_source": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The source of the estimates, independent of forced execution.",
-       "type": "EstimateSource"
-      },
-      "signature": "def estimate_source(self) -> EstimateSource",
-      "summary": "Identify the costs considered during inspection."
-     }
-    ],
-    "interpolation_bounds": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The two measured input lengths for interpolation, otherwise None.",
-       "type": "Optional[Tuple[Int, Int]]"
-      },
-      "signature": "def interpolation_bounds(self) -> Optional[Tuple[Int, Int]]",
-      "summary": "Inspect the evidence used for a length estimate."
-     }
-    ],
     "proven_count": [
      {
       "args": [],
@@ -20416,34 +19687,18 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "The proven number of matches or a dense count, when known.\nA nonempty compact still needs its projected values.",
+       "doc": "The proven count, including for a nonempty compaction that still\nneeds its projected values, or None if membership is unknown.",
        "type": "Optional[Int]"
       },
       "signature": "def proven_count(self) -> Optional[Int]",
-      "summary": "Read a proven count without evaluating the selection."
-     }
-    ],
-    "waits": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "True for a synchronous device result.",
-       "type": "Bool"
-      },
-      "signature": "def waits(self) -> Bool",
-      "summary": "Whether successful execution of this decision requires completion."
+      "summary": "Inspect output cardinality without evaluating the projection."
      }
     ]
    },
    "parameters": [],
    "provider": "arrays/_execution",
    "signature": "struct Report(Copyable)",
-   "summary": "One immutable-by-convention inspection of a synchronous request.",
+   "summary": "Host traversal, validated length, temporary bytes and selection proofs.",
    "traits": [
     "Copyable"
    ]
@@ -20570,77 +19825,6 @@
    "provider": "arrays/indexed",
    "signature": "struct Selection[V: _IndexedView, R: _SelectionRule](Movable)",
    "summary": "A reusable guarded query over stable borrowed inputs.",
-   "traits": []
-  },
-  "arrays.Tuning": {
-   "aliases": [],
-   "description": "Set uses to the number of completed calls sharing a compilation.\nEach call still pays for its own transfers and completion. Set\nscratch_limit to the available temporary device bytes. Set interpolate\nto True to estimate between compatible measured lengths. It defaults\nto False. Record comparable workloads on the same executor.",
-   "fields": [
-    {
-     "description": "",
-     "name": "uses",
-     "type": "Int"
-    },
-    {
-     "description": "",
-     "name": "scratch_limit",
-     "type": "Int"
-    },
-    {
-     "description": "",
-     "name": "interpolate",
-     "type": "Bool"
-    }
-   ],
-   "kind": "struct",
-   "methods": {
-    "record": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "Inspection of the same expression, device, size and layout.",
-        "name": "report",
-        "type": "Report",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "Per-result and transfer rates in one unit of time.",
-        "name": "rates",
-        "type": "Costs",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "One-time compilation cost in the same unit.",
-        "name": "compilation",
-        "type": "Float64",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "Cost per temporary device byte per call.",
-        "name": "scratch",
-        "type": "Float64",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [],
-      "raises": true,
-      "raises_doc": "Error: Missing workload or invalid rates.",
-      "returns": null,
-      "signature": "def record(mut self, report: Report, rates: Costs, *, compilation: Float64 = 0, scratch: Float64 = 0,) raises",
-      "summary": "Associate measured rates with a managed execution report."
-     }
-    ]
-   },
-   "parameters": [],
-   "provider": "arrays/_execution",
-   "signature": "struct Tuning(Movable)",
-   "summary": "Measurements local to one executor and its execution target.",
    "traits": []
   },
   "arrays.absolute": {
@@ -21470,7 +20654,7 @@
      "summary": "Refer to an input supplied when binding a job."
     }
    ],
-   "provider": "arrays/_plan",
+   "provider": "arrays/_jobs",
    "summary": ""
   },
   "arrays.source": {
@@ -21637,22 +20821,15 @@
        "name": "function",
        "type": "def(var A) thin -> R",
        "variadic": false
-      },
-      {
-       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
-       "inferred": false,
-       "name": "name",
-       "type": "StaticString",
-       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared operation with no runtime function pointer.",
-      "type": "_Unary[A, R, function, name=name]"
+      "type": "_Unary[A, R, function]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, name: StaticString = \"\", ]() -> _Unary[A, R, function, name=name]",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, ]() -> _Unary[A, R, function]",
      "summary": "Adapt a static unary function for a map, predicate or projection."
     },
     {
@@ -21687,22 +20864,15 @@
        "name": "function",
        "type": "def(var A, var B) thin -> R",
        "variadic": false
-      },
-      {
-       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
-       "inferred": false,
-       "name": "name",
-       "type": "StaticString",
-       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared binary operation.",
-      "type": "_Binary[A, B, R, function, name=name]"
+      "type": "_Binary[A, B, R, function]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, name: StaticString = \"\", ]() -> _Binary[A, B, R, function, name=name]",
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]",
      "summary": "Adapt a static function for a binary combination."
     },
     {
@@ -21745,22 +20915,15 @@
        "name": "function",
        "type": "def(var A, var Scalar[dtype]) thin -> R",
        "variadic": false
-      },
-      {
-       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
-       "inferred": false,
-       "name": "name",
-       "type": "StaticString",
-       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared unary operation with a single scalar capture.",
-      "type": "_WithScalar[A, R, dtype, function, name=name]"
+      "type": "_WithScalar[A, R, dtype, function]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, name: StaticString = \"\", ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function, name=name]",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]",
      "summary": "Bind a native scalar as the second argument of a static function."
     }
    ],

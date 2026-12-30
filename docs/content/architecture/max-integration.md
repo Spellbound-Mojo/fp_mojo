@@ -27,9 +27,9 @@ recursive ownership unless a particular device implementation is documented.
 
 The [Python-free execution requirement](principles.md#python-free-execution)
 applies to both sides of the optional GPU adapter. The pinned device
-environment provides native MAX through `max-core`. The Python bridge in
-`experiments/max-graph` is a reference for comparing results. Neither
-executor may select it, even when the Python packages happen to be installed.
+environment provides native MAX through `max-core`. Pass 147 retired the experimental
+Python Graph bridge. Native comparison clients live in `experiments/native`.
+The Graph measurements below describe the historical experiment.
 
 | Owner | Contract |
 |---|---|

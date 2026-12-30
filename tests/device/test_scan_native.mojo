@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.control import scan
-from recurrence import advance, enqueue
+from support.recurrence import advance, enqueue
 
 
 def check[dtype: DType, reverse: Bool](ctx: DeviceContext, batches: Int, n: Int) raises:

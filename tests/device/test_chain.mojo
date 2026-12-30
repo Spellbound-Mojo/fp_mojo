@@ -41,7 +41,7 @@ def main() raises:
     var twice = slot[0]().map(stage[double]())
     var z = ex.submit(twice, Dense(), resident(work.count()))
     assert_true(ex._store.pending)
-    assert_equal(len(ex._store.slots), 0)
+    assert_true(not ex._store.download)
     var answer = ex.read(z)
     assert_equal(len(answer), 1)
     assert_equal(answer[0], 4)
@@ -139,33 +139,9 @@ def main() raises:
 
 
 def destinations(ctx: DeviceContext[]) raises:
-    from fp_gpu import Backend
-
-    var ex = Executor(ctx, force=Backend.device)
-    var xs: List[Int16] = [1, 3, 7]
+    var ex = Executor(ctx)
     var job = slot().map[shift]()
     var dst: List[Int16] = [-8, -8, -8, -8]
-    var rejected = False
-    try:
-        ex.run_into(job, Span(dst)[:2], xs)
-    except:
-        rejected = True
-    assert_true(rejected)
-    assert_equal(ex._store.traffic.uploaded, 0)
-    ex.run_into(job, dst, xs)
-    assert_equal(dst, [Int16(2), 4, 8, -8])
-    var guarded = slot().filter(Above(Int16(1))).map[shift]()
-    var old = ex._store.traffic.copy()
-    rejected = False
-    try:
-        _ = ex.run_into(guarded, Span(dst)[:2], xs)
-    except:
-        rejected = True
-    assert_true(rejected)
-    assert_equal(ex._store.traffic.uploaded, old.uploaded)
-    assert_equal(ex.run_into(guarded, Span(dst)[1:], xs), 2)
-    assert_equal(dst, [Int16(2), 4, 8, -8])
-    assert_equal(ex._store.traffic.downloaded - old.downloaded, 12)
     var padded: List[Int16] = [-9, 1, 3, 7, -8]
     var x = ex.upload(Span(padded)[1:4])
     padded[1] = 0
@@ -181,7 +157,7 @@ def destinations(ctx: DeviceContext[]) raises:
     assert_equal(ex._store.traffic.waits, before.waits)
     assert_equal(ex._store.traffic.uploaded, before.uploaded)
     assert_equal(ex._store.traffic.downloaded, before.downloaded)
-    rejected = False
+    var rejected = False
     try:
         ex.read_into(next, Span(dst)[:2])
     except:

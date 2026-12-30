@@ -39,11 +39,11 @@ def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises 
     # Resolve residency before borrowing a mutable destination for launch.
     # CPU memory is directly addressable even across distinct CPU contexts.
     var host = x.on_host()
-    comptime for i in range(Others.length):
-        if others[i].on_host() != host or (
-            not host and others[i].context() != x.context()
-        ):
-            raise Error("numerical tensors must share a device context")
+    comptime if Others.length:
+        var ctx = x.context()
+        comptime for i in range(Others.length):
+            if others[i].on_host() != host or (not host and others[i].context() != ctx):
+                raise Error("numerical tensors must share a device context")
     return host
 
 
@@ -52,6 +52,11 @@ def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises 
 @inline(.always)
 def _then[first: _Kernel, second: _Kernel, T: FloatLike](x: T) -> T:
     return second[T](first[T](x))
+
+
+@inline(.always)
+def _then_binary[first: _Binary, second: _Kernel, T: FloatLike](x: T, y: T) -> T:
+    return second[T](first[T](x, y))
 
 
 @fieldwise_init
@@ -65,6 +70,14 @@ struct _Mapped[f: _Kernel](Copyable):
     def specialize[T: FloatLike](self) -> type_of(slot().map[Self.f[T]]()):
         """Bind a concrete element type for standard FP slots and terminals."""
         return slot().map[Self.f[T]]()
+
+    def run[d: DType](self, x: List[Scalar[d]]) raises -> List[Scalar[d]] where d.is_floating_point():
+        """Apply this same job to an ordinary host list."""
+        return self.run(Span(x))
+
+    def run[d: DType](self, x: Span[Scalar[d], _]) raises -> List[Scalar[d]] where d.is_floating_point():
+        """Use the FP host binding with the actual scalar type of this span."""
+        return self.specialize[Scalar[d]]().run(x)
 
     def run[X: TensorLike](self, x: X) raises -> Tensor[X.dtype, X.LayoutType] where (
         is_row_major[X] and X.dtype.is_floating_point()
@@ -131,6 +144,10 @@ struct _Mapped[f: _Kernel](Copyable):
 
 @fieldwise_init
 struct _Zipped[f: _Binary](Copyable):
+    def map[g: _Kernel](self) -> _Zipped[_then_binary[Self.f, g, ...]]:
+        """Apply a further unary operation inside the same NuMax zip."""
+        return _Zipped[_then_binary[Self.f, g, ...]]()
+
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], left: Tensor[d, L], right: Tensor[d, L],
     ) raises where _Writable[d, L]:
@@ -149,6 +166,10 @@ struct _Zipped[f: _Binary](Copyable):
 @fieldwise_init
 struct _Bound[f: _Binary, d: DType](Copyable):
     var value: Scalar[Self.d]
+
+    def map[g: _Kernel](self) -> _Bound[_then_binary[Self.f, g, ...], Self.d]:
+        """Apply a further unary operation while retaining the bound scalar."""
+        return _Bound[_then_binary[Self.f, g, ...], Self.d](self.value)
 
     def run_into[L: TensorLayout](
         self, mut output: Tensor[Self.d, L], x: Tensor[Self.d, L],

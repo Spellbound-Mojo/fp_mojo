@@ -230,12 +230,12 @@ forwarding rule applies to `reduce_optional`, both `reduce` forms, `fold_until`,
 An iterator consumes its source. To repeat the same independent work on
 several lists, build a plan once. For example, a job that keeps positive
 readings and adds five can run on today’s readings and again on tomorrow’s.
-The caller supplies the executor and the current input.
+Supply the current input when calling `job.run`.
 
 <!-- example: docs/examples/array_job.mojo -->
 
-Try `ex.run(job, Count(), xs)` inside `project` after importing `Count`
-from `fp.arrays`. It returns two and skips the addition. A count still
+Try `job^.count().run(xs)` after reading the values.
+It returns two and skips the addition. A count still
 needs any earlier map that a later predicate depends on. Use the
 [array reference](../reference/arrays.md) to see how to zip lists and
 use the same job with a MAX executor. Keep a stream as an iterator when

@@ -53,11 +53,10 @@ standard output against `docs/examples.json`.
 
 | Example | What it shows | Where it’s explained |
 |---|---|---|
-| `array_job.mojo` | Inspect and run a filter followed by a map | [Array jobs](../reference/arrays.md) |
+| `array_job.mojo` | Run a filter followed by a map | [Array jobs](../reference/arrays.md) |
 | `array_counts.mojo` | Skip a header and count readings above a limit | [Named predicates](../reference/arrays.md#supply-static-functions) |
 | `array_compare.mojo` | Zip lists, count matches and reuse the plan | [Array jobs](../reference/arrays.md) |
 | `array_rows.mojo` | Reduction, suffix totals and seeded scans | [Row requests](../reference/arrays.md#multiple-slots-and-terminal-results) |
-| `array_calibration.mojo` | Name a custom stage and interpolate measured costs | [Calibration](../reference/arrays.md#calibrate-automatic-placement) |
 | `indexed_arrays.mojo` | Borrow spans and write matching projections into a list | [Bound inputs](../reference/arrays.md#work-with-bound-inputs) |
 
 ## Results, validation & native capture

@@ -5,7 +5,7 @@ from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 from numax.special import log_expit, ndtr, xlogy
 from max.gpu.host import DeviceContext
-from numax.core import TensorView
+from numax.core import FloatLike, TensorView
 from numax.core.tensor import Static, asarray, zeros
 from fp.arrays import Above, AtLeast, Count, Execution
 from fp_numax import slot
@@ -36,12 +36,26 @@ def statistics[E: Execution](mut ex: E) raises:
     assert_true(abs(values[66] + 0.04602582) < 1e-6)
 
 
+def twice[T: FloatLike](x: T) -> T:
+    return x + x
+
+
+def combine[T: FloatLike](x: T, y: T) -> T:
+    return x * x + y
+
+
 def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     """The same numerical job accepts native owners and their borrowed tiles."""
     var values: List[Float32] = [-1, 0, 1, 2]
     var owner = asarray(values^, ctx)
     var view = TensorView(owner.tile(), owner.context())
     var job = slot().map[ndtr]()
+    var custom = slot().map[twice]()
+    var original: List[Float32] = [-1, 0, 1, 2]
+    var on_input = custom.run(view)
+    assert_true(on_input.on_host() == owner.on_host())
+    assert_equal(on_input.to_host(), custom.run(original))
+    assert_equal(custom.run(Span(original)[1:]), [Float32(0), 2, 4])
     var first = job.run(owner)
     var combined = job.map[log_expit]()
     var second = combined.run(view)
@@ -121,3 +135,18 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
         var score = log_expit(ndtr(prob))
         assert_true(abs(pairs[i] - xlogy(score, prob)) < 2e-6)
         assert_true(abs(weighted[i] - xlogy(score, Float32(0.5))) < 2e-6)
+
+
+    # One user-defined binary operation, either two arrays or a scalar.
+    # The same unary continuation also runs on the width-one remainder.
+    var both = slot().zip_with[combine](slot[1]()).map[twice]()
+    both.run_into(result, left, right)
+    var fused = result.to_host()
+    var fixed = slot().map[combine](Float32(0.5)).map[twice]()
+    fixed.run_into(result, left)
+    var broadcast = result.to_host()
+    for i in range(len(data)):
+        var prob = ndtr(data[i])
+        var score = log_expit(ndtr(prob))
+        assert_true(abs(fused[i] - twice(combine(score, prob))) < 3e-6)
+        assert_true(abs(broadcast[i] - twice(combine(score, Float32(0.5)))) < 3e-6)

@@ -50,7 +50,6 @@ class ModuleLayerTests(unittest.TestCase):
         )
         folders = ('fp/arrays', 'fp/iteration', 'fp_gpu', '_fp_gpu', 'fp_numax')
         files = [p for folder in folders for p in (ROOT / 'src' / folder).rglob('*.mojo')]
-        files.append(ROOT / 'experiments/max-graph/managed.mojo')
         for path in files:
             lines = (line.partition('#')[0].strip() for line in path.read_text().splitlines())
             code = '\n'.join(line for line in lines if not line.startswith('comptime assert '))
@@ -69,23 +68,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse({m for m in reachable(graph, 'iteration._placement')
                           if m.startswith('arrays.')})
 
-    def test_calibration_is_independent_of_physical_execution(self):
+    def test_execution_never_times_or_prices_a_job(self):
         graph = dependencies(ROOT)
-        self.assertIn('arrays._calibration', graph['arrays._execution'])
-        self.assertFalse(graph['arrays._calibration'])
-        timer = '_internal.measurement'
-        self.assertFalse(graph[timer])
-        self.assertEqual({owner for owner, deps in graph.items() if timer in deps},
-                         {'arrays._execution'})
-        for owner in ('arrays._plan', 'arrays._actions', 'iteration._placement'):
-            self.assertFalse({'arrays._calibration', timer} & reachable(graph, owner))
-        # Inspection can consume supplied measurements, never time a job.
-        for path in (ROOT / 'src/fp/arrays').glob('*.mojo'):
-            self.assertNotIn('std.time', declared_imports(path), path)
-        for package in ('fp_gpu', '_fp_gpu'):
-            for path in (ROOT / 'src' / package).rglob('*.mojo'):
-                self.assertNotIn('fp.arrays._calibration', declared_imports(path), path)
-                self.assertNotIn('._estimate(', path.read_text(), path)
+        self.assertNotIn('arrays._calibration', graph)
+        self.assertNotIn('_internal.measurement', graph)
+        for package in ('fp/arrays', 'fp_gpu', 'fp_numax', '_fp_gpu'):
+            for path in (ROOT / 'src' / package).glob('*.mojo'):
+                self.assertNotIn('std.time', declared_imports(path), path)
 
     def test_gpu_adapters_use_public_max_interfaces(self):
         for package in ('fp_gpu', '_fp_gpu'):
@@ -383,15 +372,16 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('_fp_gpu._batch', graph['fp_gpu._expression'])
         self.assertIn('_fp_gpu._materialize', graph['fp_gpu._expression'])
         self.assertNotIn('fp.arrays.indexed', reachable(graph, 'fp_gpu._expression'))
-        # Only the synchronous dispatcher can call the host array
-        # entry points. Check every other edge, including indirect imports
+        # Queued execution shares job types and natural terminal resolution.
+        # Check every other edge, including indirect imports
         # from the dispatcher, against the physical executor boundary.
         host = {'fp.arrays.indexed', 'fp.arrays._execution', 'fp.arrays._actions'}
         dispatcher = 'fp_gpu.placement'
         self.assertIn(dispatcher, graph['fp_gpu'])
-        self.assertTrue(host <= graph[dispatcher])
+        self.assertIn("fp.arrays._jobs", graph[dispatcher])
+        self.assertNotIn("fp.arrays.indexed", graph[dispatcher])
         device_edges = dict(graph)
-        device_edges[dispatcher] = graph[dispatcher] - host
+        device_edges[dispatcher] = graph[dispatcher] - host - {"fp.arrays._jobs"}
         for module in sorted(name for name in graph if name.startswith(('fp_gpu.', '_fp_gpu.'))):
             reached = reachable(graph, module)
             self.assertFalse(reachable(device_edges, module) & (forbidden | host), module)

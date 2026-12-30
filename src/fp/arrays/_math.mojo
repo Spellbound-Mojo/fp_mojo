@@ -11,7 +11,7 @@ def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x + y
 
 
-comptime _AddBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _add[d], name="fp.add"]
+comptime _AddBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _add[d]]
 
 
 def add[d: DType](value: Scalar[d]) -> _AddBy[d]:
@@ -29,7 +29,7 @@ def add[d: DType](value: Scalar[d]) -> _AddBy[d]:
     return _AddBy[d](value)
 
 
-comptime _Add[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d], name="fp.add"]
+comptime _Add[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]
 
 
 def add[d: DType]() -> _Add[d]:
@@ -48,7 +48,7 @@ def _subtract[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x - y
 
 
-comptime _SubtractBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _subtract[d], name="fp.subtract"]
+comptime _SubtractBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]
 
 
 def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]:
@@ -66,7 +66,7 @@ def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]:
     return _SubtractBy[d](value)
 
 
-comptime _Subtract[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d], name="fp.subtract"]
+comptime _Subtract[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]
 
 
 def subtract[d: DType]() -> _Subtract[d]:
@@ -85,7 +85,7 @@ def _multiply[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x * y
 
 
-comptime _MultiplyBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _multiply[d], name="fp.multiply"]
+comptime _MultiplyBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]
 
 
 def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]:
@@ -103,7 +103,7 @@ def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]:
     return _MultiplyBy[d](value)
 
 
-comptime _Multiply[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d], name="fp.multiply"]
+comptime _Multiply[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]
 
 
 def multiply[d: DType]() -> _Multiply[d]:
@@ -122,7 +122,7 @@ def _square[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return x * x
 
 
-comptime _Square[d: DType] = _Unary[Scalar[d], Scalar[d], _square[d], name="fp.square"]
+comptime _Square[d: DType] = _Unary[Scalar[d], Scalar[d], _square[d]]
 
 
 def square[d: DType]() -> _Square[d]:
@@ -141,7 +141,7 @@ def _square_root[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return sqrt(x)
 
 
-comptime _SquareRoot[d: DType] = _Unary[Scalar[d], Scalar[d], _square_root[d], name="fp.square_root"]
+comptime _SquareRoot[d: DType] = _Unary[Scalar[d], Scalar[d], _square_root[d]]
 
 
 def square_root[d: DType]() -> _SquareRoot[d]:
@@ -160,7 +160,7 @@ def _absolute[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return abs(x)
 
 
-comptime _Absolute[d: DType] = _Unary[Scalar[d], Scalar[d], _absolute[d], name="fp.absolute"]
+comptime _Absolute[d: DType] = _Unary[Scalar[d], Scalar[d], _absolute[d]]
 
 
 def absolute[d: DType]() -> _Absolute[d]:
@@ -179,7 +179,7 @@ def _convert[d: DType, result: DType](var x: Scalar[d]) -> Scalar[result]:
     return x.cast[result]()
 
 
-comptime _Convert[d: DType, result: DType] = _Unary[Scalar[d], Scalar[result], _convert[d, result], name="fp.convert"]
+comptime _Convert[d: DType, result: DType] = _Unary[Scalar[d], Scalar[result], _convert[d, result]]
 
 
 def convert[d: DType, result: DType]() -> _Convert[d, result]:
@@ -224,7 +224,7 @@ def _quotient_bounds[d: DType](source: _IntFacts, numerator: Scalar[d]) -> _IntF
 
 
 comptime _Quotient[d: DType] = _WithScalar[
-    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d], name="fp.positive_quotient",
+    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d],
 ]
 
 

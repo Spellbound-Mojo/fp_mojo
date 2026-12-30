@@ -31,7 +31,6 @@ jobs in isolated directories so they leave other checkouts and builds alone.
 | GPU cross-compilation | Local Linux workstation | Set the accelerator explicitly and record the host CPU target |
 | ARM CPU and Apple GPU tests | Apple silicon Mac | Check host results separately from Metal execution |
 | NVIDIA execution and timings | High-RAM Colab T4 | Verify the device, completed results and transfer costs |
-| Python MAX Graph experiments only | Linux with the separate Graph lock | Run GPU comparisons on the T4 and record the extension build |
 
 Mojo needs a C compiler for linking. On a Linux workstation without one,
 an isolated Pixi workspace avoids changes to system packages or FP's locks.

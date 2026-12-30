@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from fp_tools.cases import rejection_markers
 from module_layout import declared_imports
-from verify_device import graph_inputs, inventory
+from verify_device import inventory
 
 
 class DeviceInventoryTests(unittest.TestCase):
@@ -20,8 +20,9 @@ class DeviceInventoryTests(unittest.TestCase):
         for group, name in cases:
             self.assertEqual(group == 'rejection', bool(rejection_markers(ROOT / name)), name)
 
-    def test_scan_alias_check_tracks_its_external_client(self):
-        self.assertIn('experiments/max-graph/recurrence.mojo', graph_inputs())
+    def test_scan_alias_check_uses_the_same_native_client(self):
+        for name in ('rejections/scan_output_alias.mojo', 'test_scan_native.mojo'):
+            self.assertIn('support.recurrence', declared_imports(ROOT / 'tests/device' / name))
 
     def test_direct_clients_exercise_public_fp_without_adapters(self):
         clients = [ROOT / name for group, name in inventory() if group == 'direct']

@@ -49,6 +49,7 @@ SOURCE_MODULES = (
     ('arrays', 'arrays/_expression'),
     ('arrays', 'arrays/_execution'),
     ('arrays', 'arrays/_plan'),
+    ('arrays', 'arrays/_jobs'),
     ('arrays', 'arrays/_stages'),
     ('arrays', 'arrays/_math'),
     ('arrays', 'algebra/_parallel'),

@@ -35,16 +35,16 @@ def accepts(var x: Int32) -> Bool:
 def client[E: Execution](mut executor: E) raises:
     var xs: List[Int32] = [0, 1, 2, 3]
     var length = slot().map[project]().count()
+    assert_equal(length.run(xs), 4)
     assert_equal(executor.run(length, xs), 4)
     assert_equal(executor.explain(length, xs).known_count.value(), 4)
-    assert_equal(executor.calibrate(length, xs).known_count.value(), 4)
     var n = slot().filter(Above(Int32(1))).map[project]().count()
+    assert_equal(n.run(Span(xs)), 2)
     assert_equal(executor.run(n, xs), 2)
     var plan = slot()
     comptime assert type_of(plan) == type_of(slot[0]())
     var matches = slot[0]().select(Above(Int32(0)), stage[project]())
     var filtered = slot[0]().filter(Above(Int32(0)))
-    assert_true(executor.calibrate(filtered, Compact(), xs).calibrated)
     var kept = executor.run(filtered, xs)
     assert_equal(len(kept), 3)
     assert_equal(kept[0], 1)
@@ -65,19 +65,14 @@ def client[E: Execution](mut executor: E) raises:
     assert_equal(executor.run(guarded, xs)[0], 12)
     var middle = slot().drop(1).take(2)
     assert_equal(executor.run(middle, xs), [Int32(1), 2])
-    assert_equal(executor.explain(middle, xs).upload_bytes, 8)
     var shorter: List[Int32] = [3, 4]
     assert_equal(executor.run(middle, shorter), [Int32(4)])
     assert_equal(len(executor.run(middle, List[Int32]())), 0)
     assert_equal(executor.run(slot().drop(Int.min).take(Int.max), xs), xs)
     assert_equal(executor.run(slot().drop(Int.max), Count(), xs), 0)
     assert_equal(executor.run(slot().take(Int.min), Count(), xs), 0)
-    assert_true(executor.calibrate(middle, xs).calibrated)
-    assert_true(executor.explain(slot().slice(1, 4).slice(0, 2), xs).calibrated)
     var dense = executor.run(plan, xs)
     comptime assert type_of(dense) == type_of(executor.run(plan, Dense(), xs))
-    assert_true(executor.calibrate(plan, xs).calibrated)
-    assert_true(executor.explain(plan, Dense(), xs).calibrated)
     assert_equal(executor.run(plan, Dense(), xs), dense)
     assert_equal(executor.run[type_of(plan).N, type_of(xs)](plan, Count(), xs), 4)
     assert_equal(executor.run(matches, Count(), xs), 3)
@@ -87,10 +82,11 @@ def client[E: Execution](mut executor: E) raises:
     assert_equal(sums[1], 5)
     assert_equal(values[2], 2)
     var total = slot().reduce[SmallSum]()
+    assert_equal(total.run(xs), 6)
     assert_equal(executor.run(total, xs), 6)
-    assert_equal(executor.explain(total, xs).download_bytes, 4)
     var suffix = slot().prefix[SmallSum, reverse=True, exclusive=True](rows=2)
     var (rsums, suffixes) = executor.run(suffix, xs)
+    assert_equal(suffix.run(xs)[0], sums)
     assert_equal(rsums, sums)
     assert_equal(suffixes, [Int32(1), 0, 3, 0])
     var none = List[Int32]()
@@ -113,11 +109,7 @@ def client[E: Execution](mut executor: E) raises:
     assert_true(rejected)
     var seeds: List[Int32] = [1, 2]
     var scan = Scan[Int32, Int32, Int16, step](2)
-    assert_equal(executor.explain(plan, Reduction[SmallSum](), source(xs)).download_bytes, 4)
-    assert_equal(executor.explain(plan, Prefix[SmallSum](2), source(xs)).download_bytes, 24)
-    var report = executor.explain(plan, scan, seeds, source(xs))
-    assert_equal(report.upload_bytes, 24)
-    assert_equal(report.download_bytes, 16)
+    assert_equal(executor.explain(plan, scan, seeds, source(xs)).length, 4)
     var (finals, emitted) = executor.run(plan, scan, seeds, xs)
     assert_equal(finals[1], 7)
     assert_equal(emitted[3], 4)
@@ -125,12 +117,11 @@ def client[E: Execution](mut executor: E) raises:
     var (backward, prior) = executor.run(reverse, seeds, xs)
     var padded: List[Int32] = [-1, 1, 2, -1]
     var section = Span(padded)[1:3]
-    assert_equal(executor.explain(plan, scan, section, xs).upload_bytes, 24)
     assert_equal(executor.run(plan, scan, section, xs)[0], finals)
     assert_equal(executor.run(reverse, section, Span(xs))[1], prior)
+    assert_equal(reverse.run(section, Span(xs))[1], prior)
     assert_equal(backward, finals)
     assert_equal(prior, [Int16(2), 1, 5, 2])
-    assert_equal(executor.explain(reverse, seeds, source(xs)).upload_bytes, 24)
     seeds[0] = 5
     var (empty_finals, emissions) = executor.run(reverse, seeds, none)
     assert_equal(empty_finals, seeds)
@@ -150,17 +141,16 @@ def client[E: Execution](mut executor: E) raises:
     xs[0] = 42
     assert_equal(dense[0], 0)
     var sliced = slot[0]().slice(1, 4, 2)
-    assert_equal(executor.explain(sliced, Dense(), xs).upload_bytes, 12)
+    assert_equal(executor.explain(sliced, Dense(), xs).length, 2)
 
 
 def main() raises:
     var ex = Executor()
     client(ex)
     public_zip(ex)
-    calibrate(ex)
     var xs: List[Int32] = [1, 2]
-    ex.force = Backend.device
-    assert_true(ex.explain(slot[0](), Dense(), xs).device == Exclusion.context)
+    ex.force = Backend.simd
+    assert_true(ex.explain(slot[0](), Dense(), xs).simd == Exclusion.layout)
     var failed = False
     try:
         _ = ex.run(slot[0](), Dense(), xs)
@@ -177,61 +167,6 @@ def main() raises:
     assert_equal(output[1], 4)
 
 
-def calibrate[E: Execution](mut ex: E) raises:
-    from fp.arrays import add, multiply
-    var xs: List[Int32] = [0, 1, 2, 3]
-    var data = source(xs)
-    var job = slot[0]()
-    var branches = slot[0]().fork[True](add(Int32(2)), multiply(Int32(3)))
-    assert_true(ex.calibrate(branches, xs).calibrated)
-    assert_true(ex.explain(branches, Dense(), data).calibrated)
-    assert_true(ex.explain(branches, xs).calibrated)
-    var (left, right) = ex.run(branches, data)
-    assert_equal(left[3], 5)
-    assert_equal(right[3], 9)
-    var selection = slot[0]().select(Above(Int32(1)), add(Int32(5)))
-    var mapped = slot[0]().filter(Above(Int32(1))).map(add(Int32(5)))
-    assert_true(ex.calibrate(mapped, data).calibrated)
-    assert_true(ex.explain(selection, Compact(), xs).calibrated)
-    assert_true(not ex.explain(selection, Count(), data).calibrated)
-    assert_true(ex.calibrate(selection, Count(), data).calibrated)
-    var counter = mapped^.count()
-    assert_true(ex.explain(counter, xs).calibrated)
-    assert_true(ex.calibrate(counter, data).calibrated)
-    assert_equal(ex.run(counter, xs), 2)
-    assert_equal(ex.run(selection, Count(), data), 2)
-    assert_equal(ex.run(selection, Compact(), data)[0], 7)
-    var none = slot[0]().select(Above(Int32.max), add(Int32(5)))
-    var known = ex.calibrate(none, Compact(), data)
-    assert_true(not known.calibrated)
-    assert_equal(known.known_count.value(), 0)
-    assert_equal(ex.calibrate(job, Count(), xs).known_count.value(), 4)
-    assert_true(ex.calibrate(job, Reduction[SmallSum](), data).calibrated)
-    assert_true(ex.explain(slot().reduce[SmallSum](), xs).calibrated)
-    assert_true(ex.calibrate(slot().prefix[SmallSum](2), xs).calibrated)
-    assert_true(ex.explain(job, Prefix[SmallSum](2), xs).calibrated)
-    assert_true(not ex.explain(job, Prefix[SmallSum](1), data).calibrated)
-    var scan = Scan[Int32, Int32, Int16, step](2)
-    var seeds: List[Int32] = [1, 2]
-    for valid in [True, False]:
-        var error = String()
-        try:
-            _ = ex.calibrate(job, scan, seeds, xs)
-        except e:
-            error = String(e)
-        var attached = String()
-        try:
-            _ = ex.calibrate(slot().scan[step](rows=2), Span(seeds), xs)
-        except e:
-            attached = String(e)
-        assert_equal(attached, error)
-        if valid:
-            assert_equal(error, "calibration requires an identifiable managed workload")
-        else:
-            assert_equal(error, "scan requires one seed per sequence")
-        _ = seeds.pop()
-
-
 def public_zip[E: Execution](mut ex: E) raises:
     from fp.arrays import convert, subtract, positive_quotient
     var xs: List[Int16] = [4, 2, -1, 8, 99]
@@ -239,17 +174,13 @@ def public_zip[E: Execution](mut ex: E) raises:
     var job = slot[0]().map(convert[.int16, .int32]()).zip_with(
         slot[1](), subtract[.int32]()
     ).select(Above(Int32(0)), positive_quotient(Int32(60)))
-    var info = ex.calibrate(job, xs, ys)
-    assert_equal(ex.explain(job, xs, source(ys)).download_bytes, info.download_bytes)
-    assert_true(info.calibrated)
+    var info = ex.explain(job, xs, ys)
     assert_equal(info.length, 4)
-    assert_equal(info.upload_bytes, 24)
-    assert_true(ex.explain(job, Compact(), source(xs), source(ys)).calibrated)
-    assert_equal(ex.explain(job, Compact(), source(xs), ys).scalar_cost, info.scalar_cost)
     assert_equal(ex.run(slot[0]().zip_with(slot[1](), subtract[.int32]()), Dense(), ys, ys)[1], 0)
     assert_equal(ex.run(job, Count(), xs, source(ys)), 2)
     var values = ex.run(job, xs, ys)
     comptime assert type_of(values) == List[Int32]
+    assert_equal(job.run(xs, Span(ys)), values)
     xs[0] = 0
     assert_equal(len(values), 2)
     assert_equal(values[0], 20)

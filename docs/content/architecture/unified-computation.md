@@ -6,6 +6,128 @@ the job and chooses a legal execution path. Mojo provides native CPU
 operations. MAX owns physical GPU execution, including kernel fusion.
 
 **All backends must support [Python-free execution](principles.md#python-free-execution).**
+
+## Execution follows the inputs
+
+Starting at `47bf085`, **residency determines placement**. A logical job
+contains operations, bounds and the requested result. Changing a vector's
+length, a timing sample or the availability of a faster accelerator cannot
+move it. Simplify and validate the request before evaluating any element.
+A known count can avoid reading values. It cannot waive input validation.
+
+| Inputs | Execution and ownership |
+|---|---|
+| Native lists and spans | Borrow for the call. Produce host values. Choose a legal scalar or SIMD traversal locally. |
+| NuMax tensors and views | Follow the input context. All array operands and destinations must be on the host or share one accelerator context. A scalar argument follows the array. |
+| Native MAX device buffers and tiles | Submit on an explicit stream. Keep the executor, inputs and any borrowed destinations alive through completion, including after an enqueue error. |
+
+An array result stays with its inputs. Crossing the boundary takes an
+explicit upload or read. A scalar terminal can document a completion wait.
+Unsupported operations fail on the selected device. FP never retries a
+failed submission on another backend. The optional numerical package
+delegates array traversal to NuMax. MAX owns device execution. Tooling can
+measure completed jobs independently of the library.
+
+### Simplify array entry points, passes 147–156
+
+Starting from `fd86438`, choose the entry point by the kind of access.
+Use `pipeline(value)` for value composition, `iterated(source)` for
+sequential consumption and `indexed` for independently readable positions.
+The last form can describe reusable work before any storage is available.
+An input supplied up front must retain its borrow, origin and immediate
+bounds checks. A reusable job validates when bound. Keep completion explicit
+at the MAX boundary and preserve the native callback and error contracts.
+Migrate callers directly and leave no compatibility names.
+
+| Pass | Implementation and verification |
+|---|---|
+| 147 | Retire the obsolete Python Graph bridge, its experiment environment and the plan visitor. Keep the native scan and alias rejection together in the test inventory. |
+| 148 | Remove the host source wrapper and descriptor protocol. Bind lists and spans through the existing indexed representation and verify independent origins. |
+| 149 | Move host execution methods onto their sole concrete executor. Exercise natural, explicit and generic jobs. |
+| 150 | Use `indexed()` and `indexed[1]()` for logical inputs, including optional NuMax maps. Check that the optional package extends the same plan. |
+| 151 | Simplify direct list and span construction. Keep positional access, prepared views and typed low-level terminals. |
+| 152 | Share the adaptation of static unary and binary functions between reusable and bound operations. Check captures and guarded projections. |
+| 153 | Remove redundant plan and host request spellings. Preserve explicit counts on reusable jobs and typed native requests. |
+| 154 | Consolidate native MAX input binding. Preserve disjointness, owner lifetimes, dynamic prefixes and explicit waits. |
+| 155 | Teach the three starting points, publish migration examples and update the API inventory. |
+| 156 | Qualify source and package clients, diagnostics, documentation, Apple silicon and CUDA with native execution controls. |
+
+### Implementation plan for passes 138–146
+
+| Pass | Change and check |
+|---|---|
+| 138 | Record the placement and ownership contract. Identify the current owners of timing, storage and completion. |
+| 139 | Centralize validation at the native storage boundary. Check mixed residency, mismatched destinations and CPU contexts. |
+| 140 | Add `job.run(inputs...)` for the natural host result. Cover heterogeneous zips, guards, forks, counts and row operations with the same input binding. |
+| 141 | Make native MAX transfers explicit. Keep device results and scratch alive through the existing stream owner. Test chaining and errors. |
+| 142 | Generalize custom numerical jobs over NuMax arrays. Test user functions and captured scalars on host and accelerator. |
+| 143 | Keep CPU traversal decisions local to the pack policy. Exercise widths, tails, layouts and forced CPU diagnostics. |
+| 144 | Delete cost selection, calibration, interpolation, estimates and their public surface. Migrate callers and remove measurement-only identity work. |
+| 145 | Remove stranded adapters, redundant paths, obsolete examples and benchmarks. Publish a migration guide and check the export inventory. |
+| 146 | Qualify source and precompiled clients on Linux, Apple silicon and a High-RAM T4, including Python-free execution and rejection tests. |
+
+### How a job reaches its inputs
+
+The logical nodes retain their types, bounds and captures. They need no
+timing keys or calibration names. A concrete host job's `run` delegates
+to the same executor used for explicit requests. In a generic function
+constrained by `ArrayJob`, use `executor.run(job, xs)`. Mojo 1.3 can
+resolve the variadic inputs on the concrete job but loses that information
+through the abstract trait. Both calls bind borrowed inputs once.
+Inspection shares the validation and pack policy with execution.
+
+The optional `fp_numax` package accepts a generic floating-point function.
+For a list or span it specializes the function and reuses the host job.
+For a tensor it lets NuMax dispatch on the input context. A binary or
+scalar-bound job can compose further maps in the same operation and uses
+the completing `run_into` interface.
+
+Native MAX submission has a separate lifetime boundary. A raw buffer or
+tile does not expose a context for comparison in the pinned API. The caller
+supplies the matching stream and keeps borrowed storage live. The executor
+retains queued allocations and upload snapshots until completion. A read
+can reuse pinned storage once earlier transfers have completed. A fork can
+therefore share intermediate device storage without a host round trip.
+See the [array reference](../reference/arrays.md) for migration examples.
+
+### Pass 146 verification
+
+The Linux checks used the tree at `6eb7bbe` with Mojo 1.3.0
+(`421b1046`). The accelerator runs used the same executable code.
+The final edits to Mojo files after the device builds changed a comment
+and the return documentation for `Report.proven_count`.
+
+| Check | Result |
+|---|---|
+| Host suite at O3 with warnings as errors | 1,158 checks passed from source and 1,158 from the precompiled package |
+| Compile-time rejection diagnostics | 2,946 expected rejections at each of O0 and O3 against the package |
+| Array clients at O0 and O3, source and package | 32 runs and 48 rejection checks passed |
+| Documentation and tooling | 147 examples in four configurations, 118 tooling tests, current API data and a strict site build |
+| Linux device checks, source and package at O0 and O3 | 64 CUDA builds, 68 rejection checks, 8 native host runs and 28 Apple GPU cross-compiles |
+| Optional NuMax 0.5.0 on Linux | 4 native CPU runs and 4 CUDA builds |
+| Apple M2 Max | 132 ARM and Metal runs, repeated with Python access denied |
+| High-RAM Tesla T4 | 68 CUDA runs, repeated in a filesystem without Python |
+
+Each remote matrix used source and package imports at O0 and O3.
+Both restricted environments rejected a separate Python-dependent control.
+The CUDA clients were built on Linux for `nvidia:sm_75` and
+`x86-64-v3`. An additional O3 check applied the same user-defined
+`twice` job to a list and a 1,024-element NuMax `linspace` tensor on
+CPU, Metal and CUDA. The tensor result preserved the input context and
+the final value matched the list result after an explicit read.
+
+The first device build caught a negative index into the upload list.
+The corrected build uses the last valid offset. A guide edit during the
+first full Linux run invalidated its input audit. The full Linux results come
+from a fresh run on a frozen copy. Compared with `47bf085`, the library
+under `src` has 1,454 fewer lines.
+
+### Earlier implementation history
+
+The following sections record earlier designs and their measurements.
+The residency contract above supersedes all previous cost-based placement
+rules. See the [array reference](../reference/arrays.md) for current usage.
+
 [Passes 33–40](#native-execution-plan) build on the native executors.
 [Passes 41–48](#architectural-consolidation) consolidate shared execution
 and [repeat qualification](#48-qualify-consolidation) on Linux, Metal and CUDA.
@@ -1849,8 +1971,7 @@ The existing exact key still omits captures and input distributions.
 
 ### 54. Explain estimates
 
-The [inspection API](../reference/arrays.md#estimate-between-measured-lengths)
-reports estimate origin, optional interpolation bounds and a proven count.
+The former inspection API reported estimate origin, optional interpolation bounds and a proven count.
 An override can choose another eligible backend without changing the
 evidence. `calibrated` still means exact. Read the movement, preparation
 and route totals alongside `decision.reason` to distinguish an estimated

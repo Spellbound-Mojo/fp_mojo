@@ -2291,13 +2291,6 @@
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
-  "arrays.Costs": {
-   "declarations": [
-    "struct Costs(Copyable):"
-   ],
-   "kind": "type or alias",
-   "provider": "arrays/_execution"
-  },
   "arrays.Count": {
    "declarations": [
     "struct Count(_Direct, _GuardRequest):"
@@ -2312,13 +2305,6 @@
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
-  "arrays.EstimateSource": {
-   "declarations": [
-    "comptime EstimateSource = _EstimateSource"
-   ],
-   "kind": "type or alias",
-   "provider": "arrays/_execution"
-  },
   "arrays.Exclusion": {
    "declarations": [
     "comptime Exclusion = _Exclusion"
@@ -2332,40 +2318,6 @@
    ],
    "kind": "type or alias",
    "methods": {
-    "calibrate": [
-     {
-      "sha256": "775342b00d200009f55a6136fa9ec44bdf5fc35bd3fe8ee9697751dae9630a57",
-      "signature": "def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable]( mut self, job: J, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "34a3abf4c675fffed3b5d75d81e1dac903d5c31a7ac9c52da64385f85d92b4a7",
-      "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "464de56a481a5ebf4dab037748a3c0e3a0c717e5afea2f54053b9fb7c001b0bf",
-      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "be87aac3b877db2717556c87b5b4a19878f83c9172ab491ba219ca57575292ee",
-      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "b501cf75e4fdf410b1e3efbb5981373dc5020180ad63ce594a5ad243998aa19a",
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "9d443375887fa5256cbf0be34620d1feb3eb5c35c83d184f8f73b400c8ef1f46",
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "0812924af9a221579c34a47f8e55c85a6c59c64bad96a26b647c573c938babc5",
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "175fc051cb609ae599750bec1ed6b9e9327f742367373a2e5a550f6eac91c587",
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs, ) raises -> Report:"
-     }
-    ],
     "explain": [
      {
       "sha256": "a15da8ef5219eb6b53a5f4dfa7c845000ef64256400846ed398a5453c59d40ad",
@@ -2453,14 +2405,14 @@
      }
     ]
    },
-   "provider": "arrays/_execution"
+   "provider": "arrays/_jobs"
   },
   "arrays.Executor": {
    "declarations": [
     "struct Executor(Execution):"
    ],
    "kind": "type or alias",
-   "provider": "arrays/_execution"
+   "provider": "arrays/_jobs"
   },
   "arrays.Expression": {
    "declarations": [
@@ -2640,7 +2592,7 @@
      }
     ]
    },
-   "provider": "arrays/_plan"
+   "provider": "arrays/_jobs"
   },
   "arrays.Prefix": {
    "declarations": [
@@ -2662,28 +2614,10 @@
    ],
    "kind": "type or alias",
    "methods": {
-    "estimate_source": [
-     {
-      "sha256": "56d738d20a2c7c8ab4b0515b20d09ab3a5156b928b9be32bb988daae09acc27e",
-      "signature": "def estimate_source(self) -> EstimateSource:"
-     }
-    ],
-    "interpolation_bounds": [
-     {
-      "sha256": "c0a60bc3174d42c14089b05dbc8ea81857f337ec6b601599209bf2248eac71e0",
-      "signature": "def interpolation_bounds(self) -> Optional[Tuple[Int, Int]]:"
-     }
-    ],
     "proven_count": [
      {
       "sha256": "328fe2e43c90ca9e5568a67a8297e77d05593d7e88c675aa8c94603684da2aa5",
       "signature": "def proven_count(self) -> Optional[Int]:"
-     }
-    ],
-    "waits": [
-     {
-      "sha256": "98184986c791366ca6e225302b272c0ed3e564cef6fd6e5fe69f85ef533d53d5",
-      "signature": "def waits(self) -> Bool:"
      }
     ]
    },
@@ -2716,21 +2650,6 @@
     ]
    },
    "provider": "arrays/indexed"
-  },
-  "arrays.Tuning": {
-   "declarations": [
-    "struct Tuning(Movable):"
-   ],
-   "kind": "type or alias",
-   "methods": {
-    "record": [
-     {
-      "sha256": "9e034043d629cd911b88077c05fc69dccbfc336bed7a4f071e933c547e545e33",
-      "signature": "def record( mut self, report: Report, rates: Costs, *, compilation: Float64 = 0, scratch: Float64 = 0, ) raises:"
-     }
-    ]
-   },
-   "provider": "arrays/_execution"
   },
   "arrays.absolute": {
    "kind": "function",
@@ -2862,7 +2781,7 @@
      "signature": "def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:"
     }
    ],
-   "provider": "arrays/_plan"
+   "provider": "arrays/_jobs"
   },
   "arrays.source": {
    "kind": "function",
@@ -2902,16 +2821,16 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "e06540786374fc9e5fe21003e64778d2f53b177c8450ba20ae2b7a42fc5cc0bc",
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, name: StaticString = \"\", ]() -> _Unary[A, R, function, name=name]:"
+     "sha256": "0c32a7f31b2921d8d5014f390fce21dd658b34e3c16f5ad4c3f364e752a5743e",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, ]() -> _Unary[A, R, function]:"
     },
     {
-     "sha256": "b088c7c3d8fec0d929e41eb6c9775c80a868e5d8391b4804d4bfa5de6c2fad68",
-     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, name: StaticString = \"\", ]() -> _Binary[A, B, R, function, name=name]:"
+     "sha256": "61d9a03c547acb52eceebee642ee5f0263c6e5865f80340abe4d562da8af631e",
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]:"
     },
     {
-     "sha256": "e5916f73b4cc2a2695ee850b9b9e7d05d31ee037313e61c6b1f7695bfc8ab62f",
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, name: StaticString = \"\", ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function, name=name]:"
+     "sha256": "5f6ccf7aca0f01ab23d7561b9abe292e48cd653255bc47cff77652b631593005",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]:"
     }
    ],
    "provider": "arrays/_stages"

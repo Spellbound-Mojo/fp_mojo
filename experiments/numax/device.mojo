@@ -8,8 +8,8 @@ from numax.core.tensor import zeros
 from numax.fft import rfft
 from fp.arrays import multiply
 from fp_numax import slot
-from fp_gpu import Backend, Executor
-from jobs import statistics, tensors
+from fp_gpu import Executor
+from jobs import tensors
 
 
 def power(re: Float32, im: Float32) -> Float32:
@@ -17,7 +17,7 @@ def power(re: Float32, im: Float32) -> Float32:
 
 
 def spectrum(ctx: DeviceContext[]) raises:
-    var ex = Executor(ctx, force=Backend.device)
+    var ex = Executor(ctx)
     var raw: List[Float32] = [0.5, 0.5, 0, 0, 0, 0, 0, 0]
     var samples = ex.upload(raw)
     var signal = zeros[DType.float32, 8](ctx)
@@ -43,7 +43,7 @@ def spectrum(ctx: DeviceContext[]) raises:
 
 def probabilities(ctx: DeviceContext[]) raises:
     """Apply MAX's row-wise softmax between two flat FP jobs on the same stream."""
-    var ex = Executor(ctx, force=Backend.device)
+    var ex = Executor(ctx)
     var raw: List[Float32] = [500, 500, 500, 500, -500, -500, -500, -501]
     var x = ex.upload(raw)
     var logits = ctx.enqueue_create_buffer[DType.float32](len(raw))
@@ -84,13 +84,20 @@ def check_residency(ctx: DeviceContext[]) raises:
         failed = True
     assert_true(failed)
     assert_equal(output[0], Float32(0))
+    # Neither the order of the inputs nor the destination can authorize
+    # a transfer. Check the other direction with a host source.
+    failed = False
+    try:
+        slot().map[xlogy](Float32(1)).run_into(output, host)
+    except error:
+        failed = "context" in String(error)
+    assert_true(failed)
+    assert_equal(output[0], Float32(0))
 
 
 def main() raises:
     var ctx = DeviceContext()
     tensors(ctx)
     check_residency(ctx)
-    var ex = Executor(ctx, force=Backend.device)
-    statistics(ex)
     probabilities(ctx)
     spectrum(ctx)

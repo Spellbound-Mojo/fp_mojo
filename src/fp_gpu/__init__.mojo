@@ -17,8 +17,4 @@ from fp.effects._submission import (
     Submission, SubmissionState, SubmissionReport, submit_and_wait,
 )
 from .terminals import enqueue
-from fp.arrays import Costs, Exclusion, Report
-from .placement import Executor, execute, explain, source
-from fp.iteration._placement import (
-    _Backend as Backend, _Decision as Decision, _Reason as PlacementReason,
-)
+from .placement import Executor
