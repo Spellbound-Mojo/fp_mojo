@@ -2356,6 +2356,40 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "calibrate": [
+     {
+      "sha256": "6bace3e0305aef5f76f41e920f14af237f0667d5a06fcc11cbf64cf231299b49",
+      "signature": "def calibrate[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "542d59168b0f807e21f58e72ae1ea537e41161a374650a3a617a6ea32d3dae4b",
+      "signature": "def calibrate[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
+     },
+     {
+      "sha256": "a494384935d92f5b93922c171d9647eb10a95e9fd375f198a8d6b286c78a4959",
+      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "7f416f34d88be94750e85b2e7cd17d920dfc96470c6a90d1e188433cd8560e4b",
+      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "d05695d1323d6f9ef7ee878497f8887587665756f317112a583e6dc98ecb6694",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "0827387a173a5d305c63fdea760c0e3e562a3dc4028c767d41273eb755518858",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "fd1b8543c2c92f361b0092cb45cdc9962de86b055a6ee5dc48fb2bf826574f13",
+      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
+     },
+     {
+      "sha256": "ef0ed887e89560b972f9888860177a7949f4ace9dce9335e57ed7a114aeb23d6",
+      "signature": "def calibrate[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Report:"
+     }
+    ],
     "explain": [
      {
       "sha256": "041cab8190e3a04caac25896588a1435b956d65ec05b6d598339718bb67362f2",

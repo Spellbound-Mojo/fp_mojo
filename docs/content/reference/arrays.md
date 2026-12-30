@@ -353,8 +353,33 @@ requires only valid shapes.
 ### Calibrate automatic placement
 
 Automatic placement defaults to an eligible host path for a host
-result. Use `executor.force` for an explicit requirement. Measure
-completed calls on the intended target before supplying rates.
+result. Call `info = executor.calibrate(job, Dense(), xs)` to measure a
+repeatable job on this executor. Calibration runs every eligible backend,
+including transfers and waits for a GPU result. It discards the first
+time for each route and records the median of five warm batches in
+nanoseconds. Use representative data and allow for repeated evaluations.
+Only calibration performs this timing. Both `explain` and `run` use
+existing measurements.
+
+Clear `executor.force` before comparing routes. An empty input or known
+answer returns a report without timing. A failed call leaves earlier
+measurements intact. The returned report reflects current settings,
+including any explicit `executor.costs`. Unmeasured routes have no
+price. Rerun calibration after expanding the temporary storage budget
+to include a newly eligible device.
+
+Use the argument list from `run` for a fork, guarded count, compact
+result, reduction or prefix. For a scan, row and seed validation still
+applies. The pinned compiler leaves the transition function's identity
+unprintable. Calibration rejects such a scan before evaluation.
+Ordinary scan execution is unaffected.
+
+Call `calibrate` once for each representative input. Here two completed
+compactions supply an estimate for the same job at a third length.
+
+<!-- example: docs/examples/array_calibration.mojo -->
+
+You can also supply rates measured on the intended target.
 With `info = executor.explain(job, Dense(), xs)`, use
 `executor.tuning.record(info, rates, compilation=cost, scratch=per_byte)`.
 See the rate units below. Set `executor.tuning.uses` to the expected
@@ -373,10 +398,13 @@ explicitly overrides the calibration table. Clear it with `None`.
 #### Estimate between measured lengths
 
 Set `executor.tuning.interpolate = True` to opt in. Record two or more
-comparable lengths with `tuning.record`. The executor uses the nearest
+comparable lengths with `calibrate` or `tuning.record`. The executor uses the nearest
 shorter and longer measurements when there is no exact match. Estimates
-require a single input with a consistent stride, representation, residency
-and pack eligibility. Multiple rows and zipped inputs use exact lookup.
+require consistent pack eligibility and the same representation, starting
+offset, stride and residency for every input use. This includes zipped
+inputs and repeated uses of one slot. Multiple rows use exact lookup.
+Both neighbours must use the same measurement convention. A manual
+rate and a timed call cannot bracket an estimate.
 No estimate is extrapolated. Leave this option off for workloads whose
 cost changes unpredictably with the data.
 

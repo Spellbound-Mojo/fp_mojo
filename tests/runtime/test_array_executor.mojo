@@ -61,6 +61,7 @@ def client[E: Execution](mut executor: E) raises:
 def main() raises:
     var ex = Executor()
     client(ex)
+    calibrate(ex)
     var xs: List[Int32] = [1, 2]
     ex.force = Backend.device
     assert_true(ex.explain(slot[0](), Dense(), xs).device == Exclusion.context)
@@ -78,3 +79,42 @@ def main() raises:
     var output = ex.run(chained, Compact(), source(data))
     assert_equal(output[0], 6)
     assert_equal(output[1], 4)
+
+
+def calibrate[E: Execution](mut ex: E) raises:
+    from fp.arrays import add, multiply
+    var xs: List[Int32] = [0, 1, 2, 3]
+    var data = source(xs)
+    var job = slot[0]()
+    var branches = slot[0]().fork[True](add(Int32(2)), multiply(Int32(3)))
+    assert_true(ex.calibrate(branches, Dense(), data).calibrated)
+    var (left, right) = ex.run(branches, Dense(), data)
+    assert_equal(left[3], 5)
+    assert_equal(right[3], 9)
+    var selection = slot[0]().select(Above(Int32(1)), add(Int32(5)))
+    assert_true(ex.calibrate(selection, Compact(), data).calibrated)
+    assert_true(not ex.explain(selection, Count(), data).calibrated)
+    assert_true(ex.calibrate(selection, Count(), data).calibrated)
+    assert_equal(ex.run(selection, Count(), data), 2)
+    assert_equal(ex.run(selection, Compact(), data)[0], 7)
+    var none = slot[0]().select(Above(Int32.max), add(Int32(5)))
+    var known = ex.calibrate(none, Compact(), data)
+    assert_true(not known.calibrated)
+    assert_equal(known.known_count.value(), 0)
+    assert_equal(ex.calibrate(job, Count(), data).known_count.value(), 4)
+    assert_true(ex.calibrate(job, Reduction[SmallSum](), data).calibrated)
+    assert_true(ex.calibrate(job, Prefix[SmallSum](2), data).calibrated)
+    assert_true(not ex.explain(job, Prefix[SmallSum](1), data).calibrated)
+    var scan = Scan[Int32, Int32, Int16, step](2)
+    var seeds: List[Int32] = [1, 2]
+    for valid in [True, False]:
+        var error = String()
+        try:
+            _ = ex.calibrate(job, scan, seeds, data)
+        except e:
+            error = String(e)
+        if valid:
+            assert_equal(error, "calibration requires an identifiable managed workload")
+        else:
+            assert_equal(error, "scan requires one seed per sequence")
+        _ = seeds.pop()

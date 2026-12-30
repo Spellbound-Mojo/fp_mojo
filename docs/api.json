@@ -17381,6 +17381,528 @@
    "fields": [],
    "kind": "trait",
    "methods": {
+    "calibrate": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "A repeatable, identifiable computation.",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "The requested result.",
+        "name": "request",
+        "type": "Dense",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "Borrowed sources in slot order.",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "The inferred plan structure.",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "Native descriptors for the borrowed inputs.",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "Error: Invalid or forced placement, unidentified work or a failed call.",
+      "returns": {
+       "doc": "A fresh placement report. Empty work requires no measurement.",
+       "type": "Report"
+      },
+      "signature": "def calibrate[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Dense, *args: *Xs,) raises -> Report",
+      "summary": "Measure eligible completed calls and record their warm costs locally."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Dense",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "xs",
+        "type": "List[Scalar[dtype]]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "dtype",
+        "type": "DType",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[N: _Node, dtype: DType](mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],) raises -> Report",
+      "summary": "Calibrate a dense job on a borrowed host list."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "_Forked[N, L, R, costly]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Dense",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "L",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "R",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "costly",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
+      "summary": "Measure both branches as one completed request."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "_Query[N, P, F]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "T",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "T",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
+      "summary": "Measure a guarded count or stable projection unless its answer is known."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Reduction[P]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "P",
+        "type": "ParallelMonoid",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: _Source, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
+      "summary": "Measure an ordered reduction, including its owned scalar result."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Prefix[P, reverse, exclusive]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "P",
+        "type": "ParallelMonoid",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "exclusive",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
+      "summary": "Measure a prefix with its validated row geometry."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Scan[C, X, Y, step, reverse]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "seeds",
+        "type": "List[C]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "C",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "X",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Y",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var C, var X) thin -> Tuple[C, Y]",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
+      "summary": "Validate the seeds and require an identifiable transition before timing."
+     },
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "Plan[N]",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "request",
+        "type": "Count",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "N",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "_Source",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Count, *args: *Xs,) raises -> Report",
+      "summary": "Return the validated length report without evaluating or timing any stage."
+     }
+    ],
     "explain": [
      {
       "args": [

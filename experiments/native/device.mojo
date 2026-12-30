@@ -2,7 +2,7 @@
 
 from max.gpu.host import DeviceContext
 from fp_gpu import Backend, Executor, source
-from measure import measure_reuse
+from measure import measure_reuse, measure_calibration
 from placement import compare, inputs, staged, sweep, profile
 
 
@@ -30,3 +30,4 @@ def main() raises:
             tuned.finish()
             profile(tuned, scalar, simd, gpu, source(xs, mirror), step, train)
         sweep[types[i]](visit)
+    measure_calibration(tuned)

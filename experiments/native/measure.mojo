@@ -47,3 +47,26 @@ def measure_reuse[E: Execution](mut ex: E) raises:
         repeated(ex, source(xs), xs[0], 3)
         xs[0] = -1
         repeated(ex, source(xs), xs[0], 7)
+
+
+def measure_calibration[E: Execution](mut ex: E) raises:
+    from fp._internal.measurement import _measure, _calls
+    var job = slot[0]().zip_with(slot[1](), add[.int32]())
+    ex._tuning().interpolate = True
+    for n in [257, 65537, 4097]:
+        var xs = List[Int32](length=n, fill=2)
+        var ys = List[Int32](length=n, fill=5)
+        var start = perf_counter_ns()
+        var info = ex.explain(job, Dense(), source(xs), source(ys))
+        if not info.interpolation_bounds():
+            info = ex.calibrate(job, Dense(), source(xs), source(ys))
+        var training = perf_counter_ns() - start
+
+        def run(mut executor: E) raises {imm job, imm xs, imm ys} -> List[Int32]:
+            return executor.run(job, Dense(), source(xs), source(ys))
+
+        var (timing, answer) = _measure(ex, run, _calls(n))
+        assert_equal(answer[n-1], 7)
+        assert_equal(info.calibrated, n != 4097)
+        assert_equal(Bool(info.interpolation_bounds()), n == 4097)
+        print("calibration", n, training, Int(timing.warm), info.calibrated)

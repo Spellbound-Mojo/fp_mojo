@@ -4,6 +4,7 @@ from std.collections import Array
 from std.math import isfinite
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
+from fp._internal.measurement import _measure, _calls
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._views import _Stride
@@ -11,9 +12,9 @@ from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._placement import _Backend, _Cost, _Decision, _Estimates, _Exclusion, _Placement
 from fp.iteration._packs import _can_pack
-from ._calibration import _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
+from ._calibration import _Accesses, _Coverage, _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
-from ._plan import Plan, _Node, _Query, _fits_axis, _Interval, _Forked
+from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
@@ -34,6 +35,12 @@ struct DenseCosts(Copyable):
     var download: Float64
     var submit: Float64
     var wait: Float64
+
+    @staticmethod
+    def _completed(length: Int, scalar: Float64, simd: Float64, device: Float64) -> Self:
+        # Submission, movement and waits are already in completed times.
+        var n = Float64(length)
+        return Self(scalar / n, simd / n, device / n, 0, 0, 0, 0)
 
     def _between(self, other: Self, fixed: Float64, execution: Float64) -> Self:
         return Self(
@@ -56,10 +63,29 @@ struct DenseCosts(Copyable):
 
 @fieldwise_init
 struct _Sample(Copyable):
-    var key: _Workload
+    var size: _Dimensions
     var rates: DenseCosts
     var compilation: Float64
     var scratch: Float64
+    var coverage: _Coverage
+
+
+@fieldwise_init
+struct _Series(Movable):
+    """Store the common workload once and keep measurements in length order."""
+    var key: _Workload
+    var points: List[_Sample]
+
+    def position(self, length: Int) -> Int:
+        var lo = 0
+        var hi = len(self.points)
+        while lo < hi:
+            var mid = lo + (hi - lo) // 2
+            if self.points[mid].size.length < length:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
 
 
 struct Tuning(Movable):
@@ -74,13 +100,13 @@ struct Tuning(Movable):
     var uses: Int
     var scratch_limit: Int
     var interpolate: Bool
-    var _samples: List[_Sample]
+    var _series: List[_Series]
 
     def __init__(out self):
         self.interpolate = False
         self.uses = 1
         self.scratch_limit = Int.max
-        self._samples = List[_Sample]()
+        self._series = List[_Series]()
 
     def record(
         mut self, report: Report, rates: DenseCosts, *, compilation: Float64 = 0, scratch: Float64 = 0,
@@ -96,42 +122,59 @@ struct Tuning(Movable):
         Raises:
             Error: Missing workload or invalid rates.
         """
-        if not report._evidence or not report._evidence.value().recordable:
-            raise Error("calibration requires an identifiable managed workload")
+        self._record(report._workload(), rates, compilation, scratch, .supplied)
+
+    def _record(
+        mut self, key: _Workload, rates: DenseCosts, compilation: Float64, scratch: Float64, coverage: _Coverage,
+    ) raises:
         rates._validate()
         if compilation < 0 or scratch < 0 or not isfinite(compilation) or not isfinite(scratch):
             raise Error("expected finite nonnegative preparation costs")
-        var sample = _Sample(report._evidence.value().key.copy(), rates.copy(), compilation, scratch)
-        var found = self._find(sample.key)
-        if found:
-            self._samples[found.value()] = sample^
+        var sample = _Sample(key.size.copy(), rates.copy(), compilation, scratch, coverage)
+        var (group, i, exact) = self._locate(key)
+        if group == len(self._series):
+            self._series.append(_Series(key.copy(), List[_Sample]()))
+        ref points = self._series[group].points
+        if exact:
+            points[i] = sample^
         else:
-            self._samples.append(sample^)
+            points.insert(i, sample^)
 
-    def _find(self, key: _Workload) -> Optional[Int]:
-        for i in range(len(self._samples)):
-            if self._samples[i].key.matches(key):
-                return Optional(i)
-        return None
+    def _locate(self, key: _Workload) -> Tuple[Int, Int, Bool]:
+        for group in range(len(self._series)):
+            ref series = self._series[group]
+            if series.key.compatible(key):
+                var i = series.position(key.size.length)
+                # Keep a different geometry at the same length separate.
+                if i < len(series.points) and series.points[i].size.length == key.size.length:
+                    if not series.points[i].size.matches(key.size):
+                        continue
+                    return (group, i, True)
+                return (group, i, False)
+        return (len(self._series), 0, False)
 
     def _estimate(self, mut evidence: _Evidence, mut costs: Optional[DenseCosts]) -> Float64:
         ref key = evidence.key
-        var found = self._find(key)
+        var (group, i, exact) = self._locate(key)
+        if group == len(self._series):
+            return 0
+        ref points = self._series[group].points
         var compilation: Float64
         var scratch: Float64
-        if found:
-            ref sample = self._samples[found.value()]
+        if exact:
+            ref sample = points[i]
+            evidence.coverage = sample.coverage
             costs = sample.rates.copy()
             compilation = sample.compilation
             scratch = sample.scratch
-        elif self.interpolate and key.stride > 0:
-            var bounds = _Bracket()
-            for i in range(len(self._samples)):
-                bounds.consider(key, self._samples[i].key, i)
-            if not bounds.lower or not bounds.upper:
+        elif self.interpolate and key.scalable and i > 0 and i < len(points):
+            ref a = points[i-1]
+            ref b = points[i]
+            # End-to-end ns and user-supplied units are independent.
+            if a.coverage != b.coverage:
                 return 0
-            ref a = self._samples[bounds.lower.value()]
-            ref b = self._samples[bounds.upper.value()]
+            evidence.coverage = a.coverage
+            var bounds = _Bracket(a.size.length, b.size.length)
             var (fixed, execution) = bounds.weights(key.size.length)
             costs = a.rates._between(b.rates, fixed, execution)
             compilation = _blend(a.compilation, b.compilation, fixed)
@@ -226,6 +269,11 @@ struct Report(Copyable):
         """
         return self.decision.backend == .device
 
+    def _workload(ref self) raises -> ref[self._evidence.value().key] _Workload:
+        if not self._evidence or not self._evidence.value().recordable:
+            raise Error("calibration requires an identifiable managed workload")
+        return self._evidence.value().key
+
     def _require(self) raises -> _Decision:
         if self.decision.backend == .unavailable:
             raise Error("requested execution is unavailable")
@@ -237,7 +285,7 @@ def _describe(
     limit: Int, upload: Int, download: Int, resident: Bool, scratch: Int = 0,
     allow_transfer: Bool, allow_wait: Bool,
     costs: Optional[DenseCosts], force: Optional[_Backend],
-    preparation: Float64 = 0, calibrated: Bool = False, encodable: Bool = True,
+    coverage: _Coverage = .supplied, preparation: Float64 = 0, calibrated: Bool = False, encodable: Bool = True,
 ) raises -> Report:
     # A mirror saves an upload. A host copy is still current, and the
     # result must reach the host even when all inputs have mirrors.
@@ -259,6 +307,13 @@ def _describe(
         if not (isfinite(estimates.device.value()) and isfinite(estimates.scalar.value())
                 and isfinite(estimates.simd.value())):
             raise Error("placement estimate overflowed")
+        # A later scratch budget may admit a previously unavailable GPU.
+        # Only measured candidates have a price, even after a policy change.
+        if coverage != .supplied:
+            if not options.simd:
+                estimates.simd = None
+            if coverage == .host:
+                estimates.device = None
     var decision = options.decide(estimates, force=force)
     return Report(decision^, .eligible, Exclusion.eligible if options.simd else Exclusion.layout,
                   options.device_exclusion, n, upload, download, scratch, resident,
@@ -334,6 +389,19 @@ def _known(ex: _Settings, length: Int, n: Int, resident: Bool) raises -> Report:
     return info^
 
 
+@fieldwise_init
+struct _AccessLog(_DemandObserver):
+    var inputs: _Accesses
+    var dtype: DType
+    var resident: Bool
+
+    def observe(mut self, domain: _Stride):
+        self.inputs.record(self.dtype, self.resident, domain.start, domain.step)
+
+    def take(deinit self) -> _Accesses:
+        return self.inputs^
+
+
 struct _Resources[slots: Int, Layout: Copyable & Deinitable](Movable):
     """Per-call storage facts. The backend owns the native terminal layout."""
     var domain: _Stride
@@ -375,28 +443,26 @@ struct _Inputs[*Xs: _Source]:
     @staticmethod
     def _prepare[E: Execution, N: _Node, A: _Action](
         ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
+        candidate: Optional[_Backend] = None,
     ) raises -> Tuple[Report, Expression[Self.Binding[N]], _Resources[Self.Xs.length, E._Layout[A]]]:
         # A host execution consumes exactly the binding used to validate
         # the domain and inspect demand. Its origins still belong to args.
         var policy = ex._settings()
+        if candidate:
+            policy.force = candidate.copy()
         var host = Self.host(job, args)
         var resources = _Resources[Self.Xs.length, E._Layout[A]](len(host))
         var limit = job._index_limit()
         var upload = 0
         var resident = False
-        var stride = 0
-        var source_type = Self.Result[N]
+        var log = _AccessLog(_Accesses(), Self.Result[N], False)
         comptime for i in range(Self.Xs.length):
             comptime if N.Uses[i]:
                 limit = max(limit, len(args[i]))
-                var area = job._demand[i](resources.domain)
-                comptime if N.SingleInput:
-                    source_type = Self.Xs[i].D
-                    # A single input chain is affine after validated slice
-                    # composition. A merged interval cannot prove a stride.
-                    if len(host) > 1:
-                        stride = (len(area) - 1) // (len(host) - 1)
-                if args[i]._resident():
+                log.dtype = Self.Xs[i].D
+                log.resident = args[i]._resident()
+                var area = job._demand[i](resources.domain, log)
+                if log.resident:
                     # A current mirror retains original coordinates.
                     resources.areas[i] = _Interval(0, len(args[i]))
                     resident = True
@@ -421,9 +487,9 @@ struct _Inputs[*Xs: _Source]:
             _can_pack(rebind[Indexed[V]](host._binding)._view),
         )
         var size = _Dimensions(len(host), upload + spec.upload, spec.download, spec.scratch)
-        var key = _Workload(identity^, size.copy(), source_type,
-                            stride if spec.width == len(host) else 0, resident, spec.packs, spec.hits.copy())
-        var evidence = _Evidence(key^, identifiable, None)
+        var scalable = len(host) > 1 and spec.width == len(host)
+        var key = _Workload(identity^, size.copy(), log^.take(), scalable, spec.packs, spec.hits.copy())
+        var evidence = _Evidence(key^, identifiable, .supplied, None)
         ref tuning = ex._tuning()
         tuning._validate()
         var preparation: Float64 = 0
@@ -436,7 +502,7 @@ struct _Inputs[*Xs: _Source]:
             storage=spec.fits and spec.scratch <= tuning.scratch_limit, limit=limit,
             upload=size.upload, download=size.download, scratch=size.scratch, resident=resident,
             allow_transfer=True, allow_wait=True, costs=policy.costs, force=policy.force,
-            preparation=preparation, calibrated=calibrated, encodable=E._Admits[N, A],
+            coverage=evidence.coverage, preparation=preparation, calibrated=calibrated, encodable=E._Admits[N, A],
         )
         info._evidence = evidence^
         return (info^, host^, resources^)
@@ -444,8 +510,9 @@ struct _Inputs[*Xs: _Source]:
     @staticmethod
     def run[E: Execution, N: _Node, A: _Action](
         mut ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
+        candidate: Optional[_Backend] = None,
     ) raises -> A.Out:
-        var (info, host, resources) = Self._prepare(ex, job, action, args)
+        var (info, host, resources) = Self._prepare(ex, job, action, args, candidate)
         var choice = info._require()
         if info.known_count:
             return action.known(info.known_count.value())
@@ -456,6 +523,34 @@ struct _Inputs[*Xs: _Source]:
         comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
         comptime assert Self.Binding[N] == Indexed[V]
         return action.host(rebind_var[Expression[Indexed[V]]](host^), choice.backend)
+
+    @staticmethod
+    def calibrate[E: Execution, N: _Node, A: _Action](
+        mut ex: E, job: N, action: A, args: VariadicPack[False, *Self.Xs],
+    ) raises -> Report:
+        var info = Self.inspect(ex, job, action, args)
+        var choice = info._require()
+        if info.known_count or not info.length:
+            return info^
+        if choice.reason == .override:
+            raise Error("clear the forced backend before comparing candidates")
+        ref key = info._workload()
+        var calls = _calls(info.length)
+
+        def elapsed(mut executor: E, backend: _Backend) raises {imm job, imm action, imm args, imm calls} -> Float64:
+            def complete(mut target: E) raises {imm job, imm action, imm args, imm backend} -> A.Out:
+                return Self.run(target, job, action, args, Optional(backend))
+
+            var (timing, _) = _measure(executor, complete, calls)
+            return timing.warm
+
+        var scalar = elapsed(ex, .scalar)
+        var simd = elapsed(ex, .simd) if info.simd == .eligible else 0.0
+        var gpu = info.device == .eligible
+        var device = elapsed(ex, .device) if gpu else 0.0
+        var rates = DenseCosts._completed(info.length, scalar, simd, device)
+        ex._tuning()._record(key, rates, 0, 0, _Coverage.device if gpu else _Coverage.host)
+        return Self.inspect(ex, job, action, args)
 
 
 trait Execution(Movable, Deinitable):
@@ -526,6 +621,35 @@ trait Execution(Movable, Deinitable):
         comptime Inputs = _Inputs[*Xs]
         return Inputs.run(self, job._node, Inputs.Write[N](), args)
 
+    def calibrate[N: _Node, *Xs: _Source](
+        mut self, job: Plan[N], request: Dense, *args: *Xs,
+    ) raises -> Report:
+        """Measure eligible completed calls and record their warm costs locally.
+
+        Parameters:
+            N: The inferred plan structure.
+            Xs: Native descriptors for the borrowed inputs.
+
+        Args:
+            job: A repeatable, identifiable computation.
+            request: The requested result.
+            args: Borrowed sources in slot order.
+
+        Returns:
+            A fresh placement report. Empty work requires no measurement.
+
+        Raises:
+            Error: Invalid or forced placement, unidentified work or a failed call.
+        """
+        comptime Inputs = _Inputs[*Xs]
+        return Inputs.calibrate(self, job._node, Inputs.Write[N](), args)
+
+    def calibrate[N: _Node, dtype: DType](
+        mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
+    ) raises -> Report:
+        """Calibrate a dense job on a borrowed host list."""
+        return self.calibrate(job, request, source(xs))
+
     def explain[N: _Node, dtype: DType](
         self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
     ) raises -> Report:
@@ -544,6 +668,12 @@ trait Execution(Movable, Deinitable):
         """Plan both consumers, including shared temporary storage."""
         return _Inputs[*Xs].inspect(self, job.parent, _action(job, request), args)
 
+    def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](
+        mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
+    ) raises -> Report:
+        """Measure both branches as one completed request."""
+        return _Inputs[*Xs].calibrate(self, job.parent, _action(job, request), args)
+
     def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](
         mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
     ) raises -> _Fork[L, R, costly].Out:
@@ -555,6 +685,12 @@ trait Execution(Movable, Deinitable):
     ) raises -> Report:
         """Plan or evaluate a guarded count or stable projection."""
         return _Inputs[*Xs].inspect(self, job.parent, _action(job, request), args)
+
+    def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
+        mut self, job: _Query[N, P, F], request: T, *args: *Xs,
+    ) raises -> Report:
+        """Measure a guarded count or stable projection unless its answer is known."""
+        return _Inputs[*Xs].calibrate(self, job.parent, _action(job, request), args)
 
     def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
         mut self, job: _Query[N, P, F], request: T, *args: *Xs,
@@ -569,6 +705,14 @@ trait Execution(Movable, Deinitable):
     ) raises -> Report:
         """Plan a reduction over independent input slots."""
         return _Inputs[*Xs].inspect(self, job._node, _action(request), args)
+
+    def calibrate[
+        N: _Node, P: ParallelMonoid, *Xs: _Source,
+    ](
+        mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
+    ) raises -> Report:
+        """Measure an ordered reduction, including its owned scalar result."""
+        return _Inputs[*Xs].calibrate(self, job._node, _action(request), args)
 
     def run[
         N: _Node, P: ParallelMonoid, *Xs: _Source,
@@ -585,6 +729,14 @@ trait Execution(Movable, Deinitable):
     ) raises -> Report:
         """Plan a prefix over independent input slots."""
         return _Inputs[*Xs].inspect(self, job._node, _action(request), args)
+
+    def calibrate[
+        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
+    ](
+        mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
+    ) raises -> Report:
+        """Measure a prefix with its validated row geometry."""
+        return _Inputs[*Xs].calibrate(self, job._node, _action(request), args)
 
     def run[
         N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
@@ -603,6 +755,15 @@ trait Execution(Movable, Deinitable):
         """Plan a scan over independent input slots."""
         return _Inputs[*Xs].inspect(self, job._node, _action(request, seeds), args)
 
+    def calibrate[
+        N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
+    ](
+        mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
+    ) raises -> Report:
+        """Validate the seeds and require an identifiable transition before timing."""
+        return _Inputs[*Xs].calibrate(self, job._node, _action(request, seeds), args)
+
     def run[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
@@ -619,6 +780,14 @@ trait Execution(Movable, Deinitable):
         var settings = self._settings()
         var n = len(_Inputs[*Xs].host(job._node, args))
         return _known(settings, n, n, False)
+
+    def calibrate[N: _Node, *Xs: _Source](
+        mut self, job: Plan[N], request: Count, *args: *Xs,
+    ) raises -> Report:
+        """Return the validated length report without evaluating or timing any stage."""
+        var info = self.explain(job, request, *args)
+        _ = info._require()
+        return info^
 
     def run[N: _Node, *Xs: _Source](
         mut self, job: Plan[N], request: Count, *args: *Xs,

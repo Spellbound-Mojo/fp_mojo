@@ -1,5 +1,8 @@
 {
   "examples": {
+    "docs/examples/array_calibration.mojo": {
+      "stdout": "True\n256 7\n"
+    },
     "docs/examples/indexed_arrays.mojo": {
       "stdout": "2\n12\n30\n"
     },

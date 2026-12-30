@@ -1,8 +1,8 @@
 """Compare completed native requests with the fastest eligible forced route."""
 
 from std.testing import assert_equal
-from std.builtin.rebind import downcast, rebind_var
-from std.time import perf_counter_ns
+from std.builtin.rebind import rebind_var
+from fp._internal.measurement import _calls, _measure, _Timing
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import (
     Above, Backend, Compact, Count, Dense, DenseCosts, Execution, Exclusion, ParallelMonoid,
@@ -23,38 +23,13 @@ def inputs[d: DType = DType.int32](n: Int, step: Int) -> List[Scalar[d]]:
     return xs^
 
 
-@fieldwise_init
-struct Timing(Copyable):
-    var first: Int
-    var warm: Float64
-
-
-def weight[R: Movable & Deinitable](result: R) -> Int:
-    comptime if R == Int:
-        return rebind[Int](result)
-    else:
-        return len(rebind[downcast[R, Sized]](result))
-
-
 @no_inline
 def elapsed[
     E: Execution, R: Equatable & Writable & Movable & Deinitable, F: def(mut E) raises -> R,
-](mut ex: E, run: F, expected: R, calls: Int) raises -> Timing:
-    var begin = perf_counter_ns()
-    var initial = run(ex)
-    var first = perf_counter_ns() - begin
+](mut ex: E, run: F, expected: R, calls: Int) raises -> _Timing:
+    var (timing, initial) = _measure(ex, run, calls)
     assert_equal(initial, expected)
-    var samples = List[Float64]()
-    for _ in range(5):
-        var total = 0
-        var start = perf_counter_ns()
-        for _ in range(calls):
-            total += weight(run(ex))
-        var end = perf_counter_ns()
-        assert_equal(total, calls * weight(expected))
-        samples.append(Float64(end - start) / Float64(calls))
-    sort(samples)
-    return Timing(first, samples[2])
+    return timing^
 
 
 def trial[
@@ -66,7 +41,7 @@ def trial[
 ) raises:
     var report = inspect(auto)
     var n = report.length
-    var calls = max(4, min(32, 65536 // n))
+    var calls = _calls(n)
     var a = elapsed(scalar, run, expected, calls)
     var b = a.copy()
     var c = a.copy()
@@ -75,9 +50,7 @@ def trial[
     if report.device == Exclusion.eligible:
         c = elapsed(gpu, run, expected, calls)
     if train:
-        # Rates include movement and waits. Price those only once.
-        var size = Float64(n)
-        auto._tuning().record(report, DenseCosts(a.warm/size, b.warm/size, c.warm/size, 0, 0, 0, 0))
+        auto._tuning().record(report, DenseCosts._completed(n, a.warm, b.warm, c.warm))
     var best = min(a.warm, min(b.warm, c.warm))
     var packed = report.simd == Exclusion.eligible
     var device = report.device == Exclusion.eligible

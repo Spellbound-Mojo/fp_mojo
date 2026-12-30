@@ -68,8 +68,12 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         self.assertIn('arrays._calibration', graph['arrays._execution'])
         self.assertFalse(graph['arrays._calibration'])
+        timer = '_internal.measurement'
+        self.assertFalse(graph[timer])
+        self.assertEqual({owner for owner, deps in graph.items() if timer in deps},
+                         {'arrays._execution'})
         for owner in ('arrays._plan', 'arrays._actions', 'iteration._placement'):
-            self.assertNotIn('arrays._calibration', reachable(graph, owner))
+            self.assertFalse({'arrays._calibration', timer} & reachable(graph, owner))
         # Inspection can consume supplied measurements, never time a job.
         for path in (ROOT / 'src/fp/arrays').glob('*.mojo'):
             self.assertNotIn('std.time', declared_imports(path), path)

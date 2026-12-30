@@ -1,7 +1,7 @@
 """Compare native scalar and SIMD choices on ordinary host data."""
 
 from fp.arrays import Backend, Executor, source
-from measure import measure_reuse
+from measure import measure_reuse, measure_calibration
 from placement import staged, sweep, profile
 
 
@@ -19,3 +19,4 @@ def main() raises:
         def visit(xs: List[Scalar[types[i]]], step: Int, train: Bool) raises {mut tuned, mut scalar, mut simd, mut gpu}:
             profile(tuned, scalar, simd, gpu, source(xs), step, train)
         sweep[types[i]](visit)
+    measure_calibration(tuned)

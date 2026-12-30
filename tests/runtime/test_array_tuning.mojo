@@ -1,12 +1,19 @@
 """Profiles are specific to the measured workload and cannot grant capability."""
 
-from fp.arrays import Executor, Backend, EstimateSource, DenseCosts, slot, Dense, add, multiply
 from std.testing import assert_equal, assert_true
+from fp.arrays import Executor, Execution, Backend, EstimateSource, Tuning, DenseCosts, slot, Dense, add, multiply
+from fp.arrays._execution import _Settings
+from fp.arrays._plan import _Node
+from fp.arrays._actions import _Action
 
 
 def main() raises:
     check_interpolation()
     check_density()
+    check_uses()
+    check_zip_estimates()
+    check_calibration()
+    check_failure()
     var ex = Executor()
     var xs = List[Int32](length=128, fill=1)
     var job = slot[0]().map(add(Int32(4)))
@@ -101,8 +108,133 @@ def check_density() raises:
     for n in [128, 384]:
         var xs = List[Int32](length=n, fill=1)
         ex.tuning.record(ex.explain(all, Compact(), source(xs)), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    var lower = List[Int32](length=128, fill=1)
+    var different = ex.explain(some, Compact(), source(lower))
+    assert_true(not different.calibrated)
+    ex.tuning.record(different, DenseCosts(9, 8, 7, 0, 0, 0, 0))
+    assert_equal(ex.explain(all, Compact(), source(lower)).scalar_cost.value(), 128.0)
+    assert_equal(ex.explain(some, Compact(), source(lower)).scalar_cost.value(), 1152.0)
     var xs = List[Int32](length=256, fill=1)
     assert_true(ex.explain(all, Compact(), source(xs)).scalar_cost)
     # The identical observed length of these two results is invisible to inspection.
     assert_true(not ex.explain(some, Compact(), source(xs)).scalar_cost)
     assert_equal(len(ex.run(some, Compact(), source(xs))), len(xs))
+
+
+def check_uses() raises:
+    from fp.arrays import source
+    var ex = Executor()
+    var xs = List[Int32](length=9, fill=1)
+    var left = slot[0]().slice(0, 8, 2)
+    var right = slot[0]().slice(1, 9, 2)
+    var job = left^.zip_with(right^, add[.int32]())
+    var swapped = slot[0]().slice(1, 9, 2).zip_with(slot[0]().slice(0, 8, 2), add[.int32]())
+    var info = ex.explain(job, Dense(), xs)
+    var other = ex.explain(swapped, Dense(), xs)
+    assert_equal(info.upload_bytes, other.upload_bytes)
+    assert_equal(info.upload_bytes, 32)
+    ex.tuning.record(info, DenseCosts(3, 2, 1, 0, 0, 0, 0))
+    assert_true(ex.explain(job, Dense(), xs).calibrated)
+    assert_true(not ex.explain(swapped, Dense(), xs).calibrated)
+    var zip = slot[0]().zip_with(slot[1](), add[.int32]())
+    var both = ex.explain(zip, Dense(), source(xs), source(xs))
+    ex.tuning.record(both, DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    assert_true(ex.explain(zip, Dense(), source(xs), source(xs)).calibrated)
+
+
+def check_calibration() raises:
+    from fp.arrays import source
+    var ex = Executor()
+    var xs = List[Int32](length=129, fill=1)
+    var job = slot[0]().map(add(Int32(4)))
+    assert_equal(ex.run(job, Dense(), xs)[128], 5)
+    assert_true(not ex.explain(job, Dense(), xs).calibrated)
+    var info = ex.calibrate(job, Dense(), xs)
+    assert_true(info.calibrated and info.scalar_cost and info.simd_cost)
+    assert_true(not info.device_cost)
+    assert_equal(info.movement_cost, 0.0)
+    assert_equal(ex.explain(job, Dense(), xs).scalar_cost, info.scalar_cost)
+    var zip = slot[0]().zip_with(slot[1](), add[.int32]())
+    assert_true(ex.calibrate(zip, Dense(), source(xs), source(xs)).calibrated)
+    ex.force = Backend.scalar
+    var failed = False
+    try:
+        _ = ex.calibrate(job, Dense(), xs)
+    except:
+        failed = True
+    assert_true(failed and ex.force.value() == Backend.scalar)
+    assert_equal(ex.explain(job, Dense(), xs).scalar_cost, info.scalar_cost)
+    ex.force = None
+    xs.resize(1, 0)
+    assert_true(not ex.calibrate(job, Dense(), xs).simd_cost)
+    xs.resize(0, 0)
+    assert_true(not ex.calibrate(job, Dense(), xs).calibrated)
+    # Unknown thin functions are rejected before any callback can run.
+    from fp.arrays import stage
+    xs.append(0)
+    failed = False
+    try:
+        _ = ex.calibrate(slot[0]().map(stage[reciprocal]()), Dense(), xs)
+    except e:
+        failed = String(e) == "calibration requires an identifiable managed workload"
+    assert_true(failed)
+
+
+def reciprocal(var x: Int32) -> Int32:
+    return 1 // x
+
+
+# An accelerator failure after host timings must not publish a partial sample.
+@fieldwise_init
+struct FailingAccelerator(Execution):
+    comptime _Admits[N: _Node, A: _Action] = True
+    var tuning: Tuning
+
+    def _settings(self) raises -> _Settings:
+        return _Settings("test", None, None)
+
+    def _tuning(ref self) -> ref[self] Tuning:
+        return self.tuning
+
+
+def check_failure() raises:
+    var ex = FailingAccelerator(Tuning())
+    var xs = List[Int32](length=129, fill=1)
+    var job = slot[0]()
+    var report = ex.explain(job, Dense(), xs)
+    ex.tuning.record(report, DenseCosts(4, 3, 2, 1, 1, 0, 0))
+    var failed = False
+    try:
+        _ = ex.calibrate(job, Dense(), xs)
+    except e:
+        failed = String(e) == "executor has no accelerator"
+    assert_true(failed)
+    assert_equal(ex.explain(job, Dense(), xs).scalar_cost.value(), 516.0)
+
+
+def check_zip_estimates() raises:
+    from fp.arrays import source
+    var ex = Executor()
+    var xs = List[Int32](length=1024, fill=2)
+    var zip = slot[0]().zip_with(slot[1](), add[.int32]())
+    for n in [384, 128]:
+        var ys = List[Int32](length=n, fill=4)
+        _ = ex.calibrate(zip, Dense(), source(xs), source(ys))
+        var repeated = slot[0]().slice(0, n*2, 2).zip_with(slot[0]().slice(1, n*2, 2), add[.int32]())
+        _ = ex.calibrate(repeated, Dense(), xs)
+    var ys = List[Int32](length=256, fill=4)
+    assert_true(not ex.explain(zip, Dense(), source(xs), source(ys)).scalar_cost)
+    ex.tuning.interpolate = True
+    var info = ex.explain(zip, Dense(), source(xs), source(ys))
+    assert_equal(info.interpolation_bounds().value(), (128, 384))
+    assert_equal(info.upload_bytes, 2 * 256 * 4)
+    assert_equal(ex.run(zip, Dense(), source(xs), source(ys))[255], 6)
+    var repeated = slot[0]().slice(0, 512, 2).zip_with(slot[0]().slice(1, 512, 2), add[.int32]())
+    assert_true(ex.explain(repeated, Dense(), xs).estimate_source() == .interpolated)
+    var changed = slot[0]().slice(0, 512, 2).zip_with(slot[0]().slice(2, 513, 2), add[.int32]())
+    assert_true(not ex.explain(changed, Dense(), xs).scalar_cost)
+    # Manual and timed samples need not use the same unit.
+    ys.resize(384, 4)
+    ex.tuning.record(ex.explain(zip, Dense(), source(xs), source(ys)), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    ys.resize(256, 4)
+    assert_true(not ex.explain(zip, Dense(), source(xs), source(ys)).scalar_cost)

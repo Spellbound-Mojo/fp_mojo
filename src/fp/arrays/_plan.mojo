@@ -52,6 +52,11 @@ def _end(domain: _Stride) -> Int:
     return domain._read(len(domain) - 1) + 1 if len(domain) else 0
 
 
+trait _DemandObserver:
+    """Observe each affine use before repeated inputs merge into one transfer."""
+    def observe(mut self, domain: _Stride): ...
+
+
 trait _Captures:
     """Check a stored stage before forming any physical binding."""
     comptime Accepts[F: Movable & Deinitable]: Bool
@@ -64,10 +69,9 @@ trait _Node(Movable, Deinitable):
     # Project demand down to leaves only after binding the complete job.
     # Rebase each use relative to the one interval staged for its slot.
     comptime Symbols: String
-    comptime SingleInput: Bool
     comptime Windowed: Bool
     comptime Projected[*Bs: ArrayBinding & Copyable]: ArrayBinding
-    def _demand[i: Int](self, domain: _Stride) -> _Interval: ...
+    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval: ...
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]: ...
@@ -99,12 +103,15 @@ struct _Input[index: Int](_Node):
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
     comptime Symbols = String("")
-    comptime SingleInput = True
     comptime Windowed = False
     comptime Projected[*Bs: ArrayBinding & Copyable] = Bs[Self.index].Sliced
 
-    def _demand[i: Int](self, domain: _Stride) -> _Interval:
-        return _Interval(domain.start, _end(domain)) if Self.Uses[i] else _Interval(0, 0)
+    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
+        comptime if Self.Uses[i]:
+            observer.observe(domain)
+            return _Interval(domain.start, _end(domain))
+        else:
+            return _Interval(0, 0)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -134,12 +141,11 @@ struct _Slice[N: _Node](_Node):
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C]
     comptime Symbols = Self.N.Symbols
-    comptime SingleInput = Self.N.SingleInput
     comptime Windowed = True
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs]
 
-    def _demand[i: Int](self, domain: _Stride) -> _Interval:
-        return self.parent._demand[i](_inside(self.start, self.step, domain))
+    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
+        return self.parent._demand[i](_inside(self.start, self.step, domain), observer)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -177,12 +183,11 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
     var stage: Self.F
 
     comptime Symbols = Self.N.Symbols + _unary_symbol[Self.F]()
-    comptime SingleInput = Self.N.SingleInput
     comptime Windowed = Self.N.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Projected[*Bs]]
 
-    def _demand[i: Int](self, domain: _Stride) -> _Interval:
-        return self.parent._demand[i](domain)
+    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
+        return self.parent._demand[i](domain, observer)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -227,12 +232,12 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C] and Self.R.Accepts[C] and C.Accepts[Self.F]
     comptime Symbols = Self.N.Symbols + Self.R.Symbols + _binary_symbol[Self.F]()
-    comptime SingleInput = False
     comptime Windowed = Self.N.Windowed or Self.R.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs].Zipped[Self.R.Projected[*Bs], Self.F]
 
-    def _demand[i: Int](self, domain: _Stride) -> _Interval:
-        return self.left._demand[i](domain).merge(self.right._demand[i](domain))
+    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
+        var left = self.left._demand[i](domain, observer)
+        return left.merge(self.right._demand[i](domain, observer))
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,

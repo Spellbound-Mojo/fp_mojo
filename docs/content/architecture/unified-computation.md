@@ -11,6 +11,7 @@ operations. MAX owns physical GPU execution, including kernel fusion.
 and [repeat qualification](#48-qualify-consolidation) on Linux, Metal and CUDA.
 [Passes 49–56](#placement-evidence-and-predictable-costs) add opt-in
 interpolation and [measure its effect](#56-qualify-placement).
+[Passes 57–64](#explicit-native-calibration) add explicit native calibration.
 The MAX Graph results below describe separate experiments.
 
 The first eight passes start at `94c9b73`. The follow-up starts at
@@ -1955,6 +1956,186 @@ two builds per revision. The pass 48 comparison used older pass 40 clients.
 |---|---:|---:|---:|---:|
 | Host array executor | 3.17 s | 3.19 s | 183,648 | 184,600 |
 | Managed SM75 executor | 10.86 s | 10.95 s | 1,284,536 | 1,295,816 |
+
+## Explicit native calibration
+
+Passes 57–64 start from `db42692`. Keep the same logical job, terminal
+and input bindings for inspection, calibration and execution. Only an
+explicit calibration call may time repeated evaluations. Normal runs
+never train. FP selects eligible implementations and MAX performs the
+device work. Execution stays Python-free.
+
+### 57. Unify measurement compatibility
+
+Exact lookup and replacement use the same compatibility checks as
+interpolation, then require equal workload dimensions. A known full
+selection and an unknown one previously shared an exact key. Recording
+the second measurement now leaves the first intact. Equally long
+mirrored slices with different strides also require separate samples.
+A partial proof can only match its exact length and count.
+
+### 58. Describe input access
+
+The same traversal now records dtype, residency, offset and stride for
+each leaf before merging transfer intervals. Reusing a slot preserves
+the order of its uses and stages its data once. Swapping the mirrored
+input of a zip changes the key even when total upload bytes stay equal.
+
+### 59. Measure lookup overhead
+
+The executor groups compatible measurements and uses binary search
+within each group. Recording may shift later points. Inspection visits
+each distinct family at most once. No hash of stage names is needed.
+
+`experiments/native/lookup.mojo` times inspection on one pinned Linux
+core at O3. With 256 lengths of one job, exact lookup at the last length
+went from 98 to 37 ns, the preceding gap from 1163 to 43 ns and an
+out-of-range miss from 1146 to 26 ns. Empty-table inspection took
+16–17 ns. These medians describe this workload and machine only.
+
+### 60. Share timing
+
+The native placement and lookup probes share one explicit timer. It
+returns the first completed result for verification and the first-call
+time separately. Five batches then give a median warm time per call.
+The standard library keeps each result observable, including tuples
+and scalar counts. Errors propagate immediately. Timing has no
+dependency on array operations, backends or Python.
+
+### 61. Calibrate a dense request
+
+`executor.calibrate(job, Dense(), xs)` uses the same inputs and placement
+checks as `run`. Each timed call sets the candidate on a local settings
+copy. The executor keeps its settings even on failure. Record one sample
+only after every eligible route completes. A failing accelerator test
+preserves the previous sample after the CPU batches finish.
+
+Only measured routes receive prices. Relaxing a scratch limit cannot
+create a missing device price. Manual rates and completed nanoseconds
+are separate measurement conventions and cannot form a common interval.
+
+### 62. Cover synchronous terminals
+
+Overloads retain the native request signatures and delegate to the
+same timer for forks, guarded counts, compact projections, reductions
+and prefixes. Dense counts only validate the domain. Callers supply
+representative inputs one at a time. No seed, source or result is
+retained in the table.
+
+The scan overload uses the same seed and row validation as execution.
+Mojo 1.3 reflects the step as `<unprintable>`. Distinct transitions of
+the same type could collide. The existing identity check therefore
+rejects timing such scans, as it does for unidentifiable map stages.
+
+### 63. Interpolate multi-input work
+
+The access checks from Pass 58 replace the single-input restriction.
+Each leaf must match, including repeated uses and the position of a
+mirrored slot. The current request still supplies its own merged transfer
+intervals. A zip can use a shorter right operand when the two input
+domains differ. The native placement probe times calibration of a zip
+at 257 and 65,537 positions and inspects a held-out length of 4,097.
+
+### 64. Qualify the interface
+
+The implementation at `f4ac75c` used Mojo 1.3.0 (`421b1046`) and the
+pinned MAX environment. The optional Python Graph experiment was
+outside this qualification. Targeted clients used source and precompiled
+imports, O0 and O3, with warnings as errors.
+
+| Check | Result |
+|---|---:|
+| Isolated Linux host runs, including 16 without MAX and 24 MAX controls | 112 |
+| Targeted rejection checks | 92 |
+| Linux precompiled O3 suite | 1,155 |
+| Linux precompiled rejection suite | 2,938 |
+| Documentation examples, four runs each | 576 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 20 |
+| M2 Max host and Metal runs | 44 |
+| M2 Max reruns with reads of Python paths denied | 44 |
+| SM75 builds for x86-64-v3 | 100 |
+| High-RAM Tesla T4 executions | 100 |
+| T4 reruns in a filesystem without Python | 16 |
+
+The first tooling run flagged the previous count of 143 examples.
+The reviewed inventory now includes the calibration example. Both
+Linux package formats, API documentation and the strict site build
+passed. The O3 Linux math and fork clients had no timer or
+`clock_gettime` symbol. Both were present in the calibration clients.
+
+The Python controls failed to resolve `PyRun_SimpleString` under Linux
+isolation and `Py_NewRef` on macOS 26.6.2 with Xcode 27.3. The M2 Max
+and T4 verified input checksums before execution. The T4 used
+driver 580.82.07. Colab confirmed termination.
+
+#### What calibration costs
+
+The native zip probe starts with host lists. The preparation column
+includes inspection and, at the two measured lengths, calibration across
+all eligible routes. At 4,097 it only inspects. The last column times
+a separate warm `run` returning an owned list. All times are in µs.
+The first measurement can include one-time setup. Linux results are
+medians of three runs on a pinned core after compilation finished.
+
+| Machine | Positions | Preparation | Warm call |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 257 | 40.25 | 0.108 |
+| | 65,537 | 413.99 | 5.280 |
+| | 4,097 | 0.27 | 0.325 |
+| M2 Max | 257 | 37,790 | 0.406 |
+| | 65,537 | 7,485 | 13.500 |
+| | 4,097 | 1.00 | 1.000 |
+| Tesla T4 host and device | 257 | 4,714.35 | 0.498 |
+| | 65,537 | 4,771.74 | 17.361 |
+| | 4,097 | 0.92 | 1.512 |
+
+Calibration can cost many calls. Reserve it for repeatable workloads
+that justify the upfront measurements. With the final shared timer,
+the pinned Linux lookup probe at 256 lengths reported 52 ns for an
+exact hit, 62 ns for interpolation and 40 ns for an out-of-range miss.
+
+#### Placement and build comparisons
+
+The separate [placement sweep](#placement-on-held-out-lengths) uses
+externally timed rates. Each held-out request contributes one call.
+The excess time compares each policy's selected route to the fastest
+eligible route using the same forced timings. It excludes training.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 36.67 → 14.56 µs |
+| M2 Max | 144 | 29 → 7 | 105.89 → 16.19 µs |
+| Tesla T4 host and device | 144 | 31 → 5 | 4,526.20 → 51.59 µs |
+
+Interpolation selected the T4 for 22 requests and the host for all
+Mac requests. All five remaining T4 misses involved compaction. One
+strided request at 65,537 positions accounted for 48.57 µs of the
+remaining excess. Input data and captured values can still affect
+the best choice.
+
+The earlier [scalar count variation](#scalar-counting-and-build-costs)
+remains sensitive to the binary. In six runs per build in alternating
+order on Linux, the median managed Int16 count at 65,537 positions
+was 16.20 µs for Pass 56 and 14.24 µs for Pass 64. The direct selection
+loop was 14.15 and 14.12 µs.
+
+The separate managed benchmark showed a slower forced scalar count
+for the same size and type. On the Colab CPU the two binaries ran
+in both orders, giving 43.17 and 48.55 µs. Separate M2 Max runs
+gave 21.38 and 22.25 µs. The cause remains unresolved. Neither
+observation justifies a type-specific path. The warmed allocation,
+transfer and wait counts matched Pass 56 on both machines.
+
+Cold builds used the same Pass 56 client sources, two compiler jobs
+and fresh caches in prior, current, current, prior order. Times are
+means of two O3 builds per revision. These measure existing clients
+that do not call `calibrate`.
+
+| Client | Pass 56 | Pass 64 | Pass 56 bytes | Pass 64 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 3.21 s | 3.33 s | 184,600 | 184,744 |
+| Managed SM75 executor | 11.24 s | 11.49 s | 1,337,712 | 1,355,264 |
 
 ## Verification and review
 
