@@ -12,9 +12,8 @@ from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from fp.iteration._selection_views import _select
-from fp.iteration._selection import (
-    _AtLeast, _BitAnd, _Minimum, _Rule, _SelectionRule, _Then,
-)
+from fp.iteration._lanes import AtLeast, _BitAnd, _Minimum, _Then
+from fp.iteration._selection import _Rule, _SelectionRule
 from indexed_pairs import Limit
 from masked_inputs import Below, Guard, Sample, Sentinel, below, shapes
 from _fp_gpu.selection import Workspace
@@ -30,19 +29,19 @@ comptime Result = row_major[1 + Guard]()
 # runtime operands to the shared operations inside the active thread.
 comptime Limits = Array[Int32, 2]
 comptime Settings = Array[Int32, 3]
-comptime Capped = _Rule[_AtLeast[.int32], _Minimum[.int32]]
-comptime CappedBits = _Rule[_AtLeast[.int32], _Then[_Minimum[.int32], _BitAnd[.int32]]]
+comptime Capped = _Rule[AtLeast[.int32], _Minimum[.int32]]
+comptime CappedBits = _Rule[AtLeast[.int32], _Then[_Minimum[.int32], _BitAnd[.int32]]]
 
 
 @inline(.always)
 def capped(limits: Limits) -> Capped:
-    return _Rule(_AtLeast(limits[0]), _Minimum(limits[1]))
+    return _Rule(AtLeast(limits[0]), _Minimum(limits[1]))
 
 
 @inline(.always)
 def capped_bits(settings: Settings) -> CappedBits:
     var project = _Then(_Minimum(settings[1]), _BitAnd(settings[2]))
-    return _Rule(_AtLeast(settings[0]), project^)
+    return _Rule(AtLeast(settings[0]), project^)
 
 
 def run[

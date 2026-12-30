@@ -23,7 +23,7 @@ from ._actions import _Action, _Length, _Needs, _Write, _Into, _Select, _Fork, _
 
 
 @fieldwise_init
-struct DenseCosts(Copyable):
+struct Costs(Copyable):
     """Measured costs in one time unit. Execution rates are per result.
 
     Movement rates are per byte. Submission and completion are fixed costs
@@ -65,7 +65,7 @@ struct DenseCosts(Copyable):
 @fieldwise_init
 struct _Sample(Copyable):
     var size: _Dimensions
-    var rates: DenseCosts
+    var rates: Costs
     var compilation: Float64
     var scratch: Float64
     var coverage: _Coverage
@@ -110,7 +110,7 @@ struct Tuning(Movable):
         self._series = List[_Series]()
 
     def record(
-        mut self, report: Report, rates: DenseCosts, *, compilation: Float64 = 0, scratch: Float64 = 0,
+        mut self, report: Report, rates: Costs, *, compilation: Float64 = 0, scratch: Float64 = 0,
     ) raises:
         """Associate measured rates with a managed execution report.
 
@@ -126,7 +126,7 @@ struct Tuning(Movable):
         self._record(report._workload(), rates, compilation, scratch, .supplied)
 
     def _record(
-        mut self, key: _Workload, rates: DenseCosts, compilation: Float64, scratch: Float64, coverage: _Coverage,
+        mut self, key: _Workload, rates: Costs, compilation: Float64, scratch: Float64, coverage: _Coverage,
     ) raises:
         rates._validate()
         if compilation < 0 or scratch < 0 or not isfinite(compilation) or not isfinite(scratch):
@@ -154,7 +154,7 @@ struct Tuning(Movable):
                 return (group, i, False)
         return (len(self._series), 0, False)
 
-    def _estimate(self, mut evidence: _Evidence, mut costs: Optional[DenseCosts]) -> Float64:
+    def _estimate(self, mut evidence: _Evidence, mut costs: Optional[Costs]) -> Float64:
         ref key = evidence.key
         var (group, i, exact) = self._locate(key)
         if group == len(self._series):
@@ -188,10 +188,6 @@ struct Tuning(Movable):
     def _validate(self) raises:
         if self.uses < 1 or self.scratch_limit < 0:
             raise Error("expected positive reuse and a nonnegative scratch budget")
-
-
-comptime Costs = DenseCosts
-"""Shared execution, transfer and completion rates for all managed requests."""
 
 
 comptime EstimateSource = _EstimateSource
@@ -289,7 +285,7 @@ def _describe(
     n: Int, *, packs: Bool, prefer: Bool, accelerator: Bool, storage: Bool,
     limit: Int, upload: Int, download: Int, resident: Bool, scratch: Int = 0,
     allow_transfer: Bool, allow_wait: Bool,
-    costs: Optional[DenseCosts], force: Optional[_Backend],
+    costs: Optional[Costs], force: Optional[_Backend],
     coverage: _Coverage = .supplied, preparation: Float64 = 0, calibrated: Bool = False, encodable: Bool = True,
 ) raises -> Report:
     # A mirror saves an upload. A host copy is still current, and the
@@ -387,7 +383,7 @@ comptime _Host[X: ArraySource]: ArrayBinding & Copyable = X.Host
 @fieldwise_init
 struct _Settings(Copyable):
     var target: String
-    var costs: Optional[DenseCosts]
+    var costs: Optional[Costs]
     var force: Optional[_Backend]
 
 
@@ -562,7 +558,7 @@ struct _Inputs[*Xs: ArraySource]:
         var simd = elapsed(ex, .simd) if info.simd == .eligible else 0.0
         var gpu = info.device == .eligible
         var device = elapsed(ex, .device) if gpu else 0.0
-        var rates = DenseCosts._completed(info.length, scalar, simd, device)
+        var rates = Costs._completed(info.length, scalar, simd, device)
         ex._tuning()._record(key, rates, 0, 0, _Coverage.device if gpu else _Coverage.host)
         return Self.inspect(ex, job, action, args)
 
@@ -965,24 +961,6 @@ trait Execution(Movable, Deinitable):
         """
         return _Evaluate[True](Pointer(to=self)).direct(job, request, *args)
 
-    def calibrate[N: _Node, dtype: DType](
-        mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
-    ) raises -> Report:
-        """Calibrate a dense job on a borrowed host list."""
-        return self.calibrate(job, request, source(xs))
-
-    def explain[N: _Node, dtype: DType](
-        self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
-    ) raises -> Report:
-        """Plan a completed host result without reserving buffers."""
-        return self.explain(job, request, source(xs))
-
-    def run[N: _Node, dtype: DType](
-        mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
-    ) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]:
-        """Run a single-input job on a borrowed host list."""
-        return self.run(job, request, source(xs))
-
     def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
         self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
     ) raises -> Report:
@@ -1124,7 +1102,7 @@ trait Execution(Movable, Deinitable):
 
 struct Executor(Execution):
     """Place synchronous array jobs on scalar or SIMD host execution."""
-    var costs: Optional[DenseCosts]
+    var costs: Optional[Costs]
     var tuning: Tuning
     var force: Optional[_Backend]
 
@@ -1132,7 +1110,7 @@ struct Executor(Execution):
         return self.tuning
 
     def __init__(
-        out self, *, var costs: Optional[DenseCosts] = None, var force: Optional[_Backend] = None,
+        out self, *, var costs: Optional[Costs] = None, var force: Optional[_Backend] = None,
     ):
         self.costs = costs^
         self.force = force^

@@ -6,7 +6,7 @@ from layout import MutTileTensor, TileTensor, row_major
 from std.testing import assert_equal, assert_true
 from std.memory import ImmPointer
 from fp.algebra import BoolAllMonoid, SIMDSumMonoid
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ExactSum, _PermutableAddition
 from _fp_gpu._collectives import _ordered_reduce
 from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
@@ -14,7 +14,7 @@ from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.iteration._views import _Pointwise, _Stride
 
 
-struct AllExecution(_ParallelMonoid):
+struct AllExecution(ParallelMonoid):
     comptime Algebra = BoolAllMonoid
 
 
@@ -56,7 +56,7 @@ struct AllSource(_DeviceBinding):
         return Self.View(_Stride(0, Int(n), 1), args)
 
 
-struct CountExecution(_ParallelMonoid):
+struct CountExecution(ParallelMonoid):
     # At most 2**30 positions, each contributing zero or one.
     comptime Algebra = SIMDSumMonoid[.uint32, 1]
 

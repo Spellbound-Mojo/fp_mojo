@@ -6,10 +6,10 @@ from fp.iteration._masked import _packed
 from fp.iteration._exact_addition import _ExactAddition
 from fp.iteration._views import _remaining_view
 from fp.iteration._selection_views import _select
-from fp.iteration._selection import (
-    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _LaneOp, _Less,
-    _Maximum, _Minimum, _Rule, _SelectionRule, _Then, _Unequal, _matching,
+from fp.iteration._lanes import (
+    AtLeast, _AtMost, _BitAnd, _Equal, Above, _LaneOp, _Less, _Maximum, _Minimum, _Then, _Unequal,
 )
+from fp.iteration._selection import _Rule, _SelectionRule, _matching
 
 
 @fieldwise_init
@@ -85,7 +85,7 @@ def composition() raises:
     var project = _Then(_Minimum(Int32(7)), Toggle(3))
     var values: List[Int32] = [-2, 0, 3, 12, -1]
     var expected: List[Int32] = [-3, 3, 0, 4, -4]
-    var nonnegative = _Rule(_AtLeast(Int32(0)), project.copy())
+    var nonnegative = _Rule(AtLeast(Int32(0)), project.copy())
     var small = _Rule(_Less(Int32(4)), project.copy())
     for i in range(len(values)):
         assert_equal(project(values[i]), expected[i])
@@ -95,13 +95,13 @@ def composition() raises:
 
     # Move the projection into the predicate. Membership now depends on
     # the transformed value, while compaction still emits original inputs.
-    var over = _Then(project^, _Greater(Int32(2)))
+    var over = _Then(project^, Above(Int32(2)))
     check[4](_matching(over^), values,
              [False, True, False, True, False], values)
 
     # Same composition and input pattern as the device experiment.
     var bits = _Then(_Minimum(Int32(7)), _BitAnd(Int32(5)))
-    check[8](_Rule(_AtLeast(Int32(0)), bits^), [-2147483648, 0, 3, 2147483647, -1],
+    check[8](_Rule(AtLeast(Int32(0)), bits^), [-2147483648, 0, 3, 2147483647, -1],
              [False, True, True, True, False], [0, 0, 1, 5, 5])
 
 
@@ -115,16 +115,16 @@ def main() raises:
              [True, False, True, True, True], [0, 1, 3, 0, 2])
     check[16](_Rule(_AtMost(Int16(0)), _Maximum(Int16(-3))), [-32768, 0, 1, -2, 32767],
               [True, True, False, True, False], [-3, 0, 1, -2, 32767])
-    check[4](_Rule(_Greater(UInt16(7)), _Minimum(UInt16(5))), [7, 65535, 8, 0, 9],
+    check[4](_Rule(Above(UInt16(7)), _Minimum(UInt16(5))), [7, 65535, 8, 0, 9],
              [False, True, True, False, True], [5, 5, 5, 0, 5])
     check[8](_Rule(_Less(Int32(1)), _BitAnd(Int32(7))), [-1, 0, 5, -2147483648, 1],
              [True, True, False, True, False], [7, 0, 5, 0, 1])
-    check[8](_matching(_AtLeast(UInt32(0))), [4294967295, 2147483648, 0],
+    check[8](_matching(AtLeast(UInt32(0))), [4294967295, 2147483648, 0],
              [True, True, True], [4294967295, 2147483648, 0])
-    check[1](_Rule(_AtLeast(Int32(1)), _Minimum(Int32(0))), [1, 0, 2],
+    check[1](_Rule(AtLeast(Int32(1)), _Minimum(Int32(0))), [1, 0, 2],
              [True, False, True], [0, 0, 0])
     # The device experiment repeats this pattern across warp boundaries.
-    check[8](_Rule(_AtLeast(Int32(0)), _Minimum(Int32(7))), [-2147483648, 0, 3, 2147483647, -1],
+    check[8](_Rule(AtLeast(Int32(0)), _Minimum(Int32(7))), [-2147483648, 0, 3, 2147483647, -1],
              [False, True, True, True, False], [-2147483648, 0, 3, 7, -1])
     limit[.int32](4294967296)
     limit[.uint32](2147483648)

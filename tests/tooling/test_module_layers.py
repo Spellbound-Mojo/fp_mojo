@@ -137,7 +137,7 @@ class ModuleLayerTests(unittest.TestCase):
                     '_indexed_count', '_selection_count', '_exact_addition')}
         private |= {'iteration.' + name for name in (
             '_view_facts', '_selection_views', '_profile', '_packs', '_pack_policy', '_rank',
-            '_lanes', '_lane_views', '_cpu_lanes')}
+            '_lanes', '_cpu_lanes')}
         private.add('_internal.levels')
         self.assertTrue(private <= graph.keys())
         self.assertIn('iteration', graph)
@@ -156,17 +156,13 @@ class ModuleLayerTests(unittest.TestCase):
 
     def test_lane_operations_are_independent_of_selection_and_storage(self):
         graph = dependencies(ROOT)
-        self.assertIn('iteration._lane_views', graph['iteration._cpu_lanes'])
+        for consumer in ('iteration._cpu_lanes', 'iteration._selection'):
+            self.assertIn('iteration._lanes', graph[consumer])
         self.assertNotIn('iteration._selection', reachable(graph, 'iteration._cpu_lanes'))
-        self.assertNotIn('iteration._cpu_lanes', reachable(graph, 'iteration._lane_views'))
-        self.assertIn('iteration._lanes', graph['iteration._selection'])
-        self.assertIn('iteration._lanes', graph['iteration._lane_views'])
-        self.assertIn('iteration._views', graph['iteration._lane_views'])
-        self.assertFalse(reachable(graph, 'iteration._lane_views') & {
+        self.assertFalse(reachable(graph, 'iteration._lanes') & {
+            'iteration._sources', 'iteration._views', 'iteration._cpu_lanes',
             'iteration._selection', 'iteration._queries', 'iteration._masked',
             'iteration._selection_plan', 'iteration._cpu_selection'})
-        self.assertFalse(reachable(graph, 'iteration._lanes') & {
-            'iteration._sources', 'iteration._views', 'iteration._lane_views'})
 
     def test_selection_plan_does_not_depend_on_storage_or_traversal(self):
         graph = dependencies(ROOT)
@@ -432,8 +428,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('fp.iteration._sources', graph['_fp_gpu._binding'])
         self.assertIn('fp.iteration._views', graph['_fp_gpu._binding'])
         self.assertNotIn('fp.iteration._views', graph['_fp_gpu.selection'])
-        self.assertFalse(reachable(graph, '_fp_gpu._binding') & {
-            'fp.iteration._lanes', 'fp.iteration._lane_views'})
+        self.assertNotIn('fp.iteration._lanes', reachable(graph, '_fp_gpu._binding'))
 
     def test_reduction_permissions_are_independent_of_collectives(self):
         graph = {module_name(p, ROOT, qualified=True):

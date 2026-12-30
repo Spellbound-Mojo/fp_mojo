@@ -6,13 +6,13 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._properties import _IntFacts
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._selection import _AtLeast, _Equal, _Greater, _LaneOp, _Rule, _Then, _matching
+from fp.iteration._lanes import AtLeast, _Equal, Above, _LaneOp, _Then, _AtWidth, _Maximum, _Minimum
+from fp.iteration._selection import _Rule, _matching
+from fp.iteration._selection_views import _select
+from fp.iteration._views import _map_independent
 from fp.iteration._selection_plan import _SelectionPlan
 from fp.iteration._sources import _SpanView
 from fp.iteration._profile import _IntegerProfile
-from fp.iteration._selection_views import _select
-from fp.iteration._lane_views import _AtWidth, _map_lanes
-from fp.iteration._lanes import _Maximum, _Minimum
 from fp.iteration._view_facts import _facts
 from fp.functions import flow
 
@@ -75,7 +75,7 @@ def fractions[w: SIMDLength]() raises:
     for i in range(260):
         values.append(Int32(i if i % 3 == 2 else -i))
     for n in [0, 1, 2, 3, 7, 8, 9, 15, 16, 17, 257]:
-        var rule = _Rule(_Greater(Int32(0)), Fraction())
+        var rule = _Rule(Above(Int32(0)), Fraction())
         var positions = _select(_SpanView(Span(values)[:n]), rule^)
         comptime assert type_of(positions).Element == Optional[Float32]
         check(_packed[w](positions.copy()), n)
@@ -83,7 +83,7 @@ def fractions[w: SIMDLength]() raises:
         check(_cpu(positions.copy()), n)
         # The same result with speculation permitted exercises automatic
         # packed projection on the AVX2 target, including a mixed tail.
-        var total = _Rule(_Greater(Int32(0)), Fraction[True]())
+        var total = _Rule(Above(Int32(0)), Fraction[True]())
         check(_cpu(_select(_SpanView(Span(values)[:n]), total^)), n)
         var cursor = positions^._cursor()
         for i in range(n):
@@ -96,7 +96,7 @@ def fractions[w: SIMDLength]() raises:
 def outputs[dtype: DType]() raises:
     # These outputs are selectable even when exact addition rejects their type.
     var values: List[Int32] = [0, -1, 2, 0, 3]
-    var rule = _Rule(_AtLeast(Int32(0)), Convert[.int32, dtype]())
+    var rule = _Rule(AtLeast(Int32(0)), Convert[.int32, dtype]())
     var query = _packed[4](_select(_SpanView(Span(values)), rule^))
     var output = List[Scalar[dtype]](length=6, fill=1)
     assert_equal(query.count(), 4)
@@ -108,7 +108,7 @@ def outputs[dtype: DType]() raises:
 
     # Complete packs must use the output element width, including Boolean
     # storage. Mixed masks above exercise the individual-store path.
-    var all = _Rule(_AtLeast(Int32.min), Convert[.int32, dtype]())
+    var all = _Rule(AtLeast(Int32.min), Convert[.int32, dtype]())
     var complete = _packed[4](_select(_SpanView(Span(values)), all^))
     assert_equal(complete.compact(output), len(values))
     for i in range(len(values)):
@@ -118,8 +118,8 @@ def outputs[dtype: DType]() raises:
 
 def arithmetic() raises:
     # Signed input no longer determines the exact sum's unsigned output limit.
-    var none = _Rule(_Greater(Int32.max), Convert[.int32, .uint32]())
-    var rule = _Rule(_AtLeast(Int32(0)), Convert[.int32, .uint32]())
+    var none = _Rule(Above(Int32.max), Convert[.int32, .uint32]())
+    var rule = _Rule(AtLeast(Int32(0)), Convert[.int32, .uint32]())
     _ = _SelectionPlan[.total, .int32, .uint32](2147483648, rule, _IntFacts.unknown())
     var rejected = False
     try:
@@ -139,7 +139,7 @@ def arithmetic() raises:
 def proof_fallback() raises:
     # An unsupported intermediate integer proof must retain an execution path.
     var predicate = _Then(Convert[.int32, .float32](), Convert[.float32, .int32]())
-    var test = _Then(predicate^, _Greater(Int32(1)))
+    var test = _Then(predicate^, Above(Int32(1)))
     var rule = _Rule(test^, Fraction())
     var query = _cpu(_select(_IntegerProfile[.int32]([0, 1, 2, 3]), rule^))
     assert_equal(query.count(), 2)
@@ -152,7 +152,7 @@ def membership[dtype: DType]() raises:
     var values = List[Item](length=259, fill=0)
     values[1] = 4
     values[258] = 7
-    var positions = _select(_SpanView(Span(values)), _matching(_Greater(Item(2))))
+    var positions = _select(_SpanView(Span(values)), _matching(Above(Item(2))))
     var query = _cpu(positions.copy())
     assert_equal(query.count(), 2)
     assert_equal(query.find(), Optional(Item(4)))
@@ -181,7 +181,7 @@ def comparison_edges() raises:
     var wide = List[UInt64](length=1027, fill=UInt64.max)
     wide[0] = 0
     wide[1026] = UInt64(Int.max)
-    var high = _matching(_Greater(UInt64(Int.max)))
+    var high = _matching(Above(UInt64(Int.max)))
     var matches = _cpu(_select(_SpanView(Span(wide)), high^))
     assert_equal(matches.count(), 1025)
     assert_equal(matches.find(), Optional(UInt64.max))
@@ -192,8 +192,8 @@ def composed_map[w: SIMDLength]() raises:
     # and guarded selection without giving a general Unary speculative reads.
     var project = _Then(Convert[.int32, .float32](), _Minimum(Float32(3)))
     var values: List[Int32] = [-1, 0, 2, 7]
-    var mapped = _map_lanes(_SpanView(Span(values)), project.copy())
-    var selected = _select(_SpanView(Span(values)), _Rule(_Greater(Int32(0)), project.copy()))
+    var mapped = _map_independent(_SpanView(Span(values)), _AtWidth(project.copy()))
+    var selected = _select(_SpanView(Span(values)), _Rule(Above(Int32(0)), project.copy()))
     var expected: List[Float32] = [-1, 0, 2, 3]
     for i in range(len(values)):
         assert_equal(mapped[i], expected[i])
@@ -209,14 +209,14 @@ def composed_map[w: SIMDLength]() raises:
     assert_equal(chain(SIMD[.int32, w](7)), SIMD[.float32, w](3))
 
     # Integer reasoning must stop even when the final type is integral.
-    var restored = _map_lanes(mapped^, Convert[.float32, .int32]())
+    var restored = _map_independent(mapped^, _AtWidth(Convert[.float32, .int32]()))
     var facts = _facts(restored)
     assert_equal(facts.lower, Int.min)
     assert_equal(facts.upper, Int.max)
     assert_equal(restored[3], Int32(3))
 
     var wide: List[UInt64] = [UInt64.max, 0]
-    var high = _map_lanes(_SpanView(Span(wide)), _Maximum(UInt64(Int.max)))
+    var high = _map_independent(_SpanView(Span(wide)), _AtWidth(_Maximum(UInt64(Int.max))))
     assert_equal(high[0], UInt64.max)
     assert_equal(high[1], UInt64(Int.max))
 

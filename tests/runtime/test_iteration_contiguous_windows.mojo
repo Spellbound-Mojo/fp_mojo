@@ -9,7 +9,8 @@ from fp.iteration._sources import _ContiguousCursor, _SpanCursor, _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration._contiguous import _contiguous_runs
 from fp.iteration._masked import _packed
-from fp.iteration._selection import _Less, _matching
+from fp.iteration._lanes import _Less
+from fp.iteration._selection import _matching
 from fp.iteration._selection_views import _select
 
 

@@ -4,7 +4,6 @@ from std.builtin.rebind import rebind_var
 from ._sources import _IndexedView
 from ._views import _Pointwise
 from ._selection import _SelectionRule
-from ._lane_views import _LaneMap, _map_lanes
 
 
 @inline(.always)

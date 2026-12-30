@@ -2175,12 +2175,13 @@ binding. Pass 72 replaces that calculation with the binding itself.
 
 ### 67. Share request interpretation
 
-Each verb now has seven overloads. A stateless request selects either
+This pass left seven overloads per verb. A stateless request selects either
 metadata-only length or a typed write. Other results come directly
 from the action type, including the scan that borrows its seeds. A
 private bound keeps reductions and scans out of the stateless overload.
-The single-list adapter preserves the existing `xs=` keyword and explicit
-dtype arguments. All routes share the same input adapter.
+The single-list adapter initially preserved the `xs=` keyword and explicit
+dtype arguments. [Pass 115](#remove-compatibility-layers) removed it.
+All routes share the same input adapter.
 
 ### 68. Support public generic clients
 
@@ -2207,9 +2208,9 @@ overload preserves the original explicit argument order.
 
 ### 71. Clarify configuration and diagnostics
 
-Both packages export `Costs` as an alias of `DenseCosts`. This gives
-all terminals the same rate vocabulary and preserves construction,
-storage and type identity. Supplied rates take precedence over exact
+Both packages introduced `Costs` as an alias of `DenseCosts`.
+[Pass 115](#remove-compatibility-layers) made `Costs` the sole type
+with the same fields and constructor. Supplied rates take precedence over exact
 measurements, then optional interpolation. Report the source through
 `estimate_source()` separately from route eligibility and forced
 placement. A missing estimate leaves the existing policy in charge.
@@ -2218,9 +2219,8 @@ placement. A missing estimate leaves the existing policy in charge.
 
 The new [portable example](../reference/arrays.md) exercises the same
 job with ordinary lists and a generic executor. The calibration example
-uses the same spelling. The managed surface has 21 executor overloads,
-down from 24, and two additional package exports, `ArraySource` and
-`Costs`.
+uses the same spelling. These passes reduced the executor overload count
+from 24 to 21 and added two package exports, `ArraySource` and `Costs`.
 
 The first Metal and SM75 builds exposed a problem in both precompiled
 GPU imports. A map stage defined in another module left its output
@@ -3199,6 +3199,52 @@ Two fresh-cache, two-job O3 builds took 3.97 and 4.00 seconds for the
 plan and 3.52 and 4.89 seconds for the direct mapping. These small
 samples describe one host and workload. They do not establish a general
 speedup or supply a crossover threshold for ordinary FP placement.
+
+## Remove compatibility layers
+
+Passes 113–117 removed two private modules and 107 net lines from
+production code relative to `7832e58`. Pass 115 changed the public
+cost type and the single-list executor calls.
+
+| Previous call | Current call |
+|---|---|
+| `DenseCosts(...)` from either package | `Costs(...)` with the same seven rates |
+| `ex.run(job, Dense(), xs=xs)` | `ex.run(job, Dense(), xs)` or `ex.run(job, xs)` |
+| `ex.explain[N, dtype](job, Dense(), xs)` | `ex.explain(job, Dense(), xs)` |
+| `ex.calibrate[N, dtype](job, Dense(), xs)` | `ex.calibrate(job, Dense(), xs)` |
+
+Import `Costs` from either `fp.arrays` or `fp_gpu`. Both expose the
+same type. For `run`, `explain` and `calibrate`, pass the list
+positionally and let Mojo infer the type. Existing positional calls
+with inferred types need no changes.
+
+When migrating an explicit dtype, remove the entire parameter list
+on the verb. On Linux with Mojo 1.3.0, a positional call using the old
+`[N, .int32]` syntax can crash the compiler after a type diagnostic.
+The inferred calls above passed with source and precompiled imports.
+
+The async runtime uses the original time types and `Signal` directly.
+The callback generator emits only the native callable adapters it uses.
+For fixed-width maps, `_AtWidth` checks totality in `_lanes`, and
+`_map_independent` owns the indexed view. The pack writer accepts the
+operation and span directly. Reductions use the single `ParallelMonoid`
+witness, and both scans import direction from the terminal implementation.
+
+A caller-owned buffer, a borrowed launch argument and an owned tensor
+have different lifetime and completion rules. Their entry points remain
+available. The optional NuMax package still has no role in core builds.
+
+### 118. Verify the migration
+
+The device selection test defined its own scalar `Above`. Removing the
+private alias exposed a name collision. The scalar and vector cases now
+share the library predicate and still exercise different projections.
+
+Linux passed 1,160 runtime checks, 2,945 expected compile failures and
+592 documentation example runs. With source and precompiled imports at
+O0 and O3, all 52 Apple silicon host and Metal runs and 40 T4 runs passed.
+Both machines repeated those runs with Python unavailable. Each rejected
+a Python-dependent control.
 
 ## Verification and review
 

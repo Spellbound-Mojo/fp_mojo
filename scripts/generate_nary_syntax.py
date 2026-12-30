@@ -1,5 +1,5 @@
 """Native n-argument boundaries and bounded type inference; execution is shared."""
-from native_signatures import native_dispatch, native_invocation, argument
+from native_signatures import native_dispatch, native_invocation
 
 MD = 'Movable & Deinitable'
 MAX = 8
@@ -52,17 +52,11 @@ which may raise.
 from std.builtin.rebind import downcast, rebind_var
 from .protocols import Unary
 from .products import _call_pair_as, _OptionalCell
-from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef, _Unary, _RaisingUnary, _Binary, _RaisingBinary
+from .native import _NativeOwnedArg, _call_native, _NativeBinaryRef
 ''']
     for n in range(1,MAX+1):
         names=[f'A{i}' for i in range(n)]
         params=', '.join(f'{a}: {MD}' for a in names)
-        args=', '.join(argument(a, 'o') for a in names)
-        ts=', '.join(names)
-        pure_sig = f'_Unary[{ts}, R]' if n == 1 else f'_Binary[{ts}, R]' if n == 2 else f'def({args}) -> R'
-        raising_sig = f'_RaisingUnary[{ts}, R, X]' if n == 1 else f'_RaisingBinary[{ts}, R, X]' if n == 2 else f'def({args}) raises X -> R'
-        out.append(f'\ncomptime _Nary{n}[{params}, R: {MD}] = {pure_sig}\n')
-        out.append(f'comptime _RaisingNary{n}[{params}, R: {MD}, X: {MD}] = {raising_sig}\n')
         out.append(f'''\n@fieldwise_init
 struct _NativeNary{n}[{params}, R: {MD}, X: {MD}, F: {MD}, raising: Bool, o: ImmOrigin](Unary, ImplicitlyCopyable):
     comptime Arg = Tuple[{', '.join('Self.'+a for a in names)}]

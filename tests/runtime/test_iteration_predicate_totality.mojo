@@ -1,10 +1,8 @@
 """Total predicates compose as selections, fixed-width callbacks and maps."""
 
 from std.testing import assert_equal
-from fp.iteration._lanes import (
-    _AtLeast, _AtMost, _Equal, _Greater, _LaneOp, _Less, _Minimum, _Then, _Unequal,
-)
-from fp.iteration._lane_views import _AtWidth, _map_lanes
+from fp.iteration._lanes import AtLeast, _AtMost, _Equal, Above, _LaneOp, _Less, _Minimum, _Then, _Unequal, _AtWidth
+from fp.iteration._views import _map_independent
 from fp.iteration._selection import _matching
 from fp.iteration._sources import _SpanView
 
@@ -15,7 +13,7 @@ def check[P: _LaneOp](predicate: P, expected: List[Bool]) raises where (
     var inputs = List[Scalar[P.Input]]()
     for i in range(5):
         inputs.append(Scalar[P.Input](i - 2))
-    var view = _map_lanes(_SpanView(Span(inputs)), predicate.copy())
+    var view = _map_independent(_SpanView(Span(inputs)), _AtWidth(predicate.copy()))
     var fixed = _AtWidth[P, 4](predicate.copy())
     var packed = fixed.call(SIMD[P.Input, 4](-2, -1, 0, 1))
     var rule = _matching(predicate.copy())
@@ -31,6 +29,6 @@ def main() raises:
     check(_AtMost(Int(0)), [True, True, True, False, False])
     check(_Equal(Int(0)), [False, False, True, False, False])
     check(_Unequal(Int(0)), [True, True, False, True, True])
-    check(_AtLeast(Int(0)), [False, False, True, True, True])
-    check(_Greater(Int(0)), [False, False, False, True, True])
+    check(AtLeast(Int(0)), [False, False, True, True, True])
+    check(Above(Int(0)), [False, False, False, True, True])
     check(_Then(_Minimum(Int(0)), _Equal(Int(0))), [False, False, True, True, True])

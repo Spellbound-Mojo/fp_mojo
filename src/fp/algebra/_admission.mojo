@@ -7,7 +7,6 @@ from ._primitive_contracts import MapContract, BindContract, CombineContract
 comptime _MapCompatible[I: Functor, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = MapContract[I, V, F].FamilyCompatible
 comptime _BindCompatible[I: Monad, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = BindContract[I, V, F].FamilyCompatible
 comptime _CombineCompatible[I: Applicative, V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = CombineContract[I, V, F, R].OperationCompatible
-comptime _CollectCompatible[I: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = I.CollectCompatible[V, F]
 
 
 # Fixed-carrier and family checks are shared by traversal and conditional admission. Keeping

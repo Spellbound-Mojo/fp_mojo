@@ -17311,49 +17311,6 @@
   },
   "arrays.Costs": {
    "aliases": [],
-   "description": "",
-   "fields": [],
-   "kind": "alias",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_execution",
-   "signature": "comptime Costs = DenseCosts",
-   "summary": "Shared execution, transfer and completion rates for all managed requests.",
-   "traits": []
-  },
-  "arrays.Count": {
-   "aliases": [],
-   "description": "",
-   "fields": [],
-   "kind": "struct",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_terminals",
-   "signature": "struct Count(_Direct, _GuardRequest)",
-   "summary": "Request just the number of matches, without evaluating any projection.",
-   "traits": [
-    "Copyable",
-    "_Direct",
-    "_GuardRequest"
-   ]
-  },
-  "arrays.Dense": {
-   "aliases": [],
-   "description": "",
-   "fields": [],
-   "kind": "struct",
-   "methods": {},
-   "parameters": [],
-   "provider": "arrays/_terminals",
-   "signature": "struct Dense(_Direct)",
-   "summary": "Request one output per input position in the original order.",
-   "traits": [
-    "Copyable",
-    "_Direct"
-   ]
-  },
-  "arrays.DenseCosts": {
-   "aliases": [],
    "description": "Movement rates are per byte. Submission and completion are fixed costs\nfor this operation, including the fixed overhead of any transfers.",
    "fields": [
     {
@@ -17396,10 +17353,41 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_execution",
-   "signature": "struct DenseCosts(Copyable)",
+   "signature": "struct Costs(Copyable)",
    "summary": "Measured costs in one time unit. Execution rates are per result.",
    "traits": [
     "Copyable"
+   ]
+  },
+  "arrays.Count": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_terminals",
+   "signature": "struct Count(_Direct, _GuardRequest)",
+   "summary": "Request just the number of matches, without evaluating any projection.",
+   "traits": [
+    "Copyable",
+    "_Direct",
+    "_GuardRequest"
+   ]
+  },
+  "arrays.Dense": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "struct",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_terminals",
+   "signature": "struct Dense(_Direct)",
+   "summary": "Request one output per input position in the original order.",
+   "traits": [
+    "Copyable",
+    "_Direct"
    ]
   },
   "arrays.EstimateSource": {
@@ -17534,57 +17522,6 @@
       },
       "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
       "summary": "Measure eligible completed calls and record their warm costs locally."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "xs",
-        "type": "List[Scalar[dtype]]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "dtype",
-        "type": "DType",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[N: _Node, dtype: DType](mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],) raises -> Report",
-      "summary": "Calibrate a dense job on a borrowed host list."
      },
      {
       "args": [
@@ -18163,57 +18100,6 @@
         "convention": "",
         "description": "",
         "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "xs",
-        "type": "List[Scalar[dtype]]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "dtype",
-        "type": "DType",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def explain[N: _Node, dtype: DType](self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],) raises -> Report",
-      "summary": "Plan a completed host result without reserving buffers."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
         "type": "_Forked[N, L, R, costly]",
         "variadic": false
        },
@@ -18778,57 +18664,6 @@
       },
       "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Direct[N, T].Out",
       "summary": "Return an owned result. Reserve staging only on the device path."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Dense",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "xs",
-        "type": "List[Scalar[dtype]]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "dtype",
-        "type": "DType",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]"
-      },
-      "signature": "def run[N: _Node, dtype: DType](mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]",
-      "summary": "Run a single-input job on a borrowed host list."
      },
      {
       "args": [
@@ -19582,7 +19417,7 @@
     {
      "description": "",
      "name": "costs",
-     "type": "Optional[DenseCosts]"
+     "type": "Optional[Costs]"
     },
     {
      "description": "",
@@ -21048,7 +20883,7 @@
         "convention": "",
         "description": "Per-result and transfer rates in one unit of time.",
         "name": "rates",
-        "type": "DenseCosts",
+        "type": "Costs",
         "variadic": false
        },
        {
@@ -21072,7 +20907,7 @@
       "raises": true,
       "raises_doc": "Error: Missing workload or invalid rates.",
       "returns": null,
-      "signature": "def record(mut self, report: Report, rates: DenseCosts, *, compilation: Float64 = 0, scratch: Float64 = 0,) raises",
+      "signature": "def record(mut self, report: Report, rates: Costs, *, compilation: Float64 = 0, scratch: Float64 = 0,) raises",
       "summary": "Associate measured rates with a managed execution report."
      }
     ]

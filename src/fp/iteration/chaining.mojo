@@ -24,7 +24,7 @@ from fp.callables._transforms import _IgnoreInput, _BorrowedUnary
 from fp.callables.protocols import ThunkContract
 from fp.callables.native import _NativeBorrowMut, _Thunk
 from fp.algebra.protocols import Semigroup
-from fp.algebra._admission import _CarrierCompatible, _CollectCompatible
+from fp.algebra._admission import _CarrierCompatible
 from fp.algebra._effect_combinators import _AllLive, _BoolLive, _PredicateStep, _EffectFold, _fold_effect
 from fp.algebra.protocols import Monad
 from fp.algebra.operations import _EntryError, _InferError

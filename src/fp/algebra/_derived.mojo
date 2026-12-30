@@ -1,5 +1,5 @@
 """Operations derived from the primitive protocols; no new execution paths."""
-from fp.algebra._admission import _BindCompatible, _CombineCompatible, _CollectCompatible
+from fp.algebra._admission import _BindCompatible, _CombineCompatible
 from fp.callables.protocols import BinaryContract
 from fp.callables._identity import Identity
 from fp.callables._transforms import _ValueThunk as _Value, _Pair, _KeepOperand, _Apply

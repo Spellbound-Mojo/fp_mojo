@@ -3,14 +3,6 @@
 from ._sources import _IndexedView
 from ._packs import _can_pack, _load, _load_one
 from ._lanes import _LaneOp
-from ._lane_views import _LaneMap
-
-
-def _write_lanes[w: SIMDLength, V: _IndexedView, F: _LaneOp](
-    view: _LaneMap[V, F], mut output: List[Scalar[F.Output]],
-) raises where F.Total and V.Element == Scalar[F.Input]:
-    """Write a total map to a disjoint output, leaving the suffix untouched."""
-    _write_map[w](view.source, view.operands.op, Span(output))
 
 
 def _write_map[w: SIMDLength, V: _IndexedView, F: _LaneOp, o: MutOrigin](

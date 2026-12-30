@@ -1,8 +1,7 @@
-# error: @18 invalid call to '_map_lanes': violated constraint
+# error: @17 no matching function in initialization
 # error: F.Total
-from fp.iteration._selection import _LaneOp
-from fp.iteration._views import _Stride
-from fp.iteration._selection_views import _map_lanes
+from fp.iteration._lanes import _LaneOp, _AtWidth
+from fp.iteration._views import _Stride, _map_independent
 
 
 @fieldwise_init
@@ -15,4 +14,4 @@ struct Partial(_LaneOp):
 
 
 def main():
-    _ = _map_lanes(_Stride(1, 4, 1), Partial())
+    _ = _map_independent(_Stride(1, 4, 1), _AtWidth(Partial()))

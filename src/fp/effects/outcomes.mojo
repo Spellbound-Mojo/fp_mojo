@@ -313,11 +313,3 @@ def _zip_outcomes[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable &
     if left and right and left.value().is_ok() and right.value().is_ok():
         return Optional(Result[Tuple[T, U], EffectFailure[E]](Ok((left.take()._take_ok(), right.take()._take_ok()))))
     return _failure_as[Tuple[T, U]](_finish(left^, right^))
-
-
-def _finish_native[T: Movable & Deinitable, U: Movable & Deinitable, E: Movable & Deinitable](
-    var body: Result[T, EffectFailure[E]], var cleanup: Result[U, EffectFailure[E]]
-) -> Result[T, EffectFailure[E]]:
-    var result = _finish(Optional(body^), Optional(cleanup^))
-    # Neither input can be cancellation, so finalization is guaranteed present.
-    return result.take()

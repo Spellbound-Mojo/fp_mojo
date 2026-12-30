@@ -506,7 +506,7 @@ explicit rejection or fallback for unsupported parallel behavior.
 
 ### Phase 5 results
 
-`_ParallelMonoid` names an existing algebra and states the additional laws
+`ParallelMonoid` names an existing algebra and states the additional laws
 needed for ordered parallel regrouping. It adds no combination machinery.
 The executor checks the native error type, while domain validation remains
 with the consumer. The exact integer witness stays at the GPU selection

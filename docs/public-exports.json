@@ -2331,7 +2331,7 @@
   },
   "arrays.Costs": {
    "declarations": [
-    "comptime Costs = DenseCosts"
+    "struct Costs(Copyable):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_execution"
@@ -2349,13 +2349,6 @@
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
-  },
-  "arrays.DenseCosts": {
-   "declarations": [
-    "struct DenseCosts(Copyable):"
-   ],
-   "kind": "type or alias",
-   "provider": "arrays/_execution"
   },
   "arrays.EstimateSource": {
    "declarations": [
@@ -2385,10 +2378,6 @@
      {
       "sha256": "34a3abf4c675fffed3b5d75d81e1dac903d5c31a7ac9c52da64385f85d92b4a7",
       "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "542d59168b0f807e21f58e72ae1ea537e41161a374650a3a617a6ea32d3dae4b",
-      "signature": "def calibrate[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
      },
      {
       "sha256": "464de56a481a5ebf4dab037748a3c0e3a0c717e5afea2f54053b9fb7c001b0bf",
@@ -2425,10 +2414,6 @@
       "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "cc2cfcb708453be4c624531eccb2cff394eac3daa172fb62911fff3353b94c8e",
-      "signature": "def explain[N: _Node, dtype: DType]( self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
-     },
-     {
       "sha256": "746950f426fc901f071ab7e27eca1dbb3c3114f1dd761a889c30554c72345f29",
       "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
      },
@@ -2461,10 +2446,6 @@
      {
       "sha256": "083766b4e4411efd408206424fa3876dd62dbcaf7d51de7e55154623048b833d",
       "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> _Arguments[*Xs].Direct[N, T].Out:"
-     },
-     {
-      "sha256": "807d8cfaf3205b3b4f2b7b41838338eb740eaf9d3887cd2fbd606d3902f17e1c",
-      "signature": "def run[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]:"
      },
      {
       "sha256": "9681af07188c9c1005a0825c7340d228c767febc4ccfb347812c57c1247368d6",
@@ -2782,8 +2763,8 @@
    "methods": {
     "record": [
      {
-      "sha256": "69bc9d8fac00044656526de02fdde2417953b363c86de94c2fe697f345704807",
-      "signature": "def record( mut self, report: Report, rates: DenseCosts, *, compilation: Float64 = 0, scratch: Float64 = 0, ) raises:"
+      "sha256": "9e034043d629cd911b88077c05fc69dccbfc336bed7a4f071e933c547e545e33",
+      "signature": "def record( mut self, report: Report, rates: Costs, *, compilation: Float64 = 0, scratch: Float64 = 0, ) raises:"
      }
     ]
    },

@@ -10,7 +10,8 @@ from std.builtin.rebind import downcast, rebind_var
 from fp._internal.loops import _indexed
 from fp.callables._scan import _Carry
 from ._binding import _DeviceBinding, _ValueCapture, _BoundSpace
-from ._rows import _Rows, _batch_fits, _position, _write_row
+from fp.arrays._terminals import _position
+from ._rows import _Rows, _batch_fits, _write_row
 from ._value_codec import _ValueCodec
 
 

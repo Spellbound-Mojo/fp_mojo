@@ -5,20 +5,21 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from std.builtin.rebind import rebind_var
 from std.testing import assert_equal, assert_true
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from fp.iteration._selection import _AtLeast, _Greater, _Keep, _Minimum, _Rule, _Then, _matching
+from fp.iteration._lanes import AtLeast, Above, _Keep, _Minimum, _Then
+from fp.iteration._selection import _Rule, _matching
 from _fp_gpu.selection import Workspace
 
 
-comptime Rule[dtype: DType] = _Rule[_AtLeast[dtype], _Keep[dtype]]
-comptime Capped = _Rule[_Then[_Minimum[.uint32], _Greater[.uint32]], _Keep[.uint32]]
+comptime Rule[dtype: DType] = _Rule[AtLeast[dtype], _Keep[dtype]]
+comptime Capped = _Rule[_Then[_Minimum[.uint32], Above[.uint32]], _Keep[.uint32]]
 
 
 def capped(cap: UInt32) -> Capped:
-    return _matching(_Then(_Minimum(cap), _Greater(UInt32(7))))
+    return _matching(_Then(_Minimum(cap), Above(UInt32(7))))
 
 
 def qualify[dtype: DType, operand: DType = dtype](lower: Scalar[operand]) -> Rule[dtype]:
-    return _matching(_AtLeast(lower.cast[dtype]()))
+    return _matching(AtLeast(lower.cast[dtype]()))
 
 
 def reading[dtype: DType](i: Int) -> Scalar[dtype]:

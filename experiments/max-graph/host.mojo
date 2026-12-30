@@ -3,8 +3,7 @@
 from std.testing import assert_equal, assert_true
 from cases import expected, sample
 from fp.iteration._sources import _SpanView
-from fp.iteration._lane_views import _map_lanes
-from fp.iteration._cpu_lanes import _write_lanes
+from fp.iteration._cpu_lanes import _write_map
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _map_independent
 from guarded import chain, operation
@@ -22,13 +21,12 @@ def check[dtype: DType, width: SIMDLength]() raises:
             var composed = _map_independent(
                 source.copy(), chain[dtype, .int64](SIMD[dtype, 2](T(numerator), T(-7)))
             )
-            var view = _map_lanes(source^, op^)
             # Two independent consumers reuse the division. Plan storage
             # before choosing the native pack width or allocating the list.
-            var plan = _Evaluation[2, True](len(view))
+            var plan = _Evaluation[2, True](len(source))
             var shared = List[T](length=plan.required_space(), fill=-1)
             plan.validate(len(shared))
-            _write_lanes[width, type_of(source), type_of(op)](view, shared)
+            _write_map[width](source, op, Span(shared))
             var cached = _SpanView(Span(shared))
             var total = Int64(0)
             var nonzero = 0
@@ -37,7 +35,7 @@ def check[dtype: DType, width: SIMDLength]() raises:
             for i in range(len(cached)):
                 nonzero += Int(cached[i] != 0)
             var output = List[T](length=n + 1, fill=-1)
-            _write_lanes[width, type_of(source), type_of(op)](view, output)
+            _write_map[width](source, op, Span(output))
             for i in range(n):
                 assert_equal(output[i], T(expected(numerator, i)))
                 assert_equal(composed[i], Int64(expected(numerator, i) - 7))
@@ -51,7 +49,7 @@ def check[dtype: DType, width: SIMDLength]() raises:
                 var short = List[T](length=n - 1, fill=-1)
                 var failed = False
                 try:
-                    _write_lanes[width, type_of(source), type_of(op)](view, short)
+                    _write_map[width](source, op, Span(short))
                 except:
                     failed = True
                 assert_true(failed)

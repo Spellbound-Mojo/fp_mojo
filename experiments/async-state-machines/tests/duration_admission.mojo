@@ -1,5 +1,5 @@
 """Relative conversion checks the supported range before native multiplication."""
-from fp.effects._async.time import Duration
+from fp.effects.async_runtime import Duration
 from std.os import abort
 
 

@@ -20,7 +20,7 @@ from fp.callables.invoke import _OnceUnaryAvailable
 from fp.callables.native import NativeUnary, _Unary, _NativeBorrow, _Borrowing, _RaisingBorrowing
 from fp._internal.errors import _ErrorCompatible
 from fp._internal.cells import _Cell, _Guard, _try_lock, _lock_until_canceled, _LockWaiter
-from fp._internal.waking import _Event
+from fp._internal.waking import Signal as _Signal
 from fp._internal.thread_safety import ThreadTransferable
 
 
@@ -32,7 +32,7 @@ trait _RefAction(ReaderAction):
     comptime SelectedError: Movable & Deinitable
     def _guard_cell(self) -> ArcPointer[_Cell[Self.State]]:
         ...
-    def _changes(self) -> _Event:
+    def _changes(self) -> _Signal:
         ...
     def _locked(deinit self, var `guard`: _Guard[Self.State], context: IOContext[Self.SelectedError], notify: Bool) -> Outcome[Self.Value, Self.SelectedError]:
         ...
@@ -57,7 +57,7 @@ def _lock[T: Movable & Deinitable, E: Movable & Deinitable](cell: ArcPointer[_Ce
 @fieldwise_init
 struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](_RefAction, Copyable where conforms_to(F, Copyable)):
     var cell: ArcPointer[_Cell[Self.T]]
-    var changed: _Event
+    var changed: _Signal
     var function: Self.F
     comptime State = Self.T
     comptime SelectedError = Self.E
@@ -67,7 +67,7 @@ struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable &
     comptime Out[o: ImmOrigin] = Outcome[Self.A, Self.E]
     def _guard_cell(self) -> ArcPointer[_Cell[Self.T]]:
         return self.cell.copy()
-    def _changes(self) -> _Event:
+    def _changes(self) -> _Signal:
         return self.changed.copy()
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
         var locked = _lock(self.cell, context)
@@ -92,7 +92,7 @@ struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable &
 @fieldwise_init
 struct _RefInspect[T: Movable & Deinitable, E: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable](_RefAction, Copyable where conforms_to(F, Copyable)):
     var cell: ArcPointer[_Cell[Self.T]]
-    var changed: _Event
+    var changed: _Signal
     var function: Self.F
     comptime State = Self.T
     comptime SelectedError = Self.E
@@ -102,7 +102,7 @@ struct _RefInspect[T: Movable & Deinitable, E: Movable & Deinitable, F: BorrowCa
     comptime Out[o: ImmOrigin] = Outcome[Self.Value, Self.E]
     def _guard_cell(self) -> ArcPointer[_Cell[Self.T]]:
         return self.cell.copy()
-    def _changes(self) -> _Event:
+    def _changes(self) -> _Signal:
         return self.changed.copy()
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
         var locked = _lock(self.cell, context)
@@ -168,12 +168,12 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
         T: The exact owned state type; callbacks cannot borrow it out of the cell.
     """
     var _cell: ArcPointer[_Cell[Self.T]]
-    var _changed: _Event
+    var _changed: _Signal
 
     def __init__(out self, var value: Self.T):
         """Allocate a shared cell containing the transferred initial value."""
         self._cell = ArcPointer(_Cell(Atomic(UInt8(0)), Optional(value^)))
-        self._changed = _Event()
+        self._changed = _Signal()
 
     def modify[E: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](self, var function: F) -> _RefModify[Self.T, A, E, F] where F.Arg == Self.T and F.Out == Tuple[Self.T, A] and F.Error == Never and _OnceUnaryAvailable[F]:
         """Atomically consume state and return (new state, result), without raising.

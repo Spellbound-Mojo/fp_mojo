@@ -6,7 +6,8 @@ from ._indexed_count import _count_indexed_or
 from ._pack_policy import _use_packs
 from ._packs import _pack_width
 from ._rank import _count_matches
-from ._selection import _Equal, _SelectionRule, _matching
+from ._lanes import _Equal
+from ._selection import _SelectionRule, _matching
 from ._sources import _IndexedView
 from ._properties import _FactInteger, _ScalarDType, _as_int
 from ._selection_plan import _Membership

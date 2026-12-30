@@ -14,7 +14,7 @@ from fp.algebra.protocols import Parallel
 from fp.algebra.parallel import _InferredParallel
 from fp.algebra.instances import ListFamily, OptionalFamily, ResultFamily, IdentityFamily, _NativeFamily, _InferredApplicative, _ListElement
 from fp.algebra._contracts import FoldContract, AnyContract, AllContract, FindContract, FindMapContract, FoldMapContract, MapContract, FilterMapContract, BindContract, TraverseContract, TraverseTapContract, FilterContract, CombineContract
-from fp.algebra._admission import _TraverseCompatible, _MapCompatible, _BindCompatible, _CombineCompatible, _CollectCompatible, _CarrierCompatible
+from fp.algebra._admission import _TraverseCompatible, _MapCompatible, _BindCompatible, _CombineCompatible, _CarrierCompatible
 from fp.algebra._sequencing import _EffectRetain
 from fp.algebra._adapt import _flat_map_as
 from fp.algebra._branches import _optional_get_or_else, _optional_to_result

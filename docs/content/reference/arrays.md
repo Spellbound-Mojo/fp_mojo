@@ -520,9 +520,8 @@ the sum still to come. The scan emits the carry before each step.
 ### Calibrate automatic placement
 
 Use `Costs(scalar, simd, device, upload, download, submit, wait)` from
-`fp.arrays` or `fp_gpu` for any terminal. The original name `DenseCosts`
-denotes the same type. An inspection reports the first applicable
-estimate in this order.
+`fp.arrays` or `fp_gpu` for any terminal. An inspection reports the first
+applicable estimate in this order.
 
 | `info.estimate_source()` | Evidence |
 |---|---|

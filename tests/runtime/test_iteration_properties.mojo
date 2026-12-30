@@ -12,18 +12,22 @@ from fp.iteration._cpu_selection import _cpu
 from fp.iteration._count_policy import _preferred_count_method
 from fp.iteration._count_plan import _CountChoices
 from fp.iteration._selection_plan import _Membership
-from fp.iteration._selection import (
-    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less, _Maximum,
-    _Minimum, _Rule, _Then, _Unequal, _matching,
+from fp.iteration._lanes import (
+    AtLeast, _AtMost, _BitAnd, _Equal, Above, _Keep, _LaneOp, _Less, _Maximum, _Minimum, _Then,
+    _Unequal, _AtWidth,
 )
+from fp.iteration._selection import _Rule, _matching
+from fp.iteration._views import (
+    _map_independent, _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _repeat,
+    _reverse, _slice,
+)
+from fp.iteration._selection_views import _select
 from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
 from fp.iteration._indexed_count import _indexed_count
 from fp.iteration._count_equal import _count_equal
 from fp.iteration._view_terminals import _indexed_combine
 from fp.iteration._profile import _IntegerProfile
 from fp.iteration._view_facts import _facts, _int_at
-from fp.iteration._selection_views import _map_lanes, _select
-from fp.iteration._views import _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _repeat, _reverse, _slice
 
 
 @fieldwise_init
@@ -99,8 +103,8 @@ def verify(items: List[Int]) raises:
         clipped.append(max(0, min(1, items[len(items) - 1 - i])))
     var reverse = _reverse(_IntegerProfile[.int16](narrow^))
     var clamp = _Then(_Maximum(Int16(0)), _Minimum(Int16(1)))
-    verify_view(_map_lanes(reverse^, clamp^), clipped)
-    verify_view(_map_lanes(_IntegerProfile[.int](items.copy()), _BitAnd(Int(1))), bits)
+    verify_view(_map_independent(reverse^, _AtWidth(clamp^)), clipped)
+    verify_view(_map_independent(_IntegerProfile[.int](items.copy()), _AtWidth(_BitAnd(Int(1)))), bits)
 
 
 def counters() raises:
@@ -255,8 +259,8 @@ def comparisons() raises:
         for key in [Int32.min, -32, -7, 0, 7, 32, Int32.max]:
             comparison(inputs, _Less(key), 9)
             comparison(inputs, _AtMost(key), 9)
-            comparison(inputs, _Greater(key), 9)
-            comparison(inputs, _AtLeast(key), 9)
+            comparison(inputs, Above(key), 9)
+            comparison(inputs, AtLeast(key), 9)
             comparison(inputs, _Equal(key), 19)
             comparison(inputs, _Unequal(key), 19)
             var floor = _Maximum(Int32(-7))
@@ -430,8 +434,8 @@ def decisions() raises:
     membership(_Less(Int32(-3)), 0)
     membership(_Less(Int32(4)), 2)
     membership(_AtMost(Int32(9)), 5)
-    membership(_Greater(Int32(9)), 0)
-    membership(_AtLeast(Int32(-3)), 5)
+    membership(Above(Int32(9)), 0)
+    membership(AtLeast(Int32(-3)), 5)
     membership(_Equal(Int32(10)), 0)
     membership(_Equal(Int32(4)), 2)
     membership(_Unequal(Int32(10)), 5)
@@ -516,24 +520,24 @@ def tighter_bounds() raises:
 def projected() raises:
     var numbers: List[UInt32] = [0, 2147483648, 4294967295]
     var base = _IntegerProfile[.uint32](numbers.copy())
-    var increasing = _map_lanes(base^, _Minimum(UInt32(4294967295)))
+    var increasing = _map_independent(base^, _AtWidth(_Minimum(UInt32(4294967295))))
     assert_true(_facts(increasing).unique)
     assert_equal(_facts(increasing).upper, 4294967295)
     assert_equal(_count_equal(increasing, 4294967295), 1)
     assert_equal(_count_equal(increasing, -1), 0)
-    var collisions = _map_lanes(increasing^, _Minimum(UInt32(2147483648)))
+    var collisions = _map_independent(increasing^, _AtWidth(_Minimum(UInt32(2147483648))))
     assert_true(not _facts(collisions).unique)
     assert_equal(_count_equal(collisions, 2147483648), 2)
-    var signed = _map_lanes(_IntegerProfile[.int8]([-128, 0, 127]), _Maximum(Int8(-5)))
+    var signed = _map_independent(_IntegerProfile[.int8]([-128, 0, 127]), _AtWidth(_Maximum(Int8(-5))))
     assert_equal(_count_equal(signed, -5), 1)
-    var u8 = _map_lanes(_IntegerProfile[.uint8]([0, 255]), _BitAnd(UInt8(127)))
+    var u8 = _map_independent(_IntegerProfile[.uint8]([0, 255]), _AtWidth(_BitAnd(UInt8(127))))
     assert_equal(_count_equal(u8, 127), 1)
-    var u16 = _map_lanes(_IntegerProfile[.uint16]([65535, 0]), _Keep[.uint16]())
+    var u16 = _map_independent(_IntegerProfile[.uint16]([65535, 0]), _AtWidth(_Keep[.uint16]()))
     assert_equal(_count_equal(u16, 65535), 1)
     assert_true(_facts(u16).order == .descending and _facts(u16).unique)
     var reads = ArcPointer(0)
     var source = Measured(_Stride(-100, 201, 1), reads.copy(), True, True, True)
-    var constant = _map_lanes(source^, _Then(_Minimum(Int(2)), _Maximum(Int(5))))
+    var constant = _map_independent(source^, _AtWidth(_Then(_Minimum(Int(2)), _Maximum(Int(5)))))
     assert_equal(_count_equal(constant, 5), 201)
     assert_equal(_count_equal(constant, 2), 0)
     assert_equal(reads[], 0)
@@ -541,14 +545,14 @@ def projected() raises:
     # Bounds of clamped indices are independent of mutable input values.
     var ids: List[Int] = [0, 9, -3]
     var measured = Measured(_SpanView(Span(ids)), reads.copy(), True, True, True)
-    var positions = _map_lanes(measured^, _Then(_Maximum(Int(0)), _Minimum(Int(2))))
+    var positions = _map_independent(measured^, _AtWidth(_Then(_Maximum(Int(0)), _Minimum(Int(2)))))
     var gathered = _gather_view(_Stride(5, 3, 1), positions^)
     assert_equal(reads[], 0)
     assert_equal(gathered[1], 7)
     ids[1] = 1
     assert_equal(gathered[1], 6)
     assert_equal(_count_equal(gathered, 5), 2)
-    var mutable = _map_lanes(_SpanView(Span(ids)), _Keep[DType.int]())
+    var mutable = _map_independent(_SpanView(Span(ids)), _AtWidth(_Keep[DType.int]()))
     ids[0] = Int.max
     assert_equal(_count_equal(mutable, Int.max), 1)
 

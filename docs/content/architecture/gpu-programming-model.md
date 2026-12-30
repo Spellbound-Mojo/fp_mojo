@@ -60,8 +60,7 @@ of the optional MAX packages.
 
 Make suitable pure computations reusable by ordinary callbacks, indexed views
 and device execution. Start with the existing owners in `fp.callables.invoke`,
-`fp.callables._receiver`, `fp.functions._stages`, `fp.iteration._lanes` and
-`fp.iteration._lane_views`.
+`fp.callables._receiver`, `fp.functions._stages` and `fp.iteration._lanes`.
 
 1. Inventory native functions, lambdas, callable structs and compositions.
    Record capture lifetime, invocation effects, totality and device requirements.

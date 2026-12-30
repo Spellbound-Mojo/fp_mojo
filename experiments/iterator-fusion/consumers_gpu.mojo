@@ -7,7 +7,7 @@ from std.time import perf_counter_ns
 from indexed_consumers import Extremum, Summary, Observations, observations, check, observe, workloads
 from indexed_pairs import Limit, window
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from _fp_gpu._reduction import _ProductCodec, _Encoded
 from fp.algebra import IntSumMonoid
 from _fp_gpu._binding import _DeviceBinding
@@ -15,7 +15,7 @@ from _fp_gpu._tagged import _OptionalWords
 from _fp_gpu._value_codec import _ValueCodec, _ProductWords
 
 
-struct TotalExecution(_ParallelMonoid):
+struct TotalExecution(ParallelMonoid):
     # The workload bounds each count and every partial sum by the input
     # size and the maximum absolute contribution.
     comptime Algebra = IntSumMonoid
@@ -39,7 +39,7 @@ struct IntegerWords(_ValueCodec):
 comptime TotalCodec = _Encoded[TotalExecution, IntegerWords]
 
 
-struct ExtremumExecution[minimum: Bool](_ParallelMonoid):
+struct ExtremumExecution[minimum: Bool](ParallelMonoid):
     # Integer keys are totally ordered. Keep the earlier position on ties.
     comptime Algebra = Extremum[Self.minimum]
 

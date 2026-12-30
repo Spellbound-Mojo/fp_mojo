@@ -631,7 +631,6 @@ def _is_leaf_tag[F: Data, C: _ClauseSet, R: Value](tag: Int) -> Bool:
 
 
 comptime _PACKED_SECOND_BIT = 8
-comptime _PACKED_TAG_MASK = 7
 
 
 def _max_folded_arity[F: Data, C: _ClauseSet, R: Value]() -> Int:

@@ -5,7 +5,8 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from std.testing import assert_equal
 from fp.callables import Unary
-from fp.iteration._selection import _Greater, _LaneOp, _Rule, _Guarded, _guarded
+from fp.iteration._lanes import Above, _LaneOp
+from fp.iteration._selection import _Rule, _Guarded, _guarded
 from _fp_gpu.selection import Workspace
 
 
@@ -19,21 +20,11 @@ struct Half(_LaneOp):
         return x.cast[Self.Output]() / 2
 
 
-comptime Rule = _Rule[_Greater[.int32], Half]
+comptime Rule = _Rule[Above[.int32], Half]
 
 
 def qualify(cutoff: Int32) -> Rule:
-    return _Rule(_Greater(cutoff), Half())
-
-
-@fieldwise_init
-struct Above(Unary, Copyable):
-    comptime Arg = Int32
-    comptime Out = Bool
-    var cutoff: Int32
-
-    def call(self, var arg: Int32) -> Bool:
-        return arg > self.cutoff
+    return _Rule(Above(cutoff), Half())
 
 
 @fieldwise_init
@@ -46,7 +37,7 @@ struct Scale(Unary, Copyable):
         return self.factor * Float32(arg)
 
 
-def scalar_rule(cutoff: Int32) -> _Guarded[Above, Scale]:
+def scalar_rule(cutoff: Int32) -> _Guarded[Above[.int32], Scale]:
     return _guarded(Above(cutoff), Scale(0.5))
 
 
@@ -75,7 +66,7 @@ def check[scalar: Bool](ctx: DeviceContext, capacity: Int) raises:
             rebind[DeviceBuffer[DType.float32]](work.output).enqueue_fill(Float32(91.5))
             work.answer.enqueue_fill(Int64(92))
             comptime if scalar:
-                work.enqueue[Int32, _Guarded[Above, Scale], scalar_rule](ctx, inputs, Int32(cutoff), n)
+                work.enqueue[Int32, _Guarded[Above[.int32], Scale], scalar_rule](ctx, inputs, Int32(cutoff), n)
             else:
                 work.enqueue[Int32, Rule, qualify](ctx, inputs, Int32(cutoff), n)
             ctx.synchronize()
@@ -98,11 +89,11 @@ struct Unsigned(_LaneOp):
         return x.cast[Self.Output]()
 
 
-comptime UnsignedRule = _Rule[_Greater[.int32], Unsigned]
+comptime UnsignedRule = _Rule[Above[.int32], Unsigned]
 
 
 def unsigned(cutoff: Int32) -> UnsignedRule:
-    return _Rule(_Greater(cutoff), Unsigned())
+    return _Rule(Above(cutoff), Unsigned())
 
 
 def arithmetic[op: Operation](ctx: DeviceContext) raises:

@@ -78,7 +78,7 @@ def client[E: Execution](mut executor: E) raises:
     comptime assert type_of(dense) == type_of(executor.run(plan, Dense(), xs))
     assert_true(executor.calibrate(plan, xs).calibrated)
     assert_true(executor.explain(plan, Dense(), xs).calibrated)
-    _ = executor.run[type_of(plan).N, .int32](plan, Dense(), xs=xs)
+    assert_equal(executor.run(plan, Dense(), xs), dense)
     assert_equal(executor.run[type_of(plan).N, type_of(xs)](plan, Count(), xs), 4)
     assert_equal(executor.run(matches, Count(), xs), 3)
     assert_equal(executor.run(matches, Compact(), xs)[2], 4)

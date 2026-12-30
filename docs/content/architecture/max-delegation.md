@@ -51,7 +51,7 @@ are part of these passes.
 | `_scan_batches` | One ordered recurrence per independent batch | Elementwise traversal over batches | Both source and seeds can cross the closure boundary |
 
 Preserve the existing logical owners. `_SelectionPlan` supplies membership
-and required space, `_Evaluation` decides reuse, and `_ParallelMonoid` grants
+and required space, `_Evaluation` decides reuse, and `ParallelMonoid` grants
 adjacent regrouping. Device-specific decisions belong below the public
 adapters. The layer tests enumerate physical launch owners so adding a new
 one requires an explicit review.

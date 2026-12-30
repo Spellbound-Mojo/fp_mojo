@@ -1,7 +1,7 @@
 """Profiles are specific to the measured workload and cannot grant capability."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import Executor, Execution, Backend, EstimateSource, Tuning, Costs, DenseCosts, slot, Dense, add, multiply
+from fp.arrays import Executor, Execution, Backend, EstimateSource, Tuning, Costs, slot, Dense, add, multiply
 from fp.arrays._execution import _Settings
 from fp.arrays._plan import _Node
 from fp.arrays._actions import _Action
@@ -35,7 +35,7 @@ def main() raises:
     assert_true(not ex.explain(other, Dense(), xs).calibrated)
     xs.append(1)
     assert_true(not ex.explain(job, Dense(), xs).calibrated)
-    ex.tuning.record(ex.explain(job, Dense(), xs), DenseCosts(8, 9, 0, 0, 0, 0, 0))
+    ex.tuning.record(ex.explain(job, Dense(), xs), Costs(8, 9, 0, 0, 0, 0, 0))
     assert_equal(ex.explain(job, Dense(), xs).scalar_cost.value(), 129.0 * 8)
     xs.resize(128, 0)
     rates.scalar = 1
@@ -60,8 +60,8 @@ def check_interpolation() raises:
     var ex = Executor()
     var job = slot[0]().map(add(Int32(1)))
     var xs = List[Int32](length=384, fill=1)
-    var slow = DenseCosts(12, 4, 1, 1, 0, 4, 2)
-    var fast = DenseCosts(4, 8, 3, 3, 0, 8, 6)
+    var slow = Costs(12, 4, 1, 1, 0, 4, 2)
+    var fast = Costs(4, 8, 3, 3, 0, 8, 6)
     ex.tuning.record(ex.explain(job, Dense(), xs), fast, compilation=60)
     xs.resize(128, 1)
     ex.tuning.record(ex.explain(job, Dense(), xs), slow, compilation=20)
@@ -107,11 +107,11 @@ def check_density() raises:
     var some = slot[0]().select(AtLeast(Int32(0)), add(Int32(0)))
     for n in [128, 384]:
         var xs = List[Int32](length=n, fill=1)
-        ex.tuning.record(ex.explain(all, Compact(), source(xs)), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+        ex.tuning.record(ex.explain(all, Compact(), source(xs)), Costs(1, 2, 3, 0, 0, 0, 0))
     var lower = List[Int32](length=128, fill=1)
     var different = ex.explain(some, Compact(), source(lower))
     assert_true(not different.calibrated)
-    ex.tuning.record(different, DenseCosts(9, 8, 7, 0, 0, 0, 0))
+    ex.tuning.record(different, Costs(9, 8, 7, 0, 0, 0, 0))
     assert_equal(ex.explain(all, Compact(), source(lower)).scalar_cost.value(), 128.0)
     assert_equal(ex.explain(some, Compact(), source(lower)).scalar_cost.value(), 1152.0)
     var xs = List[Int32](length=256, fill=1)
@@ -133,12 +133,12 @@ def check_uses() raises:
     var other = ex.explain(swapped, Dense(), xs)
     assert_equal(info.upload_bytes, other.upload_bytes)
     assert_equal(info.upload_bytes, 32)
-    ex.tuning.record(info, DenseCosts(3, 2, 1, 0, 0, 0, 0))
+    ex.tuning.record(info, Costs(3, 2, 1, 0, 0, 0, 0))
     assert_true(ex.explain(job, Dense(), xs).calibrated)
     assert_true(not ex.explain(swapped, Dense(), xs).calibrated)
     var zip = slot[0]().zip_with(slot[1](), add[.int32]())
     var both = ex.explain(zip, Dense(), source(xs), source(xs))
-    ex.tuning.record(both, DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    ex.tuning.record(both, Costs(1, 2, 3, 0, 0, 0, 0))
     assert_true(ex.explain(zip, Dense(), source(xs), source(xs)).calibrated)
 
 
@@ -202,7 +202,7 @@ def check_failure() raises:
     var xs = List[Int32](length=129, fill=1)
     var job = slot[0]()
     var report = ex.explain(job, Dense(), xs)
-    ex.tuning.record(report, DenseCosts(4, 3, 2, 1, 1, 0, 0))
+    ex.tuning.record(report, Costs(4, 3, 2, 1, 1, 0, 0))
     var failed = False
     try:
         _ = ex.calibrate(job, Dense(), xs)
@@ -235,6 +235,6 @@ def check_zip_estimates() raises:
     assert_true(not ex.explain(changed, Dense(), xs).scalar_cost)
     # Manual and timed samples need not use the same unit.
     ys.resize(384, 4)
-    ex.tuning.record(ex.explain(zip, Dense(), source(xs), source(ys)), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    ex.tuning.record(ex.explain(zip, Dense(), source(xs), source(ys)), Costs(1, 2, 3, 0, 0, 0, 0))
     ys.resize(256, 4)
     assert_true(not ex.explain(zip, Dense(), source(xs), source(ys)).scalar_cost)

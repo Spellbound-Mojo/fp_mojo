@@ -87,7 +87,7 @@ Hooks. Named methods that extend the loop without editing it:
   workers' expired timers (`steal_timers`) and fires them on its own thread.
   The wake registry's epoch and generation checks decide whether a fired or
   stolen timer is still live, under the registry's lock.
-- (b) the blocking hand-off: `_current_worker`/`_worker_on`,
+- (b) the blocking hand-off: `_worker_on`,
   `hand_off_for_blocking`, and `retired`, checked after every task run. A
   call registered during a run is stashed in the slot; when the run ends the
   worker hands its slot to a replacement thread from the pool's thread cache
@@ -547,13 +547,6 @@ def _worker_on(target: Int) -> Optional[_WorkerRef]:
     if not current:
         return None
     return Optional(_WorkerRef(target, current))
-
-
-def _current_worker(scheduler: ArcPointer[_Scheduler]) -> Optional[_WorkerRef]:
-    """Hook (b): the worker of `scheduler`'s pool running on this thread, if any."""
-    if not scheduler[].pooled():
-        return None
-    return _worker_on(scheduler[].dispatch.target)
 
 
 struct _Blockers(Movable):

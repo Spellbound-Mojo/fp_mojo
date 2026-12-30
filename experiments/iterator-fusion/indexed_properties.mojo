@@ -2,9 +2,8 @@
 
 from fp.functions.pipeline import identity
 from fp.iteration._sources import _IndexedView
-from fp.iteration._selection import _Maximum, _Minimum, _Then
-from fp.iteration._views import _MapView, _Stride, _repeat_unchecked
-from fp.iteration._selection_views import _map_lanes
+from fp.iteration._lanes import _Maximum, _Minimum, _Then, _AtWidth
+from fp.iteration._views import _MapView, _Stride, _repeat_unchecked, _map_independent
 from fp.iteration._count_equal import _count_equal
 
 
@@ -71,6 +70,6 @@ def query[known: Bool, clipped: Bool = False](i: Int, n: Int, width: Int) -> Int
     var view = pattern(n, width)
     comptime if clipped:
         var clamp = _Then(_Maximum(Int(-2)), _Minimum(Int(2)))
-        return frequency[known](_map_lanes(view^, clamp^), i % 7 - 3)
+        return frequency[known](_map_independent(view^, _AtWidth(clamp^)), i % 7 - 3)
     else:
         return frequency[known](view^, key(i, n // abs(width)))

@@ -5,7 +5,7 @@ from std.builtin.rebind import rebind_var
 from fp._internal.measurement import _calls, _measure, _Timing
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import (
-    Above, ArraySource, Backend, Compact, Count, Dense, DenseCosts, Execution, Exclusion, ParallelMonoid,
+    Above, ArraySource, Backend, Compact, Count, Dense, Costs, Execution, Exclusion, ParallelMonoid,
     Reduction, Report, convert, positive_quotient, slot, source,
 )
 
@@ -49,7 +49,7 @@ def trial[
     if report.device == Exclusion.eligible:
         c = elapsed(gpu, run, expected, calls)
     if train:
-        auto._tuning().record(report, DenseCosts._completed(n, a.warm, b.warm, c.warm))
+        auto._tuning().record(report, Costs._completed(n, a.warm, b.warm, c.warm))
     var best = min(a.warm, min(b.warm, c.warm))
     var packed = report.simd == Exclusion.eligible
     var device = report.device == Exclusion.eligible

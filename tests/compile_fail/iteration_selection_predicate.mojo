@@ -1,7 +1,8 @@
-# error: @8 no matching function in initialization
+# error: @9 no matching function in initialization
 # error: violated constraint
 # error: P.Output == DType.bool
-from fp.iteration._selection import _Keep, _Minimum, _Rule
+from fp.iteration._lanes import _Keep, _Minimum
+from fp.iteration._selection import _Rule
 
 
 def main():

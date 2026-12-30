@@ -2,7 +2,7 @@
 
 from std.collections import Array
 from std.builtin.rebind import rebind_var
-from fp.algebra._parallel import _ParallelMonoid
+from fp.algebra._parallel import ParallelMonoid
 from fp.algebra._parallel_product import _ParallelProduct
 from fp.algebra._segmented import _ParallelSegments
 from fp.algebra.monoids import SIMDSumMonoid
@@ -11,7 +11,7 @@ from ._value_codec import _ValueCodec, _ScalarWords, _BooleanWords, _ProductWord
 
 trait _ReductionCodec:
     """Bind a lossless representation to an explicitly admitted parallel algebra."""
-    comptime Execution: _ParallelMonoid
+    comptime Execution: ParallelMonoid
     comptime Encoding: _ValueCodec
     comptime Word = Self.Encoding.Word
     comptime Size = Self.Encoding.Size
@@ -29,16 +29,16 @@ trait _ReductionCodec:
         return rebind_var[Self.Execution.Algebra.Value](Self.Encoding.decode(rebind[Array[Scalar[Self.Encoding.Word], Self.Encoding.Size]](words)))
 
 
-struct _Encoded[P: _ParallelMonoid, C: _ValueCodec](_ReductionCodec):
+struct _Encoded[P: ParallelMonoid, C: _ValueCodec](_ReductionCodec):
     comptime Execution = Self.P
     comptime Encoding = Self.C
 
 
-comptime _ScalarCodec[P: _ParallelMonoid, dtype: DType] = _Encoded[P, _ScalarWords[dtype]]
-comptime _BooleanCodec[P: _ParallelMonoid, dtype: DType] = _Encoded[P, _BooleanWords[dtype]]
+comptime _ScalarCodec[P: ParallelMonoid, dtype: DType] = _Encoded[P, _ScalarWords[dtype]]
+comptime _BooleanCodec[P: ParallelMonoid, dtype: DType] = _Encoded[P, _BooleanWords[dtype]]
 struct _ProductCodec[
     L: _ReductionCodec, R: _ReductionCodec,
-    P: _ParallelMonoid = _ParallelProduct[L.Execution, R.Execution],
+    P: ParallelMonoid = _ParallelProduct[L.Execution, R.Execution],
 ](_ReductionCodec) where L.Encoding.Word == R.Encoding.Word:
     comptime Execution = Self.P
     comptime Encoding = _ProductWords[Self.L.Encoding, Self.R.Encoding]
@@ -49,7 +49,7 @@ comptime _SegmentCodec[C: _ReductionCodec] = _Encoded[
 ]
 
 
-struct _ExactSum[dtype: DType](_ParallelMonoid):
+struct _ExactSum[dtype: DType](ParallelMonoid):
     """The caller bounds every subset sum, including nonadjacent lanes."""
     comptime Algebra = SIMDSumMonoid[Self.dtype, 1]
 

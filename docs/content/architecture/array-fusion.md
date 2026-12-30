@@ -672,7 +672,7 @@ The optional device backend owns this ordered lane tree in
 `_fp_gpu._reduction`. `_fp_gpu._indexed_reduction` owns native row transport,
 physical capacity checks and the successive launches described by `WarpPlan`.
 Selection totals and both indexed reduction experiments delegate to this
-executor. It receives a codec and an explicit `_ParallelMonoid`
+executor. It receives a codec and an explicit `ParallelMonoid`
 witness, which names the existing algebra without implementing identity or
 combination again. A codec transports native values as fixed words; it does
 not decide how to combine them. A scalar codec checks exact type equality,
@@ -937,7 +937,7 @@ allocating a packed copy or a prefix array.
 ### Comparing and projecting in one pass
 
 Suppose you want the nonnegative readings from `[-2, 0, 3, 12, -1]`,
-capped at seven. The private rule `_Rule(_AtLeast(Int32(0)), _Minimum(Int32(7)))`
+capped at seven. The private rule `_Rule(AtLeast(Int32(0)), _Minimum(Int32(7)))`
 compares each original reading with zero and computes its minimum
 with seven. Stable compaction gives `[0, 3, 7]`, the inclusive scan
 gives `[0, 0, 3, 10, 10]` and the sum is ten. The first match is
@@ -955,7 +955,7 @@ keeps the original eights. Each becomes five in the output.
 | Paired integer predicate and projection | Signed and unsigned 8-, 16- and 32-bit inputs |
 | Projected element | Native scalar lane types supported by the operation and execution target |
 | Exact sum and scan | Projected signed/unsigned 8-, 16- or 32-bit integers, widened to `Int64` before addition |
-| Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `_AtLeast`, `_Greater` |
+| Built-in predicates | `_Less`, `_AtMost`, `_Equal`, `_Unequal`, `AtLeast`, `Above` |
 | Built-in projections | `_Keep` returns the input, `_Minimum` caps, `_Maximum` sets a floor and `_BitAnd` keeps the specified bits |
 
 Use `_matching(predicate^)` to keep the original values. It derives the
@@ -964,7 +964,7 @@ identity projection from the predicate's input type. For example,
 threshold benchmarks bind this rule in `masked_inputs.mojo`, so CPU and
 device code receive the same comparison and runtime bound. An input
 without integer facts can still use its own comparisons. For example,
-`_matching(_Greater(Float32(0)))` compares floating-point values directly.
+`_matching(Above(Float32(0)))` compares floating-point values directly.
 
 Use `_Then(_Minimum(Int32(7)), _BitAnd(Int32(5)))` to cap a reading
 before keeping the specified bits. For 12 the result is 5. Applying
@@ -1436,8 +1436,8 @@ values are 12 and 9. These conservative bounds need no reads. The rule
 avoids subtracting the value endpoints, which could overflow. Repeated
 positions can still narrow the interval even when they lose uniqueness.
 
-Use `_map_lanes` for an independent integer operation that accepts every
-input. A total operation can still scramble the order or collapse two
+Use `_map_independent(view^, _AtWidth(op^))` for an integer operation
+that accepts every input. A total operation can still scramble the order or collapse two
 values. Its default rule forgets every fact. A typed composition passes
 the first stage's guarantees to the second. For example, capping
 `[1, 4, 8]` at four gives `[1, 4, 4]`. The result remains sorted, so a

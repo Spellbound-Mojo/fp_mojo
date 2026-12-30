@@ -4,9 +4,10 @@ from std.itertools import take
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp.iteration import collect_list, compact
-from fp.iteration._selection import _AtLeast, _LaneOp, _Rule
-from fp.iteration._sources import _IndexedView
+from fp.iteration._lanes import AtLeast, _LaneOp
+from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
+from fp.iteration._sources import _IndexedView
 
 
 @fieldwise_init
@@ -40,7 +41,7 @@ struct Observe(_LaneOp):
 
 def main() raises:
     var log = ArcPointer(List[Int]())
-    var rule = _Rule(_AtLeast(Int32(0)), Observe(log.copy()))
+    var rule = _Rule(AtLeast(Int32(0)), Observe(log.copy()))
     var selected = _select(Readings(log.copy()), rule^)
     comptime assert not conforms_to(type_of(selected), Copyable)
     assert_equal(len(selected), 6)

@@ -1,6 +1,6 @@
 # error: parallel reduction requires non-raising algebra
 from fp.algebra import Monoid
-from fp.algebra._parallel import _ParallelMonoid, _check_parallel
+from fp.algebra._parallel import ParallelMonoid, _check_parallel
 
 
 struct Raising(Monoid):
@@ -18,7 +18,7 @@ struct Raising(Monoid):
         return left + right
 
 
-struct Rejected(_ParallelMonoid):
+struct Rejected(ParallelMonoid):
     comptime Algebra = Raising
 
 

@@ -6,7 +6,7 @@ from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
 from std.math import max
 from fp.algebra import Monoid, SIMDSumMonoid
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from _fp_gpu._batch import _ProductBinding
 from _fp_gpu._binding import _MappedBinding, _TensorBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
@@ -29,7 +29,7 @@ struct Peak[dtype: DType](Monoid):
         return max(x, y)
 
 
-struct Policy[dtype: DType, peak: Bool](_ParallelMonoid):
+struct Policy[dtype: DType, peak: Bool](ParallelMonoid):
     # Each unsigned column has at most 33 items in [0, 6]. Even the
     # narrowest sum and every partial sum fit the original value type.
     comptime Algebra = Peak[Self.dtype] if Self.peak else SIMDSumMonoid[Self.dtype, 1]

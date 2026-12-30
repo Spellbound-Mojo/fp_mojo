@@ -527,7 +527,7 @@ Named methods on the pool and worker coordinate task dispatch and lifecycles:
 | Hook | Purpose | Contract | Implementation |
 |---|---|---|---|
 | `fire_timers(now) -> Int`, `next_deadline()`, and `push_timer` | Timers | Run on the worker's own thread. Woken tasks land on its ring. The deadline is the park timeout. | A dedicated timer heap per worker ([below](#timers-and-descriptors-per-worker)). |
-| `_current_worker(scheduler)`, `_WorkerRef.hand_off_for_blocking(job)`, `retired` flag | Blocking hand-off | A worker that took a blocking call during a run leaves its loop when the run ends, hands its slot to a replacement thread, and runs the call. | See [Blocking hand-off](#blocking-hand-off). |
+| `_worker_on(target)`, `_WorkerRef.hand_off_for_blocking(job)`, `retired` flag | Blocking hand-off | A worker that took a blocking call during a run leaves its loop when the run ends, hands its slot to a replacement thread, and runs the call. | See [Blocking hand-off](#blocking-hand-off). |
 | `shutdown()`, `shutdown_on_worker()`, `closing()`, `drain_on_shutdown()` | Shutdown | Called once by the pool's owner. Waits for foreign wakes, claims workers never started, interrupts remaining workers, and joins them. | See [the runtime](#the-runtime). |
 
 ### Timers and descriptors per worker

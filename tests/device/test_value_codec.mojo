@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from fp.data import Err, Ok, Result
 from fp.algebra import BoolAllMonoid, BoolAnyMonoid
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from _fp_gpu._value_codec import _ValueCodec, _ScalarWords, _BooleanWords, _ProductWords
 from _fp_gpu._tagged import _OptionalWords, _ResultWords
 from _fp_gpu._reduction import _Encoded, _combine_words
@@ -28,11 +28,11 @@ struct StatusWords(_ValueCodec):
         return Status(words[0])
 
 
-struct All(_ParallelMonoid):
+struct All(ParallelMonoid):
     comptime Algebra = BoolAllMonoid
 
 
-struct Any(_ParallelMonoid):
+struct Any(ParallelMonoid):
     comptime Algebra = BoolAnyMonoid
 
 

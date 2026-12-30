@@ -30,12 +30,12 @@ from fp.data import Result, Ok
 from fp._internal.erased import _Erased
 from fp._internal.oneshot import _OneShot, _ShotCell
 from fp._internal.closable_stack import _ClosableStack, _StackLink, _Linked
-from fp._internal.waking import _Event as Signal, _Runtime, _TaskHeader, _FiberView
+from fp._internal.waking import Signal, _Runtime, _TaskHeader, _FiberView
 from fp.effects import CancellationToken, IOContext, Outcome, EffectFailure
 from fp.effects.outcomes import _failure_as
 from fp.effects._io_core import _Reporter
 from .kernel import Machine, Step, Wait, _Slot, _Scheduled, _tick, _report_to_stderr
-from .time import Instant
+from fp._internal.time import Instant
 from .erased import _ErasedMachine
 
 

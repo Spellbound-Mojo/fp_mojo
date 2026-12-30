@@ -3,7 +3,7 @@ from std.os import abort
 from fp.effects import CancellationToken, IOContext
 from .kernel import Machine, Step, Wait, _Slot, _tick
 from .scopes import ScopedMachine
-from .time import Instant
+from fp._internal.time import Instant
 
 
 struct _Child[P: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable](Movable):

@@ -1,7 +1,7 @@
 """Explicit algebraic permissions and storage for native tensor submissions."""
 
 from max.gpu.host import DeviceBuffer, DeviceContext
-from fp.algebra._parallel import _ParallelMonoid
+from fp.algebra._parallel import ParallelMonoid
 from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._value_codec import _ValueCodec
 from _fp_gpu._rows import _row_requirements
@@ -32,7 +32,7 @@ def prefix_scratch[C: _ValueCodec](batch: Batch) raises -> Int:
 
 
 def enqueue_reduce[
-    B: _DeviceBinding, //, P: _ParallelMonoid, C: _ValueCodec,
+    B: _DeviceBinding, //, P: ParallelMonoid, C: _ValueCodec,
 ](
     ctx: DeviceContext, source: TensorExpr[B],
     mut scratch: DeviceBuffer[C.Word], mut answer: DeviceBuffer[C.Word],
@@ -42,7 +42,7 @@ def enqueue_reduce[
 
 
 def enqueue_prefix[
-    B: _DeviceBinding, //, P: _ParallelMonoid, C: _ValueCodec,
+    B: _DeviceBinding, //, P: ParallelMonoid, C: _ValueCodec,
     reverse: Bool = False, exclusive: Bool = False,
 ](
     ctx: DeviceContext, source: TensorExpr[B], batch: Batch,

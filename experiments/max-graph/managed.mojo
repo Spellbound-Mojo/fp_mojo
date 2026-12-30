@@ -5,7 +5,7 @@ from std.sys.info import size_of
 from std.testing import assert_equal, assert_true
 from std.time import perf_counter_ns
 from fp.arrays import Above, Compact, Count, Dense, slot, positive_quotient
-from fp_gpu import Backend, DenseCosts, Executor, source
+from fp_gpu import Backend, Costs, Executor, source
 
 
 def check[dtype: DType](ctx: DeviceContext[]) raises:
@@ -21,7 +21,7 @@ def check[dtype: DType](ctx: DeviceContext[]) raises:
             hits += Int(xs[i] > 0)
         var mirror = ex.upload(xs)
         ex.finish()
-        var rates = DenseCosts(0, 0, 0, 0, 0, 0, 0)
+        var rates = Costs(0, 0, 0, 0, 0, 0, 0)
         for mode in range(4):
             ex.force = Backend.scalar if not mode else Backend.simd if mode == 1 else Backend.device
             var data = source(xs, mirror) if mode == 3 else source(xs)

@@ -1368,13 +1368,9 @@ struct Signal(Copyable):
         return _Subscription(self.copy(), -1 - index, generation)
 
 
-# Canonical compatibility name for existing internal consumers.
-comptime _Event = Signal
-
-
 @fieldwise_init
 struct _Subscription(Movable):
-    var event: _Event
+    var event: Signal
     var index: Int
     var generation: UInt64
 

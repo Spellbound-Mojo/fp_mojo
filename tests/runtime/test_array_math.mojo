@@ -63,9 +63,9 @@ def check_proof() raises:
     assert_true(not ex.explain(unknown, Compact(), source(xs)).proven_count())
     # Both stages capture one scalar. Only the named operation has a proof
     # and a stable calibration identity.
-    from fp.arrays import DenseCosts
+    from fp.arrays import Costs
     var named = slot[0]().map(positive_quotient(Int32(60)))
-    ex.tuning.record(ex.explain(named, Dense(), xs), DenseCosts(1, 2, 3, 0, 0, 0, 0))
+    ex.tuning.record(ex.explain(named, Dense(), xs), Costs(1, 2, 3, 0, 0, 0, 0))
     assert_true(ex.explain(named, Dense(), xs).calibrated)
     var opaque_job = slot[0]().map(stage[opaque](Int32(60)))
     assert_true(not ex.explain(opaque_job, Dense(), xs).calibrated)

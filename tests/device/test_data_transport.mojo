@@ -7,7 +7,7 @@ from std.memory import ImmPointer
 from std.testing import assert_equal
 from fp.data import Err, Ok, Result
 from fp.algebra import Monoid, OptionalMonoid
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from fp.algebra._accumulation import _Combine
 from fp.algebra._result_accumulation import _FirstError, _ResultAccumulator
 from _fp_gpu._binding import _LaunchPair, _MappedBinding
@@ -37,11 +37,11 @@ struct Stored(Monoid):
         return Fold.combine(left^, right^)
 
 
-struct Checked(_ParallelMonoid):
+struct Checked(ParallelMonoid):
     comptime Algebra = Stored
 
 
-struct Present(_ParallelMonoid):
+struct Present(ParallelMonoid):
     comptime Algebra = OptionalMonoid[Count.Execution.Algebra]
 
 

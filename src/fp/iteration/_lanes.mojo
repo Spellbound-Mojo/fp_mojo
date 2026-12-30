@@ -78,6 +78,28 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
         return result
 
 
+struct _AtWidth[F: _LaneOp, w: SIMDLength = 1](Unary, Copyable, _TransfersIntFacts):
+    """Fix the width for a shared native call. Only total operations stand alone.
+
+    Unary fixes the input and result types when stored. A selection can still call
+    the underlying operation at different widths or under a guard.
+    """
+    comptime Arg = SIMD[Self.F.Input, Self.w]
+    comptime Out = SIMD[Self.F.Output, Self.w]
+    var op: Self.F
+
+    # An independent call cannot rely on a selection's guard.
+    def __init__(out self, var op: Self.F) where Self.F.Total:
+        self.op = op^
+
+    @inline(.always)
+    def call(self, var arg: Self.Arg) -> Self.Out:
+        return self.op(arg)
+
+    def _transfer(self, source: _IntFacts) -> _IntFacts:
+        return self.op._transfer(source)
+
+
 @fieldwise_init
 struct _Then[A: _LaneOp, B: _LaneOp](_LaneOp) where A.Output == B.Input:
     """Apply the second operation to the result of the first at any width."""
@@ -241,10 +263,6 @@ struct Above[dtype: DType](_Comparison):
     @inline(.always)
     def __call__[w: SIMDLength](self, x: SIMD[Self.Input, w]) -> SIMD[Self.Output, w]:
         return x.gt(self.operand)
-
-
-comptime _AtLeast = AtLeast
-comptime _Greater = Above
 
 
 @fieldwise_init

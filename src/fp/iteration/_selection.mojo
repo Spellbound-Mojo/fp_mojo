@@ -3,12 +3,7 @@
 from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
 from ._properties import _IntFacts, _IntTest, _ScalarDType
-# Keep existing private rule clients working while independent operations
-# and fixed-width callers depend only on the lane contract.
-from ._lanes import (
-    _ScalarFields, _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less,
-    _Maximum, _Minimum, _ScalarLanes, _Then, _Unequal,
-)
+from ._lanes import _ScalarFields, _Keep, _LaneOp, _ScalarLanes
 
 
 trait _SelectionRule(Copyable, Deinitable):

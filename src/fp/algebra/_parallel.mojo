@@ -18,11 +18,8 @@ trait ParallelMonoid:
     comptime Algebra: Monoid
 
 
-comptime _ParallelMonoid = ParallelMonoid
-
-
 @inline(.always)
-def _check_parallel[P: _ParallelMonoid]():
+def _check_parallel[P: ParallelMonoid]():
     # Other laws are an explicit author obligation; the native error is a
     # mechanically checkable part of that permission.
     comptime assert P.Algebra.Error == Never, "parallel reduction requires non-raising algebra"

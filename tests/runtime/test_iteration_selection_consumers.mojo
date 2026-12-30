@@ -7,9 +7,10 @@ from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._cpu_selection import _cpu
 from fp.iteration._masked import _packed, _scalar
 from fp.iteration._queries import _Query, _SelectionStrategy
-from fp.iteration._selection import _Equal, _Greater, _Keep, _LaneOp, _Less, _Minimum, _Rule, _Then
-from fp.iteration._profile import _IntegerProfile
+from fp.iteration._lanes import _Equal, Above, _Keep, _LaneOp, _Less, _Minimum, _Then
+from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
+from fp.iteration._profile import _IntegerProfile
 
 
 comptime Trace = ArcPointer[List[Int]]
@@ -54,7 +55,7 @@ def expect(trace: Trace, expected: List[Int]) raises:
     trace[].clear()
 
 
-comptime Rule = _Rule[_Greater[.int32], _Then[Divide, _Minimum[.int32]]]
+comptime Rule = _Rule[Above[.int32], _Then[Divide, _Minimum[.int32]]]
 
 
 def check[S: _SelectionStrategy](query: _Query[S], calls: Trace, reads: Trace) raises:
@@ -102,7 +103,7 @@ def queries(reads: Trace) raises:
     var values: List[Int32] = [0, -1, 2, 3, 1, 2, 3, 4, 5]
     var calls = Trace(List[Int]())
     var project = _Then(Divide(calls.copy()), _Minimum(Int32(99)))
-    var rule = _Rule(_Greater(Int32(0)), project^)
+    var rule = _Rule(Above(Int32(0)), project^)
     comptime assert not type_of(rule).TotalProjection
     check(_packed[4](_select(_SpanView(values), rule.copy())), calls, reads)
     var miss = _packed[4](_select(_SpanView(Span(values)[:2]), rule.copy()))
@@ -168,7 +169,7 @@ def rejects_addition[S: _SelectionStrategy](query: _Query[S], reads: Trace) rais
 
 
 def limits(reads: Trace) raises:
-    var rule = _Rule(_Greater(UInt32(0)), _Keep[.uint32]())
+    var rule = _Rule(Above(UInt32(0)), _Keep[.uint32]())
     var query = _scalar(_select(Wide(reads.copy()), rule^))
     assert_true(query.any() and not query.all())
     assert_equal(query.find(), Optional(UInt32(1)))
@@ -208,7 +209,7 @@ def planned(reads: Trace) raises:
     var calls = Trace(List[Int]())
     for cap in [7, 8]:
         var values: List[Int32] = [0, 7, -1, 3, 4]
-        var predicate = _Then(_Minimum(Int32(cap)), _Greater(Int32(7)))
+        var predicate = _Then(_Minimum(Int32(cap)), Above(Int32(7)))
         var rule = _Rule(predicate^, Divide(calls.copy()))
         var packed = _packed[4](_select(_SpanView(Span(values)), rule.copy()))
         verify_plan(packed, cap == 8)
@@ -270,7 +271,7 @@ def partial_dispatch() raises:
     items[7] = 4
     items[8] = 5
     items[512] = 10
-    var rule = _Rule(_Greater(Int32(0)), Divide(calls.copy()))
+    var rule = _Rule(Above(Int32(0)), Divide(calls.copy()))
     var query = _cpu(_select(_SpanView(Span(items)), rule^))
     comptime assert type_of(query).S.Project == 1
     assert_equal(query.count(), 3)

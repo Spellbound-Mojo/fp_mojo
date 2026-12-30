@@ -116,11 +116,11 @@ def main() raises:
     assert_equal(result[0], -1)
     assert_equal(result[1], 1)
 
-    from fp.arrays import DenseCosts
+    from fp.arrays import Costs
     var measured = slot[0]().map(increase(Int32(1)))
     ex.force = None
     var current = ex.explain(measured, Dense(), ys)
-    ex.tuning.record(current, DenseCosts(10, 10, 1, 0, 0, 1, 1), compilation=100)
+    ex.tuning.record(current, Costs(10, 10, 1, 0, 0, 1, 1), compilation=100)
     var cold = ex.explain(measured, Dense(), ys)
     assert_true(cold.decision.backend == Backend.scalar)
     var observed = ex._store.traffic.waits

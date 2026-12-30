@@ -2,7 +2,8 @@
 
 from std.testing import assert_true
 from bench_algebra import mix
-from fp.iteration._selection import _Keep, _Less, _Rule, _matching
+from fp.iteration._lanes import _Keep, _Less
+from fp.iteration._selection import _Rule, _matching
 from indexed_pairs import Limit
 
 

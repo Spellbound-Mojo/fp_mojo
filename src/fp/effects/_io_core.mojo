@@ -18,7 +18,7 @@ from .reader import ReaderT, _LocalIndependent
 from .layers import ResultT
 from .outcomes import EffectFailure, Outcome, _capture, _finish
 from fp._internal.time import Instant, SystemTime, Duration
-from fp._internal.waking import _Event, _Clock, _Runtime, _Ticket, _Registrations, _Subscription, _WakeHook
+from fp._internal.waking import Signal as _Signal, _Clock, _Runtime, _Ticket, _Registrations, _Subscription, _WakeHook
 from fp._internal.os import OSError
 from std.ffi import c_int
 from ._async.polling import _Poller, _Registration
@@ -41,10 +41,10 @@ struct CancellationToken(Copyable, ThreadTransferable):
     the signal is woken through the signal's lock instead (`Signal`).
     """
     var _flag: ArcPointer[Atomic[UInt8]]
-    var _event: _Event
+    var _event: _Signal
     def __init__(out self):
         self._flag = ArcPointer(Atomic(UInt8(0)))
-        self._event = _Event()
+        self._event = _Signal()
 
     def cancel(self):
         """Request cancellation for every computation using this token."""
@@ -99,7 +99,7 @@ def _park_interruptibly(token: CancellationToken, poller: Optional[Pointer[_Poll
     var parked = poller.value() if poller else Pointer(to=fresh.value()).unsafe_origin_cast[MutUntrackedOrigin]()
     var bridge = token._wake_on_cancel(parked[].wake_hook())
     var deadline = Int(monotonic()) + timeout.value().to_nanoseconds() if timeout else 0
-    var signal = _Event()
+    var signal = _Signal()
     var registration = Optional[_Registration]()
     if fd:
         registration = parked[].register(fd.value(), interest, signal)

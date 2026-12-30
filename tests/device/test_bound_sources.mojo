@@ -6,11 +6,10 @@ from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import ArcPointer, ImmPointer, MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from fp.iteration._views import _Stride, _MapView, _Reindexed, _gather_view
-from fp.iteration._selection import _Greater, _Keep, _Rule, _matching
+from fp.iteration._lanes import Above, _Keep, _Minimum, _AtWidth
+from fp.iteration._selection import _Rule, _matching
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding, _ValueCapture
-from fp.iteration._lanes import _Minimum
-from fp.iteration._lane_views import _AtWidth
 from _fp_gpu.selection import Workspace
 
 
@@ -58,11 +57,11 @@ struct Gathered(_DeviceBinding):
         )
 
 
-comptime Rule = _Rule[_Greater[.int32], _Keep[.int32]]
+comptime Rule = _Rule[Above[.int32], _Keep[.int32]]
 
 
 def qualify(cutoff: Int32) -> Rule:
-    return _matching(_Greater(cutoff))
+    return _matching(Above(cutoff))
 
 
 def exercise[B: _DeviceBinding, op: Operation](

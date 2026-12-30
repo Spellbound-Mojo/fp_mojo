@@ -8,7 +8,7 @@ from fp.effects._async.kernel import Sleep
 from fp.effects._async.io import delay
 from fp.effects._async.callbacks import Completion
 from fp.effects._async.host import Clock, Driver
-from fp.effects._async.time import Duration
+from fp.effects.async_runtime import Duration
 from foundation import check
 from instant_timers import advance
 

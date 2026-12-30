@@ -2,13 +2,13 @@
 
 from std.testing import assert_equal, assert_true
 from fp.algebra import BoolAllMonoid, SIMDSumMonoid, Monoid
-from fp.algebra._parallel import _ParallelMonoid, _check_parallel
+from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.iteration._views import _SpanView
 from fp.algebra._parallel_product import _ParallelProduct
 from fp.iteration._view_terminals import _indexed_combine
 
 
-struct AllExecution(_ParallelMonoid):
+struct AllExecution(ParallelMonoid):
     comptime Algebra = BoolAllMonoid
 
 

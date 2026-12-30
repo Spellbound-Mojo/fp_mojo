@@ -7,13 +7,11 @@ from fp.callables.invoke import RepeatableUnary
 from fp.callables._receiver import _OnceBorrowAvailable, _RepeatableBorrow, _MutableBorrowRef, _MutableUnaryRef, _unary_once_as, _borrow_once_as
 from fp.callables._conditional import _guard_owned
 from fp.data._result import Result, _transformed, _fold_result_owned
-from .protocols import _pure, Applicative, ApplicativeError, ErrorRecovery, Monad
+from .protocols import _pure, ApplicativeError, ErrorRecovery, Monad
 from ._primitive_contracts import MapContract, BindContract, _HandleContract
 from ._adapt import _fail_as, _map_as, _or_else_as, _flat_map_as
 from .errors import _Recovered
 from ._sequencing import _EffectRetain
-
-comptime _ErrorMonad[I: Applicative] = downcast[I, ApplicativeError & Monad]
 
 
 struct EnsureContract[I: ApplicativeError & Monad, V: Movable & Deinitable,

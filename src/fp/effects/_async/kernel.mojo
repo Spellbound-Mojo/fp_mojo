@@ -3,11 +3,11 @@ from std.memory import OwnedPointer, ArcPointer
 from std.time import sleep
 from std.sys import stderr
 from std.os import abort
-from .time import Duration, Instant
+from fp._internal.time import Duration, Instant
 from fp.effects import IOContext, CancellationToken, Outcome, EffectFailure
 from fp.effects._io_core import _settle, _Budget, _Reporter
 from fp.data import Result, Ok
-from fp._internal.waking import _Event as Signal, _Runtime, _Ticket, _Subscription, _Waker, _Clock as Clock, _Notifier, _Registrations, _Scheduler
+from fp._internal.waking import Signal, _Runtime, _Ticket, _Subscription, _Waker, _Clock as Clock, _Notifier, _Registrations, _Scheduler
 from .executor import _Executor
 from .scheduling.blocking_pool import BlockingPool, _RootBlocking, _install_blocking, _finish_blocking, _DEFAULT_MAX_WORKERS, _default_idle
 from .profile import Profile, _default_profile

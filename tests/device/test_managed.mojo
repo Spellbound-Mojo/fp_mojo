@@ -156,14 +156,14 @@ def main() raises:
 
 
 def check_estimates(ctx: DeviceContext[]) raises:
-    from fp.arrays import DenseCosts
+    from fp.arrays import Costs
     var ex = Executor(ctx)
     ex.tuning.interpolate = True
     var xs = List[Int32](length=1536, fill=1)
     var mirror = ex.upload(xs)
     ex.finish()
     var data = source(xs, mirror)
-    var rates = DenseCosts(10, 8, 1, 0, 0, 0, 0)
+    var rates = Costs(10, 8, 1, 0, 0, 0, 0)
     var zip = slot[0]().zip_with(slot[1](), add[.int32]())
     var mixed = ex.explain(zip, Dense(), data, source(xs))
     ex.tuning.record(mixed, rates)

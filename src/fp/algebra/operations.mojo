@@ -7,7 +7,7 @@ directly, for every instance: plain functions are copied, closures borrowed.
 Generic code that forwards a raising native closure names its error type with
 `X=`.
 """
-from fp.algebra._admission import _MapCompatible, _BindCompatible, _CombineCompatible, _CollectCompatible
+from fp.algebra._admission import _MapCompatible, _BindCompatible, _CombineCompatible
 from std.builtin.rebind import rebind_var, downcast
 from fp.callables._views import _UnaryViewable
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, _ErrorProbe

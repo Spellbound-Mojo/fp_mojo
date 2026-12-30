@@ -3,7 +3,7 @@
 from layout import ImmTileTensor, MutTileTensor, TensorLayout
 from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceContext
-from fp.iteration._lane_views import _AtWidth
+from fp.iteration._lanes import _AtWidth
 from fp_gpu import tensor
 from guarded import Guarded, stage
 

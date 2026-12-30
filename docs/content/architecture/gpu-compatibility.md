@@ -67,7 +67,7 @@ runtime is required.
 |---|---|---|
 | Invocation and meaning | `fp.callables`, `fp.functions`, `fp.algebra`, `fp.control` | Own callback order, arguments, error types, operations and identities. |
 | Lazy expression | `_IndexedView`, `_Pointwise`, `_Reindexed`, selection rules | Describe what a position means and when it may be read. Preserve origins. |
-| Simplification and legality | `_properties`, `_Membership`, `_SelectionPlan`, `_ParallelMonoid` | Prove equivalence, required reads, bounds and legal regroupings without scheduling work. |
+| Simplification and legality | `_properties`, `_Membership`, `_SelectionPlan`, `ParallelMonoid` | Prove equivalence, required reads, bounds and legal regroupings without scheduling work. |
 | Cost and execution | CPU traversal policy, `WarpPlan` and `_fp_gpu` executors | Choose among legal strategies on the requested target. Own widths, launch geometry, scratch and synchronization requirements. |
 | Storage and lifetime | `_DeviceBinding`, `_ReductionCodec`, `Workspace`, host resource owners | Validate operands, adapt native representations and keep owners alive through completion. |
 
@@ -206,7 +206,7 @@ legal paths, with exact call counts, errors and destruction order.
 
 **Result.** `_lanes` owns width-polymorphic operations, composition
 and their optional proof methods. `_selection` owns testing and guarded
-projection. In `_lane_views`, `_AtWidth` fixes the argument and result
+projection. In `_lanes`, `_AtWidth` fixes the argument and result
 types for `Unary`. This lets ordinary `flow` own stage order and invocation.
 The indexed map uses the same adapter at width one. Selection retains the
 ability to call at multiple widths, including scalar calls only on matches.
@@ -317,7 +317,7 @@ pixi run --locked bash -ec '
 
 **Where the code lives.** `_MaskedProjection` delegates to the rule's
 guarded projection. The resulting total operation feeds a scalar or packed
-`_write_lanes` traversal and the existing `_MappedBinding`. The new device
+`_write_map` traversal and the existing `_MappedBinding`. The new device
 writer `_enqueue_into` takes any compatible independent source. It uses
 the supplied context and tensor. `launch.mojo` is shared by the direct
 MAX client and the registered kernel. This keeps the divide example,
@@ -351,7 +351,7 @@ compaction and other GPU architectures remain outside this result.
 ### Phase 5. Generalize reduction and accumulator transport
 
 After Phase 4, reuse the algebra's identity and combination. Require
-`_ParallelMonoid` to justify adjacent regrouping with every intermediate
+`ParallelMonoid` to justify adjacent regrouping with every intermediate
 defined. Keep permutation a separate question. Compose lossless
 `_ReductionCodec` implementations for a scalar and a product. Compare
 against the hand-written summary in `experiments/iterator-fusion/consumers_gpu.mojo`.

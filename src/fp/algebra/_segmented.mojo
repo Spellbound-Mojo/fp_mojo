@@ -1,6 +1,6 @@
 """Lift an ordered associative summary to runs separated by head flags."""
 
-from ._parallel import _ParallelMonoid
+from ._parallel import ParallelMonoid
 from .protocols import Monoid
 
 
@@ -28,6 +28,6 @@ struct _Segmented[M: Monoid](Monoid):
         return (seen, Self.M.combine(a^, b^))
 
 
-struct _ParallelSegments[P: _ParallelMonoid](_ParallelMonoid):
+struct _ParallelSegments[P: ParallelMonoid](ParallelMonoid):
     """Regroup only when all ordered subintervals have admitted summaries."""
     comptime Algebra = _Segmented[Self.P.Algebra]

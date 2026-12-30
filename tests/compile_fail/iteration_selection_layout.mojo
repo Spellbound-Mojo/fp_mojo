@@ -1,9 +1,10 @@
-# error: @14 invalid call to '_packed'
+# error: @15 invalid call to '_packed'
 from fp.iteration._masked import _packed
-from fp.iteration._selection import _Keep, _Less, _Rule
+from fp.iteration._lanes import _Keep, _Less
+from fp.iteration._selection import _Rule
+from fp.iteration._selection_views import _select
 from fp.iteration._sources import _SpanView
 from fp.iteration._views import _reverse
-from fp.iteration._selection_views import _select
 
 
 def main() raises:

@@ -1,5 +1,5 @@
 # error: selection requires a total Boolean predicate
-from fp.iteration._lanes import _Greater, _LaneOp, _Then
+from fp.iteration._lanes import Above, _LaneOp, _Then
 from fp.iteration._selection import _matching
 
 
@@ -13,4 +13,4 @@ struct Partial(_LaneOp):
 
 
 def main():
-    _ = _matching(_Then(Partial(), _Greater(Int32(0))))
+    _ = _matching(_Then(Partial(), Above(Int32(0))))

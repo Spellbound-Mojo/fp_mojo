@@ -8,11 +8,12 @@ from fp.iteration import collect_list, run_lengths
 from fp.iteration._advance import _remaining_count
 from fp.iteration._contiguous import _contiguous_runs
 from fp.iteration._masked import _packed
-from fp.iteration._selection import _AtLeast, _Minimum, _Rule
+from fp.iteration._lanes import AtLeast, _Minimum
+from fp.iteration._selection import _Rule
+from fp.iteration._selection_views import _select
 from fp.iteration._sources import _ContiguousCursor, _Cursor, _IndexedView, _SpanCursor, _SpanView
 from fp.iteration._view_terminals import _indexed_combine
 from fp.iteration._views import _gather, _remaining_view, _reverse, _slice
-from fp.iteration._selection_views import _select
 
 
 def consume[V: _IndexedView](var view: V) -> _Cursor[V]:
@@ -52,7 +53,7 @@ def transformed() raises:
     var cursor = _SpanView(data)._cursor()
     assert_equal(next(cursor), Int32(80))
     var view = _remaining_view(cursor^._drop(1))
-    var rule = _Rule(_AtLeast(Int32(0)), _Minimum(Int32(7)))
+    var rule = _Rule(AtLeast(Int32(0)), _Minimum(Int32(7)))
     var selected = _packed[4](_select(view.copy(), rule^))
     assert_equal(selected.count(), 3)
     assert_equal(selected.total(), Int64(10))

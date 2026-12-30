@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from std.memory import ImmPointer
 from std.testing import assert_equal, assert_true
 from fp.algebra import Monoid
-from fp.algebra._parallel import _ParallelMonoid
+from fp.arrays import ParallelMonoid
 from _fp_gpu._binding import _MappedBinding
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
 from _fp_gpu._reduction import _Encoded
@@ -27,7 +27,7 @@ struct Affine(Monoid):
         return Self.Value(left[0] * right[0], left[1] * right[0] + right[1]) % 251
 
 
-struct Composition(_ParallelMonoid):
+struct Composition(ParallelMonoid):
     # Functions over residues modulo 251. All intermediates fit UInt32.
     comptime Algebra = Affine
 

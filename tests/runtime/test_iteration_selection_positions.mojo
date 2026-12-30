@@ -7,13 +7,14 @@ from std.testing import assert_equal, assert_true
 from fp.iteration import collect_list, compact, zip_with
 from fp.iteration._advance import _remaining_count
 from fp.iteration._masked import _scalar
-from fp.iteration._selection import _AtLeast, _Minimum, _Rule
+from fp.iteration._lanes import AtLeast, _Minimum
+from fp.iteration._selection import _Rule
+from fp.iteration._selection_views import _select
 from fp.iteration._sources import _ContiguousCursor, _IndexedView, _SpanCursor, _SpanView
 from fp.iteration._views import _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _reverse, _slice
-from fp.iteration._selection_views import _select
 
 
-comptime Rule = _Rule[_AtLeast[.int32], _Minimum[.int32]]
+comptime Rule = _Rule[AtLeast[.int32], _Minimum[.int32]]
 
 
 def narrow(var x: Int) -> Int32:
@@ -148,7 +149,7 @@ def checked_gathers(rule: Rule) raises:
 
 
 def main() raises:
-    var rule = Rule(_AtLeast(Int32(0)), _Minimum(Int32(7)))
+    var rule = Rule(AtLeast(Int32(0)), _Minimum(Int32(7)))
     families(rule)
     alignment(rule)
     checked_gathers(rule)

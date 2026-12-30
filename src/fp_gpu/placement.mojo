@@ -10,7 +10,7 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding, Expression
 from fp.arrays._terminals import Count, Compact, Dense, _GuardRequest, _require_slots
 from fp.arrays._execution import (
-    DenseCosts, Tuning, Report, Exclusion, _Arguments, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
+    Costs, Tuning, Report, _Arguments, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
     _write_host, _Action, _Needs, _Targets, _Write, _Into, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
@@ -30,7 +30,7 @@ from ._buffers import _Buffers
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding
 from fp.arrays._plan import Plan, _Node, _Query, _Counting, _Captures, _Interval
 from fp.iteration._placement import _Backend, _Decision
-from ._expression import TensorExpr, TensorSelection, resident as _resident, tensor, _can_encode
+from ._expression import TensorExpr, resident as _resident, tensor, _can_encode
 from .terminals import enqueue, _require_device
 
 
@@ -54,7 +54,7 @@ def _prepare_dense[N: _Node, dtype: DType, result: DType](
     ctx: DeviceContext, job: Plan[N], source: HostBuffer[dtype],
     output: HostBuffer[result], staged: Int, destination: Int,
     allow_transfer: Bool, allow_wait: Bool, resident: Bool,
-    costs: Optional[DenseCosts], force: Optional[_Backend],
+    costs: Optional[Costs], force: Optional[_Backend],
 ) raises -> Tuple[Report, type_of(job.bind(indexed(source.as_span())))]:
     var host = job.bind(indexed(source.as_span()))
     comptime B = type_of(host).B
@@ -81,7 +81,7 @@ def explain[N: _Node, dtype: DType, result: DType](
     source: HostBuffer[dtype], output: HostBuffer[result],
     staged: DeviceBuffer[dtype], destination: DeviceBuffer[result],
     *, allow_transfer: Bool = False, allow_wait: Bool = False, resident: Bool = False,
-    costs: Optional[DenseCosts] = None, force: Optional[_Backend] = None,
+    costs: Optional[Costs] = None, force: Optional[_Backend] = None,
 ) raises -> Report:
     """Inspect a dense request without allocating buffers or submitting work."""
     var (report, _) = _prepare_dense(
@@ -96,7 +96,7 @@ def execute[N: _Node, dtype: DType, result: DType](
     source: HostBuffer[dtype], mut output: HostBuffer[result],
     mut staged: DeviceBuffer[dtype], mut destination: DeviceBuffer[result],
     *, allow_transfer: Bool = False, allow_wait: Bool = False, resident: Bool = False,
-    costs: Optional[DenseCosts] = None, force: Optional[_Backend] = None,
+    costs: Optional[Costs] = None, force: Optional[_Backend] = None,
 ) raises -> _Decision:
     """Execute a portable single-input job and return the placement decision.
 
@@ -585,7 +585,7 @@ struct Executor(Execution):
     comptime _Layout[A: _Action] = _Adapter[A].Layout
     comptime _Admits[N: _Node, A: _Action] = N.Accepts[_MAX] and _Adapter[A].Encodable
     var _store: _Buffers
-    var costs: Optional[DenseCosts]
+    var costs: Optional[Costs]
     var tuning: Tuning
     var force: Optional[_Backend]
 
@@ -593,7 +593,7 @@ struct Executor(Execution):
         return self.tuning
 
     def __init__(
-        out self, ctx: DeviceContext[], *, var costs: Optional[DenseCosts] = None,
+        out self, ctx: DeviceContext[], *, var costs: Optional[Costs] = None,
         var force: Optional[_Backend] = None,
     ):
         self._store = _Buffers(ctx)

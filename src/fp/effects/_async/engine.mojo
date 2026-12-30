@@ -29,7 +29,7 @@ from fp.iteration._advance import _Source, _source, _next_optional
 from fp._internal.erased import _Erased
 from .ordered_slots import _OrderedSlots
 from fp._internal.closable_stack import _ClosableStack, _StackLink, _Linked
-from fp._internal.waking import _Event as _Signal
+from fp._internal.waking import Signal as _Signal
 from fp.functions.tupled import Tupled
 from fp._internal.errors import _ErrorCompatible
 from fp.data import Result, Ok, Err, NonEmptyList, Left, Right
@@ -41,7 +41,7 @@ from fp.effects._timing import _SleepSource, _timed, _delay_by, _and_wait
 from fp.effects.finalization import Poll as _SyncPoll
 from fp.effects.coordination import Ref as _Ref, Deferred as _Deferred, _RefInspect, _Copy
 from .kernel import IORuntimeConfig, Machine, Step, Wait, _Slot, _tick, Sleep as _Sleep, _report_to_stderr
-from .time import Duration, Instant, SystemTime
+from fp._internal.time import Duration, Instant, SystemTime
 from .racing import RaceResult, _winner, _loser
 from .io import EvalIO as _EvalIO
 from .blocking import _CallValue, _CurrentBlocking, _SubmitBlocking, _SubmitInterruptible, _AwaitReturn, _Interrupt

@@ -12,7 +12,8 @@ from fp._internal.errors import _propagate_error
 from fp.algebra._parallel import _check_parallel
 from ._schedule import WarpPlan
 from ._binding import _DeviceBinding, _ValueCapture
-from ._rows import _Rows, _read_row, _write_row, _row_storage_fits, _batch_fits, _position
+from fp.arrays._terminals import _position
+from ._rows import _Rows, _read_row, _write_row, _row_storage_fits, _batch_fits
 from ._reduction import _ReductionCodec, _ScalarAddition, _combine_words
 
 

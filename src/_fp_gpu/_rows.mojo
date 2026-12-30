@@ -4,7 +4,6 @@ from layout import MutTileTensor, TensorLayout, row_major
 from max.gpu.memory import AddressSpace
 from layout.tensor_engine import TensorEngine
 from std.collections import Array
-from fp.arrays._terminals import _position
 from fp._internal.levels import _MaxPositions
 
 
