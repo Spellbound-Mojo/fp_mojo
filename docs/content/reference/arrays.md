@@ -1,5 +1,22 @@
 # fp.arrays
 
+Start with `slot[0]()` to describe a reusable computation. A plan holds
+its operations and constants. Supply the lists when asking an executor
+to inspect or run the plan.
+
+<!-- example: docs/examples/array_job.mojo -->
+
+The result contains 8 and 12 in that order. Use `Count()` instead of
+`Compact()` to get the number of matches without adding five.
+`explain` inspects placement without reading the values. A host executor
+can choose scalar or SIMD execution. Supplying `fp_gpu.Executor(ctx)`
+also permits a synchronous GPU result, including transfers and a wait.
+The plan and terminal stay the same. See [managed requests](#multiple-slots-and-terminal-results)
+for the result types and [calibration](#calibrate-automatic-placement)
+for optional measurements.
+
+## Work with bound inputs
+
 Use `indexed(Span(values))` when each position can be read independently.
 Each transformation consumes the expression. A named expression moves with
 `^`. The original owner must stay live and its values stable through the last
@@ -290,6 +307,10 @@ A portable job can be written entirely with `fp.arrays`. Use
 An application with MAX can instead supply `fp_gpu.Executor(ctx)`.
 A generic function taking `mut executor: E` with `E: Execution` uses
 the same plan, request, inputs and return type on either path.
+Pass ordinary lists directly. Use `X: ArraySource` to accept a borrowed
+descriptor from either `fp.arrays.source(xs)` or `fp_gpu.source(xs, mirror)`.
+Use `type_of(job)` and `type_of(executor.run(job, Dense(), xs))` to name
+the plan and its result without importing implementation types.
 
 For example, on an Int16 list `xs`, build
 `var job = slot[0]().map(convert[.int16, .int32]()).map(add(Int32(2)))`.
@@ -298,13 +319,15 @@ Inspect `executor.explain(job, Dense(), xs)` and call
 Use `subtract[.int32]()` with `zip_with` to combine two inputs and
 `subtract(Int32(2))` with `map` for a constant right operand.
 `positive_quotient(Int32(60))` emits zero at nonpositive positions.
-For a shorter output, append `.select(predicate, project).map(next)`.
-The projection and the next operation run only on matches.
+For a shorter output, append `.filter(predicate)` and use `Compact()`
+to keep matching inputs in order. Add `.map(project)` to transform just
+the matches. This is the same job as `.select(predicate, project)`.
+Further maps stay inside the guard. `Count()` skips every projection.
 
-Use `job^.fork[True](left, right)` to share an expensive producer
-between two dense maps. Pass the resulting job, `Dense()` and
-`source(xs)` to `executor.run` to receive a pair of independent lists.
-With `fork[False]` each consumer reads the producer directly.
+Use `job^.fork(left, right)` to request two dense maps. Pass the resulting
+job, `Dense()` and `xs` to `executor.run` to receive a pair of independent
+lists. Each consumer reads the producer directly, just as with
+`fork[False]`. Use `fork[True]` to store an expensive producer once.
 
 A synchronous MAX run authorizes staging and a wait when placement
 selects the device. The executor retains the context and reuses buffers.
@@ -317,15 +340,16 @@ After a submission error keep the executor alive and call
 
 ### Multiple slots and terminal results
 
-Import `source` from `fp.arrays` for host inputs or from `fp_gpu` for
-inputs with optional mirrors. For the guarded two-input plan above,
-`executor.run(job, Compact(), source(xs), source(ys))` returns a new
-list in input order. The same arguments work with `executor.explain`.
+Pass one list per slot to any managed request. For a guarded
+two-input job, `executor.run(job, Compact(), xs, ys)` returns a new
+list in input order. The same arguments work with `executor.explain` and `executor.calibrate`.
 If you need both the values and their count, keep this list and use
 `len(values)`. Calling `run` again with `Count()` starts a separate
 request. Use `Count()` alone when you can skip the projection.
 
-Use `source(ys, mirror)` to supply a current device copy on this stream.
+Use `source(xs)` from `fp.arrays` for an explicit host descriptor or
+`source(ys, mirror)` from `fp_gpu` to supply a current copy on this
+stream. You can mix lists and descriptors in the same call.
 Keep both copies identical and stable. A repeated slot shares its upload.
 The upload covers the first through last demanded position, including
 any gaps. For instance, a zip with a three-element input can consume
@@ -351,6 +375,21 @@ If a proof supplies the answer, `known_count` reports it. A dense count
 requires only valid shapes.
 
 ### Calibrate automatic placement
+
+Use `Costs(scalar, simd, device, upload, download, submit, wait)` from
+`fp.arrays` or `fp_gpu` for any terminal. The original name `DenseCosts`
+denotes the same type. An inspection reports the first applicable
+estimate in this order.
+
+| `info.estimate_source()` | Evidence |
+|---|---|
+| `.supplied` | Rates set in `executor.costs` |
+| `.exact` | A matching measurement on this executor |
+| `.interpolated` | Two compatible measurements when interpolation is enabled |
+| `.absent` | No applicable estimate |
+
+Costs cannot make an ineligible route available. Check `info.decision`
+and the route exclusions before forcing a backend.
 
 Automatic placement defaults to an eligible host path for a host
 result. Call `info = executor.calibrate(job, Dense(), xs)` to measure a
@@ -408,9 +447,7 @@ rate and a timed call cannot bracket an estimate.
 No estimate is extrapolated. Leave this option off for workloads whose
 cost changes unpredictably with the data.
 
-Inspect `info.estimate_source()` to see which costs were available.
-The `EstimateSource` cases are `.supplied`, `.exact`, `.interpolated`
-and `.absent`. Only exact matches set `info.calibrated`. For interpolation,
+Only exact matches set `info.calibrated`. For interpolation,
 `info.interpolation_bounds()` gives the two measured lengths. Otherwise
 it returns `None`. The decision still honors eligibility and overrides.
 
@@ -444,7 +481,7 @@ See `tests/device/test_chain.mojo` for a complete example.
 ### Caller-owned transfer buffers
 
 For a portable one-input plan and a synchronous host result, import
-`execute`, `Backend` and `DenseCosts` from `fp_gpu`. Use
+`execute`, `Backend` and `Costs` from `fp_gpu`. Use
 `execute(ctx, job, Dense(), source, output, staged, destination, allow_transfer=True, allow_wait=True, costs=Optional(rates))`.
 The first two buffers are MAX host buffers. The last two are matching
 device buffers. Keep all four disjoint and live. The source must be ready
@@ -466,7 +503,7 @@ default to false. With equal or absent costs the host result stays local.
 Set `resident=True` only for an identical, already staged copy.
 
 Supply measured rates in one time unit as
-`DenseCosts(scalar, simd, device, upload, download, submit, wait)`.
+`Costs(scalar, simd, device, upload, download, submit, wait)`.
 The first three are per result, the next two per byte and the last two
 fixed per call. Include fixed copy costs in the fixed terms. Values must
 be finite and nonnegative. The CPU needs no staging. Device output always

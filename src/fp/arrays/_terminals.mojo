@@ -2,9 +2,14 @@
 
 from fp.algebra._parallel import ParallelMonoid
 
+trait _Direct(Copyable, Deinitable):
+    """A dense request without state, seeds or an algebra."""
+    pass
+
+
 
 @fieldwise_init
-struct Count(Copyable):
+struct Count(_Direct):
     """Request just the number of matches, without evaluating any projection."""
     pass
 
@@ -16,7 +21,7 @@ struct Compact(Copyable):
 
 
 @fieldwise_init
-struct Dense(Copyable):
+struct Dense(_Direct):
     """Request one output per input position in the original order."""
     pass
 

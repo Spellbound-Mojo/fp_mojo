@@ -8,7 +8,7 @@ from fp.iteration._lanes import _ScalarFields
 from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
 from fp.callables.protocols import Binary, Unary
-from ._math import _unary_symbol, _binary_symbol
+from ._math import _Pass, _unary_symbol, _binary_symbol
 from ._expression import ArrayBinding, Expression
 
 
@@ -281,9 +281,19 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](Movable):
     var predicate: Self.P
     var projection: Self.F
 
-    def map[G: Unary & Copyable](deinit self, var stage: G) -> _Query[Self.N, Self.P, _After[Self.F, G]]:
-        """Compose a consumer inside the guard. Count still omits both stages."""
-        return _Query(self.parent^, self.predicate^, _After(self.projection^, stage^))
+    comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
+        G if Self.F == _Pass[Self.P.Arg] else _After[Self.F, G]
+    )
+
+    def map[G: Unary & Copyable](deinit self, var stage: G) -> _Query[Self.N, Self.P, Self._Then[G]]:
+        """Compose inside the guard. Count still omits every projection."""
+        # Drop the identity before binding, costing or encoding the job.
+        comptime if Self.F == _Pass[Self.P.Arg]:
+            return rebind_var[_Query[Self.N, Self.P, Self._Then[G]]](_Query(self.parent^, self.predicate^, stage^))
+        else:
+            return rebind_var[_Query[Self.N, Self.P, Self._Then[G]]](
+                _Query(self.parent^, self.predicate^, _After(self.projection^, stage^))
+            )
 
     def bind[*Bs: ArrayBinding & Copyable](
         self, *args: *Bs,
@@ -390,6 +400,14 @@ struct Plan[N: _Node](Movable):
         """
         return Plan(_Zip(self._node^, other^._take(), stage^))
 
+    # Mojo requires defaulted parameters after L and R. Delegate so the
+    # existing fork[expensive, L, R] parameter order remains available.
+    def fork[L: Unary & Copyable, R: Unary & Copyable](
+        deinit self, var left: L, var right: R,
+    ) -> _Forked[Self.N, L, R, False]:
+        """Read the shared producer directly for two independent dense maps."""
+        return self^.fork[False](left^, right^)
+
     def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](
         deinit self, var left: L, var right: R,
     ) -> _Forked[Self.N, L, R, expensive]:
@@ -408,6 +426,21 @@ struct Plan[N: _Node](Movable):
             A job for a Dense request returning two separately owned lists.
         """
         return _Forked[Self.N, L, R, expensive](self._node^, left^, right^)
+
+    def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]:
+        """Keep matching values in input order, optionally mapping them later.
+
+        Parameters:
+            P: A total Boolean test.
+
+        Args:
+            predicate: The owned test.
+
+        Returns:
+            A guarded job for Count or Compact. Mapping it records a
+            projection evaluated only for matches during compaction.
+        """
+        return self^.select(predicate^, _Pass[P.Arg]())
 
     def select[P: Unary & Copyable, F: Unary & Copyable](
         deinit self, var predicate: P, var projection: F,

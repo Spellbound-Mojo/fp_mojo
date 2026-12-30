@@ -1,7 +1,7 @@
 """Profiles are specific to the measured workload and cannot grant capability."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import Executor, Execution, Backend, EstimateSource, Tuning, DenseCosts, slot, Dense, add, multiply
+from fp.arrays import Executor, Execution, Backend, EstimateSource, Tuning, Costs, DenseCosts, slot, Dense, add, multiply
 from fp.arrays._execution import _Settings
 from fp.arrays._plan import _Node
 from fp.arrays._actions import _Action
@@ -21,7 +21,7 @@ def main() raises:
     assert_true(not info.calibrated)
     assert_true(info.estimate_source() == EstimateSource.absent)
     assert_true(not info.interpolation_bounds())
-    var rates = DenseCosts(5, 2, 0, 1, 2, 3, 4)
+    var rates = Costs(5, 2, 0, 1, 2, 3, 4)
     ex.tuning.record(info, rates, compilation=1000)
     ex.tuning.uses = 4
     var tuned = ex.explain(job, Dense(), xs)
@@ -44,7 +44,7 @@ def main() raises:
     xs.append(1)
     assert_equal(ex.explain(job, Dense(), xs).scalar_cost.value(), 129.0 * 8)
     xs.resize(128, 0)
-    ex.costs = DenseCosts(5, 0, 1, 1, 1, 1, 1)
+    ex.costs = Costs(5, 0, 1, 1, 1, 1, 1)
     assert_true(ex.explain(job, Dense(), xs).decision.backend == Backend.simd)
     ex.force = Backend.scalar
     assert_true(ex.explain(job, Dense(), xs).decision.backend == Backend.scalar)

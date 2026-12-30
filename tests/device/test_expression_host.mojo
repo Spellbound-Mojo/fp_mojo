@@ -5,8 +5,7 @@ from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from fp.arrays import Above as Greater, ArrayBinding, Expression, indexed, slot, stage
 from fp.callables import Binary, Unary
-from fp.arrays import Execution, Executor, Dense, Count, Compact, Backend, source, convert, add, subtract
-from fp.arrays._execution import _Source
+from fp.arrays import ArraySource, Execution, Executor, Dense, Count, Compact, Backend, source, convert, add, subtract
 
 
 trait Fields(DevicePassable, Copyable):
@@ -82,7 +81,7 @@ def guarded_divide(var x: Int32, var numerator: Int32) -> Int32:
     return numerator // x
 
 
-def shared_job[E: Execution, Y: _Source](
+def shared_job[E: Execution, Y: ArraySource](
     mut ex: E, rhs: Y, backend: Backend, shift_by: Int32,
 ) raises -> Int:
     # The shorter right slot occurs twice. A mirror changes only the

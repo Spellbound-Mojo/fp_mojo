@@ -21,7 +21,7 @@ def check_host_capture(mut ex: Executor) raises:
     assert_equal(ex.run(job, Dense(), xs)[1], 7)
     var q = slot[0]().select(Above(Int16(1)), offset.copy())
     assert_equal(ex.run(q, Compact(), source(xs))[0], 6)
-    var branches = slot[0]().fork[False](offset.copy(), offset.copy())
+    var branches = slot[0]().fork(offset.copy(), offset.copy())
     var (a, b) = ex.run(branches, Dense(), source(xs))
     assert_equal(a[1] + b[2], 13)
     ex.force = Backend.device
@@ -47,6 +47,9 @@ def main() raises:
     var info = ex.explain(job, Dense(), xs)
     assert_true(not info.waits())
     var first = ex.run(job, Dense(), xs)
+    # Both spellings must expose the concrete result of a stage imported
+    # from another module, including through the precompiled GPU adapter.
+    assert_equal(ex.run(job, Dense(), source(xs))[0], Int32(11))
     assert_equal(len(ex._store.slots), 0)
     ex.force = Backend.device
     for n in [1, 1031, 33, 1031]:

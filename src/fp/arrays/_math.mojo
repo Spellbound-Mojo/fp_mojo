@@ -1,6 +1,7 @@
 """Recognizable operations with native scalar semantics and no runtime tags."""
 
 from std.math import sqrt
+from fp.functions.pipeline import identity
 from fp.callables.protocols import Unary, Binary
 from fp.iteration._lanes import _LaneOp, Above
 from fp.iteration._selection import _MaskedProjection, _Rule
@@ -217,12 +218,18 @@ def positive_quotient[d: DType](numerator: Scalar[d]) -> _Quotient[d]:
 # Reflection prints thin function arguments as <unprintable>. Distinguish
 # their native identities at specialization time. A question mark prevents
 # an unknown function from sharing another operation's measurements.
+# The ordinary stage adapter also makes identity a valid launch operand.
+comptime _Pass[T: Movable & Deinitable] = type_of(stage[identity[T]]())
+
+
 def _unary_symbol[F: Unary & Copyable]() -> StaticString:
     comptime if _NativeScalar[F.Arg] and _NativeScalar[F.Out]:
         comptime d = _ScalarDType[F.Arg]
         comptime y = _ScalarDType[F.Out]
         comptime T = Scalar[d]
-        comptime if F == type_of(convert[d, y]()):
+        comptime if F == _Pass[T]:
+            return "identity/"
+        elif F == type_of(convert[d, y]()):
             return "cast/"
         elif F == type_of(add(T(0))):
             return "add/"

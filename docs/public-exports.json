@@ -2294,6 +2294,13 @@
    },
    "provider": "arrays/_expression"
   },
+  "arrays.ArraySource": {
+   "declarations": [
+    "trait ArraySource(Movable, Deinitable, Sized):"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
   "arrays.AtLeast": {
    "declarations": [
     "struct AtLeast[dtype: DType](_Comparison):"
@@ -2315,16 +2322,23 @@
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
+  "arrays.Costs": {
+   "declarations": [
+    "comptime Costs = DenseCosts"
+   ],
+   "kind": "type or alias",
+   "provider": "arrays/_execution"
+  },
   "arrays.Count": {
    "declarations": [
-    "struct Count(Copyable):"
+    "struct Count(_Direct):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
   "arrays.Dense": {
    "declarations": [
-    "struct Dense(Copyable):"
+    "struct Dense(_Direct):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
@@ -2358,104 +2372,92 @@
    "methods": {
     "calibrate": [
      {
-      "sha256": "6bace3e0305aef5f76f41e920f14af237f0667d5a06fcc11cbf64cf231299b49",
-      "signature": "def calibrate[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> Report:"
+      "sha256": "34a3abf4c675fffed3b5d75d81e1dac903d5c31a7ac9c52da64385f85d92b4a7",
+      "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
      },
      {
       "sha256": "542d59168b0f807e21f58e72ae1ea537e41161a374650a3a617a6ea32d3dae4b",
       "signature": "def calibrate[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
      },
      {
-      "sha256": "a494384935d92f5b93922c171d9647eb10a95e9fd375f198a8d6b286c78a4959",
-      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
+      "sha256": "464de56a481a5ebf4dab037748a3c0e3a0c717e5afea2f54053b9fb7c001b0bf",
+      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "7f416f34d88be94750e85b2e7cd17d920dfc96470c6a90d1e188433cd8560e4b",
-      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
+      "sha256": "b217d968b37a69ef02cae5b70ebb29e9f96960e7ab2a09705561b79c9be70d19",
+      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "d05695d1323d6f9ef7ee878497f8887587665756f317112a583e6dc98ecb6694",
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
+      "sha256": "b501cf75e4fdf410b1e3efbb5981373dc5020180ad63ce594a5ad243998aa19a",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "0827387a173a5d305c63fdea760c0e3e562a3dc4028c767d41273eb755518858",
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
+      "sha256": "9d443375887fa5256cbf0be34620d1feb3eb5c35c83d184f8f73b400c8ef1f46",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "fd1b8543c2c92f361b0092cb45cdc9962de86b055a6ee5dc48fb2bf826574f13",
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "ef0ed887e89560b972f9888860177a7949f4ace9dce9335e57ed7a114aeb23d6",
-      "signature": "def calibrate[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Report:"
+      "sha256": "0812924af9a221579c34a47f8e55c85a6c59c64bad96a26b647c573c938babc5",
+      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
      }
     ],
     "explain": [
      {
-      "sha256": "041cab8190e3a04caac25896588a1435b956d65ec05b6d598339718bb67362f2",
-      "signature": "def explain[N: _Node, *Xs: _Source]( self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> Report:"
+      "sha256": "73844521f2c24d02357b8afcf9966da1028fbe190e76ebd118c8f3e376372ce3",
+      "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( self, job: Plan[N], request: T, *args: *Xs, ) raises -> Report:"
      },
      {
       "sha256": "cc2cfcb708453be4c624531eccb2cff394eac3daa172fb62911fff3353b94c8e",
       "signature": "def explain[N: _Node, dtype: DType]( self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> Report:"
      },
      {
-      "sha256": "fbae3d305fabe742d49e91700f0cfe1a7d0f52e91e4cb7200460c486089029d0",
-      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
+      "sha256": "746950f426fc901f071ab7e27eca1dbb3c3114f1dd761a889c30554c72345f29",
+      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "f28bfe8bb8436d9d7bd45e7c67e674725f2d2e08c1df50cc38c30a55fa0a4bea",
-      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
+      "sha256": "f7aa43825859f1f3806bf02aa710d7355e98a1a32428964ee8173858f58c89d3",
+      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable]( self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "a548477deeb8139b94f09619efcdf00afee1b90b18215c649df9ef6b726382ec",
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
+      "sha256": "e18a334b65d96a5cb2d6e2c831d3c0d1392c5809d09f5bad18404f7b35d067aa",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "26050d2c764176a5b553b7c58f1268714309535e60bfd43980c70e67b2f65dcc",
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
+      "sha256": "4e8ffa06843ffef17769c888bd648a3f6bb744a23efcc3d2cb5487a233d01369",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "06da7af6aa55818ad6db01f89c6beff08d2358d58d0b08906d00f0f38ea547cf",
-      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "2970f45d0ad82a3e62d4262c58dd855031878c263b1e2e24f33e36a5e808bbfb",
-      "signature": "def explain[N: _Node, *Xs: _Source]( self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Report:"
+      "sha256": "ab28698348e50918411c89de48b279db67fd6cd8816f5fe117c326ef541041aa",
+      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
      }
     ],
     "run": [
      {
-      "sha256": "a2c75cf530a1a8842ef5b3f104d10a95d82931a6400c84206ecdd5b5eb361b61",
-      "signature": "def run[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Dense, *args: *Xs, ) raises -> List[Scalar[_Inputs[*Xs].Result[N]]]:"
+      "sha256": "083766b4e4411efd408206424fa3876dd62dbcaf7d51de7e55154623048b833d",
+      "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable]( mut self, job: Plan[N], request: T, *args: *Xs, ) raises -> _Arguments[*Xs].Direct[N, T].Out:"
      },
      {
       "sha256": "807d8cfaf3205b3b4f2b7b41838338eb740eaf9d3887cd2fbd606d3902f17e1c",
       "signature": "def run[N: _Node, dtype: DType]( mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]], ) raises -> List[Scalar[_Inputs[_Operand[dtype, origin_of(xs[0])]].Result[N]]]:"
      },
      {
-      "sha256": "c061bb946a90fbc8c461e3428276a969c246d6d1f9a29f0a09bfb924a34e049d",
-      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> _Fork[L, R, costly].Out:"
+      "sha256": "419bb0a007d44ae755ac3f0d5aa7c8c420447815e8b4c9da582544fa94428de3",
+      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable]( mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs, ) raises -> type_of(_action(job, request)).Out:"
      },
      {
-      "sha256": "e8967005357406f015e15afbddf8ace1a1425ea2c0002a358c84b7755ed48e7c",
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> _Select[P, F, T == Compact].Out:"
+      "sha256": "45e76ca203eb837990ce7a340af274befdefe67382c7b82db64a304417ca2f2c",
+      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable]( mut self, job: _Query[N, P, F], request: T, *args: *Xs, ) raises -> type_of(_action(job, request)).Out:"
      },
      {
-      "sha256": "d5e411c06fcc62e5543f31127f0cc6f5b91285ab77b5a13deba4983fc58a7a38",
-      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: _Source, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> P.Algebra.Value:"
+      "sha256": "1ef66382ff7f595b592ececc395f0c414de1fd80385a7b43c77b3813051bc88f",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> type_of(_action(request)).Out:"
      },
      {
-      "sha256": "0c9f1a355b4b4c55a310ce6101890db91672c17f5f933b9d8e09e151780549a1",
-      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> _Prefix[P, reverse, exclusive].Out:"
+      "sha256": "ee3430bef1998a893436ee7edcdde5ffddd15dde5a7c72d9ab95dddb8d5b014b",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> type_of(_action(request)).Out:"
      },
      {
-      "sha256": "4028d88fdcf589743eb51ff8a5543dcf8475027e4a2b555adc2db1d22474bd2f",
-      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Tuple[List[C], List[Y]]:"
-     },
-     {
-      "sha256": "6a02b9998ce5ba39efe5d17ffdae95110e5bc41a4433f9cd1f0c1926185bc7fb",
-      "signature": "def run[N: _Node, *Xs: _Source]( mut self, job: Plan[N], request: Count, *args: *Xs, ) raises -> Int:"
+      "sha256": "60a2c92edb78b06b6f993b2b4719884d67ca8ef135a288d7be5cf420a2e26282",
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> type_of(_action(request, seeds)).Out:"
      }
     ]
    },
@@ -2565,7 +2567,17 @@
       "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]:"
      }
     ],
+    "filter": [
+     {
+      "sha256": "ef98bf40bc041692aeef264551ac5797b306ae785c49ff41f30f1d83454e6e79",
+      "signature": "def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]:"
+     }
+    ],
     "fork": [
+     {
+      "sha256": "2875aca61d83c190ebb8981b62301446128bb6ec51e95912d2de8bc5cd25da5c",
+      "signature": "def fork[L: Unary & Copyable, R: Unary & Copyable]( deinit self, var left: L, var right: R, ) -> _Forked[Self.N, L, R, False]:"
+     },
      {
       "sha256": "ac9dae13ab6d0f5d97776cd01ed3c32e1b2df1f746375cd916653b4092048923",
       "signature": "def fork[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable]( deinit self, var left: L, var right: R, ) -> _Forked[Self.N, L, R, expensive]:"

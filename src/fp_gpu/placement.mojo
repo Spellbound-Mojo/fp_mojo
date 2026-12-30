@@ -8,7 +8,7 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.arrays._expression import ArrayBinding, Expression
 from fp.arrays._terminals import Count, Compact, Dense
 from fp.arrays._execution import (
-    DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, _Source, _Operand, Execution, _Settings,
+    DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
     _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _Reduce, _Prefix, _Scan,
@@ -367,7 +367,7 @@ struct _MAX(_Targets, _Captures):
 comptime _Adapter[A: _Action] = downcast[A.Adapter[_MAX], _Terminal]
 
 
-struct _DeviceInputs[*Xs: _Source]:
+struct _DeviceInputs[*Xs: ArraySource]:
     @staticmethod
     def device[N: _Node, A: _Action, *Bs: ArrayBinding & Copyable](
         mut store: _Buffers, job: N, action: A, args: VariadicPack[False, *Self.Xs],
@@ -441,7 +441,7 @@ struct Executor(Execution):
         comptime assert T.Action == A
         return T.size(rebind[T.Action](action), n, spec)
 
-    def _launch[N: _Node, A: _Action, *Xs: _Source](
+    def _launch[N: _Node, A: _Action, *Xs: ArraySource](
         mut self, job: N, action: A, args: VariadicPack[False, *Xs],
         resources: _Resources[Xs.length, Self._Layout[A]],
     ) raises -> A.Out:

@@ -3,6 +3,9 @@
     "docs/examples/array_calibration.mojo": {
       "stdout": "True\n256 7\n"
     },
+    "docs/examples/array_job.mojo": {
+      "stdout": "4 2\n8\n12\n"
+    },
     "docs/examples/indexed_arrays.mojo": {
       "stdout": "2\n12\n30\n"
     },

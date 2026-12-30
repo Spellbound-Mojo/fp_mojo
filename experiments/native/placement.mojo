@@ -5,10 +5,9 @@ from std.builtin.rebind import rebind_var
 from fp._internal.measurement import _calls, _measure, _Timing
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import (
-    Above, Backend, Compact, Count, Dense, DenseCosts, Execution, Exclusion, ParallelMonoid,
+    Above, ArraySource, Backend, Compact, Count, Dense, DenseCosts, Execution, Exclusion, ParallelMonoid,
     Reduction, Report, convert, positive_quotient, slot, source,
 )
-from fp.arrays._execution import _Source
 
 
 struct Sum(ParallelMonoid):
@@ -83,7 +82,7 @@ def trial[
     auto._tuning().interpolate = False
 
 
-def selection[E: Execution, X: _Source](
+def selection[E: Execution, X: ArraySource](
     mut auto: E, mut scalar: E, mut simd: E, mut gpu: E, data: X,
     step: Int, threshold: Int, train: Bool, original: Bool,
 ) raises:
@@ -113,7 +112,7 @@ def selection[E: Execution, X: _Source](
               "count", X.D, step, threshold, len(expected), train, original)
 
 
-def compare[E: Execution, X: _Source](
+def compare[E: Execution, X: ArraySource](
     mut auto: E, mut scalar: E, mut simd: E, mut gpu: E, data: X, step: Int,
 ) raises:
     for threshold in [0, 6]:
@@ -129,7 +128,7 @@ def staged[E: Execution](mut ex: E, mut scalar: E, mut simd: E, mut gpu: E) rais
             compare(ex, scalar, simd, gpu, source(xs), step)
 
 
-def profile[E: Execution, X: _Source](
+def profile[E: Execution, X: ArraySource](
     mut auto: E, mut scalar: E, mut simd: E, mut gpu: E, data: X, step: Int, train: Bool,
 ) raises:
     var job = slot[0]().slice(0, len(data), step).map(convert[X.D, .int32]())

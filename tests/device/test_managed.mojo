@@ -18,10 +18,10 @@ def main() raises:
     check_estimates(ctx)
     var ex = Executor(ctx)
     var xs: List[Int16] = [0, 2, 0, 3, 4]
-    var job = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
+    var job = slot[0]().filter(Above[.int16](0)).map(stage[divide_into](Int32(60)))
     var empty = List[Int16]()
     assert_equal(ex.run(job, Count(), source(empty)), 0)
-    assert_equal(len(ex.run(job, Compact(), source(empty))), 0)
+    assert_equal(len(ex.run(job, Compact(), empty)), 0)
     # Inspection uses native sizes without reserving any resource.
     from fp_gpu import CompactWorkspace
     from std.sys.info import size_of
@@ -35,6 +35,9 @@ def main() raises:
         ex.force = backend
         assert_equal(ex.explain(job, Count(), source(xs)).download_bytes, 8)
         assert_equal(ex.run(job, Count(), source(xs)), 3)
+        var filtered = slot[0]().filter(Above[.int16](0))
+        assert_equal(ex.run(filtered, Count(), xs), 3)
+        assert_equal(ex.run(filtered, Compact(), xs)[1], 3)
         var values = ex.run(job, Compact(), source(xs))
         assert_equal(len(values), 3)
         assert_equal(values[0], 30)
@@ -54,7 +57,7 @@ def main() raises:
         assert_equal(ranks[5], 0)
         var scan = Scan[Int32, Int32, Int16, step](2)
         var starts: List[Int32] = [1, 2]
-        var (finals, output) = ex.run(plain, scan, starts, source(ys))
+        var (finals, output) = ex.run(plain, scan, starts, ys)
         assert_equal(finals[0], 19)
         assert_equal(finals[1], 48)
         assert_equal(output[4], 8)
@@ -91,7 +94,7 @@ def main() raises:
         subtract(Int32(4))
     ).zip_with(slot[1](), add[.int32]()).map(positive_quotient(Int32(60)))
     var offsets: List[Int32] = [1, 0, 4, 1]
-    var answer = ex.run(arithmetic, Dense(), source(xs), source(offsets))
+    var answer = ex.run(arithmetic, Dense(), xs, offsets)
     assert_equal(answer[0], 0)
     assert_equal(answer[1], 0)
     assert_equal(answer[2], 0)
@@ -203,6 +206,6 @@ def check_estimates(ctx: DeviceContext[]) raises:
     assert_true(estimate.estimate_source() == .interpolated and estimate.waits())
     assert_true(not ex.explain(zip, Dense(), source(ys), data).device_cost)
     var staged = ex._store.traffic.copy()
-    assert_equal(ex.run(zip, Dense(), data, source(ys))[255], 3)
+    assert_equal(ex.run(zip, Dense(), data, ys)[255], 3)
     assert_equal(ex._store.traffic.uploaded - staged.uploaded, 256 * 4)
     assert_equal(ex._store.traffic.waits - staged.waits, 1)

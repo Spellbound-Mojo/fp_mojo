@@ -30,6 +30,12 @@ def check[expensive: Bool]() raises:
     var job = slot[0]().map(Observe(count.copy())).slice(2, 7, 2).fork[expensive](
         add(Int32(1)), convert[.int32, .int16]()
     )
+    comptime if not expensive:
+        var direct = slot[0]().map(Observe(count.copy())).slice(2, 7, 2).fork(
+            add(Int32(1)), convert[.int32, .int16]()
+        )
+        comptime assert type_of(direct) == type_of(job)
+        assert_equal(ex.explain(direct, Dense(), xs).scratch_bytes, 0)
     var plan = ex.explain(job, Dense(), source(xs))
     assert_equal(plan.upload_bytes, 10)
     assert_equal(plan.scratch_bytes, 12 if expensive else 0)

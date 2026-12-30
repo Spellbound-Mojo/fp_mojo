@@ -17182,6 +17182,29 @@
     "Sized"
    ]
   },
+  "arrays.ArraySource": {
+   "aliases": [
+    {
+     "description": "",
+     "name": "Host"
+    },
+    {
+     "description": "",
+     "name": "D"
+    }
+   ],
+   "description": "Use this bound for generic clients that accept either descriptor.\nD is the scalar dtype. Keep the underlying storage stable through\neach synchronous call. Device staging is internal to the executor.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_execution",
+   "signature": "trait ArraySource(Movable, Deinitable, Sized)",
+   "summary": "A borrowed slot descriptor returned by source, with or without a mirror.",
+   "traits": [
+    "Sized"
+   ]
+  },
   "arrays.AtLeast": {
    "aliases": [
     {
@@ -17273,6 +17296,18 @@
     "Copyable"
    ]
   },
+  "arrays.Costs": {
+   "aliases": [],
+   "description": "",
+   "fields": [],
+   "kind": "alias",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_execution",
+   "signature": "comptime Costs = DenseCosts",
+   "summary": "Shared execution, transfer and completion rates for all managed requests.",
+   "traits": []
+  },
   "arrays.Count": {
    "aliases": [],
    "description": "",
@@ -17281,10 +17316,11 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Count(Copyable)",
+   "signature": "struct Count(_Direct)",
    "summary": "Request just the number of matches, without evaluating any projection.",
    "traits": [
-    "Copyable"
+    "Copyable",
+    "_Direct"
    ]
   },
   "arrays.Dense": {
@@ -17295,10 +17331,11 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Dense(Copyable)",
+   "signature": "struct Dense(_Direct)",
    "summary": "Request one output per input position in the original order.",
    "traits": [
-    "Copyable"
+    "Copyable",
+    "_Direct"
    ]
   },
   "arrays.DenseCosts": {
@@ -17395,7 +17432,7 @@
         "convention": "",
         "description": "The requested result.",
         "name": "request",
-        "type": "Dense",
+        "type": "T",
         "variadic": false
        },
        {
@@ -17410,6 +17447,13 @@
       "error": "Error",
       "parameters": [
        {
+        "description": "Dense or Count.",
+        "inferred": true,
+        "name": "T",
+        "type": "_Direct",
+        "variadic": false
+       },
+       {
         "description": "The inferred plan structure.",
         "inferred": false,
         "name": "N",
@@ -17417,10 +17461,10 @@
         "variadic": false
        },
        {
-        "description": "Native descriptors for the borrowed inputs.",
+        "description": "Borrowed scalar lists or source descriptors.",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17430,7 +17474,7 @@
        "doc": "A fresh placement report. Empty work requires no measurement.",
        "type": "Report"
       },
-      "signature": "def calibrate[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Dense, *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
       "summary": "Measure eligible completed calls and record their warm costs locally."
      },
      {
@@ -17543,7 +17587,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17553,7 +17597,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
       "summary": "Measure both branches as one completed request."
      },
      {
@@ -17615,7 +17659,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17625,7 +17669,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
       "summary": "Measure a guarded count or stable projection unless its answer is known."
      },
      {
@@ -17673,7 +17717,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17683,7 +17727,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: _Source, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
       "summary": "Measure an ordered reduction, including its owned scalar result."
      },
      {
@@ -17745,7 +17789,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17755,7 +17799,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
       "summary": "Measure a prefix with its validated row geometry."
      },
      {
@@ -17838,7 +17882,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17848,59 +17892,8 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
       "summary": "Validate the seeds and require an identifiable transition before timing."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Count",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "_Source",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def calibrate[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Count, *args: *Xs,) raises -> Report",
-      "summary": "Return the validated length report without evaluating or timing any stage."
      }
     ],
     "explain": [
@@ -17917,7 +17910,7 @@
         "convention": "",
         "description": "The requested result.",
         "name": "request",
-        "type": "Dense",
+        "type": "T",
         "variadic": false
        },
        {
@@ -17932,6 +17925,13 @@
       "error": "Error",
       "parameters": [
        {
+        "description": "Dense or Count.",
+        "inferred": true,
+        "name": "T",
+        "type": "_Direct",
+        "variadic": false
+       },
+       {
         "description": "The inferred plan structure.",
         "inferred": false,
         "name": "N",
@@ -17939,10 +17939,10 @@
         "variadic": false
        },
        {
-        "description": "The native descriptors for each input.",
+        "description": "Borrowed scalar lists or source descriptors.",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -17952,7 +17952,7 @@
        "doc": "The placement decision, exclusions and candidate byte counts.",
        "type": "Report"
       },
-      "signature": "def explain[N: _Node, *Xs: _Source](self, job: Plan[N], request: Dense, *args: *Xs,) raises -> Report",
+      "signature": "def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](self, job: Plan[N], request: T, *args: *Xs,) raises -> Report",
       "summary": "Plan a host result with one source per slot."
      },
      {
@@ -18065,7 +18065,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18075,7 +18075,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
+      "signature": "def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> Report",
       "summary": "Plan both consumers, including shared temporary storage."
      },
      {
@@ -18137,7 +18137,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18147,7 +18147,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
+      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
       "summary": "Plan or evaluate a guarded count or stable projection."
      },
      {
@@ -18195,7 +18195,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18205,7 +18205,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: _Source, ](self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> Report",
       "summary": "Plan a reduction over independent input slots."
      },
      {
@@ -18267,7 +18267,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18277,7 +18277,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ](self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
+      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> Report",
       "summary": "Plan a prefix over independent input slots."
      },
      {
@@ -18360,7 +18360,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18370,59 +18370,8 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ](self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
+      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Report",
       "summary": "Plan a scan over independent input slots."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Count",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "_Source",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Report"
-      },
-      "signature": "def explain[N: _Node, *Xs: _Source](self, job: Plan[N], request: Count, *args: *Xs,) raises -> Report",
-      "summary": "Validate the complete domain and derive its length without reading."
      }
     ],
     "run": [
@@ -18439,7 +18388,7 @@
         "convention": "",
         "description": "The requested result.",
         "name": "request",
-        "type": "Dense",
+        "type": "T",
         "variadic": false
        },
        {
@@ -18454,6 +18403,13 @@
       "error": "Error",
       "parameters": [
        {
+        "description": "Dense or Count.",
+        "inferred": true,
+        "name": "T",
+        "type": "_Direct",
+        "variadic": false
+       },
+       {
         "description": "The inferred plan structure.",
         "inferred": false,
         "name": "N",
@@ -18461,20 +18417,20 @@
         "variadic": false
        },
        {
-        "description": "The native descriptors for each input.",
+        "description": "Borrowed scalar lists or source descriptors.",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
       "raises": true,
       "raises_doc": "Error: Validation, placement, submission or completion failed.",
       "returns": {
-       "doc": "An independent host list of computed values.",
-       "type": "List[Scalar[_Inputs[*Xs].Result[N]]]"
+       "doc": "An independent host list or the validated length.",
+       "type": "_Arguments[*Xs].Direct[N, T].Out"
       },
-      "signature": "def run[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Dense, *args: *Xs,) raises -> List[Scalar[_Inputs[*Xs].Result[N]]]",
+      "signature": "def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](mut self, job: Plan[N], request: T, *args: *Xs,) raises -> _Arguments[*Xs].Direct[N, T].Out",
       "summary": "Return an owned result. Reserve staging only on the device path."
      },
      {
@@ -18587,7 +18543,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18595,9 +18551,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "_Fork[L, R, costly].Out"
+       "type": "type_of(_action(job, request)).Out"
       },
-      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> _Fork[L, R, costly].Out",
+      "signature": "def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
       "summary": "Return two separately owned dense outputs in branch order."
      },
      {
@@ -18659,7 +18615,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18667,9 +18623,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "_Select[P, F, T == Compact].Out"
+       "type": "type_of(_action(job, request)).Out"
       },
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> _Select[P, F, T == Compact].Out",
+      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
       "summary": "Plan or evaluate a guarded count or stable projection."
      },
      {
@@ -18717,7 +18673,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18725,9 +18681,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "P.Algebra.Value"
+       "type": "type_of(_action(request)).Out"
       },
-      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: _Source, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> P.Algebra.Value",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Reduction[P], *args: *Xs,) raises -> type_of(_action(request)).Out",
       "summary": "Evaluate a reduction over independent input slots."
      },
      {
@@ -18789,7 +18745,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18797,9 +18753,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "_Prefix[P, reverse, exclusive].Out"
+       "type": "type_of(_action(request)).Out"
       },
-      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> _Prefix[P, reverse, exclusive].Out",
+      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,) raises -> type_of(_action(request)).Out",
       "summary": "Evaluate a prefix over independent input slots."
      },
      {
@@ -18882,7 +18838,7 @@
         "description": "",
         "inferred": false,
         "name": "Xs",
-        "type": "_Source",
+        "type": "Movable & Deinitable",
         "variadic": true
        }
       ],
@@ -18890,61 +18846,10 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "Tuple[List[C], List[Y]]"
+       "type": "type_of(_action(request, seeds)).Out"
       },
-      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> Tuple[List[C], List[Y]]",
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ](mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,) raises -> type_of(_action(request, seeds)).Out",
       "summary": "Evaluate a scan over independent input slots."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "job",
-        "type": "Plan[N]",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "request",
-        "type": "Count",
-        "variadic": false
-       },
-       {
-        "convention": "",
-        "description": "",
-        "name": "args",
-        "type": "*Xs",
-        "variadic": true
-       }
-      ],
-      "description": "",
-      "error": "Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "N",
-        "type": "_Node",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "Xs",
-        "type": "_Source",
-        "variadic": true
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "Int"
-      },
-      "signature": "def run[N: _Node, *Xs: _Source](mut self, job: Plan[N], request: Count, *args: *Xs,) raises -> Int",
-      "summary": "Return the length of a dense plan without running its stages."
      }
     ]
    },
@@ -19472,7 +19377,83 @@
       "summary": "Bind this job to native inputs in slot order."
      }
     ],
+    "filter": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The owned test.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A total Boolean test.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A guarded job for Count or Compact. Mapping it records a\nprojection evaluated only for matches during compaction.",
+       "type": "_Query[Self.N, P, _Pass[P.Arg]]"
+      },
+      "signature": "def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]",
+      "summary": "Keep matching values in input order, optionally mapping them later."
+     }
+    ],
     "fork": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "left",
+        "type": "L",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "",
+        "name": "right",
+        "type": "R",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "L",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "R",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Forked[Self.N, L, R, False]"
+      },
+      "signature": "def fork[L: Unary & Copyable, R: Unary & Copyable](deinit self, var left: L, var right: R,) -> _Forked[Self.N, L, R, False]",
+      "summary": "Read the shared producer directly for two independent dense maps."
+     },
      {
       "args": [
        {

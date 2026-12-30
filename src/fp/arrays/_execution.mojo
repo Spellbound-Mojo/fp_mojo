@@ -7,6 +7,7 @@ from std.builtin.rebind import downcast, rebind_var
 from fp._internal.measurement import _measure, _calls
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
+from fp.iteration._advance import _OwnedElement
 from fp.iteration._views import _Stride
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._properties import _ScalarDType
@@ -15,10 +16,10 @@ from fp.iteration._packs import _can_pack
 from ._calibration import _Accesses, _Coverage, _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
 from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked
-from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan
+from ._terminals import _Direct, Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
-from ._actions import _Action, _Needs, _Write, _Fork, _Select, _Prefix, _action
+from ._actions import _Action, _Result, _Length, _Needs, _Write, _action
 
 
 @fieldwise_init
@@ -189,6 +190,10 @@ struct Tuning(Movable):
             raise Error("expected positive reuse and a nonnegative scratch budget")
 
 
+comptime Costs = DenseCosts
+"""Shared execution, transfer and completion rates for all managed requests."""
+
+
 comptime EstimateSource = _EstimateSource
 """Origin of placement costs. Cases are absent, supplied, exact and interpolated."""
 
@@ -321,7 +326,13 @@ def _describe(
                   None, calibrated, preparation, movement, None)
 
 
-trait _Source(Movable, Deinitable, Sized):
+trait ArraySource(Movable, Deinitable, Sized):
+    """A borrowed slot descriptor returned by source, with or without a mirror.
+
+    Use this bound for generic clients that accept either descriptor.
+    D is the scalar dtype. Keep the underlying storage stable through
+    each synchronous call. Device staging is internal to the executor.
+    """
     comptime Host: ArrayBinding & Copyable
     comptime D: DType
 
@@ -331,7 +342,7 @@ trait _Source(Movable, Deinitable, Sized):
 
 
 @fieldwise_init
-struct _Operand[dtype: DType, o: ImmOrigin, M: Movable & Deinitable = type_of(None)](_Source):
+struct _Operand[dtype: DType, o: ImmOrigin, M: Movable & Deinitable = type_of(None)](ArraySource):
     comptime Host = Indexed[_SpanView[Scalar[Self.dtype], Self.o]]
     comptime D = Self.dtype
     var data: Span[Scalar[Self.dtype], Self.o]
@@ -365,7 +376,7 @@ def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(x
     return _Operand(Span(xs), Optional[type_of(None)]())
 
 
-comptime _Host[X: _Source]: ArrayBinding & Copyable = X.Host
+comptime _Host[X: ArraySource]: ArrayBinding & Copyable = X.Host
 
 
 @fieldwise_init
@@ -414,11 +425,9 @@ struct _Resources[slots: Int, Layout: Copyable & Deinitable](Movable):
         self.layout = None
 
 
-struct _Inputs[*Xs: _Source]:
+struct _Inputs[*Xs: ArraySource]:
     comptime Binding[N: _Node] = N.Bound[*Self.Xs.Map[_Host]()]
     comptime Result[N: _Node] = _ScalarDType[Self.Binding[N].Element]
-    # Dense output type depends on all input bindings, including their origins.
-    comptime Write[N: _Node] = _Write[Self.Result[N]]
 
     @staticmethod
     def host[N: _Node, *Bs: ArrayBinding & Copyable](
@@ -553,6 +562,115 @@ struct _Inputs[*Xs: _Source]:
         return Self.inspect(ex, job, action, args)
 
 
+# Use the native binding to derive the owned result, even before a list
+# has been borrowed. The temporary exists only in type_of. Every actual
+# descriptor is formed from its caller's storage by apply below.
+comptime _List[X: Movable & Deinitable] = List[Scalar[_ScalarDType[_OwnedElement[X]]]]
+comptime _Descriptor[X: Movable & Deinitable]: ArraySource = (
+    downcast[X, ArraySource] if conforms_to(X, ArraySource) else type_of(source(_List[X]()))
+)
+
+
+# Inspection borrows the executor immutably. Run and calibration borrow
+# it mutably. Preserve that distinction while adapting the input pack.
+trait _Invocation(Movable, Deinitable):
+    comptime Out[A: _Result]: Movable & Deinitable
+
+    def dispatch[N: _Node, A: _Result, *Xs: Movable & Deinitable](
+        deinit self, job: N, action: A, *args: *Xs,
+    ) raises -> Self.Out[A]:
+        return _Arguments[*Xs].apply[0](self^, job, action, *args)
+
+    def direct[N: _Node, T: _Direct, *Xs: Movable & Deinitable](
+        deinit self, job: Plan[N], request: T, *args: *Xs,
+    ) raises -> Self.Out[_Arguments[*Xs].Direct[N, T]]:
+        return self^.dispatch(job._node, _Arguments[*Xs].Direct[N, T](), *args)
+
+    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+        mut self, job: N, action: A, *sources: *Ss,
+    ) raises -> Self.Out[A]: ...
+
+
+@fieldwise_init
+struct _Inspect[E: Execution, o: ImmOrigin](_Invocation):
+    comptime Out[A: _Result] = Report
+    var ex: Pointer[Self.E, Self.o]
+
+    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+        mut self, job: N, action: A, *sources: *Ss,
+    ) raises -> Report:
+        comptime if A == _Length:
+            var settings = self.ex[]._settings()
+            var n = len(_Inputs[*Ss].host(job, sources))
+            return _known(settings, n, n, False)
+        else:
+            return _Inputs[*Ss].inspect(self.ex[], job, rebind[downcast[A, _Action]](action), sources)
+
+
+@fieldwise_init
+struct _Evaluate[measure: Bool, E: Execution, o: MutOrigin](_Invocation):
+    comptime Out[A: _Result] = Report if Self.measure else A.Out
+    var ex: Pointer[Self.E, Self.o]
+
+    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+        mut self, job: N, action: A, *sources: *Ss,
+    ) raises -> Self.Out[A]:
+        comptime if A == _Length:
+            var read = _Inspect(Pointer(to=self.ex[]))
+            var info = read.invoke(job, action, *sources)
+            _ = info._require()
+            comptime if Self.measure:
+                return rebind_var[Self.Out[A]](info^)
+            else:
+                return rebind_var[Self.Out[A]](info.length)
+        else:
+            comptime T = downcast[A, _Action]
+            comptime if Self.measure:
+                return rebind_var[Self.Out[A]](_Inputs[*Ss].calibrate(self.ex[], job, rebind[T](action), sources))
+            else:
+                return rebind_var[Self.Out[A]](_Inputs[*Ss].run(self.ex[], job, rebind[T](action), sources))
+
+
+# Mojo 1.3 rejects passing a VariadicPack alongside a span borrowed from
+# one of its lists. Keep the original arguments variadic while adapting
+# each slot, then prepend the borrowed descriptors in reverse call order.
+# Each pointer stays inside the call that created its descriptor.
+@fieldwise_init
+struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
+    comptime Out[A: _Result] = Self.I.Out[A]
+    var operation: Self.I
+    var item: ImmPointer[Self.S, Self.o]
+
+    def invoke[N: _Node, A: _Result, *Ss: ArraySource](
+        mut self, job: N, action: A, *sources: *Ss,
+    ) raises -> Self.Out[A]:
+        return self.operation.invoke(job, action, self.item[], *sources)
+
+
+struct _Arguments[*Xs: Movable & Deinitable]:
+    comptime Result[N: _Node] = _Inputs[*Self.Xs.Map[_Descriptor]()].Result[N]
+    comptime Direct[N: _Node, T: _Direct]: _Result & Defaultable = (
+        _Length if T == Count else _Write[Self.Result[N]]
+    )
+
+    @staticmethod
+    def apply[i: Int, I: _Invocation, N: _Node, A: _Result](
+        var operation: I, job: N, action: A, *args: *Self.Xs,
+    ) raises -> I.Out[A]:
+        comptime if i == Self.Xs.length:
+            return operation.invoke(job, action)
+        else:
+            comptime X = Self.Xs[i]
+            comptime if conforms_to(X, ArraySource):
+                ref item = rebind[downcast[X, ArraySource]](args[i])
+                return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
+            else:
+                comptime T = _List[X]
+                comptime assert X == T, "expected a scalar list or source descriptor"
+                var item = source(rebind[T](args[i]))
+                return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
+
+
 trait Execution(Movable, Deinitable):
     """Common synchronous interface for independent scalar array plans.
 
@@ -569,20 +687,21 @@ trait Execution(Movable, Deinitable):
     def _size[A: _Action](self, action: A, n: Int, mut spec: _Needs) raises -> Optional[Self._Layout[A]]:
         return None
 
-    def _launch[N: _Node, A: _Action, *Xs: _Source](
+    def _launch[N: _Node, A: _Action, *Xs: ArraySource](
         mut self, job: N, action: A, args: VariadicPack[False, *Xs],
         resources: _Resources[Xs.length, Self._Layout[A]],
     ) raises -> A.Out:
         raise Error("executor has no accelerator")
 
-    def explain[N: _Node, *Xs: _Source](
-        self, job: Plan[N], request: Dense, *args: *Xs,
+    def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
+        self, job: Plan[N], request: T, *args: *Xs,
     ) raises -> Report:
         """Plan a host result with one source per slot.
 
         Parameters:
+            T: Dense or Count.
             N: The inferred plan structure.
-            Xs: The native descriptors for each input.
+            Xs: Borrowed scalar lists or source descriptors.
 
         Args:
             job: A reusable computation.
@@ -595,17 +714,17 @@ trait Execution(Movable, Deinitable):
         Raises:
             Error: The job, input domain or configuration is invalid.
         """
-        comptime Inputs = _Inputs[*Xs]
-        return Inputs.inspect(self, job._node, Inputs.Write[N](), args)
+        return _Inspect(Pointer(to=self)).direct(job, request, *args)
 
-    def run[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Dense, *args: *Xs,
-    ) raises -> List[Scalar[_Inputs[*Xs].Result[N]]]:
+    def run[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
+        mut self, job: Plan[N], request: T, *args: *Xs,
+    ) raises -> _Arguments[*Xs].Direct[N, T].Out:
         """Return an owned result. Reserve staging only on the device path.
 
         Parameters:
+            T: Dense or Count.
             N: The inferred plan structure.
-            Xs: The native descriptors for each input.
+            Xs: Borrowed scalar lists or source descriptors.
 
         Args:
             job: A reusable computation.
@@ -613,22 +732,22 @@ trait Execution(Movable, Deinitable):
             args: Borrowed sources in slot order.
 
         Returns:
-            An independent host list of computed values.
+            An independent host list or the validated length.
 
         Raises:
             Error: Validation, placement, submission or completion failed.
         """
-        comptime Inputs = _Inputs[*Xs]
-        return Inputs.run(self, job._node, Inputs.Write[N](), args)
+        return _Evaluate[False](Pointer(to=self)).direct(job, request, *args)
 
-    def calibrate[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Dense, *args: *Xs,
+    def calibrate[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
+        mut self, job: Plan[N], request: T, *args: *Xs,
     ) raises -> Report:
         """Measure eligible completed calls and record their warm costs locally.
 
         Parameters:
+            T: Dense or Count.
             N: The inferred plan structure.
-            Xs: Native descriptors for the borrowed inputs.
+            Xs: Borrowed scalar lists or source descriptors.
 
         Args:
             job: A repeatable, identifiable computation.
@@ -641,8 +760,7 @@ trait Execution(Movable, Deinitable):
         Raises:
             Error: Invalid or forced placement, unidentified work or a failed call.
         """
-        comptime Inputs = _Inputs[*Xs]
-        return Inputs.calibrate(self, job._node, Inputs.Write[N](), args)
+        return _Evaluate[True](Pointer(to=self)).direct(job, request, *args)
 
     def calibrate[N: _Node, dtype: DType](
         mut self, job: Plan[N], request: Dense, xs: List[Scalar[dtype]],
@@ -662,140 +780,116 @@ trait Execution(Movable, Deinitable):
         """Run a single-input job on a borrowed host list."""
         return self.run(job, request, source(xs))
 
-    def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](
+    def explain[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
         self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
     ) raises -> Report:
         """Plan both consumers, including shared temporary storage."""
-        return _Inputs[*Xs].inspect(self, job.parent, _action(job, request), args)
+        return _Inspect(Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](
+    def calibrate[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
         mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
     ) raises -> Report:
         """Measure both branches as one completed request."""
-        return _Inputs[*Xs].calibrate(self, job.parent, _action(job, request), args)
+        return _Evaluate[True](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: _Source](
+    def run[N: _Node, L: Unary & Copyable, R: Unary & Copyable, costly: Bool, *Xs: Movable & Deinitable](
         mut self, job: _Forked[N, L, R, costly], request: Dense, *args: *Xs,
-    ) raises -> _Fork[L, R, costly].Out:
+    ) raises -> type_of(_action(job, request)).Out:
         """Return two separately owned dense outputs in branch order."""
-        return _Inputs[*Xs].run(self, job.parent, _action(job, request), args)
+        return _Evaluate[False](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
+    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
         self, job: _Query[N, P, F], request: T, *args: *Xs,
     ) raises -> Report:
         """Plan or evaluate a guarded count or stable projection."""
-        return _Inputs[*Xs].inspect(self, job.parent, _action(job, request), args)
+        return _Inspect(Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
+    def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], request: T, *args: *Xs,
     ) raises -> Report:
         """Measure a guarded count or stable projection unless its answer is known."""
-        return _Inputs[*Xs].calibrate(self, job.parent, _action(job, request), args)
+        return _Evaluate[True](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: _Source](
+    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], request: T, *args: *Xs,
-    ) raises -> _Select[P, F, T == Compact].Out:
+    ) raises -> type_of(_action(job, request)).Out:
         """Plan or evaluate a guarded count or stable projection."""
-        return _Inputs[*Xs].run(self, job.parent, _action(job, request), args)
+        return _Evaluate[False](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
     def explain[
-        N: _Node, P: ParallelMonoid, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
     ](
         self, job: Plan[N], request: Reduction[P], *args: *Xs,
     ) raises -> Report:
         """Plan a reduction over independent input slots."""
-        return _Inputs[*Xs].inspect(self, job._node, _action(request), args)
+        return _Inspect(Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def calibrate[
-        N: _Node, P: ParallelMonoid, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
     ) raises -> Report:
         """Measure an ordered reduction, including its owned scalar result."""
-        return _Inputs[*Xs].calibrate(self, job._node, _action(request), args)
+        return _Evaluate[True](Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def run[
-        N: _Node, P: ParallelMonoid, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
-    ) raises -> P.Algebra.Value:
+    ) raises -> type_of(_action(request)).Out:
         """Evaluate a reduction over independent input slots."""
-        return _Inputs[*Xs].run(self, job._node, _action(request), args)
+        return _Evaluate[False](Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def explain[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
     ](
         self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
     ) raises -> Report:
         """Plan a prefix over independent input slots."""
-        return _Inputs[*Xs].inspect(self, job._node, _action(request), args)
+        return _Inspect(Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def calibrate[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
     ) raises -> Report:
         """Measure a prefix with its validated row geometry."""
-        return _Inputs[*Xs].calibrate(self, job._node, _action(request), args)
+        return _Evaluate[True](Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def run[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: _Source,
+        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
-    ) raises -> _Prefix[P, reverse, exclusive].Out:
+    ) raises -> type_of(_action(request)).Out:
         """Evaluate a prefix over independent input slots."""
-        return _Inputs[*Xs].run(self, job._node, _action(request), args)
+        return _Evaluate[False](Pointer(to=self)).dispatch(job._node, _action(request), *args)
 
     def explain[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable,
     ](
         self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
     ) raises -> Report:
         """Plan a scan over independent input slots."""
-        return _Inputs[*Xs].inspect(self, job._node, _action(request, seeds), args)
+        return _Inspect(Pointer(to=self)).dispatch(job._node, _action(request, seeds), *args)
 
     def calibrate[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
     ) raises -> Report:
         """Validate the seeds and require an identifiable transition before timing."""
-        return _Inputs[*Xs].calibrate(self, job._node, _action(request, seeds), args)
+        return _Evaluate[True](Pointer(to=self)).dispatch(job._node, _action(request, seeds), *args)
 
     def run[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: _Source,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable,
     ](
         mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
-    ) raises -> Tuple[List[C], List[Y]]:
+    ) raises -> type_of(_action(request, seeds)).Out:
         """Evaluate a scan over independent input slots."""
-        return _Inputs[*Xs].run(self, job._node, _action(request, seeds), args)
-
-    def explain[N: _Node, *Xs: _Source](
-        self, job: Plan[N], request: Count, *args: *Xs,
-    ) raises -> Report:
-        """Validate the complete domain and derive its length without reading."""
-        var settings = self._settings()
-        var n = len(_Inputs[*Xs].host(job._node, args))
-        return _known(settings, n, n, False)
-
-    def calibrate[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Count, *args: *Xs,
-    ) raises -> Report:
-        """Return the validated length report without evaluating or timing any stage."""
-        var info = self.explain(job, request, *args)
-        _ = info._require()
-        return info^
-
-    def run[N: _Node, *Xs: _Source](
-        mut self, job: Plan[N], request: Count, *args: *Xs,
-    ) raises -> Int:
-        """Return the length of a dense plan without running its stages."""
-        var info = self.explain(job, request, *args)
-        _ = info._require()
-        return info.length
+        return _Evaluate[False](Pointer(to=self)).dispatch(job._node, _action(request, seeds), *args)
 
 
 struct Executor(Execution):

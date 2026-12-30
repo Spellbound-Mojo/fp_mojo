@@ -66,10 +66,18 @@ trait _Targets:
     ]: AnyType
 
 
-trait _Action(Movable, Deinitable):
+trait _Result(Movable, Deinitable):
+    comptime Out: Movable & Deinitable
+
+
+@fieldwise_init
+struct _Length(_Result, Defaultable):
+    comptime Out = Int
+
+
+trait _Action(_Result):
     comptime Symbols: String = ""
     comptime Adapter[G: _Targets]: AnyType
-    comptime Out: Movable & Deinitable
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs: ...
 
@@ -82,7 +90,7 @@ trait _Action(Movable, Deinitable):
 
 
 @fieldwise_init
-struct _Write[dtype: DType](_Action):
+struct _Write[dtype: DType](_Action, Defaultable):
     comptime Adapter[G: _Targets] = G.Write[Self.dtype]
     comptime Out = List[Scalar[Self.dtype]]
 

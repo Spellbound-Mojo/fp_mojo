@@ -3,7 +3,7 @@
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Dense, slot, stage
-from fp_gpu import Backend, DenseCosts, execute, explain
+from fp_gpu import Backend, Costs, DenseCosts, execute, explain
 from test_expression_host import offset_by, HostOffset
 
 
@@ -17,7 +17,7 @@ def main() raises:
     for i in range(n):
         source.as_span()[i] = Int16(i)
     var job = slot[0]().map(stage[offset_by](Int32(7)))
-    var rates = DenseCosts(8, 4, 1, 0.1, 0.1, 20, 10)
+    var rates = Costs(8, 4, 1, 0.1, 0.1, 20, 10)
     result.as_span()[0] = -91
     var denied = explain(ctx, job, Dense(), source, result, x, y, force=Optional(Backend.device))
     assert_true(denied.device == .transfer and denied.decision.backend == .unavailable)

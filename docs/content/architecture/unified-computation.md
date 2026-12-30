@@ -12,6 +12,7 @@ and [repeat qualification](#48-qualify-consolidation) on Linux, Metal and CUDA.
 [Passes 49–56](#placement-evidence-and-predictable-costs) add opt-in
 interpolation and [measure its effect](#56-qualify-placement).
 [Passes 57–64](#explicit-native-calibration) add explicit native calibration.
+[Passes 65–72](#simplify-the-public-array-api) simplify public execution.
 The MAX Graph results below describe separate experiments.
 
 The first eight passes start at `94c9b73`. The follow-up starts at
@@ -2136,6 +2137,171 @@ that do not call `calibrate`.
 |---|---:|---:|---:|---:|
 | Host array executor | 3.21 s | 3.33 s | 184,600 | 184,744 |
 | Managed SM75 executor | 11.24 s | 11.49 s | 1,337,712 | 1,355,264 |
+
+## Simplify the public array API
+
+Passes 65–72 start at `a5708dc`. A caller describes independent work
+once, chooses a terminal and supplies the same arguments to `explain`,
+`run` and `calibrate`. Only calibration may repeat completed evaluations
+for timing. Preserve existing calls, result types and failure order.
+Execution stays Python-free. MAX owns GPU traversal and fusion.
+
+### 65. Establish the public contract
+
+| Use | Public entry point |
+|---|---|
+| Independent reusable computation | Start a `Plan` with `slot[i]()` |
+| Work already bound to storage | Use `Expression` and keep the original origins |
+| Desired result | Pass `Dense`, `Count`, `Compact`, `Reduction`, `Prefix` or `Scan` |
+| Completed, owned results | Accept an `Execution` and call `run` |
+| Placement and measurement | Inspect a `Report` and keep `Tuning` local to the executor |
+| Queued results | Use the explicit MAX submission and completion operations |
+
+At baseline, `Execution` has eight overloads per verb. Only single-input
+dense jobs have a list shortcut. The portable executor test covers all
+six terminals using public imports. Its heterogeneous zip checks the
+shorter domain, guarded projection, and reuse of a measurement. Preserve
+the existing bound and caller-owned paths for their distinct contracts.
+
+### 66. Unify input binding
+
+All three verbs accept heterogeneous lists and explicit descriptors in
+any slot. Mojo rejected forwarding a pack and an embedded borrow of
+one member as separate arguments. The adapter keeps the original pack
+variadic and borrows each descriptor until the synchronous invocation
+returns. It copies no list or mirror. Scan seeds remain a separate
+borrow. The first version computed output types separately from the
+binding. Pass 72 replaces that calculation with the binding itself.
+
+### 67. Share request interpretation
+
+Each verb now has seven overloads. A stateless request selects either
+metadata-only length or a typed write. Other results come directly
+from the action type, including the scan that borrows its seeds. A
+private bound keeps reductions and scans out of the stateless overload.
+The single-list adapter preserves the existing `xs=` keyword and explicit
+dtype arguments. All routes share the same input adapter.
+
+### 68. Support public generic clients
+
+Generic clients can constrain a descriptor with `ArraySource` and an
+executor with `Execution`. The portable benchmark names its plan with
+`type_of(job)` and its owned result with `type_of(ex.run(...))`. Neither
+requires a private planner node, binding formula or staging operation.
+
+### 69. Align filtering with map
+
+`filter(p)` uses the ordinary stage adapter for the library identity.
+The first map removes that identity before binding. Consequently
+`filter(p).map(f)` and `select(p, f)` have identical types, device
+captures and calibration keys. Later maps compose inside the guard.
+Count skips projection and Compact retains input order.
+
+### 70. Make the fork hint optional
+
+`fork(left, right)` delegates to `fork[False]`. Both have the same
+job type, read the producer directly and reserve no producer buffer.
+`fork[True]` retains the original storage policy. Mojo requires
+defaulted parameters to follow required parameters, so a forwarding
+overload preserves the original explicit argument order.
+
+### 71. Clarify configuration and diagnostics
+
+Both packages export `Costs` as an alias of `DenseCosts`. This gives
+all terminals the same rate vocabulary and preserves construction,
+storage and type identity. Supplied rates take precedence over exact
+measurements, then optional interpolation. Report the source through
+`estimate_source()` separately from route eligibility and forced
+placement. A missing estimate leaves the existing policy in charge.
+
+### 72. Qualify the public API
+
+The new [portable example](../reference/arrays.md) exercises the same
+job with ordinary lists and a generic executor. The calibration example
+uses the same spelling. The managed surface has 21 executor overloads,
+down from 24, and two additional package exports, `ArraySource` and
+`Costs`.
+
+The first Metal and SM75 builds exposed a problem in both precompiled
+GPU imports. A map stage defined in another module left its output
+element unresolved. A reduced client reproduced this with a list
+and with a descriptor. The final implementation derives the owned
+result through the existing native binding. For a list, `type_of`
+obtains the descriptor type without allocation. The running job always
+borrows the actual inputs. This removes the parallel element calculation
+from every node and preserves the caller's origins.
+
+#### Pass 72 verification
+
+The qualified `src` tree is `85b4b165775f414ad87305e06d482014b102c99f`
+on Mojo 1.3.0 (`421b1046`) with the locked MAX environment. Targeted
+clients used source and precompiled imports at O0 and O3 with warnings
+as errors. After the precompiled client fix, the first package audit
+detected documentation changes during verification. Both package formats
+and the full checks passed on a stable snapshot.
+
+| Check | Passed |
+|---|---:|
+| Linux precompiled O3 suite | 1,156 |
+| Expected compile failures | 2,938 |
+| Isolated Linux runs, including 16 without MAX and 24 MAX host controls | 116 |
+| Targeted rejection checks | 92 |
+| Executable examples, 145 at four configurations | 580 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 20 |
+| M2 Max host and Metal runs | 44 |
+| M2 Max reruns with access to Python paths denied | 44 |
+| SM75 builds for x86-64-v3 | 100 |
+| High-RAM Tesla T4 executions | 100 |
+| T4 reruns in a filesystem without Python | 16 |
+
+The Python control failed under isolation on all three machines.
+The Linux O3 math and fork clients had no dynamic `clock_gettime`
+reference. The calibration clients did. The Mac used macOS 26.6.2
+and Xcode 27.3. The T4 used driver 580.82.07. A Colab connection
+dropped during verification. The original worker kept running and
+the recovered logs covered every binary. Colab confirmed termination.
+The separate Python Graph experiment remains outside native qualification.
+
+#### Placement, movement and build costs
+
+The [held-out sweep](#placement-on-held-out-lengths) compared one call
+per case against the fastest eligible forced route. The last column
+sums the excess time without training. Linux uses medians of three
+runs pinned to one core.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 40.45 → 14.63 µs |
+| M2 Max | 144 | 31 → 3 | 108.18 → 14.48 µs |
+| Tesla T4 host and device | 144 | 33 → 5 | 4,391.02 → 52.87 µs |
+
+Interpolation chose the T4 for 22 requests and kept all Mac results
+on the host. One strided compaction accounted for 52.26 µs of the
+remaining T4 excess. Interpolation stays opt-in. For the two-list
+zip at 65,537 positions the preparation and warm call took 414.06
+and 5.14 µs on Linux, 6,915 and 10 µs on the Mac, and 4,590.21
+and 18.29 µs on Colab. Preparation includes inspection and calibration
+of all eligible routes. A warm call returns an owned host list.
+
+Allocation, upload, download and wait counts matched Pass 64 for
+host inputs and current device mirrors on both accelerators. At 65,537
+positions the median forced scalar Int16 count in the managed benchmark
+changed from 50.03 to 53.05 µs on the Colab CPU and from 22.25 to
+21.50 µs in separate Mac runs. The pinned Linux count probe gave
+14.23 and 14.24 µs. The variation remains unexplained. No dtype-specific
+implementation was added.
+
+Cold builds used fresh caches, two compiler jobs and Pass 64 clients
+in prior, current, current, prior order. Only the GPU helper's private
+source import changed to the new public bound. These are means of two
+O3 builds per revision. The Pass 64 clients include calibration tests,
+so the builds differ from the earlier Pass 56 client comparison.
+
+| Client | Pass 64 | Pass 72 | Pass 64 bytes | Pass 72 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 3.97 s | 4.24 s | 387,176 | 401,648 |
+| Managed SM75 executor | 12.13 s | 12.44 s | 1,486,896 | 1,485,200 |
 
 ## Verification and review
 
