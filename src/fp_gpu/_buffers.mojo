@@ -115,10 +115,16 @@ struct _Buffers(Movable, _Stager):
         return host^
 
     @staticmethod
+    def _copy_into[d: DType, o: MutOrigin](host: HostBuffer[d], output: Span[Scalar[d], o]):
+        # The stream has completed. The caller supplied disjoint storage
+        # and the terminal validated capacity before any upload.
+        debug_assert(len(output) >= len(host))
+        unsafe_memcpy(dest=output.unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=len(host))
+
+    @staticmethod
     def _collect[d: DType](host: HostBuffer[d]) -> List[Scalar[d]]:
         var result = List[Scalar[d]](length=len(host), fill=0)
-        # The stream has completed and the fresh list is disjoint.
-        unsafe_memcpy(dest=Span(result).unsafe_ptr(), src=host.as_span().unsafe_ptr(), count=len(host))
+        Self._copy_into(host, Span(result))
         return result^
 
     def _completed[d: DType](mut self, i: Int, device: DeviceBuffer[d]) raises -> HostBuffer[d]:

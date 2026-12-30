@@ -86,7 +86,37 @@ def check_borrows() raises:
     assert_equal(copies[], 0)
 
 
+def size_of_text(s: String) -> Int32:
+    return Int32(s.byte_length())
+
+
+def longer(x: Int32, threshold: Int32) -> Bool:
+    return x > threshold
+
+
+def delta(x: Int32, y: Int32) -> Int32:
+    return x - y
+
+
+def positive_delta(x: Int32) -> Bool:
+    return x > 0
+
+
+def check_borrowing_functions() raises:
+    from fp.arrays import Executor
+
+    # Mojo can borrow the stage's owned argument, even for a nontrivial type.
+    assert_equal(stage[size_of_text]().call("word"), Int32(4))
+    var xs: List[Int32] = [1, 4, 7, 8]
+    var ys: List[Int32] = [2, 1, 6]
+    var job = slot().zip_with[delta](slot[1]()).filter[positive_delta]().filter[longer](Int32(1))
+    var ex = Executor()
+    var expected: List[Int32] = [3]
+    assert_equal(ex.run(job, xs, ys), expected)
+
+
 def main() raises:
+    check_borrowing_functions()
     check_plan()
     check_borrows()
     var values: List[Int16] = [0, 9, 2, 9, -1, 9, 3]

@@ -37,7 +37,9 @@ trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
 
 
 @fieldwise_init
-struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](_LaneOp):
+struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](
+    _LaneOp, _ScalarFields where conforms_to(F, _ScalarFields),
+):
     """Lift an independent scalar stage without promising vector execution.
 
     Only a total stage may see rejected positions or padding. Native Bool

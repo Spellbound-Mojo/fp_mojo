@@ -86,6 +86,7 @@ def run[V: _IndexedView, P: ParallelMonoid](
     job: Expression[Indexed[V]], request: Reduction[P],
 ) raises -> P.Algebra.Value where V.Element == P.Algebra.Value:
     """Combine a nonempty expression without rearranging operands."""
+    _require_reduction(len(job))
     return _reduce(job, request)
 
 
@@ -97,8 +98,8 @@ def _require_reduction(n: Int) raises:
 def _reduce[V: _IndexedView, P: ParallelMonoid](
     job: Expression[Indexed[V]], request: Reduction[P], backend: _Backend = .unavailable,
 ) raises -> P.Algebra.Value where V.Element == P.Algebra.Value:
+    # The request boundary has enforced its empty-input contract.
     _check_parallel[P]()
-    _require_reduction(len(job))
     try:
         comptime if _NativeScalar[V.Element]:
             comptime dtype = _ScalarDType[V.Element]

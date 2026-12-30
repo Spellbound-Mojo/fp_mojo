@@ -1,7 +1,7 @@
 # fp.arrays
 
 Start with `slot()` to describe a reusable computation. A plan holds
-its operations and constants. Supply the lists when asking an executor
+its operations and constants. Supply lists or spans when asking an executor
 to inspect or run the plan.
 
 <!-- example: docs/examples/array_job.mojo -->
@@ -60,7 +60,7 @@ directly when a stage has to move exactly once.
 ## Supply static functions
 
 For a plan, use `.map[transform]()` for a named function taking a
-value by `var` and returning its result. Use `.filter[positive]()` for
+value by borrow or by `var` and returning its result. Use `.filter[positive]()` for
 a Boolean test, `.zip_with[difference](other)` for a two-argument
 function, or `.map[offset_by](Int32(2))` to fix its second argument.
 For an explicit adapter or a bound expression, import `stage` from
@@ -81,6 +81,22 @@ It uses the validated length of a dense input or tests membership
 in a guarded job, skipping the final projection. To reuse a named
 plan for both counts and values, pass `Count()` at the call site.
 To finish building it instead, move it with `var n = job^.count()`.
+
+### Use NuMax functions
+
+With [NuMax](https://github.com/ehsanmok/numax/tree/v0.5.0) installed
+in the caller's environment, import `ndtr` from `numax.special`.
+For a list of standard scores in Float32,
+`slot().map[ndtr[Float32]]().filter(AtLeast(Float32(0.95)))`
+describes the upper tail in cumulative probabilities. Pass this job
+to `ex.run` or use `Count()` to request only its size. FP imports
+remain unchanged.
+
+See [the optional native client](../architecture/unified-computation.md#89-optional-numerical-client)
+for a pinned environment. Its GPU example supplies `signal.tile()`
+as a writable destination and passes read-only frequency components
+back through `tensor`. Use a single stream and keep each owner alive
+through completion. The FFT consumes its input and can synchronize.
 
 ## One job over spans and tensors
 
@@ -332,7 +348,8 @@ A portable job can be written entirely with `fp.arrays`. Use
 An application with MAX can instead supply `fp_gpu.Executor(ctx)`.
 A generic function taking `mut executor: E` with `E: Execution` uses
 the same plan, request, inputs and return type on either path.
-Pass ordinary lists directly. Use `X: ArraySource` to accept a borrowed
+Pass ordinary lists or native spans directly, including a subrange
+like `Span(xs)[1:5]`. Slots can mix both forms. Use `X: ArraySource` to accept a borrowed
 descriptor from either `fp.arrays.source(xs)` or `fp_gpu.source(xs, mirror)`.
 Use `J: ArrayJob` for a function that accepts plain, guarded, forked
 or complete jobs. For a parameter `job: J`, the return type
@@ -382,13 +399,14 @@ report. The explicit and inferred forms share calibration data.
 | Filter or selection, including later maps | Matching values in order | `Compact()` |
 | Fork | Two independent lists | `Dense()` |
 | `.count()` on a dense or filtered plan | Length or number of matches | `Count()` |
+| `.combine_all[P]()` on a dense or guarded plan | One value, including the identity for no matches | No separate request |
 | `.reduce[P]()` | One combined value | `Reduction[P]()` |
 | `.prefix[P](rows)` | Totals and prefixes | `Prefix[P](rows)` |
 | `.scan[step](rows)` | Final carries and emissions | `scan[step](rows)` |
 
 Attach the result when defining a complete job, or supply the request
 after the job to reuse a plan for different results.
-Pass one list per slot to any managed request. For a guarded
+Pass one list, span or source descriptor per slot. For a guarded
 two-input job, `executor.run(job, xs, ys)` returns a new
 list in input order. The same arguments work with `executor.explain` and `executor.calibrate`.
 If you need both the values and their count, keep this list and use
@@ -397,7 +415,7 @@ request. Use `Count()` alone when you can skip the projection.
 
 Use `source(xs)` from `fp.arrays` for an explicit host descriptor or
 `source(ys, mirror)` from `fp_gpu` to supply a current copy on this
-stream. You can mix lists and descriptors in the same call.
+stream. For a span, the mirror must cover exactly that range.
 Keep both copies identical and stable. A repeated slot shares its upload.
 The upload covers the first through last demanded position, including
 any gaps. For instance, a zip with a three-element input can consume
@@ -418,6 +436,16 @@ Attach `reduce[P]()` or `prefix[P](rows)` to a dense plan to reuse
 the same request for inspection, calibration and execution. Both require
 an explicit `ParallelMonoid`. A reduction requires a nonempty input.
 A prefix over empty rows gives one identity per row.
+
+Use `slot().filter[positive]().map[divide]().combine_all[Sum]()` to
+combine only the matches in input order. Rejected positions contribute
+the monoid identity without calling `divide`. A dense plan can also use
+`combine_all[Sum]()`. Both forms return the identity on an empty input.
+Automatic placement handles empty inputs on the host. Forcing a device
+on an empty input raises the usual placement error.
+The same explicit `ParallelMonoid` permission as for `reduce` applies.
+Floating-point and wide integer inputs can be counted or compacted
+without granting any arithmetic permission.
 
 For a prefix, set `reverse=True` to accumulate from the end and
 `exclusive=True` to exclude the current item. Both default to false.
@@ -524,6 +552,22 @@ it returns `None`. The decision still honors eligibility and overrides.
 `info.proven_count()` returns a known match count, including when
 every position matches and compaction must still write the results.
 An unknown count returns `None`. Inspecting the job reads no values.
+
+### Reuse dense output storage
+
+Use `ex.run_into(job, output, xs)` for a dense job. Supply a mutable
+list or span of the exact result type with at least one initialized
+slot per output position. Any suffix stays untouched. The usual
+synchronous placement and completion rules apply. The call returns
+no value. Keep the destination disjoint from all inputs. Timings from
+`calibrate(job, xs)` describe allocating a result and do not apply to
+`run_into`.
+
+Use `ex.submit_into(job, output, resident(x))` on a GPU executor
+for a device buffer or writable rank-one MAX tile. The destination
+must have distinct positions. Keep all owners live on this stream
+until `finish()` succeeds, including after submission errors.
+Submission alone performs no host transfer or wait.
 
 ### Continue on the device
 

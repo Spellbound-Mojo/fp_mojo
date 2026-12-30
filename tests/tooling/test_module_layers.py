@@ -32,7 +32,7 @@ class ModuleLayerTests(unittest.TestCase):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):
                 for name in declared_imports(path):
                     parts = name.split('.')
-                    self.assertFalse({'python', 'experiments'} & set(parts), (path, name))
+                    self.assertFalse({'python', 'experiments', 'numax'} & set(parts), (path, name))
                 # "from std import python" names only the parent module.
                 self.assertNotRegex(path.read_text(), r'(?s)\bfrom\s+std\s+import\s*\(?\s*python\b', path)
 

@@ -40,6 +40,7 @@ def check_host_capture(mut ex: Executor) raises:
 def main() raises:
     var ctx = DeviceContext()
     check_reuse(ctx)
+    check_selection(ctx)
     var ex = Executor(ctx)
     check_host_capture(ex)
     var xs = List[Int16](length=1031, fill=9)
@@ -168,3 +169,25 @@ def check_reuse(ctx: DeviceContext[]) raises:
     var sent = ex._store.traffic.uploaded
     assert_equal(ex.run(slot[0]().map(increase(Int32(7))), Dense(), source(xs, current))[0], -2)
     assert_equal(ex._store.traffic.uploaded, sent)
+
+
+def check_selection(ctx: DeviceContext[]) raises:
+    from fp.arrays import Count, square_root
+
+    var ex = Executor(ctx, force=Backend.device)
+    var xs = List[Float32](length=67, fill=-1)
+    xs[0] = 9
+    xs[66] = 4
+    var positive = slot().filter(Above(Float32(0))).map(square_root[.float32]())
+    var expected: List[Float32] = [3, 2]
+    assert_equal(ex.run(positive, Count(), Span(xs)), 2)
+    assert_equal(ex.run(positive, xs), expected)
+    var mirror = ex.upload(xs)
+    ex.finish()
+    var uploaded = ex._store.traffic.uploaded
+    assert_equal(ex.run(positive, source(Span(xs), mirror)), expected)
+    assert_equal(ex._store.traffic.uploaded, uploaded)
+    var wide: List[Int64] = [Int64.min, 0, Int64.max]
+    var selected = ex.run(slot().filter(Above(Int64(0))), wide)
+    assert_equal(len(selected), 1)
+    assert_equal(selected[0], Int64.max)

@@ -6,7 +6,7 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _UnaryMap
-from fp.iteration._selection import _Guarded, _guarded
+from fp.iteration._selection import _Guarded, _guarded, _ValidGuard
 from fp.iteration._selection_plan import _SelectionPlan, _SelectionOutput as Operation
 from fp.iteration._view_facts import _facts
 from fp.iteration._sources import _IndexedView
@@ -18,7 +18,7 @@ from ._expression import ArrayBinding, Expression
 from ._plan import _Node, _Query, _Forked
 from ._terminals import _Recurrence, _Result, Count, Compact, Dense, Reduction, Prefix, Scan, _width
 from .indexed import Indexed, indexed
-from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
+from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, _require_slots, run as _host_run
 from ._math import _unary_symbol
 
 
@@ -56,6 +56,7 @@ def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dty
 trait _Targets:
     """Map a terminal to a native adapter without importing its implementation."""
     comptime Write[d: DType]: AnyType
+    comptime Into[d: DType, o: MutOrigin]: AnyType
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: AnyType
     comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool]: AnyType
     comptime Reduce[P: ParallelMonoid]: AnyType
@@ -99,6 +100,23 @@ struct _Write[dtype: DType](_Action, Defaultable):
         var out = Self.Out(length=len(job), fill=0)
         _write_host(job, Span(out), backend)
         return out^
+
+
+@fieldwise_init
+struct _Into[dtype: DType, o: MutOrigin](_Action):
+    comptime Adapter[G: _Targets] = G.Into[Self.dtype, Self.o]
+    comptime Out = type_of(None)
+    var output: Span[Scalar[Self.dtype], Self.o]
+
+    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+        _require_slots(len(view), len(self.output))
+        return _Write[Self.dtype]().needs(view)
+
+    def host[V: _IndexedView](
+        self, var job: Expression[Indexed[V]], backend: _Backend,
+    ) raises -> Self.Out:
+        _write_host(job, self.output, backend)
+        return None
 
 
 @fieldwise_init
@@ -163,8 +181,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
         var n = len(view)
         var bytes = size_of[Int64]() + (n * size_of[Scalar[Self.Y]]() if Self.compact else 0)
         var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](view, bytes)
-        comptime assert Self.P.Arg == Self.F.Arg and Self.P.Out == Bool
-        comptime assert Self.P.Error == Never and Self.F.Error == Never
+        comptime assert _ValidGuard[Self.P, Self.F]
         comptime Plan = _SelectionPlan[Operation.compact if Self.compact else Operation.count, Self.D, Self.Y]
         var proof = Plan(n, _guarded(self.pred.copy(), self.project.copy()), _facts(view))
         # A nonempty compact still needs the values at every matching
@@ -203,9 +220,11 @@ struct _Reduce[P: ParallelMonoid](_Action):
     comptime Out = Self.P.Algebra.Value
     comptime D = _ScalarDType[Self.Out]
     var request: Reduction[Self.P]
+    var allow_empty: Bool
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        _require_reduction(len(view))
+        if not self.allow_empty:
+            _require_reduction(len(view))
         comptime size = size_of[Self.Out]()
         return _needs[Self.D, _pack_width[V, Self.D]()](view, size)
 
@@ -291,8 +310,8 @@ def _action[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & De
     return _Select[P, F, T == Compact](job.predicate.copy(), job.projection.copy())
 
 
-def _action[P: ParallelMonoid](request: Reduction[P]) -> _Reduce[P]:
-    return _Reduce(request.copy())
+def _action[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool = False) -> _Reduce[P]:
+    return _Reduce(request.copy(), allow_empty)
 
 
 def _action[P: ParallelMonoid, reverse: Bool, exclusive: Bool](

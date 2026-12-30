@@ -1,7 +1,8 @@
 """MAX-specific requirements and submissions for the shared array executor."""
 
 from std.collections import Array
-from layout import TileTensor, row_major
+from layout import TileTensor, MutTileTensor, TensorLayout, row_major
+from layout.tensor_engine import TensorEngine
 from max.gpu.host import DeviceBuffer, DeviceContext, HostBuffer
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
@@ -11,7 +12,7 @@ from fp.arrays._execution import (
     DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
-    _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
+    _write_host, _Action, _Needs, _Targets, _Write, _Into, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
 )
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
@@ -35,12 +36,17 @@ from .terminals import enqueue, _require_device
 def _write_device[B: ArrayBinding, dtype: DType](
     ctx: DeviceContext, job: Expression[B], mut output: DeviceBuffer[dtype],
 ) raises:
+    _write_device(ctx, job, TileTensor(output, row_major(len(output))))
+
+
+def _write_device[B: ArrayBinding, dtype: DType, L: TensorLayout, E: TensorEngine](
+    ctx: DeviceContext, job: Expression[B], output: MutTileTensor[dtype, L, _, Engine=E],
+) raises:
     # A bound plan hides the native tensor type behind its associated
     # binding. Restore that signature only after proving exact identity.
     comptime Source = downcast[B._Source, _DeviceBinding]
     comptime assert B == TensorExpr[Source]
-    enqueue(ctx, rebind[Expression[TensorExpr[Source]]](job), Dense(),
-            TileTensor(output, row_major(len(job))))
+    enqueue(ctx, rebind[Expression[TensorExpr[Source]]](job), Dense(), output)
 
 
 def _prepare_dense[N: _Node, dtype: DType, result: DType](
@@ -118,18 +124,32 @@ def execute[N: _Node, dtype: DType, result: DType](
     return decision^
 
 
+def source[dtype: DType, o: ImmOrigin](
+    xs: Span[Scalar[dtype], o],
+) -> _Operand[dtype, o, DeviceBuffer[dtype]]:
+    """Borrow one contiguous host range."""
+    return _Operand(xs, Optional[DeviceBuffer[dtype]]())
+
+
 def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0]), DeviceBuffer[dtype]]:
     """Borrow one ordinary host slot."""
-    return _Operand(Span(xs), Optional[DeviceBuffer[dtype]]())
+    return source(Span(xs))
 
 
 def source[dtype: DType](
     xs: List[Scalar[dtype]], mirror: DeviceBuffer[dtype],
 ) raises -> _Operand[dtype, origin_of(xs[0]), DeviceBuffer[dtype]]:
     """Borrow host data with an identical, up-to-date copy on this stream."""
+    return source(Span(xs), mirror)
+
+
+def source[dtype: DType, o: ImmOrigin](
+    xs: Span[Scalar[dtype], o], mirror: DeviceBuffer[dtype],
+) raises -> _Operand[dtype, o, DeviceBuffer[dtype]]:
+    """Borrow the range with an identical mirror on this stream."""
     if len(xs) != len(mirror):
         raise Error("device mirror must match host length")
-    return _Operand(Span(xs), Optional(mirror.copy()))
+    return _Operand(xs, Optional(mirror.copy()))
 
 
 trait _Terminal:
@@ -156,9 +176,30 @@ struct _GPUWrite[dtype: DType](_Terminal):
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
         layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
+        var output = Self.produce(store, job, i)
+        return store.read(i, output)
+
+    @staticmethod
+    def produce[B: _DeviceBinding](
+        mut store: _Buffers, job: Expression[TensorExpr[B]], i: Int,
+    ) raises -> DeviceBuffer[Self.dtype]:
         var output = store.device[Self.dtype](i, len(job))
         _write_device(store.ctx, job, output)
-        return store.read(i, output)
+        return output^
+
+
+struct _GPUInto[dtype: DType, o: MutOrigin](_Terminal):
+    comptime Action = _Into[Self.dtype, Self.o]
+
+    @staticmethod
+    def device[B: _DeviceBinding](
+        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
+        layout: Optional[Self.Layout],
+    ) raises -> Self.Action.Out:
+        var output = _GPUWrite[Self.dtype].produce(store, job, i)
+        var host = store._completed(i, output)
+        _Buffers._copy_into(host, action.output)
+        return None
 
 
 struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Terminal):
@@ -361,6 +402,7 @@ struct _GPUScan[
 struct _MAX(_Targets, _Captures):
     comptime Accepts[F: Movable & Deinitable] = _can_encode[F]()
     comptime Write[dtype: DType] = _GPUWrite[dtype]
+    comptime Into[dtype: DType, o: MutOrigin] = _GPUInto[dtype, o]
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _GPUFork[L, R, expensive]
     comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _GPUSelect[P, F, compact]
     comptime Reduce[P: ParallelMonoid] = _GPUReduce[P]
@@ -470,6 +512,29 @@ struct Executor(Execution):
         var input = self._store.snapshot(xs)
         self._store.chaining = True
         return input^
+
+    def submit_into[N: _Node, d: DType, *Bs: ArrayBinding & Copyable](
+        mut self, job: Plan[N], mut output: DeviceBuffer[d], *args: *Bs,
+    ) raises:
+        """Queue a dense write to a disjoint caller-owned buffer on this stream.
+
+        Keep every owner live and unchanged through finish, including on error.
+        """
+        self.submit_into(job, TileTensor(output, row_major(len(output))), *args)
+
+    def submit_into[
+        N: _Node, d: DType, L: TensorLayout, E: TensorEngine, *Bs: ArrayBinding & Copyable,
+    ](
+        mut self, job: Plan[N], output: MutTileTensor[d, L, _, Engine=E], *args: *Bs,
+    ) raises:
+        """Queue a dense write to a disjoint rank-one tile on this stream.
+
+        Keep every owner live and unchanged through finish, including on error.
+        """
+        var bound = job.bind(*args)
+        self._begin()
+        _write_device(self._store.ctx, bound, output)
+        self._store.chaining = True
 
     def submit[N: _Node, *Bs: ArrayBinding & Copyable](
         mut self, job: Plan[N], *args: *Bs,

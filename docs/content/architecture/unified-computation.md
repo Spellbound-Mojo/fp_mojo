@@ -2619,6 +2619,187 @@ changed from 14.18 to 14.20 µs on pinned Linux and from 50.52 to
 50.07 µs on the Colab CPU. Both Mac runs gave 21.38 µs. All element
 types use the same implementation.
 
+## Native numerical clients and array interoperability
+
+Passes 89–96 start at `2eb53a4`. Keep logical jobs independent of storage,
+preserve existing calls and reject ineligible forced routes. The host
+package stays independent of MAX. Only the optional numerical client
+depends on NuMax. FP owns placement, logical order and admission. Reuse
+MAX for physical execution and NuMax for numerical algorithms. A library
+call that synchronizes must remain an explicit boundary.
+
+| Pass | Contract |
+|---|---|
+| 89 | Pin NuMax separately and qualify native functions with source and precompiled FP. |
+| 90 | Admit ordinary static borrowed functions through the same stages as consuming functions wherever native signatures permit. |
+| 91 | Separate count and compaction from exact addition. Preserve guard safety, precision and stable order. |
+| 92 | Borrow native spans and lists during managed execution with their original origins. |
+| 93 | Combine dense or guarded values with an explicit parallel monoid. Empty input and no matches yield its identity. Keep nonempty reduction strict. |
+| 94 | Write dense jobs into caller storage synchronously or queue them on a device with explicit completion. |
+| 95 | Check statistical and guarded jobs, borrowed tiles and a real FFT pipeline. |
+| 96 | Review the API and qualify builds, execution, costs and isolation on Linux, Metal and CUDA. |
+
+### 89. Optional numerical client
+
+The [NuMax 0.5.0 recipe](https://github.com/ehsanmok/numax/blob/v0.5.0/recipe.yaml)
+ships Mojo source. Use the separate lock with Mojo 1.3.0 and MAX 26.8.0.
+
+```sh
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I src experiments/numax/host.mojo
+```
+
+The existing plan admitted `ndtr[Float32]` and `xlogy[Float32]` directly.
+Both optimization levels (O0 and O3) with source and precompiled FP
+passed the Linux native-only filesystem check.
+
+### 90. Native function admission
+
+Mojo 1.3 adapts a borrowing function at the existing static parameter.
+The stage owns the argument during the borrow. The same overloads accept
+consuming callbacks, including scalar captures. The array tests cover
+a borrowed String, binary combination and consecutive predicates. No
+runtime function pointer or extra overload is needed.
+
+### 91. Guarded numerical values
+
+Membership and stable compaction can operate on native scalar inputs
+without an integer range proof. The existing membership analysis declines
+such proofs for floats and wide integers. Exact totals and positional
+sums still require a bounded integer projection. The two former input
+rejections now check that arithmetic boundary. Linux tests force both
+scalar and SIMD execution, including a tail, NaN, infinity and UInt64
+values beyond the signed range.
+
+### 92. Managed span inputs
+
+A scalar slot can borrow a list, a native span or an explicit source.
+Mojo exposes the owned iterator's element type for both collections.
+The span's origin remains available inside a private extension which
+constructs the same descriptor and continues the existing invocation.
+A mirror covers exactly the supplied range. Scan seeds retain their
+separate list contract. A compile-failure client checks that a local
+span cannot replace a longer-lived descriptor.
+
+### 93. Combining matches
+
+`combine_all[P]()` uses the existing ordered reduction. A guarded job
+first maps the existing selection rule to a contribution per position.
+Only a match invokes its projection. The monoid supplies the identity
+for each miss and for empty input. No temporary compacted list or count
+is required. The strict reduction still validates length at its request
+boundary. Both forms share measurements for identical nonempty work.
+Conditional device encoding follows the original predicate and projection.
+
+### 94. Caller storage
+
+Dense `run_into` validates host capacity before staging and uses the
+ordinary placement policy. Its destination participates in the action
+type, so timings for a newly allocated result are separate. On a GPU
+the existing pinned readback copies directly into the requested prefix.
+`submit_into` uses the queued dense writer. Caller storage and all
+sources must remain disjoint and live through completion.
+
+### 95. NuMax through ordinary jobs
+
+The optional client in `experiments/numax` has one `statistics` function
+over `E: Execution`. It maps `ndtr[Float32]`, counts probabilities at
+least 0.95, evaluates `log_expit` on positive scores and zips scores
+with probabilities using `xlogy`. The host client forces scalar and SIMD
+execution. The accelerator client forces device execution.
+
+```sh
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I src experiments/numax/device.mojo
+```
+
+The device client also scales eight samples into a writable NuMax tile
+using `submit_into`. It explicitly finishes that write before moving the
+owner into `rfft[gpu=True]`, which synchronizes internally in this release.
+An FP zip borrows the real and imaginary tiles for the power calculation.
+Both owners stay live until the five power values have been read and
+checked against the analytical spectrum. The two FP jobs and the FFT
+share one context. Each library owns its own operations. This check
+covers these specializations only and makes no claim of fusion across
+the FFT boundary.
+
+### 96. Native numerical qualification
+
+The tested implementation is `1149e0e`, with `src` tree
+`96ed5cb8849370b5a9fd62166e2df962d00b64b7`, Mojo 1.3.0
+(`421b1046`) and MAX 26.8.0. The only subsequent source change completes
+the `run_into` documentation. Targeted checks used source and precompiled
+imports at O0 and O3 with warnings as errors. A module-layer test now
+checks that no native package imports NuMax.
+
+| Check | Passed |
+|---|---:|
+| Linux precompiled O3 suite | 1,160 |
+| Expected compile failures | 2,944 |
+| Linux runs without Python, including 20 without MAX, 24 MAX host checks and 4 NuMax clients | 140 |
+| Targeted rejection checks | 120 |
+| Executable examples, 148 at four configurations | 592 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 24 |
+| M2 Max host and Metal runs | 56 |
+| M2 Max reruns with Python paths denied | 56 |
+| SM75 builds for x86-64-v3 | 104 |
+| High-RAM Tesla T4 executions | 104 |
+| T4 reruns in a filesystem without Python | 20 |
+
+A separate Linux sweep compared 8,610 eligible scalar and SIMD cases
+against a sequential reference. It used the first nonzero contribution
+to detect reordering, divided only after a positive guard and checked a
+second guard on the quotient. The same sweep verified dense writes to
+offset spans and preservation of the following element.
+
+On the M2 Max with macOS 26.6.2 and Xcode 27.3, eight of the 56
+runs exercised the optional NuMax client. The remaining 48 covered
+FP on the host and Metal. On the Tesla T4 with driver 580.82.07, the
+isolated reruns covered all four NuMax GPU builds and 16 FP builds.
+The Python control failed in isolation on all three machines. Python
+served as a test launcher outside the native clients. The separate MAX
+Graph experiment was excluded. Colab confirmed session termination.
+
+#### Cost of existing clients
+
+The same Pass 88 clients were built on Linux against both source trees,
+using O3, two compiler jobs and a fresh cache each time. The table gives
+the means of two builds per revision in prior, current, current, prior
+order. This small sample cannot establish a compile-time trend.
+
+| Client | Pass 88 | Pass 96 | Pass 88 bytes | Pass 96 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 7.27 s | 7.36 s | 859,872 | 859,984 |
+| Managed SM75 executor | 14.69 s | 14.75 s | 1,829,824 | 1,828,824 |
+
+On the pinned Linux core, the median time for the existing managed
+scalar count over 65,537 Int16 values moved from 14.16 to 14.19 µs.
+Both Mac runs gave 21.38 µs. On the Colab CPU it moved from 48.66
+to 48.99 µs. The 24 Mac and 48 T4 warm measurements of allocations,
+pinned buffers, bytes transferred and waits matched Pass 88 for both
+host inputs and current device mirrors.
+A short host destination was rejected before any upload.
+A queued device write followed by another job incurred no transfer
+or wait between submissions.
+
+#### Placement for numerical clients
+
+The [held-out sweep](#placement-on-held-out-lengths) compares each
+choice with the fastest eligible forced route for the same inputs.
+Total excess time excludes training. The Linux row gives medians of
+three runs pinned to one core.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 36.33 → 14.92 µs |
+| M2 Max | 144 | 30 → 6 | 105.62 → 17.34 µs |
+| Tesla T4 host and device | 144 | 30 → 4 | 3,991.55 → 66.10 µs |
+
+Interpolation chose the T4 on 22 calls and kept every Mac result on
+the host. In one strided compaction with 65,537 input positions, it
+chose the T4 and took 55.14 µs longer than scalar execution. Interpolation
+remains opt-in. These figures cover the existing placement workloads.
+They do not estimate the cost of the optional NuMax FFT.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

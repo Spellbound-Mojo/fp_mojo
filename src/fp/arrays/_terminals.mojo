@@ -27,7 +27,7 @@ trait _RowTargets:
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: _Result
 
     @staticmethod
-    def total[P: ParallelMonoid](request: Reduction[P]) -> Self.Total[P]: ...
+    def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]: ...
 
     @staticmethod
     def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
@@ -79,7 +79,15 @@ struct Reduction[P: ParallelMonoid](_RowRequest):
     comptime _Consumer[T: _RowTargets] = T.Total[Self.P]
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
-        return T.total(self)
+        return T.total(self, False)
+
+
+@fieldwise_init
+struct _CombineAll[P: ParallelMonoid](_RowRequest):
+    comptime _Consumer[T: _RowTargets] = T.Total[Self.P]
+
+    def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
+        return T.total(Reduction[Self.P](), True)
 
 
 @fieldwise_init

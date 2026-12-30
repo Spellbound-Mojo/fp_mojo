@@ -23,6 +23,7 @@ def or_missing(var item: Optional[Int32]) -> Int32:
 
 def main() raises:
     var ctx = DeviceContext()
+    destinations(ctx)
     var ex = Executor(ctx)
     var xs: List[Int16] = [-1, 1, 2, -1]
     var x = ex.upload(xs)
@@ -109,3 +110,38 @@ def main() raises:
     assert_equal(len(ex.read(blank)), 0)
     assert_equal(ex._store.traffic.waits - last.waits, 1)
     assert_equal(ex._store.traffic.downloaded - last.downloaded, 8)
+
+
+def destinations(ctx: DeviceContext[]) raises:
+    from fp_gpu import Backend
+
+    var ex = Executor(ctx, force=Backend.device)
+    var xs: List[Int16] = [1, 3, 7]
+    var job = slot().map[shift]()
+    var dst: List[Int16] = [-8, -8, -8, -8]
+    var rejected = False
+    try:
+        ex.run_into(job, Span(dst)[:2], xs)
+    except:
+        rejected = True
+    assert_true(rejected)
+    assert_equal(ex._store.traffic.uploaded, 0)
+    ex.run_into(job, dst, xs)
+    assert_equal(dst, [Int16(2), 4, 8, -8])
+    var x = ex.upload(xs)
+    var output = ex.upload(dst)
+    var before = ex._store.traffic.copy()
+    ex.submit_into(job, output, resident(x))
+    var next = ex.submit(job, resident(output))
+    assert_equal(ex._store.traffic.waits, before.waits)
+    assert_equal(ex._store.traffic.uploaded, before.uploaded)
+    assert_equal(ex._store.traffic.downloaded, before.downloaded)
+    assert_equal(ex.read(next), [Int16(3), 5, 9, -7])
+    var short = ctx.enqueue_create_buffer[DType.int16](1)
+    rejected = False
+    try:
+        ex.submit_into(job, short, resident(x))
+    except:
+        rejected = True
+    assert_true(rejected)
+    ex.finish()

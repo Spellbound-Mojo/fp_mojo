@@ -6,7 +6,7 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from std.builtin.device_passable import DevicePassable
 from std.memory import ImmPointer
 from fp.callables.protocols import Unary
-from fp.iteration._selection import _guarded, _Guarded
+from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from _fp_gpu._binding import _DeviceBinding, _TensorBinding, _BoundUnary
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu.selection import Workspace, WorkspaceSize, Operation
@@ -100,7 +100,7 @@ def _rule[
     A: DevicePassable & Copyable & Deinitable, P: Unary & Copyable, F: Unary & Copyable,
     build: def(A) thin -> Tuple[P, F],
 ](args: A) -> _Guarded[P, F]:
-    comptime assert P.Arg == F.Arg and P.Out == Bool and P.Error == Never and F.Error == Never
+    comptime assert _ValidGuard[P, F]
     var (predicate, projection) = build(args)
     return _guarded(predicate^, projection^)
 

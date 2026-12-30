@@ -2478,6 +2478,16 @@
       "sha256": "60a2c92edb78b06b6f993b2b4719884d67ca8ef135a288d7be5cf420a2e26282",
       "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> type_of(_action(request, seeds)).Out:"
      }
+    ],
+    "run_into": [
+     {
+      "sha256": "46da1ef9bbc8b7186f09475069e7c5752334fd64ef176c864b5171f5ff5a5760",
+      "signature": "def run_into[N: _Node, d: DType, *Xs: Sized & Movable & Deinitable]( mut self, job: Plan[N], mut output: List[Scalar[d]], *args: *Xs, ) raises:"
+     },
+     {
+      "sha256": "2f4c79715f785127540c75c4703843625801f24fafd69baa9c6ab54c8666dfe0",
+      "signature": "def run_into[N: _Node, d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable]( mut self, job: Plan[N], output: Span[Scalar[d], o], *args: *Xs, ) raises:"
+     }
     ]
    },
    "provider": "arrays/_execution"
@@ -2584,6 +2594,12 @@
      {
       "sha256": "14b409b541eff65a23271e948dd003816991308657444faa7376a51e7b669448",
       "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]:"
+     }
+    ],
+    "combine_all": [
+     {
+      "sha256": "aab0db8e62057e603bb68a9801de320e3c1da4424a0394ac89cc629893f04eb4",
+      "signature": "def combine_all[P: ParallelMonoid](deinit self) -> _Rows[Self.N, _CombineAll[P]]:"
      }
     ],
     "drop": [
@@ -2888,6 +2904,10 @@
   "arrays.source": {
    "kind": "function",
    "overloads": [
+    {
+     "sha256": "f70070d91f095080a54f96ad57f02e9dffd6205ec7adb2a89ab754203918dcba",
+     "signature": "def source[dtype: DType, o: ImmOrigin](xs: Span[Scalar[dtype], o]) -> _Operand[dtype, o]:"
+    },
     {
      "sha256": "aceee2d08d3f38668a4830be589ad9d85d329a7ab83f5720f368c12f7db0ae56",
      "signature": "def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:"

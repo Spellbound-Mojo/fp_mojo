@@ -2,11 +2,11 @@
 
 from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
-from ._properties import _IntFacts, _IntTest, _NarrowInteger, _ScalarDType
+from ._properties import _IntFacts, _IntTest, _ScalarDType
 # Keep existing private rule clients working while independent operations
 # and fixed-width callers depend only on the lane contract.
 from ._lanes import (
-    _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less,
+    _ScalarFields, _AtLeast, _AtMost, _BitAnd, _Equal, _Greater, _Keep, _LaneOp, _Less,
     _Maximum, _Minimum, _ScalarLanes, _Then, _Unequal,
 )
 
@@ -64,16 +64,13 @@ struct _MaskedProjection[R: _SelectionRule](_LaneOp):
 
 
 @inline(.always)
-def _check_selection_type[dtype: DType]():
-    comptime assert _NarrowInteger[dtype], "selection requires 8-, 16- or 32-bit integers"
-
-
-@inline(.always)
 def _check_predicate[P: _LaneOp]():
     comptime assert P.Output == DType.bool and P.Total, "selection requires a total Boolean predicate"
 
 
-struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
+struct _Rule[P: _LaneOp, F: _LaneOp](
+    _SelectionRule, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(F, _ScalarFields),
+) where (
     P.Output == DType.bool and P.Input == F.Input
 ):
     """Test and project the original input separately at the caller's width."""
@@ -86,14 +83,11 @@ struct _Rule[P: _LaneOp, F: _LaneOp](_SelectionRule) where (
 
     def __init__(out self, var predicate: Self.P, var projection: Self.F):
         _check_predicate[Self.P]()
-        _check_selection_type[Self.Input]()
         self.predicate = predicate^
         self.projection = projection^
 
     def __init__(out self, var predicate: Self.P) where Self.F == _Keep[Self.P.Input]:
         _check_predicate[Self.P]()
-        # Membership alone requires only a lane predicate. The existing
-        # two-operand integer rule retains its checked input contract.
         self.predicate = predicate^
         self.projection = rebind_var[Self.F](_Keep[Self.P.Input]())
 
@@ -129,10 +123,13 @@ comptime _Projection[P: Unary & Copyable, F: Unary & Copyable] = _ScalarLanes[
 comptime _Guarded[P: Unary & Copyable, F: Unary & Copyable] = _Rule[_Predicate[P], _Projection[P, F]]
 
 
+comptime _ValidGuard[P: Unary, F: Unary] = (
+    P.Arg == F.Arg and P.Error == Never and F.Error == Never and P.Out == Bool
+)
+
+
 def _guarded[P: Unary & Copyable, F: Unary & Copyable](
     var predicate: P, var projection: F
-) -> _Guarded[P, F] where (
-    P.Arg == F.Arg and P.Error == Never and F.Error == Never and P.Out == Bool
-):
+) -> _Guarded[P, F] where _ValidGuard[P, F]:
     """The predicate is total. Only the selected input must admit projection."""
     return _Guarded[P, F](_Predicate[P](predicate^), _Projection[P, F](projection^))

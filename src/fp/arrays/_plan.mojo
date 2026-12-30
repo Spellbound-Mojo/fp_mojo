@@ -5,12 +5,14 @@ from std.builtin.rebind import rebind_var
 from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
 from fp.functions.composition import flow
 from fp.iteration._lanes import _ScalarFields
+from fp.iteration._selection import _Guarded, _guarded, _SelectionRule, _ValidGuard
+from fp._internal.errors import _propagate_error
 from fp.iteration._properties import _ScalarDType
 from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
 from fp.callables.protocols import Binary, Unary
-from fp.algebra._parallel import ParallelMonoid
-from ._terminals import _Recurrence, scan as _scan, Count, Compact, _GuardRequest, Reduction, Prefix, _Result, _RowRequest, _RowTargets
+from fp.algebra._parallel import ParallelMonoid, _check_parallel
+from ._terminals import _Recurrence, scan as _scan, Count, Compact, _GuardRequest, Reduction, _CombineAll, Prefix, _Result, _RowRequest, _RowTargets
 from ._stages import stage as _stage
 from ._math import _Pass, _unary_symbol, _binary_symbol
 from ._expression import ArrayBinding, Expression
@@ -319,6 +321,31 @@ struct _And[P: Unary & Copyable, Q: Unary & Copyable](
         return rebind_var[Bool](_unary_shared_as[Never](self.second, rebind_var[Self.Q.Arg](x)))
 
 
+@fieldwise_init
+struct _Contribution[R: _SelectionRule, P: ParallelMonoid](
+    Unary, Copyable, _ScalarFields where conforms_to(R, _ScalarFields),
+):
+    # Use the selection's guarded read. Rejected positions contribute the
+    # algebra's own identity, so the normal ordered reduction can consume
+    # this dense view without collecting or counting matches.
+    comptime Arg = Scalar[Self.R.Input]
+    comptime Out = Scalar[Self.R.Output]
+    var rule: Self.R
+
+    @inline(.always)
+    def call(self, var x: Self.Arg) -> Self.Out:
+        _check_parallel[Self.P]()
+        comptime assert Self.Out == Self.P.Algebra.Value
+        var selected = self.rule.selected(x)
+        if selected:
+            return selected.value()
+        try:
+            return rebind_var[Self.Out](Self.P.Algebra.empty())
+        except error:
+            comptime assert type_of(error) == Never
+            _propagate_error[Never](error^)
+
+
 # A job describes its natural consumer without depending on the actions
 # that implement it. The executor supplies the input types at the call.
 trait _Natural(_RowTargets):
@@ -443,6 +470,15 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
         return C.keep(self, request)
 
+    def combine_all[M: ParallelMonoid](deinit self) -> _Rows[
+        _Map[Self.N, _Contribution[_Guarded[Self.P, Self.F], M]], _CombineAll[M],
+    ]:
+        """Combine matches in order, returning the identity when none match."""
+        comptime assert _ValidGuard[Self.P, Self.F]
+        var rule = _guarded(self.predicate^, self.projection^)
+        var stage = _Contribution[type_of(rule), M](rule^)
+        return Plan(self.parent^).map(stage^).combine_all[M]()
+
     comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
         G if Self.F == _Pass[Self.P.Arg] else _After[Self.F, G]
     )
@@ -549,6 +585,17 @@ struct Plan[N: _Node](_Steps):
             Error: A slice is invalid for the supplied inputs.
         """
         return self._node._bind[*Bs](args)
+
+    def combine_all[P: ParallelMonoid](deinit self) -> _Rows[Self.N, _CombineAll[P]]:
+        """Combine values in order, returning the monoid identity on empty input.
+
+        Parameters:
+            P: Explicit permission to regroup adjacent segments.
+
+        Returns:
+            A job producing one value of the algebra.
+        """
+        return _Rows(self._node^, _CombineAll[P]())
 
     def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:
         """Describe an ordered reduction over a nonempty input.

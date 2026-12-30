@@ -156,7 +156,7 @@ struct Indexed[V: _IndexedView](ArrayBinding, Copyable where conforms_to(V, Copy
         Self.V.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool
         and P.Error == Never and F.Error == Never
     ):
-        """Guard a scalar projection on 8-, 16- or 32-bit integer inputs.
+        """Guard a scalar projection on native scalar inputs.
 
         Parameters:
             P: A shared predicate returning Bool.

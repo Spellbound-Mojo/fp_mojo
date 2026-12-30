@@ -1,6 +1,7 @@
 """Describe independent operations without choosing an executor."""
 
 from fp.callables.protocols import Binary, Unary
+from fp.iteration._selection import _ValidGuard
 from fp.iteration._views import _Stride, _window
 
 
@@ -61,8 +62,7 @@ comptime _ZipStage[L: ArrayBinding, R: ArrayBinding, F: Binary] = (
     L.Element == F.First and R.Element == F.Second and F.Error == Never
 )
 comptime _SelectionStages[B: ArrayBinding, P: Unary, F: Unary] = (
-    B.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool
-    and P.Error == Never and F.Error == Never
+    B.Element == P.Arg and _ValidGuard[P, F]
 )
 
 
@@ -147,7 +147,7 @@ struct Expression[B: ArrayBinding](Movable, Sized):
     def select[P: Unary & Copyable, F: Unary & Copyable](
         deinit self, var predicate: P, var projection: F,
     ) -> Self.B.Selected[P, F]:
-        """Retain a guarded projection over 8-, 16- or 32-bit integer inputs.
+        """Retain a guarded projection over native scalar inputs.
 
         Parameters:
             P: A total Boolean predicate.

@@ -10,7 +10,7 @@ from fp.arrays._plan import _fits_axis
 from fp.arrays._expression import ArrayBinding, _MapStage, _SelectionStages, _ZipStage
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled, tupled
-from fp.iteration._selection import _Guarded, _check_selection_type
+from fp.iteration._selection import _Guarded
 from fp.iteration._views import _Stride, _window, _apply_independent
 from fp.iteration._evaluation import _Evaluation
 from _fp_gpu._binding import _DeviceBinding, _ValidPrefix, _TensorBinding, _MapOperands, _LaunchPair
@@ -161,7 +161,6 @@ struct TensorExpr[B: _DeviceBinding](ArrayBinding, Copyable):
         comptime assert _SelectionStages[Self, P, F], "select requires matching non-raising stages"
         comptime Rule = _Guarded[P, F]
         comptime assert Self.Element == Scalar[Rule.Input] and F.Out == Scalar[Rule.Output]
-        _check_selection_type[Rule.Input]()
         var stages = _Operands[P, F](_operand(predicate^), _operand(projection^))
         return Self.Selected[P, F](self^, stages^)
 

@@ -19,7 +19,7 @@ from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, 
 from ._terminals import _Seeded, _Result, _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
-from ._actions import _Action, _Length, _Needs, _Write, _Select, _Fork, _Reduce, _Prefix, _Scan, _action
+from ._actions import _Action, _Length, _Needs, _Write, _Into, _Select, _Fork, _Reduce, _Prefix, _Scan, _action
 
 
 @fieldwise_init
@@ -361,6 +361,11 @@ struct _Operand[dtype: DType, o: ImmOrigin, M: Movable & Deinitable = type_of(No
         return store.stage(i, self.data[area.start:area.stop], self.mirror)
 
 
+def source[dtype: DType, o: ImmOrigin](xs: Span[Scalar[dtype], o]) -> _Operand[dtype, o]:
+    """Borrow the exact contiguous host range as one scalar slot."""
+    return _Operand(xs, Optional[type_of(None)]())
+
+
 def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(xs[0])]:
     """Borrow a host list as one slot in a heterogeneous job.
 
@@ -373,7 +378,7 @@ def source[dtype: DType](xs: List[Scalar[dtype]]) -> _Operand[dtype, origin_of(x
     Returns:
         A descriptor borrowing the original storage.
     """
-    return _Operand(Span(xs), Optional[type_of(None)]())
+    return source(Span(xs))
 
 
 comptime _Host[X: ArraySource]: ArrayBinding & Copyable = X.Host
@@ -665,6 +670,25 @@ struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
         return self.operation.invoke(job, action, self.item[], *sources)
 
 
+# The element type of an IterableOwned does not expose a span's origin.
+# Construct the descriptor where Span still names it, then pass it to
+# the same continuation as lists and explicit descriptors.
+trait _SpanInput:
+    def _fp_slot[
+        d: DType, i: Int, I: _Invocation, N: _Node, A: _Result, *Xs: Movable & Deinitable,
+    ](self, var operation: I, job: N, action: A, *args: *Xs) raises -> I.Out[A]: ...
+
+
+__extension Span(_SpanInput):
+    def _fp_slot[
+        d: DType, i: Int, I: _Invocation, N: _Node, A: _Result, *Xs: Movable & Deinitable,
+    ](self, var operation: I, job: N, action: A, *args: *Xs) raises -> I.Out[A]:
+        comptime T = Span[Scalar[d], Self.origin]
+        comptime assert Self == T, "expected a native scalar span"
+        var item = source(rebind[T](self))
+        return _Arguments[*Xs].apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
+
+
 struct _Arguments[*Xs: Movable & Deinitable](_Natural):
     comptime Result[N: _Node] = _Inputs[*Self.Xs.Map[_Descriptor]()].Result[N]
     comptime Bound[
@@ -685,8 +709,8 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Prefix[P, reverse, exclusive]
 
     @staticmethod
-    def total[P: ParallelMonoid](request: Reduction[P]) -> Self.Total[P]:
-        return _action(request)
+    def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:
+        return _action(request, allow_empty)
 
     @staticmethod
     def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
@@ -726,9 +750,14 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
             comptime if conforms_to(X, ArraySource):
                 ref item = rebind[downcast[X, ArraySource]](args[i])
                 return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
+            elif conforms_to(X, _SpanInput):
+                comptime d = _ScalarDType[_OwnedElement[X]]
+                return rebind[downcast[X, _SpanInput]](args[i])._fp_slot[d, i](
+                    operation^, job, action, *args
+                )
             else:
                 comptime T = _List[X]
-                comptime assert X == T, "expected a scalar list or source descriptor"
+                comptime assert X == T, "expected a scalar list, span or source descriptor"
                 var item = source(rebind[T](args[i]))
                 return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), job, action, *args)
 
@@ -755,7 +784,7 @@ trait Execution(Movable, Deinitable):
     ) raises -> A.Out:
         raise Error("executor has no accelerator")
 
-    # Only lists and descriptors are sized. An unconstrained pack also
+    # Lists, spans and descriptors are sized. An unconstrained pack also
     # matches explicit terminals and can steal the reduction or scan call.
     def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
         self, job: J, *args: *Xs,
@@ -768,6 +797,36 @@ trait Execution(Movable, Deinitable):
     ) raises -> J._Default[_Arguments[*Xs]].Out:
         """Return the owned result described by the job."""
         return _Evaluate[False](Pointer(to=self)).natural(job, *args)
+
+    def run_into[N: _Node, d: DType, *Xs: Sized & Movable & Deinitable](
+        mut self, job: Plan[N], mut output: List[Scalar[d]], *args: *Xs,
+    ) raises:
+        """Write a dense job into an existing list, leaving its suffix intact.
+
+        Reserve one initialized slot per result. Keep output disjoint from
+        every input. A device route includes the transfer and wait.
+
+        Parameters:
+            N: Inferred plan structure.
+            d: Native result dtype.
+            Xs: Scalar lists, spans or source descriptors.
+
+        Args:
+            job: The dense computation.
+            output: Existing mutable storage with one slot per result.
+            args: Borrowed inputs in slot order.
+
+        Raises:
+            Error: Invalid bounds, insufficient space, unavailable placement
+                or failure during submission or completion.
+        """
+        self.run_into(job, Span(output), *args)
+
+    def run_into[N: _Node, d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](
+        mut self, job: Plan[N], output: Span[Scalar[d], o], *args: *Xs,
+    ) raises:
+        """Write into a disjoint mutable span using the synchronous executor."""
+        _ = _Evaluate[False](Pointer(to=self)).dispatch(job._node, _Into(output), *args)
 
     def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
         mut self, job: J, *args: *Xs,
@@ -783,7 +842,7 @@ trait Execution(Movable, Deinitable):
         Parameters:
             T: Dense or Count.
             N: The inferred plan structure.
-            Xs: Borrowed scalar lists or source descriptors.
+            Xs: Borrowed scalar lists, spans or source descriptors.
 
         Args:
             job: A reusable computation.
@@ -806,7 +865,7 @@ trait Execution(Movable, Deinitable):
         Parameters:
             T: Dense or Count.
             N: The inferred plan structure.
-            Xs: Borrowed scalar lists or source descriptors.
+            Xs: Borrowed scalar lists, spans or source descriptors.
 
         Args:
             job: A reusable computation.
@@ -829,7 +888,7 @@ trait Execution(Movable, Deinitable):
         Parameters:
             T: Dense or Count.
             N: The inferred plan structure.
-            Xs: Borrowed scalar lists or source descriptors.
+            Xs: Borrowed scalar lists, spans or source descriptors.
 
         Args:
             job: A repeatable, identifiable computation.
