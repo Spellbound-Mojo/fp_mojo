@@ -4,7 +4,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from fp.arrays import Dense, slot, stage, Above, Compact, Exclusion, add as increase
 from fp_gpu import Backend, Executor, source
-from test_expression_host import offset_by, HostOffset
+from test_expression_host import evaluate, offset_by, HostOffset
 
 
 def add(var a: Int16, var b: Int32) -> Int32:
@@ -22,7 +22,7 @@ def check_host_capture(mut ex: Executor) raises:
     var q = slot[0]().select(Above(Int16(1)), offset.copy())
     assert_equal(ex.run(q, Compact(), source(xs))[0], 6)
     var branches = slot[0]().fork(offset.copy(), offset.copy())
-    var (a, b) = ex.run(branches, Dense(), source(xs))
+    var (a, b) = evaluate(ex, branches, source(xs))
     assert_equal(a[1] + b[2], 13)
     ex.force = Backend.device
     assert_true(ex.explain(job, Dense(), xs).decision.backend == Backend.unavailable)
@@ -43,7 +43,7 @@ def main() raises:
     var ex = Executor(ctx)
     check_host_capture(ex)
     var xs = List[Int16](length=1031, fill=9)
-    var job = slot[0]().map(stage[offset_by](Int32(2)))
+    var job = slot().map[offset_by](Int32(2))
     var info = ex.explain(job, Dense(), xs)
     assert_true(not info.waits())
     var first = ex.run(job, Dense(), xs)
@@ -55,7 +55,7 @@ def main() raises:
     for n in [1, 1031, 33, 1031]:
         var values = List[Int16](length=n, fill=Int16(n))
         assert_true(ex.explain(job, Dense(), values).waits())
-        var output = ex.run(job, Dense(), values)
+        var output = ex.run(job, values)
         assert_equal(len(output), n)
         assert_equal(len(ex._store.slots), 2)
         for i in range(n):
@@ -77,7 +77,7 @@ def main() raises:
 
     var ys: List[Int32] = [1, 2, 3, 4]
     var mixed = slot[0]().zip_with(slot[2]().slice(0, 4, 2), stage[add]())
-    var repeated = slot[0]().zip_with(mixed^, stage[add]())
+    var repeated = slot().zip_with[add](mixed^)
     var mirror = ctx.enqueue_create_buffer[.int32](4)
     var pinned = ctx.enqueue_create_host_buffer[.int32](4)
     for i in range(4):

@@ -1,7 +1,7 @@
 """Host terminal shapes, validation, order and untouched suffixes."""
 
 from std.testing import assert_equal, assert_true
-from fp.arrays import Compact, Count, Dense, Expression, Prefix, Reduction, Scan, indexed, run
+from fp.arrays import Compact, Count, Dense, Expression, Prefix, Reduction, Scan, scan, indexed, run
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import ParallelMonoid
 from fp.functions import as_unary
@@ -32,8 +32,12 @@ def rows[reverse: Bool, exclusive: Bool](n: Int) raises:
     var final = List[Int32](length=3, fill=-77)
     var emitted = List[Int16](length=7, fill=-88)
     var states = List[Int32](length=3, fill=-88)
-    run(job, Prefix[Small, reverse, exclusive](2), final, output)
-    run(job, Scan[Int32, Int32, Int16, step, reverse](2), seeds, states, emitted)
+    var totals = Prefix[Small, reverse=reverse, exclusive=exclusive](2)
+    var transition = scan[step, reverse=reverse](2)
+    comptime assert type_of(totals) == Prefix[Small, reverse, exclusive]
+    comptime assert type_of(transition) == Scan[Int32, Int32, Int16, step, reverse]
+    run(job, totals, final, output)
+    run(job, transition, seeds, states, emitted)
     for b in range(2):
         var acc = Int32(0)
         var state = starts[b]

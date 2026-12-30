@@ -15,7 +15,7 @@ from fp.iteration._placement import _Backend
 from fp.iteration._pack_policy import _prefer_packs
 from fp.iteration._packs import _pack_width, _can_pack
 from ._expression import ArrayBinding, Expression
-from ._plan import _Node, _Query, _Forked
+from ._plan import _Node, _Query, _Forked, _Result
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _width
 from .indexed import Indexed, indexed
 from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
@@ -64,10 +64,6 @@ trait _Targets:
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
     ]: AnyType
-
-
-trait _Result(Movable, Deinitable):
-    comptime Out: Movable & Deinitable
 
 
 @fieldwise_init

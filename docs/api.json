@@ -17182,6 +17182,18 @@
     "Sized"
    ]
   },
+  "arrays.ArrayJob": {
+   "aliases": [],
+   "description": "Use this bound to accept plain, guarded and forked plans in the same\nfunction. Pass a job and its inputs to an Execution. The concrete\njob and input types determine the return type of run. No backend or\ninput storage is captured by the interface.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {},
+   "parameters": [],
+   "provider": "arrays/_plan",
+   "signature": "trait ArrayJob(Movable, Deinitable)",
+   "summary": "A reusable computation with a statically selected natural result.",
+   "traits": []
+  },
   "arrays.ArraySource": {
    "aliases": [
     {
@@ -17290,10 +17302,11 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Compact(Copyable)",
+   "signature": "struct Compact(_GuardRequest)",
    "summary": "Request the stable prefix of guarded projections and its length.",
    "traits": [
-    "Copyable"
+    "Copyable",
+    "_GuardRequest"
    ]
   },
   "arrays.Costs": {
@@ -17316,11 +17329,12 @@
    "methods": {},
    "parameters": [],
    "provider": "arrays/_terminals",
-   "signature": "struct Count(_Direct)",
+   "signature": "struct Count(_Direct, _GuardRequest)",
    "summary": "Request just the number of matches, without evaluating any projection.",
    "traits": [
     "Copyable",
-    "_Direct"
+    "_Direct",
+    "_GuardRequest"
    ]
   },
   "arrays.Dense": {
@@ -17419,6 +17433,50 @@
    "kind": "trait",
    "methods": {
     "calibrate": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "J",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "J",
+        "type": "ArrayJob",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Sized & Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](mut self, job: J, *args: *Xs,) raises -> Report",
+      "summary": "Measure eligible completed calls for the natural result."
+     },
      {
       "args": [
        {
@@ -17652,7 +17710,7 @@
         "description": "",
         "inferred": false,
         "name": "T",
-        "type": "Copyable & Deinitable",
+        "type": "_GuardRequest",
         "variadic": false
        },
        {
@@ -17669,7 +17727,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
+      "signature": "def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
       "summary": "Measure a guarded count or stable projection unless its answer is known."
      },
      {
@@ -17897,6 +17955,50 @@
      }
     ],
     "explain": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "J",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "J",
+        "type": "ArrayJob",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Sized & Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Report"
+      },
+      "signature": "def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable](self, job: J, *args: *Xs,) raises -> Report",
+      "summary": "Inspect the natural result without evaluating the job."
+     },
      {
       "args": [
        {
@@ -18130,7 +18232,7 @@
         "description": "",
         "inferred": false,
         "name": "T",
-        "type": "Copyable & Deinitable",
+        "type": "_GuardRequest",
         "variadic": false
        },
        {
@@ -18147,7 +18249,7 @@
        "doc": "",
        "type": "Report"
       },
-      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
+      "signature": "def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> Report",
       "summary": "Plan or evaluate a guarded count or stable projection."
      },
      {
@@ -18375,6 +18477,50 @@
      }
     ],
     "run": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "",
+        "name": "job",
+        "type": "J",
+        "variadic": false
+       },
+       {
+        "convention": "",
+        "description": "",
+        "name": "args",
+        "type": "*Xs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "Error",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "J",
+        "type": "ArrayJob",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "Xs",
+        "type": "Sized & Movable & Deinitable",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "J._Default[_Arguments[*Xs]].Out"
+      },
+      "signature": "def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](mut self, job: J, *args: *Xs,) raises -> J._Default[_Arguments[*Xs]].Out",
+      "summary": "Return a list, a stable list of matches or both fork outputs."
+     },
      {
       "args": [
        {
@@ -18608,7 +18754,7 @@
         "description": "",
         "inferred": false,
         "name": "T",
-        "type": "Copyable & Deinitable",
+        "type": "_GuardRequest",
         "variadic": false
        },
        {
@@ -18625,7 +18771,7 @@
        "doc": "",
        "type": "type_of(_action(job, request)).Out"
       },
-      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
+      "signature": "def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](mut self, job: _Query[N, P, F], request: T, *args: *Xs,) raises -> type_of(_action(job, request)).Out",
       "summary": "Plan or evaluate a guarded count or stable projection."
      },
      {
@@ -19627,6 +19773,64 @@
       "args": [
        {
         "convention": "var",
+        "description": "",
+        "name": "other",
+        "type": "Plan[R]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A, var B) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Plan[_Zip[Self.N, R, type_of(_stage[f]())]]"
+      },
+      "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Plan[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]())]]",
+      "summary": "Combine corresponding positions with a static binary function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
         "description": "A plan using the same input slots.",
         "name": "other",
         "type": "Plan[R]",
@@ -19679,13 +19883,16 @@
     }
    ],
    "provider": "arrays/_plan",
-   "signature": "struct Plan[N: _Node](Movable)",
+   "signature": "struct Plan[N: _Node](_Steps)",
    "summary": "A reusable expression without storage, sizes or an executor.",
-   "traits": []
+   "traits": [
+    "ArrayJob",
+    "_Steps"
+   ]
   },
   "arrays.Prefix": {
    "aliases": [],
-   "description": "Empty rows produce the identity. Suffixes preserve operand order.",
+   "description": "Empty rows produce the identity. Suffixes preserve operand order.\nUse Prefix[P, reverse=True, exclusive=True](rows) for the total\nstrictly after each position.",
    "fields": [
     {
      "description": "",
@@ -20836,6 +21043,72 @@
    "provider": "arrays/terminals",
    "summary": ""
   },
+  "arrays.scan": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "",
+       "description": "Number of equal-length rows to validate at execution.",
+       "name": "rows",
+       "type": "Int",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "Inferred carry type.",
+       "inferred": true,
+       "name": "C",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Inferred input type.",
+       "inferred": true,
+       "name": "X",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Inferred emitted type.",
+       "inferred": true,
+       "name": "Y",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Static non-raising transition returning the next carry and emission.",
+       "inferred": false,
+       "name": "step",
+       "type": "def(var C, var X) thin -> Tuple[C, Y]",
+       "variadic": false
+      },
+      {
+       "description": "Visit the last position of each row first.",
+       "inferred": false,
+       "name": "reverse",
+       "type": "Bool",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A Scan request. Supply one seed per row when running it.",
+      "type": "Scan[C, X, Y, step, reverse]"
+     },
+     "signature": "def scan[ C: Movable & Deinitable, X: Movable & Deinitable, Y: Movable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](rows: Int) -> Scan[C, X, Y, step, reverse]",
+     "summary": "Infer the carry, input and output types of a row scan from its step."
+    }
+   ],
+   "provider": "arrays/_terminals",
+   "summary": ""
+  },
   "arrays.slot": {
    "description": "",
    "kind": "function",
@@ -20846,7 +21119,7 @@
      "error": "",
      "parameters": [
       {
-       "description": "Zero-based position in the binding arguments.",
+       "description": "Zero-based input position. Omit it for the first input.",
        "inferred": false,
        "name": "index",
        "type": "Int",
@@ -20859,7 +21132,7 @@
       "doc": "A plan reading the input at that position.",
       "type": "Plan[_Input[index]]"
      },
-     "signature": "def slot[index: Int]() -> Plan[_Input[index]] where index >= 0",
+     "signature": "def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0",
      "summary": "Refer to an input supplied when binding a job."
     }
    ],

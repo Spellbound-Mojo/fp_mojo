@@ -15,11 +15,11 @@ from fp.iteration._placement import _Backend, _Cost, _Decision, _Estimates, _Exc
 from fp.iteration._packs import _can_pack
 from ._calibration import _Accesses, _Coverage, _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
-from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked
-from ._terminals import _Direct, Count, Compact, Dense, Reduction, Prefix, Scan
+from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked, ArrayJob, _Natural, _Result
+from ._terminals import _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
-from ._actions import _Action, _Result, _Length, _Needs, _Write, _action
+from ._actions import _Action, _Length, _Needs, _Write, _Select, _Fork, _action
 
 
 @fieldwise_init
@@ -581,6 +581,11 @@ trait _Invocation(Movable, Deinitable):
     ) raises -> Self.Out[A]:
         return _Arguments[*Xs].apply[0](self^, job, action, *args)
 
+    def natural[J: ArrayJob, *Xs: Movable & Deinitable](
+        deinit self, job: J, *args: *Xs,
+    ) raises -> Self.Out[J._Default[_Arguments[*Xs]]]:
+        return self^.dispatch(job._producer(), job._natural[_Arguments[*Xs]](), *args)
+
     def direct[N: _Node, T: _Direct, *Xs: Movable & Deinitable](
         deinit self, job: Plan[N], request: T, *args: *Xs,
     ) raises -> Self.Out[_Arguments[*Xs].Direct[N, T]]:
@@ -647,10 +652,26 @@ struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
         return self.operation.invoke(job, action, self.item[], *sources)
 
 
-struct _Arguments[*Xs: Movable & Deinitable]:
+struct _Arguments[*Xs: Movable & Deinitable](_Natural):
     comptime Result[N: _Node] = _Inputs[*Self.Xs.Map[_Descriptor]()].Result[N]
+    comptime Write[N: _Node] = _Write[Self.Result[N]]
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable] = _Select[P, F, True]
+    comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
+
+    @staticmethod
+    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable](
+        job: _Query[N, P, F],
+    ) -> Self.Keep[P, F]:
+        return _action(job, Compact())
+
+    @staticmethod
+    def pair[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](
+        job: _Forked[N, L, R, expensive],
+    ) -> Self.Pair[L, R, expensive]:
+        return _action(job, Dense())
+
     comptime Direct[N: _Node, T: _Direct]: _Result & Defaultable = (
-        _Length if T == Count else _Write[Self.Result[N]]
+        _Length if T == Count else Self.Write[N]
     )
 
     @staticmethod
@@ -692,6 +713,26 @@ trait Execution(Movable, Deinitable):
         resources: _Resources[Xs.length, Self._Layout[A]],
     ) raises -> A.Out:
         raise Error("executor has no accelerator")
+
+    # Only lists and descriptors are sized. An unconstrained pack also
+    # matches explicit terminals and can steal the reduction or scan call.
+    def explain[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
+        self, job: J, *args: *Xs,
+    ) raises -> Report:
+        """Inspect the natural result without evaluating the job."""
+        return _Inspect(Pointer(to=self)).natural(job, *args)
+
+    def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
+        mut self, job: J, *args: *Xs,
+    ) raises -> J._Default[_Arguments[*Xs]].Out:
+        """Return a list, a stable list of matches or both fork outputs."""
+        return _Evaluate[False](Pointer(to=self)).natural(job, *args)
+
+    def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
+        mut self, job: J, *args: *Xs,
+    ) raises -> Report:
+        """Measure eligible completed calls for the natural result."""
+        return _Evaluate[True](Pointer(to=self)).natural(job, *args)
 
     def explain[T: _Direct, //, N: _Node, *Xs: Movable & Deinitable](
         self, job: Plan[N], request: T, *args: *Xs,
@@ -798,19 +839,19 @@ trait Execution(Movable, Deinitable):
         """Return two separately owned dense outputs in branch order."""
         return _Evaluate[False](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
+    def explain[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](
         self, job: _Query[N, P, F], request: T, *args: *Xs,
     ) raises -> Report:
         """Plan or evaluate a guarded count or stable projection."""
         return _Inspect(Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
+    def calibrate[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], request: T, *args: *Xs,
     ) raises -> Report:
         """Measure a guarded count or stable projection unless its answer is known."""
         return _Evaluate[True](Pointer(to=self)).dispatch(job.parent, _action(job, request), *args)
 
-    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable, *Xs: Movable & Deinitable](
+    def run[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest, *Xs: Movable & Deinitable](
         mut self, job: _Query[N, P, F], request: T, *args: *Xs,
     ) raises -> type_of(_action(job, request)).Out:
         """Plan or evaluate a guarded count or stable projection."""

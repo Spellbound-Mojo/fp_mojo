@@ -21,7 +21,7 @@ directly from the root `fp` prelude (see
 |---|---|
 | [`fp.functions`](functions.md) | Fluent `pipeline`, eager `pipe`, `flow`, `compose`, `partial`, and `kleisli` |
 | [`fp.iteration`](iteration.md) | Zero-allocation lazy `iterated(...)` chains, folds, reductions, scans, and searches |
-| [`fp.arrays`](arrays.md) | Independent reads, guarded counts and stable compaction over borrowed spans |
+| [`fp.arrays`](arrays.md) | Reusable jobs, executor placement, borrowed spans and queued MAX operations |
 | [`fp.data`](data.md) | `Result`, `Ior`, `NonEmptyList`, `ControlFlow`, and `Capture` for catching raised errors |
 | [`fp.control`](control-flow.md) | Functional loops (`while_loop`, `fori_loop`) and carry/output `scan` |
 | [`fp.adt`](adt.md) | Stack-allocated sum types (`Choice`), shared recursive trees (`Node`), and DAG traversals |

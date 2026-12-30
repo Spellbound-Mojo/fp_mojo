@@ -2,21 +2,23 @@
 
 from std.time import perf_counter_ns
 from std.testing import assert_equal
-from fp.arrays import ArraySource, source, Execution, Dense, Report, slot, add
+from fp.arrays import ArrayJob, ArraySource, source, Execution, Dense, Report, slot, add
+
+
+@no_inline
+def inspect[E: Execution, J: ArrayJob, X: ArraySource](ex: E, job: J, data: X) raises -> Report:
+    return ex.explain(job, data)
+
+
+@no_inline
+def complete[E: Execution, J: ArrayJob, X: ArraySource](
+    mut ex: E, job: J, data: X,
+) raises -> type_of(ex.run(job, data)):
+    return ex.run(job, data)
 
 
 def repeated[E: Execution, X: ArraySource](mut ex: E, data: X, first: Int32, offset: Int32) raises:
-    var job = slot[0]().map(add(offset))
-    comptime Job = type_of(job)
-
-    @no_inline
-    def inspect(executor: E, plan: Job, xs: X) raises -> Report:
-        return executor.explain(plan, Dense(), xs)
-
-    @no_inline
-    def complete(mut executor: E, plan: Job, xs: X) raises -> type_of(executor.run(plan, Dense(), xs)):
-        return executor.run(plan, Dense(), xs)
-
+    var job = slot().map(add(offset))
     var warm = complete(ex, job, data)
     var n = len(data)
     assert_equal(len(warm), n)

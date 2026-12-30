@@ -1,19 +1,24 @@
 # fp.arrays
 
-Start with `slot[0]()` to describe a reusable computation. A plan holds
+Start with `slot()` to describe a reusable computation. A plan holds
 its operations and constants. Supply the lists when asking an executor
 to inspect or run the plan.
 
 <!-- example: docs/examples/array_job.mojo -->
 
-The result contains 8 and 12 in that order. Use `Count()` instead of
-`Compact()` to get the number of matches without adding five.
+The result contains 8 and 12 in that order. Use `ex.run(job, Count(), xs)`
+to get the number of matches without adding five.
 `explain` inspects placement without reading the values. A host executor
 can choose scalar or SIMD execution. Supplying `fp_gpu.Executor(ctx)`
 also permits a synchronous GPU result, including transfers and a wait.
 The plan and terminal stay the same. See [managed requests](#multiple-slots-and-terminal-results)
 for the result types and [calibration](#calibrate-automatic-placement)
 for optional measurements.
+
+A zip stops at the shorter input. Here the second call counts positions
+over budget. Swapping the lists gives the amounts under budget.
+
+<!-- example: docs/examples/array_compare.mojo -->
 
 ## Work with bound inputs
 
@@ -39,7 +44,8 @@ defines a job without choosing storage. Use
 `job.bind(tensor(xs_device), tensor(ys_device))` for MAX inputs.
 Append `.select(test, project)` before binding for a guarded job.
 
-Slots are zero-based and can recur in either branch. Their element types,
+Slots are zero-based. `slot()` and `slot[0]()` name the same input. A slot
+can recur in either branch. The element types,
 origins and availability are checked at specialization. Binding validates
 each slice against the new inputs and copies the referenced descriptors
 and operations. It leaves the job reusable. Keep using a bound expression
@@ -47,10 +53,12 @@ directly when a stage has to move exactly once.
 
 ## Supply static functions
 
-Import `stage` from `fp.arrays`. Use `.map(stage[square]())` for a named
-function taking a value by `var` and returning its result. Use
-`.zip_with(other, stage[difference]())` for a two-argument function, or
-`.map(stage[offset_by](Int32(2)))` to fix its second argument. That scalar
+For a plan, use `.map[transform]()` for a named function taking a
+value by `var` and returning its result. Use `.filter[positive]()` for
+a Boolean test, `.zip_with[difference](other)` for a two-argument
+function, or `.map[offset_by](Int32(2))` to fix its second argument.
+For an explicit adapter or a bound expression, import `stage` from
+`fp.arrays` and use `.map(stage[offset_by](Int32(2)))`. That scalar
 is copied when the job is constructed. The function is a compile-time
 parameter. It must be non-raising, and all code reached from a GPU job
 must compile for the target. A dynamic closure over host storage cannot
@@ -135,7 +143,7 @@ fields count Int64 slots. The `output` field counts result slots and is
 zero for counts. A reduction still needs one scratch slot for its native
 descriptor even when all positions fit in one group.
 
-Count never projects. Shared count and compact accept zero elements and
+Count skips the final projection. Shared count and compact accept zero elements and
 write a zero length without touching output. Allocate the device workspace
 with a positive capacity even then. Reduction requires a nonempty input.
 A positive row count must divide the input length. Empty rows produce the
@@ -309,24 +317,31 @@ A generic function taking `mut executor: E` with `E: Execution` uses
 the same plan, request, inputs and return type on either path.
 Pass ordinary lists directly. Use `X: ArraySource` to accept a borrowed
 descriptor from either `fp.arrays.source(xs)` or `fp_gpu.source(xs, mirror)`.
-Use `type_of(job)` and `type_of(executor.run(job, Dense(), xs))` to name
-the plan and its result without importing implementation types.
+Use `J: ArrayJob` for a function that accepts plain, guarded or forked
+jobs. For a parameter `job: J`, the return type
+`type_of(executor.run(job, xs))` preserves the concrete list or pair of
+lists. The `evaluate` function in `tests/device/test_expression_host.mojo`
+also forwards a variable number of slots.
 
 For example, on an Int16 list `xs`, build
-`var job = slot[0]().map(convert[.int16, .int32]()).map(add(Int32(2)))`.
-Inspect `executor.explain(job, Dense(), xs)` and call
-`executor.run(job, Dense(), xs)`. Each call returns an independent result.
+`var job = slot().map(convert[.int16, .int32]()).map(add(Int32(2)))`.
+Inspect `executor.explain(job, xs)` and call
+`executor.run(job, xs)`. Each run returns an independent list.
 Use `subtract[.int32]()` with `zip_with` to combine two inputs and
 `subtract(Int32(2))` with `map` for a constant right operand.
 `positive_quotient(Int32(60))` emits zero at nonpositive positions.
-For a shorter output, append `.filter(predicate)` and use `Compact()`
-to keep matching inputs in order. Add `.map(project)` to transform just
+For a shorter output, append `.filter(predicate)` to keep matching
+inputs in order. Add `.map(project)` to transform just
 the matches. This is the same job as `.select(predicate, project)`.
-Further maps stay inside the guard. `Count()` skips every projection.
+Further filters and maps stay inside the guard. In
+`slot().filter(p).map(f).filter(q).map(g)`, only inputs passing `p`
+reach `f` and `q`. A count needs `f` to test `q` and skips `g`.
+Compaction can evaluate `f` again on matches. Keep every stage pure
+and repeatable.
 
 Use `job^.fork(left, right)` to request two dense maps. Pass the resulting
-job, `Dense()` and `xs` to `executor.run` to receive a pair of independent
-lists. Each consumer reads the producer directly, just as with
+job and `xs` to `executor.run` to receive a pair of independent lists.
+Each consumer reads the producer directly, just as with
 `fork[False]`. Use `fork[True]` to store an expensive producer once.
 
 A synchronous MAX run authorizes staging and a wait when placement
@@ -340,8 +355,19 @@ After a submission error keep the executor alive and call
 
 ### Multiple slots and terminal results
 
+With just a job and its inputs, `run` returns the natural result below.
+`explain` and `calibrate` infer the same request and return a placement
+report. The explicit and inferred forms share calibration data.
+
+| Job | Natural result | Equivalent request |
+|---|---|---|
+| Input, slice, map or zip | One list | `Dense()` |
+| Filter or selection, including later maps | Matching values in order | `Compact()` |
+| Fork | Two independent lists | `Dense()` |
+
+Supply a request after the job to count, reduce, compute prefixes or scan.
 Pass one list per slot to any managed request. For a guarded
-two-input job, `executor.run(job, Compact(), xs, ys)` returns a new
+two-input job, `executor.run(job, xs, ys)` returns a new
 list in input order. The same arguments work with `executor.explain` and `executor.calibrate`.
 If you need both the values and their count, keep this list and use
 `len(values)`. Calling `run` again with `Count()` starts a separate
@@ -360,19 +386,31 @@ when supplied the same list.
 | Managed request | Result |
 |---|---|
 | `Dense()` | A list with one entry per position |
-| `Count()` | The length or the number of matches, without projection |
+| `Count()` | The length or the number of matches, skipping the final projection |
 | `Compact()` | A list containing just the matching projections |
 | `Reduction[P]()` | One scalar |
 | `Prefix[P](rows)` | A pair of lists containing row totals and prefixes |
-| `Scan[C, X, Y, step](rows)` | A pair of lists containing final carries and emissions |
+| `scan[step](rows)` | A pair of lists containing final carries and emissions |
 
-For scan, pass the seed list between the request and the first slot.
+For a prefix, set `reverse=True` to accumulate from the end and
+`exclusive=True` to exclude the current item. Both default to false.
+
+For a scan, pass the seed list between the request and the first slot.
+`scan[step](rows)` infers `C`, `X` and `Y` from a static non-raising
+`def step(var carry: C, var item: X) -> Tuple[C, Y]`. The result has
+the same type as `Scan[C, X, Y, step](rows)`. Use
+`scan[step, reverse=True](rows)` for a right-to-left scan.
 Use explicit codecs and `enqueue` for structured device words.
 Row terminals traverse each host row in order. For a compact result,
 `download_bytes` includes the count and the maximum possible prefix.
 The executor reads the count before transferring the valid prefix.
 If a proof supplies the answer, `known_count` reports it. A dense count
 requires only valid shapes.
+
+Here each row contains two positions. The reverse exclusive prefix gives
+the sum still to come. The scan emits the carry before each step.
+
+<!-- example: docs/examples/array_rows.mojo -->
 
 ### Calibrate automatic placement
 
@@ -392,7 +430,7 @@ Costs cannot make an ineligible route available. Check `info.decision`
 and the route exclusions before forcing a backend.
 
 Automatic placement defaults to an eligible host path for a host
-result. Call `info = executor.calibrate(job, Dense(), xs)` to measure a
+result. Call `info = executor.calibrate(job, xs)` to measure a
 repeatable job on this executor. Calibration runs every eligible backend,
 including transfers and waits for a GPU result. It discards the first
 time for each route and records the median of five warm batches in

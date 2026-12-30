@@ -5,9 +5,11 @@ from std.builtin.rebind import rebind_var
 from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
 from fp.functions.composition import flow
 from fp.iteration._lanes import _ScalarFields
+from fp.iteration._properties import _ScalarDType
 from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
 from fp.callables.protocols import Binary, Unary
+from ._stages import stage as _stage
 from ._math import _Pass, _unary_symbol, _binary_symbol
 from ._expression import ArrayBinding, Expression
 
@@ -276,24 +278,134 @@ struct _After[F: Unary & Copyable, G: Unary & Copyable](
 
 
 @fieldwise_init
-struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](Movable):
+struct _And[P: Unary & Copyable, Q: Unary & Copyable](
+    Unary, Copyable, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(Q, _ScalarFields),
+):
+    # Membership runs on native scalars. The second test may contain a
+    # partial projection, so even a SIMD lane must pass the first test.
+    comptime Arg = Scalar[_ScalarDType[Self.P.Arg]]
+    comptime Out = Bool
+    var first: Self.P
+    var second: Self.Q
+
+    @inline(.always)
+    def call(self, var x: Self.Arg) -> Bool:
+        comptime assert Self.P.Arg == Self.Arg and Self.Q.Arg == Self.Arg
+        comptime assert Self.P.Out == Bool and Self.Q.Out == Bool
+        comptime assert Self.P.Error == Never and Self.Q.Error == Never
+        if not rebind_var[Bool](_unary_shared_as[Never](self.first, rebind_var[Self.P.Arg](x))):
+            return False
+        return rebind_var[Bool](_unary_shared_as[Never](self.second, rebind_var[Self.Q.Arg](x)))
+
+
+# A job describes its natural consumer without depending on the actions
+# that implement it. The executor supplies the input types at the call.
+trait _Result(Movable, Deinitable):
+    comptime Out: Movable & Deinitable
+
+
+trait _Natural:
+    comptime Write[N: _Node]: _Result & Defaultable
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable]: _Result
+    comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: _Result
+
+    @staticmethod
+    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable](
+        job: _Query[N, P, F],
+    ) -> Self.Keep[P, F]: ...
+
+    @staticmethod
+    def pair[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](
+        job: _Forked[N, L, R, expensive],
+    ) -> Self.Pair[L, R, expensive]: ...
+
+
+trait ArrayJob(Movable, Deinitable):
+    """A reusable computation with a statically selected natural result.
+
+    Use this bound to accept plain, guarded and forked plans in the same
+    function. Pass a job and its inputs to an Execution. The concrete
+    job and input types determine the return type of run. No backend or
+    input storage is captured by the interface.
+    """
+    comptime _Parent: _Node
+    comptime _Default[C: _Natural]: _Result
+
+    def _producer(ref self) -> ref[self] Self._Parent: ...
+    def _natural[C: _Natural](self) -> Self._Default[C]: ...
+
+
+# A runtime function argument cannot supply a thin compile-time
+# parameter. Keep that adaptation common to plain and guarded plans.
+trait _Steps(ArrayJob):
+    comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable
+
+    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
+
+    comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable
+
+    def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]: ...
+
+    def filter[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
+        deinit self,
+    ) -> Self._Filtered[type_of(_stage[f]())]:
+        """Keep positions accepted by a static predicate."""
+        return self^.filter(_stage[f]())
+
+    def map[A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R](
+        deinit self,
+    ) -> Self._Mapped[type_of(_stage[f]())]:
+        """Map a static function without storing a function pointer."""
+        return self^.map(_stage[f]())
+
+    def map[
+        A: Movable & Deinitable, R: Movable & Deinitable, d: DType,
+        //, f: def(var A, var Scalar[d]) thin -> R,
+    ](deinit self, value: Scalar[d]) -> Self._Mapped[type_of(_stage[f](value))]:
+        """Bind a scalar as the second argument of a static function."""
+        return self^.map(_stage[f](value))
+
+
+@fieldwise_init
+struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
     var parent: Self.N
     var predicate: Self.P
     var projection: Self.F
+    comptime _Parent = Self.N
+    comptime _Default[C: _Natural] = C.Keep[Self.P, Self.F]
+
+    def _producer(ref self) -> ref[self] Self.N:
+        return self.parent
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        return C.keep(self)
 
     comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
         G if Self.F == _Pass[Self.P.Arg] else _After[Self.F, G]
     )
 
-    def map[G: Unary & Copyable](deinit self, var stage: G) -> _Query[Self.N, Self.P, Self._Then[G]]:
-        """Compose inside the guard. Count still omits every projection."""
+    comptime _Mapped[G: Unary & Copyable] = _Query[Self.N, Self.P, Self._Then[G]]
+
+    comptime _Filtered[Q: Unary & Copyable] = _Query[Self.N, _And[Self.P, Self._Then[Q]], Self.F]
+
+    @staticmethod
+    def _then[G: Unary & Copyable](var first: Self.F, var next: G) -> Self._Then[G]:
         # Drop the identity before binding, costing or encoding the job.
         comptime if Self.F == _Pass[Self.P.Arg]:
-            return rebind_var[_Query[Self.N, Self.P, Self._Then[G]]](_Query(self.parent^, self.predicate^, stage^))
+            return rebind_var[Self._Then[G]](next^)
         else:
-            return rebind_var[_Query[Self.N, Self.P, Self._Then[G]]](
-                _Query(self.parent^, self.predicate^, _After(self.projection^, stage^))
-            )
+            return rebind_var[Self._Then[G]](_After(first^, next^))
+
+    def map[G: Unary & Copyable](deinit self, var stage: G) -> Self._Mapped[G]:
+        """Append a projection that a final count can skip."""
+        return _Query(self.parent^, self.predicate^, Self._then(self.projection^, stage^))
+
+    def filter[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Filtered[Q]:
+        """Test the current projected value only after all preceding guards."""
+        # Membership and output are separate native consumers. Both can
+        # need the same pure stage. Copy its descriptor, never its results.
+        var test = Self._then(self.projection.copy(), predicate^)
+        return _Query(self.parent^, _And(self.predicate^, test^), self.projection^)
 
     def bind[*Bs: ArrayBinding & Copyable](
         self, *args: *Bs,
@@ -316,14 +428,22 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](Movable):
 
 
 @fieldwise_init
-struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](Movable):
+struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](ArrayJob):
     var parent: Self.N
     var left: Self.L
     var right: Self.R
+    comptime _Parent = Self.N
+    comptime _Default[C: _Natural] = C.Pair[Self.L, Self.R, Self.expensive]
+
+    def _producer(ref self) -> ref[self] Self.N:
+        return self.parent
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        return C.pair(self)
 
 
 @fieldwise_init
-struct Plan[N: _Node](Movable):
+struct Plan[N: _Node](_Steps):
     """A reusable expression without storage, sizes or an executor.
 
     Build from input slots. Stages must be pure, repeatable and copyable.
@@ -334,6 +454,14 @@ struct Plan[N: _Node](Movable):
         N: The inferred sequence of operations.
     """
     var _node: Self.N
+    comptime _Parent = Self.N
+    comptime _Default[C: _Natural] = C.Write[Self.N]
+
+    def _producer(ref self) -> ref[self] Self.N:
+        return self._node
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        return C.Write[Self.N]()
 
     def _take(deinit self) -> Self.N:
         return self._node^
@@ -368,6 +496,8 @@ struct Plan[N: _Node](Movable):
         """
         return Plan(_Slice(self._node^, start, stop, step))
 
+    comptime _Mapped[F: Unary & Copyable] = Plan[_Map[Self.N, F]]
+
     def map[F: Unary & Copyable](deinit self, var stage: F) -> Plan[_Map[Self.N, F]]:
         """Record an independent transformation.
 
@@ -381,6 +511,13 @@ struct Plan[N: _Node](Movable):
             A plan with the stage appended.
         """
         return Plan(_Map(self._node^, stage^))
+
+    def zip_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
+        R: _Node, //, f: def(var A, var B) thin -> Y,
+    ](deinit self, var other: Plan[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]())]]:
+        """Combine corresponding positions with a static binary function."""
+        return self^.zip_with(other^, _stage[f]())
 
     def zip_with[R: _Node, F: Binary & Copyable](
         deinit self, var other: Plan[R], var stage: F,
@@ -427,6 +564,8 @@ struct Plan[N: _Node](Movable):
         """
         return _Forked[Self.N, L, R, expensive](self._node^, left^, right^)
 
+    comptime _Filtered[P: Unary & Copyable] = _Query[Self.N, P, _Pass[P.Arg]]
+
     def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]:
         """Keep matching values in input order, optionally mapping them later.
 
@@ -461,11 +600,11 @@ struct Plan[N: _Node](Movable):
         return _Query(self._node^, predicate^, projection^)
 
 
-def slot[index: Int]() -> Plan[_Input[index]] where index >= 0:
+def slot[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:
     """Refer to an input supplied when binding a job.
 
     Parameters:
-        index: Zero-based position in the binding arguments.
+        index: Zero-based input position. Omit it for the first input.
 
     Returns:
         A plan reading the input at that position.

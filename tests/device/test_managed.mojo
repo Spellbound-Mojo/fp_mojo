@@ -2,10 +2,10 @@
 
 from std.testing import assert_equal, assert_true
 from max.gpu.host import DeviceContext
-from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, Scan
+from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, scan
 from fp.arrays import Dense, convert, multiply, add, subtract, positive_quotient, square_root, absolute, square
 from fp_gpu import Backend, Executor, source
-from test_expression_host import divide_into, shared_job, check_widths
+from test_expression_host import divide_into, shared_job, check_widths, check_guards
 from test_public_algebra import Bounded
 
 
@@ -18,15 +18,15 @@ def main() raises:
     check_estimates(ctx)
     var ex = Executor(ctx)
     var xs: List[Int16] = [0, 2, 0, 3, 4]
-    var job = slot[0]().filter(Above[.int16](0)).map(stage[divide_into](Int32(60)))
+    var job = slot[0]().filter(Above[.int16](0)).map[divide_into](Int32(60))
     var empty = List[Int16]()
     assert_equal(ex.run(job, Count(), source(empty)), 0)
-    assert_equal(len(ex.run(job, Compact(), empty)), 0)
+    assert_equal(len(ex.run(job, empty)), 0)
     # Inspection uses native sizes without reserving any resource.
     from fp_gpu import CompactWorkspace
     from std.sys.info import size_of
     var spec = CompactWorkspace[.int16, .int32].requirements(len(xs))
-    var info = ex.explain(job, Compact(), source(xs))
+    var info = ex.explain(job, source(xs))
     assert_equal(info.scratch_bytes, spec.scratch * size_of[Int64]())
     assert_equal(info.download_bytes, spec.answer * size_of[Int64]() + spec.output * size_of[Int32]())
     assert_equal(len(ex._store.slots), 0)
@@ -38,7 +38,7 @@ def main() raises:
         var filtered = slot[0]().filter(Above[.int16](0))
         assert_equal(ex.run(filtered, Count(), xs), 3)
         assert_equal(ex.run(filtered, Compact(), xs)[1], 3)
-        var values = ex.run(job, Compact(), source(xs))
+        var values = ex.run(job, xs)
         assert_equal(len(values), 3)
         assert_equal(values[0], 30)
         assert_equal(values[1], 20)
@@ -49,15 +49,15 @@ def main() raises:
         var reduction = Reduction[Bounded]()
         assert_true(ex.explain(plain, reduction, source(ys)).scratch_bytes > 0)
         assert_equal(ex.run(plain, reduction, source(ys)), 21)
-        var prefix = Prefix[Bounded, True, True](2)
+        var prefix = Prefix[Bounded, reverse=True, exclusive=True](2)
         var waits = ex._store.traffic.waits
         var (totals, ranks) = ex.run(plain, prefix, source(ys))
         assert_equal(totals[1], 15)
         assert_equal(ranks[0], 5)
         assert_equal(ranks[5], 0)
-        var scan = Scan[Int32, Int32, Int16, step](2)
+        var transition = scan[step](2)
         var starts: List[Int32] = [1, 2]
-        var (finals, output) = ex.run(plain, scan, starts, ys)
+        var (finals, output) = ex.run(plain, transition, starts, ys)
         assert_equal(finals[0], 19)
         assert_equal(finals[1], 48)
         assert_equal(output[4], 8)
@@ -90,6 +90,7 @@ def main() raises:
 
     ex.force = Backend.device
     check_widths(ex, Backend.device)
+    check_guards(ex, Backend.device)
     var arithmetic = slot[0]().map(convert[.int16, .int32]()).map(multiply(Int32(2))).map(
         subtract(Int32(4))
     ).zip_with(slot[1](), add[.int32]()).map(positive_quotient(Int32(60)))

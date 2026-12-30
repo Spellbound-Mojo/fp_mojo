@@ -9,6 +9,9 @@ error contracts, and edge cases, follow the links to each package reference.
 # Everyday prelude from root `fp`
 from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter, traverse
 
+# Reusable independent array work
+from fp.arrays import Above, Count, Execution, Executor, add, slot
+
 # Exhaustive pattern matching
 import fp  # fp.match(...), fp.rewrite(...), fp.when[...]
 
@@ -60,6 +63,25 @@ See [`fp.functions`](../reference/functions.md).
 A non-raising fold can omit the types when the accumulator and elements
 have the same type. See the [runnable chain](../tutorial/iteration.md#chain-operations-with-methods)
 and [`fp.iteration`](../reference/iteration.md).
+
+## Independent array jobs (`fp.arrays`)
+
+Start with `var ex = Executor()`. Supply lists of scalars at the call site.
+For a portable function, accept `mut ex: E` with `E: Execution`. A MAX
+caller can supply `fp_gpu.Executor(ctx)` for synchronous GPU execution.
+
+| Goal | Expression |
+|---|---|
+| Define a reusable job | `var job = slot().filter(Above(Int32(0))).map(add(Int32(5)))` |
+| Keep just the matching results | `ex.run(job, xs)` |
+| Count without the final map | `ex.run(job, Count(), xs)` |
+| Combine two lists through the shorter one | `ex.run(slot[0]().zip_with[combine](slot[1]()), xs, ys)` |
+| Apply named static functions | `slot().filter[positive]().map[transform]()` |
+| Inspect placement without running | `ex.explain(job, xs)` |
+| Measure a repeatable job explicitly | `ex.calibrate(job, xs)` |
+
+Use pure, non-raising stages. See [array jobs](../reference/arrays.md)
+for input lifetimes, row operations, device eligibility and queued calls.
 
 ## Errors, validation & native capture (`fp.data`)
 

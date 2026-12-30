@@ -1,15 +1,17 @@
 # Choose an API for your task
 
-Pick the simplest entry point that matches your value and goal. You can pass
-plain functions and native closures directly to every operation below—reach for
-reusable callables (`flow`, `partial`, `as_unary`, `kleisli`) only when you want
-to store or reuse a computation.
+Choose by how the program reads its inputs and when it should do the work.
+For example, a first-match search can stop early. A reusable price adjustment
+can process every position independently.
 
 | What you want to do | Start with | Finish with |
 |---|---|---|
 | Transform or recover one `Result` | Direct `Result` methods (`map`, `flat_map`, `recover`, `fill`, `void`) | `get_or`, `get_or_else`, `value_or`, `to_optional`, or `raise_on_err` |
 | Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` (or `pipeline_values(dict^)`) | `.get()`, `.run(...)`, or a value terminal (`.fold`, `.get_or`, `.raise_on_err`) |
 | Stream a sequence lazily without intermediate lists | `iterated(source)` | `.to_list()`, `.fold_left`, `.sum_by`, `.find`, or a `for` loop |
+| Reuse independent operations on lists | `slot()` from `fp.arrays` | `ex.run(job, xs)` |
+| Read a borrowed span directly | `indexed(Span(xs))` | `.at(i)` or an explicit output buffer |
+| Queue work on resident MAX tensors | `job.bind(tensor(xs))` | `enqueue` with explicit storage and completion |
 | Catch a raising Mojo call into a `Result` | `Capture[E]` (`.args`, `.borrow`, `.mutable`, `.take`, `.kwargs`) | `.run(callback)` |
 | Keep mutable state across repeated captured calls | `Capture[E]().stateful(step, state^)` | Pass `mut_ref(owner)` to `.map` / `.traverse`; read `state()` or consume `into_state()` |
 | Store a reusable function or effect chain | `flow`, `compose`, `partial`, or `kleisli[Family]` | Pass by name directly to `pipeline`, `iterated`, or `Result` |
@@ -42,6 +44,19 @@ Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
   `values^` to move an owned collection (or `.copy()` to keep the original).
   Lazy callbacks cannot raise; return `Result` elements to carry errors to a
   terminal.
+
+## Reuse independent array work
+
+Start with `slot().filter(Above(Int32(0))).map(add(Int32(5)))` for a list
+of independent Int32 values. A job can run many times with different lists.
+Use `var ex = Executor()` from `fp.arrays` for host execution. A caller
+with a MAX context can supply `fp_gpu.Executor(ctx)` to allow GPU placement,
+including transfers and a wait for a completed result.
+
+Use pure, repeatable operations. A plan may skip an operation, evaluate it
+again or process positions in parallel. Keep ordered effects, mutable
+callbacks and early stops in an iterator. The [array examples](../reference/arrays.md)
+show how to inspect placement and how to reuse the job.
 
 ## Compose effect recipes with `pipeline`
 

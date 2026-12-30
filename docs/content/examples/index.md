@@ -1,7 +1,7 @@
 # Example gallery
 
-Every example is a complete, runnable Mojo program under `docs/examples/` that
-checks its own output with `std.testing`. Run any file from the repository root:
+Every example is a complete, runnable Mojo program under `docs/examples/`.
+Run any file from the repository root with the following command.
 
 ```sh
 pixi run mojo run -I src docs/examples/<name>.mojo
@@ -48,6 +48,16 @@ standard output against `docs/examples.json`.
 | `iteration_filtering_generic.mojo` | Returning filtering adapters from generic functions | [2. Folds and lazy iteration](../tutorial/iteration.md#return-filtering-adapters) |
 | `terminal_generic.mojo` | Generic terminal wrappers keeping exact callback errors | [2. Folds and lazy iteration](../tutorial/iteration.md#generic-terminal-calls) |
 | `control_flow.mojo` | `while_loop`, `fori_loop`, and carry/output `scan` | [fp.control](../reference/control-flow.md#write-loops-and-a-scan-as-expressions) |
+
+## Independent array jobs
+
+| Example | What it shows | Where it’s explained |
+|---|---|---|
+| `array_job.mojo` | Inspect and run a filter followed by a map | [Array jobs](../reference/arrays.md) |
+| `array_compare.mojo` | Zip lists, count matches and reuse the plan | [Array jobs](../reference/arrays.md) |
+| `array_rows.mojo` | Reduction, suffix totals and seeded scans | [Row requests](../reference/arrays.md#multiple-slots-and-terminal-results) |
+| `array_calibration.mojo` | Opt in to measurements and interpolation | [Calibration](../reference/arrays.md#calibrate-automatic-placement) |
+| `indexed_arrays.mojo` | Borrow spans and write matching projections into a list | [Bound inputs](../reference/arrays.md#work-with-bound-inputs) |
 
 ## Results, validation & native capture
 

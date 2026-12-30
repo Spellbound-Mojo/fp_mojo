@@ -84,3 +84,11 @@ def check_selection_consumers() raises:
         assert_equal(ex.run(query, Count(), source(xs)), hits)
         assert_equal(reads[], len(xs))
         assert_equal(projections[], 0)
+
+        var chained = slot().filter(Above(Int16(0))).map(Observe(reads.copy())).filter(
+            Above(Int32(2))
+        ).map(convert[.int32, .int16]()).map(Observe(projections.copy()))
+        reads[] = 0
+        assert_equal(ex.run(chained, Count(), xs), max(0, hits - 1))
+        assert_equal(reads[], hits)
+        assert_equal(projections[], 0)

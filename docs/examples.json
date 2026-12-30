@@ -3,6 +3,12 @@
     "docs/examples/array_calibration.mojo": {
       "stdout": "True\n256 7\n"
     },
+    "docs/examples/array_compare.mojo": {
+      "stdout": "3 -1\n1\n1\n"
+    },
+    "docs/examples/array_rows.mojo": {
+      "stdout": "10\n3 2 0\n27 20 23\n"
+    },
     "docs/examples/array_job.mojo": {
       "stdout": "4 2\n8\n12\n"
     },

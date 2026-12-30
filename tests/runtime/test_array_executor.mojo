@@ -16,24 +16,42 @@ def step(var a: Int32, var b: Int32) -> Tuple[Int32, Int16]:
     return (a + b, Int16(a))
 
 
+def positive(var x: Int32) -> Bool:
+    return x > 0
+
+
 def project(var x: Int32) -> Int32:
     return 12 // x
 
 
+def accepts(var x: Int32) -> Bool:
+    return 12 // x > 4
+
+
 def client[E: Execution](mut executor: E) raises:
     var xs: List[Int32] = [0, 1, 2, 3]
-    var plan = slot[0]()
+    var plan = slot()
+    comptime assert type_of(plan) == type_of(slot[0]())
     var matches = slot[0]().select(Above(Int32(0)), stage[project]())
     var filtered = slot[0]().filter(Above(Int32(0)))
     assert_true(executor.calibrate(filtered, Compact(), xs).calibrated)
-    var kept = executor.run(filtered, Compact(), xs)
+    var kept = executor.run(filtered, xs)
     assert_equal(len(kept), 3)
     assert_equal(kept[0], 1)
     assert_equal(kept[2], 3)
-    var projected = filtered^.map(stage[project]())
+    var projected = filtered^.map[project]()
+    var custom = slot().filter[positive]().map[project]()
+    assert_equal(executor.run(custom, xs)[1], 6)
+    assert_equal(executor.run(slot().slice(1, 4).map[project](), xs)[2], 4)
     comptime assert type_of(projected) == type_of(matches)
     assert_equal(executor.run(projected, Compact(), xs)[0], 12)
-    var dense = executor.run(plan, Dense(), xs)
+    var guarded = slot().filter[positive]().filter[accepts]().map[project]().filter(Above(Int32(6)))
+    assert_equal(executor.run(guarded, Count(), xs), 1)
+    assert_equal(executor.run(guarded, xs)[0], 12)
+    var dense = executor.run(plan, xs)
+    comptime assert type_of(dense) == type_of(executor.run(plan, Dense(), xs))
+    assert_true(executor.calibrate(plan, xs).calibrated)
+    assert_true(executor.explain(plan, Dense(), xs).calibrated)
     _ = executor.run[type_of(plan).N, .int32](plan, Dense(), xs=xs)
     assert_equal(executor.run[type_of(plan).N, type_of(xs)](plan, Count(), xs), 4)
     assert_equal(executor.run(matches, Count(), xs), 3)
@@ -99,13 +117,15 @@ def calibrate[E: Execution](mut ex: E) raises:
     var data = source(xs)
     var job = slot[0]()
     var branches = slot[0]().fork[True](add(Int32(2)), multiply(Int32(3)))
-    assert_true(ex.calibrate(branches, Dense(), xs).calibrated)
-    var (left, right) = ex.run(branches, Dense(), data)
+    assert_true(ex.calibrate(branches, xs).calibrated)
+    assert_true(ex.explain(branches, Dense(), data).calibrated)
+    assert_true(ex.explain(branches, xs).calibrated)
+    var (left, right) = ex.run(branches, data)
     assert_equal(left[3], 5)
     assert_equal(right[3], 9)
     var selection = slot[0]().select(Above(Int32(1)), add(Int32(5)))
     var mapped = slot[0]().filter(Above(Int32(1))).map(add(Int32(5)))
-    assert_true(ex.calibrate(mapped, Compact(), data).calibrated)
+    assert_true(ex.calibrate(mapped, data).calibrated)
     assert_true(ex.explain(selection, Compact(), xs).calibrated)
     assert_true(not ex.explain(selection, Count(), data).calibrated)
     assert_true(ex.calibrate(selection, Count(), data).calibrated)
@@ -141,7 +161,8 @@ def public_zip[E: Execution](mut ex: E) raises:
     var job = slot[0]().map(convert[.int16, .int32]()).zip_with(
         slot[1](), subtract[.int32]()
     ).select(Above(Int32(0)), positive_quotient(Int32(60)))
-    var info = ex.calibrate(job, Compact(), xs, ys)
+    var info = ex.calibrate(job, xs, ys)
+    assert_equal(ex.explain(job, xs, source(ys)).download_bytes, info.download_bytes)
     assert_true(info.calibrated)
     assert_equal(info.length, 4)
     assert_equal(info.upload_bytes, 24)
@@ -149,7 +170,7 @@ def public_zip[E: Execution](mut ex: E) raises:
     assert_equal(ex.explain(job, Compact(), source(xs), ys).scalar_cost, info.scalar_cost)
     assert_equal(ex.run(slot[0]().zip_with(slot[1](), subtract[.int32]()), Dense(), ys, ys)[1], 0)
     assert_equal(ex.run(job, Count(), xs, source(ys)), 2)
-    var values = ex.run(job, Compact(), xs, ys)
+    var values = ex.run(job, xs, ys)
     comptime assert type_of(values) == List[Int32]
     xs[0] = 0
     assert_equal(len(values), 2)

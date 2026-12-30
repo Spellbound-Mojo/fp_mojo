@@ -29,6 +29,12 @@ Transform collections and values fluently with `pipeline` and zero-allocation
 `iterated(...)` chains, composing plain functions, closures, and `partial`s.
 </div>
 <div class="card" markdown="1">
+[Reusable array jobs](reference/arrays.md)
+
+Describe independent maps, filters and zips once. Run the same job on
+host lists with scalar or SIMD execution, or supply a MAX executor for GPU work.
+</div>
+<div class="card" markdown="1">
 [Typed errors & validation](tutorial/results.md)
 
 Handle failures as `Result[T, E]` values, catch native Mojo exceptions with
@@ -86,7 +92,7 @@ once before the first raising closure.
 | Understand borrowing, moves, and error channels | [Ownership and errors](start/ownership.md) |
 | Write async fibers, resources, and `TestControl` tests | [Async runtime guide](guides/async-runtime.md) |
 | Look up a package, struct, or function | [API reference](reference/index.md) |
-| Browse all 141 verified example programs | [Example gallery](examples/index.md) |
+| Browse the verified example programs | [Example gallery](examples/index.md) |
 | Check supported platforms and compiler limits | [Support and limitations](guides/status.md) |
 | Read how FP Mojo works under the hood | [Architecture](architecture/overview.md) |
 | Build, test, or contribute | [Development](contributing/development.md) |

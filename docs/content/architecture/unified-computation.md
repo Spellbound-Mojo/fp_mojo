@@ -2303,6 +2303,174 @@ so the builds differ from the earlier Pass 56 client comparison.
 | Host array executor | 3.97 s | 4.24 s | 387,176 | 401,648 |
 | Managed SM75 executor | 12.13 s | 12.44 s | 1,486,896 | 1,485,200 |
 
+## Simplify everyday array jobs
+
+Passes 73–80 start at `8121e1e`. Preserve all explicit calls, native
+borrows, error order and the separation between ordered iterators and
+independent reads. Only a synchronous accelerator executor authorizes
+automatic staging and completion. Keep native execution Python-free.
+
+### 73. Usability contract
+
+Use executable clients with public imports. Count distinct imported
+names, explicit slot indices, adapters, terminal arguments and type
+arguments at call sites. Keep the job reusable across calls. The
+baseline [examples](../reference/arrays.md) and tests cover these tasks.
+
+| Task | Client | Baseline cost |
+|---|---|---|
+| Transform and combine two lists | `array_compare.mojo` | Two slot indices, one static adapter and an explicit dense request |
+| Keep matches, inspect and transform | `array_job.mojo` | Six imports, one slot index and two compact requests |
+| Reuse a job and count matches | `array_compare.mojo` | Explicit Count and Compact requests on the same job |
+| Reduce, prefix and scan | `array_rows.mojo` | A regrouping permission, two mode flags and three scan types |
+| Run the same computation on host and device | `test_expression_host.mojo` and `test_managed.mojo` | One executor argument, zero backend choices in the plan |
+| Accept a reusable job | `experiments/native/measure.mojo` | A helper specialized with `type_of(job)` |
+
+### 74. Default input
+
+`slot()` defaults to slot zero and has the same plan type as `slot[0]()`.
+The default parameter preserves explicit indices, reuse and
+rejection of negative indices.
+
+### 75. Natural results
+
+All three verbs ask the job for its natural result through one typed
+interface. Plain plans and forks select Dense. Guarded jobs select
+Compact. The executor supplies the existing actions. Explicit requests
+retain their original result types and share the same calibration keys.
+The natural overload accepts sized inputs because an unconstrained
+variadic pack also matched explicit reduction and scan requests.
+Guarded requests have their own bound to distinguish a list from a
+request. The same input adapter still validates every slot.
+
+### 76. Named functions
+
+Mojo rejected using a runtime thin function argument as the static
+parameter of `stage`. A plan accepts `map[f]()`, `map[f](scalar)`,
+`filter[p]()` and `zip_with[combine](other)`. Plain and guarded maps
+share their overloads. Each adapter delegates to `stage` and the
+existing callable method. No function pointer enters a launch.
+
+### 77. Guarded composition
+
+Each additional filter short-circuits after the prior tests. It sees
+the value produced by preceding maps. The shared composition helper
+drops the identity and uses the existing flow adapter for real maps.
+Count evaluates the stages needed for membership and skips the final
+projection. The existing selection traversal may evaluate a pure map
+again for accepted output. The job stores a copy of its descriptor
+when both consumers need it. No intermediate list is allocated.
+A mixed-width test checks both divisions, independent rejection by
+each predicate, stable order and a partial SIMD pack.
+
+### 78. Generic jobs
+
+`ArrayJob` is the existing natural-result contract. It requires neither
+a wrapper nor a separate result formula. The portable `evaluate` client
+forwards heterogeneous slots and returns `type_of(ex.run(job, *inputs))`.
+It covers a dense zip, selection and fork with two different list types.
+The native benchmark accepts any job in its shared measurement helpers.
+
+### 79. Row requests
+
+`scan[step](rows)` infers all three types and constructs the original
+`Scan`. Its transition must return the same carry type it receives.
+Mojo already accepts named parameters for `Prefix`, including
+`reverse=True` and `exclusive=True`. Tests check type identity for
+every direction and prefix mode. Regrouping still requires explicit
+permission and scan seeds remain separate borrows.
+
+### 80. Onboarding and qualification
+
+The [API guide](../start/choosing-api.md) distinguishes eager pipelines,
+ordered iteration, reusable jobs, direct span reads and queued tensor
+work. The [iteration tutorial](../tutorial/iteration.md#reuse-an-independent-computation)
+uses the same executable example as the [array reference](../reference/arrays.md).
+The caller supplies an executor. No example needs to choose a backend
+while constructing the job.
+
+Compared with the public clients at `ba47ca9`, the examples now ask
+the user for fewer details.
+
+| Client | Before | After |
+|---|---|---|
+| `array_job.mojo` | Six imports, one slot index, two explicit requests | Five imports, no indices or requests |
+| `array_compare.mojo` | Seven imports, one adapter, three explicit requests | Four imports, no adapter, only Count explicit |
+| `array_rows.mojo` | Three scan types and two positional flags | Inferred types and named prefix parameters |
+
+The comparison keeps both slot indices visible. The row example still
+names its algebra and supplies its seeds. The same generic client on
+CPU and GPU checks a heterogeneous fork and a guarded division, with
+zeros in the first and last positions. Compile failures cover negative
+indices, raising predicates and transitions that change the carry type.
+
+#### Build cost
+
+The comparison compiled the identical Pass 72 clients against `8121e1e`
+and `dffbd41` with fresh caches, O3 and two compiler jobs. Each time
+is the mean of two builds in prior, current, current, prior order.
+These clients include the Pass 72 additions, so compare within this table.
+
+| Client | Pass 72 | Pass 80 | Pass 72 bytes | Pass 80 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 5.210 s | 5.235 s | 591,800 | 591,664 |
+| Managed SM75 executor | 13.085 s | 13.145 s | 1,545,664 | 1,545,576 |
+
+#### Placement and execution
+
+The [held-out sweep](#placement-on-held-out-lengths) measures how often
+the chosen route was slower than the fastest eligible forced route.
+Excess time sums the differences for one call per case and excludes
+training. Linux results are medians of three runs pinned to one core.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 35.62 → 14.50 µs |
+| M2 Max | 144 | 30 → 6 | 112.19 → 16.01 µs |
+| Tesla T4 host and device | 144 | 31 → 5 | 4,517.15 → 36.82 µs |
+
+Interpolation kept all Mac results on the host and selected the T4
+22 times. A strided compaction on 65,537 positions accounted for
+35.33 µs of the remaining T4 excess. Interpolation remains opt-in.
+For a two-list zip at that length, inspection and calibration together
+took 414.80 µs on Linux, 6,954 µs on the Mac and 4,444.02 µs on Colab.
+The corresponding warm calls took 5.30, 10 and 14.26 µs.
+
+Warm allocation, pinned storage, upload, download and wait counters
+matched Pass 72 for host inputs and device mirrors on both GPUs.
+For the existing scalar Int16 count probe at 65,537 positions, medians
+were 14.18 µs in both pinned Linux runs, 21.50 and 21.38 µs in separate
+Mac runs, and 50.32 and 48.77 µs on the Colab CPU. These are observations
+from the same general implementation across element types.
+
+#### Pass 80 verification
+
+The qualified `src` tree at `dffbd41` is
+`b127e74b36a12227db5aa82d4c07731b72168ea8`. Both package formats
+passed with Mojo 1.3.0 (`421b1046`). Targeted clients used source and
+precompiled imports at O0 and O3 with warnings as errors.
+
+| Check | Passed |
+|---|---:|
+| Linux precompiled O3 suite | 1,158 |
+| Expected compile failures | 2,941 |
+| Isolated Linux runs, including 16 without MAX and 24 MAX host controls | 124 |
+| Targeted rejection checks | 104 |
+| Executable examples, 147 at four configurations | 588 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 20 |
+| M2 Max host and Metal runs | 44 |
+| M2 Max reruns with access to Python paths denied | 44 |
+| SM75 builds for x86-64-v3 | 100 |
+| High-RAM Tesla T4 executions | 100 |
+| T4 reruns in a filesystem without Python | 16 |
+
+The Python control failed under isolation on each machine. The Mac used
+macOS 26.6.2 and Xcode 27.3. Colab used driver 580.82.07. A status
+connection dropped during the T4 run. The same worker finished, its
+logs covered every uploaded test and Colab confirmed termination.
+The separate Python Graph experiment remains outside native qualification.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the
