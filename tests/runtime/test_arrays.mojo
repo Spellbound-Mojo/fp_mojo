@@ -40,6 +40,16 @@ struct Observed(Unary, Copyable):
         return arg
 
 
+@fieldwise_init
+struct Shift(Unary):
+    comptime Arg = Int16
+    comptime Out = Int16
+    var amount: Int16
+
+    def call(self, var arg: Int16) -> Int16:
+        return arg - self.amount
+
+
 def check_borrows() raises:
     var xs: List[Int16] = [0, 2, 3]
     var maps = Counter(0)
@@ -66,9 +76,7 @@ def check_borrows() raises:
     assert_equal(scratch[3], -10)
     maps[] = 0
     var projections = Counter(0)
-    var job = Expression(indexed(xs)).map(Observed(maps, copies)).select(
-        as_unary(positive), Observed(projections, copies)
-    )
+    var job = indexed(xs).map(Observed(maps, copies)).filter[positive]().map(Observed(projections, copies))
     assert_equal(maps[], 0)
     assert_equal(projections[], 0)
     assert_equal(copies[], 0)
@@ -116,6 +124,17 @@ def check_borrowing_functions() raises:
 
 
 def main() raises:
+    # A zero after the move-only map must never reach divide. The second
+    # predicate needs the quotient, while a final count can skip delta.
+    var inputs: List[Int16] = [1, 3, 4, 0, 2]
+    var moved = indexed(inputs).map(Shift(1))
+    comptime assert not conforms_to(type_of(moved), Copyable)
+    var filtered = moved^.filter[positive]().map[divide]().filter[longer](Int32(20)).map[delta](Int32(2))
+    assert_equal(filtered.count(), 2)
+    var buffer = List[Int32](length=5, fill=-1)
+    assert_equal(filtered.compact(buffer), 2)
+    assert_equal(buffer, [Int32(28), 58, -1, -1, -1])
+    assert_equal(indexed(inputs).filter[positive]().count(), 4)
     var empty_list = List[Int32]()
     assert_equal(len(indexed(empty_list)), 0)
     assert_true(not indexed(empty_list).at(0))
@@ -147,7 +166,7 @@ def main() raises:
     assert_equal(view.at(3).value(), Int16(4))
     assert_true(not view.at(-1))
     assert_true(not view.at(4))
-    var query = view^.select(as_unary(positive), as_unary(divide))
+    var query = view^.filter[positive]().map[divide]()
     assert_equal(query.count(), 2)
     var short = List[Int32](length=3, fill=-1)
     var failed = False
@@ -162,7 +181,7 @@ def main() raises:
     var expected: List[Int32] = [30, 15, -1, -1]
     assert_equal(output, expected)
     assert_equal(query.count(), 2)
-    var empty = indexed(values).slice(7, 7).select(as_unary(positive), as_unary(divide))
+    var empty = indexed(values).slice(7, 7).filter[positive]().map[divide]()
     assert_equal(empty.count(), 0)
     assert_equal(empty.compact(output), 0)
     assert_equal(output, expected)

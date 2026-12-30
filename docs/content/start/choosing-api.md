@@ -58,7 +58,8 @@ Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
 
 Start with `indexed().filter(Above(Int32(0))).map(add(Int32(5)))` for a list
 of independent Int32 values. A job can run many times with different lists.
-Call `job.run(xs)` with a list or span. NuMax numerical maps follow
+Call `job.run(xs)` with a list or span, or `job.run_into(out, xs)` to
+reuse output storage. NuMax numerical maps follow
 the tensor's device. With native MAX buffers, use `executor.submit(job, x)`
 and read the result explicitly.
 

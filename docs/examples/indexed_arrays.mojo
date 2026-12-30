@@ -1,5 +1,4 @@
 from fp.arrays import indexed
-from fp.functions import as_unary
 
 
 def widen(var x: Int16) -> Int32:
@@ -23,7 +22,7 @@ def main() raises:
     var offsets: List[Int32] = [1, 0, 2, 4]
     var left = indexed(values).slice(1, 6).map[widen]()
     var deltas = left^.zip_with[difference](indexed(offsets))
-    var query = deltas^.select(as_unary(positive), as_unary(quotient))
+    var query = deltas^.filter[positive]().map[quotient]()
     var output = List[Int64](length=4, fill=-1)
     print(query.count())
     var written = query.compact(output)

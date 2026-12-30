@@ -51,6 +51,9 @@ struct _Pointwise[
     var source: Self.V
     var operands: Self.S
 
+    def _parts(deinit self) -> Tuple[Self.V, Self.S]:
+        return (self.source^, self.operands^)
+
     @inline(.always)
     def _can_pack(self) -> Bool:
         comptime if conforms_to(Self.V, _PairedPacks):

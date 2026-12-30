@@ -18,7 +18,7 @@ def count[d: DType, //, layer: Int](
             hits += Int(pred(x))
         return hits
     elif layer == 1:
-        var positions = indexed(xs).select(pred^, projection^)
+        var positions = indexed(xs).filter(pred^).map(projection^)
         var unused = List[Scalar[d]]()
         return _selection[.scalar, False](positions, unused)
     else:

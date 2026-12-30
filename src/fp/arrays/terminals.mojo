@@ -13,7 +13,8 @@ from fp.iteration._pack_policy import _use_packs
 from fp.iteration._placement import _Backend
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._selection import _SelectionRule
+from fp.iteration._selection import _SelectionRule, _Guarded
+from fp.callables.protocols import Unary
 from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
@@ -21,7 +22,7 @@ from fp.iteration._cpu_selection import _CPU
 from .indexed import Indexed, Selection, _borrow
 
 
-def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int:
+def run[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](job: Selection[V, P, F], request: Count) -> Int:
     """Evaluate a terminal synchronously using caller-owned host storage.
 
     Selections return their valid length. Dense writes, prefixes and scans
@@ -31,7 +32,8 @@ def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count
 
     Parameters:
         V: The inferred host view.
-        R: The inferred selection rule.
+        P: The membership predicate.
+        F: The retained projection.
 
     Args:
         job: A borrowed host job.
@@ -43,8 +45,8 @@ def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count
     return job.count()
 
 
-def run[V: _IndexedView, R: _SelectionRule](
-    job: Selection[V, R], request: Compact, mut output: List[Scalar[R.Output]],
+def run[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](
+    job: Selection[V, P, F], request: Compact, mut output: List[Scalar[_Guarded[P, F].Output]],
 ) raises -> Int:
     """Compact into a full-capacity list and return the number written."""
     return job.compact(output)
@@ -206,18 +208,18 @@ def prepare[
         return rebind_var[Ready](job^)
 
 
-def _selection[V: _IndexedView, R: _SelectionRule, o: MutOrigin, //, route: _Backend, compact: Bool](
-    job: Selection[V, R], output: Span[Scalar[R.Output], o],
+def _selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable, o: MutOrigin, //, route: _Backend, compact: Bool](
+    job: Selection[V, P, F], output: Span[Scalar[_Guarded[P, F].Output], o],
 ) raises -> Int:
-    comptime Query = _CPU[V, R, route]
+    comptime Query = _CPU[V, _Guarded[P, F], route]
     comptime if compact:
         return Query._compact(job._positions, output)
     else:
         return Query._count(job._positions)
 
 
-def _selection[V: _IndexedView, R: _SelectionRule, o: MutOrigin, //, compact: Bool](
-    job: Selection[V, R], backend: _Backend, output: Span[Scalar[R.Output], o],
+def _selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable, o: MutOrigin, //, compact: Bool](
+    job: Selection[V, P, F], backend: _Backend, output: Span[Scalar[_Guarded[P, F].Output], o],
 ) raises -> Int:
     if backend == .simd:
         return _selection[.simd, compact](job, output)

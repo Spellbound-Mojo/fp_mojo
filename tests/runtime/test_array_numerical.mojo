@@ -41,14 +41,14 @@ def spans(xs: List[Int32]) raises:
     var expected: List[Int32] = [1, 6]
     assert_equal(ex.run(job, lhs, rhs), expected)
     var dst: List[Int32] = [-9, -9, -9]
-    ex.run_into(job, dst, lhs, rhs)
+    job.run_into(dst, lhs, rhs)
     assert_equal(dst, [Int32(1), 6, -9])
-    ex.run_into(job, Span(dst)[1:], lhs, rhs)
+    job.run_into(Span(dst)[1:], lhs, rhs)
     assert_equal(dst, [Int32(1), 1, 6])
     ex.run_into(job, dst, lhs[:0], rhs)
     var failed = False
     try:
-        ex.run_into(job, Span(dst)[:1], lhs, rhs)
+        job.run_into(Span(dst)[:1], lhs, rhs)
     except:
         failed = True
     assert_equal(failed, True)
@@ -86,7 +86,7 @@ def products() raises:
     var job = indexed().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
     var guarded = indexed().filter(Above(Int32(0))).map[ratio]()
     var dst = List[Int32](length=len(xs), fill=-1)
-    assert_equal(ex.run_into(guarded, dst, Span(xs)[:0]), 0)
+    assert_equal(guarded.run_into(dst, Span(xs)[:0]), 0)
     assert_equal(ex.run_into(guarded, dst, Span(xs)[2:50]), 0)
     var failed = False
     try:
@@ -95,6 +95,12 @@ def products() raises:
         failed = True
     assert_equal(failed, True)
     assert_equal(dst[0], -1)
+    assert_equal(guarded.run_into(Span(dst)[1:], Span(xs)[1:]), 2)
+    assert_equal(dst[0], -1)
+    assert_equal(dst[1], 4)
+    assert_equal(dst[2], 2)
+    assert_equal(dst[3], -1)
+    dst[2] = -1
     var dense = indexed().combine_all[SmallProduct]()
     assert_equal(ex.run(dense, xs), 0)
     assert_equal(ex.run(dense, Span(xs)[:0]), 1)

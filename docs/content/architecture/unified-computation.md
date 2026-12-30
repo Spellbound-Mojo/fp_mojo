@@ -28,6 +28,128 @@ failed submission on another backend. The optional numerical package
 delegates array traversal to NuMax. MAX owns device execution. Tooling can
 measure completed jobs independently of the library.
 
+### Compose custom operations, passes 157–164
+
+Starting at `787baa3`, keep the sequence of operations independent of where
+the inputs live. A concrete FP operation can change its result type. A
+generic numerical function stays open over `FloatLike` and must preserve
+the element type, be total, act independently on each lane and have no
+effects. A binary function receives its operands in order. A captured
+right scalar is copied once when building the job.
+
+Host lists and spans borrow their inputs and zip to the shorter length.
+Host writes require a disjoint initialized destination large enough for
+every candidate and leave the unused suffix untouched. Dynamic counts
+skip the final projection. Repeated guards test the projected value only
+on earlier matches. Borrowed expressions keep their origins, including
+when a prior map owns a move-only callback.
+
+NuMax owns numerical tensor operations. Keep its queued unary allocation
+and completing writes to static row-major tensors with matching shapes,
+element types and residency. Reject mixed contexts before writing.
+A tensor zip uses two equal shapes. Keep scalar arguments separate
+from tensor operands. Do not introduce a transfer, wait, fallback,
+intermediate tensor or dependency on Python to extend composition.
+
+| Pass | Implementation and evidence |
+|---|---|
+| 157 | Record the contract and compare a custom zip and scalar binding against ordinary FP composition. |
+| 158 | Give binary numerical jobs one way to retain and compose the operation. Preserve the native unary and binary signatures. |
+| 159 | Specialize generic binary jobs for host inputs and exercise list and span execution, tails and empty domains. |
+| 160 | Share guard and projection composition between borrowed and reusable expressions. Test partial projections and origins. |
+| 161 | Offer job-level writes through the existing host executor, including guarded writes and numerical jobs. |
+| 162 | Compose maps on either input of a numerical zip. Verify operand order, scalar captures and one NuMax traversal. |
+| 163 | Audit overlapping host request forms for ownership and plan reuse, migrate equivalent callers and refresh the public inventory. |
+| 164 | Qualify source and package clients, diagnostics, builds, traversal counts and Python-free execution on Linux, Metal and CUDA. |
+
+### Composition and ownership
+
+The [array reference](../reference/arrays.md#compose-custom-numerical-operations)
+shows how to reuse a numerical job with a host list, a span or a tensor.
+A map on either side of a zip records its original input position. The
+binary operation applies the left transform, the right transform and
+the continuation at the width selected by NuMax. A captured scalar
+replaces the right input and stays a separate runtime argument. A plain
+list or span specializes the same function into an ordinary FP plan.
+
+Borrowed and reusable selections compose their predicates and projections
+in the stage module. The host view moves out of the selection together
+with its stages. Only a subsequent filter that needs the current projection
+for membership copies that projection descriptor. Generic
+`Expression.select` retains its native result type, including for queued
+MAX work.
+
+A row request passed to `Executor` borrows the plan. Attaching a row
+terminal to the plan consumes it. Both use the same dispatch and seed
+handling. Four executor overloads cover the former eight. Scans retain
+a separate pair because a managed scan needs copyable inputs, carries
+and emissions. The lower-level `Scan` type also admits move-only values.
+
+### Pass 164 verification
+
+The checks used the code at `3b911a4`, Mojo 1.3.0 (`421b1046`) and
+NuMax 0.5.0. Each set of four configurations covered source and
+precompiled imports at O0 and O3.
+
+| Check | Result |
+|---|---|
+| Linux runtime, O3 with warnings as errors | 1,158 checks passed from source and 1,158 from the package |
+| Linux package diagnostics | All 2,946 cases were rejected as expected at each of O0 and O3 |
+| Array clients in four configurations | 32 runs and 48 rejection checks passed |
+| Linux device package | 24 host runs, 68 rejection checks and 104 CUDA builds passed |
+| Optional NuMax package | Four host runs and four CUDA builds passed |
+| Documentation and tooling | All 147 examples passed in four configurations. All 118 tooling tests passed, including the module dependency checks. The generated API was current and the strict site build passed. |
+| Apple M2 GPU target | 108 cross-compiles to Apple IR passed on Linux, including four NuMax builds |
+| High-RAM Tesla T4 | All 108 CUDA clients passed, including four NuMax builds |
+
+The MacBook reported 54 successful runs on this revision before it
+went offline again. The complete ARM and Metal results and the Apple
+checks with Python access denied remain unverified.
+
+All 108 CUDA binaries also passed on the T4 in a filesystem without
+Python. Each had a fresh home directory and cache. The isolated runtime
+rejected a Python-dependent control. The CUDA builds targeted
+`nvidia:sm_75` and `x86-64-v3`. Both T4 runs used `NUMAX_FALLBACK=raise`.
+
+The eight array clients, six device package host clients and NuMax host
+client passed in all four configurations in fresh Linux filesystems
+containing only each executable and its native dependencies. A control
+that imports Python succeeded in the development environment and failed
+in isolation.
+
+Source and package probes exercised an explicitly typed
+`Selection[V, P, F]` and the generic `Expression.select`. Both builds
+rejected the retired `Indexed.select` call. Five numerical probes per
+import path rejected an incorrect left or right input, a drop before a
+generic map, the second input alone and a scalar with the wrong precision.
+
+#### Traversal and compile cost
+
+The probe used two static vectors of 65,537 `Float32` values. It doubled
+the left input, doubled the right input twice, combined them with
+`x * x + y` and doubled the result into an existing tensor. At O3 the
+host LLVM IR contained one call to NuMax `functional.map`. Both the
+16-lane loop and the scalar tail computed the full expression before
+storing. Each of the four emitted CUDA kernel variants contained the
+two input loads, four additions, one fused multiply-add and one output
+store per element. This checks the generated computation. Runtime GPU
+launch counts were not measured.
+
+At `787baa3`, a single callback expressed the arithmetic. At `3b911a4`,
+the probe composed maps with `zip_with`. Both versions also built
+`test_array_executor.mojo` from `787baa3`. After parallel verification
+finished on Linux, each client was built four times per revision from
+source with `-O3 -j2 --Werror`, alternating the order and using a fresh
+compiler cache for each build. All binaries ran successfully.
+
+| Client | Median build time, before → after | Executable bytes, before → after |
+|---|---|---|
+| Numerical zip | 4.23 s → 4.36 s | 107,424 → 107,424 |
+| Host executor | 4.39 s → 4.45 s | 295,616 → 296,064 |
+
+The times cover compilation on this workstation. Earlier measurements
+overlapped other builds and varied considerably.
+
 ### Simplify array entry points, passes 147–156
 
 Starting from `fd86438`, choose the entry point by the kind of access.

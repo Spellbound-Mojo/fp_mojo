@@ -1,6 +1,5 @@
 """Describe a computation once and run it against the supplied inputs."""
 
-from std.builtin.rebind import rebind_var
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
@@ -12,9 +11,9 @@ from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
     _RowRequest, _Recurrence, _Result, Scan,
 )
-from ._stages import stage as _stage, _StaticMaps, _Pass, _IsIdentity
+from ._stages import stage as _stage, _Fluent, _Pass, _GuardChain
 from ._expression import ArrayBinding, Expression
-from ._plan import ArrayJob, _Natural, _Node, _Input, _Map, _Slice, _Zip, _Contribution, _After, _And
+from ._plan import ArrayJob, _Natural, _Node, _Input, _Map, _Slice, _Zip, _Contribution
 from ._actions import _Write
 from ._execution import _Arguments, _Evaluate, Report
 
@@ -36,7 +35,19 @@ trait _Runnable(ArrayJob):
 
 # A runtime function argument cannot supply a thin compile-time
 # parameter. Keep that adaptation common to plain and guarded plans.
-trait _Steps(_Runnable, _StaticMaps):
+trait _Steps(_Runnable, _Fluent):
+    comptime _Written: Movable & Deinitable
+
+    def run_into[d: DType, *Xs: Sized & Movable & Deinitable](
+        self, mut output: List[Scalar[d]], *inputs: *Xs,
+    ) raises -> Self._Written:
+        """Write to disjoint initialized storage. Guarded jobs return the count."""
+        return self.run_into(Span(output), *inputs)
+
+    def run_into[d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](
+        self, output: Span[Scalar[d], o], *inputs: *Xs,
+    ) raises -> Self._Written: ...
+
     comptime _Count[C: _Natural]: _Result
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]: ...
@@ -44,27 +55,6 @@ trait _Steps(_Runnable, _StaticMaps):
     def count(deinit self) -> _Counting[Self]:
         """Describe a reusable length or match count without collecting values."""
         return _Counting(self^)
-
-    def _static_map[G: Unary & Copyable](deinit self, var op: G) -> Self._Mapped[G]:
-        return self^.map(op^)
-
-    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
-
-    comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable
-
-    def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]: ...
-
-    def filter[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
-        deinit self,
-    ) -> Self._Filtered[type_of(_stage[f]())]:
-        """Keep positions accepted by a static predicate."""
-        return self^.filter(_stage[f]())
-
-    def filter[
-        A: Movable & Deinitable, d: DType, //, f: def(var A, var Scalar[d]) thin -> Bool,
-    ](deinit self, value: Scalar[d]) -> Self._Filtered[type_of(_stage[f](value))]:
-        """Bind a scalar as the second argument of a static predicate."""
-        return self^.filter(_stage[f](value))
 
 
 @fieldwise_init
@@ -95,13 +85,22 @@ struct _Counting[J: _Steps](_Runnable):
 
 
 @fieldwise_init
-struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
+struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _GuardChain):
     var parent: Self.N
     var predicate: Self.P
     var projection: Self.F
     comptime _Parent = Self.N
     comptime _Default[C: _Natural] = C.Keep[Self.P, Self.F, Compact]
     comptime _Count[C: _Natural] = C.Keep[Self.P, Self.F, Count]
+
+    comptime _Written = Int
+
+    def run_into[d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](
+        self, output: Span[Scalar[d], o], *inputs: *Xs,
+    ) raises -> Self._Written:
+        """Write matches in order and return the length of the initialized prefix."""
+        var executor = Executor()
+        return executor.run_into(self, output, *inputs)
 
     def _producer(ref self) -> ref[self] Self.N:
         return self.parent
@@ -121,36 +120,19 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
         var stage = _Contribution[Self.P, Self.F, M](rule^)
         return Plan(self.parent^).map(stage^).combine_all[M]()
 
-    comptime _Unchanged = _IsIdentity[Self.F] and Self.F.Arg == Self.P.Arg
-    comptime _Skip[G: Unary] = _IsIdentity[G] and Self.F.Out == G.Arg
-    comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
-        G if Self._Unchanged else (Self.F if Self._Skip[G] else _After[Self.F, G])
-    )
+    comptime _Test = Self.P
+    comptime _Project = Self.F
+    comptime _Base = Self.N
+    comptime _With[Q: Unary & Copyable, G: Unary & Copyable] = _Query[Self.N, Q, G]
 
-    comptime _Mapped[G: Unary & Copyable] = _Query[Self.N, Self.P, Self._Then[G]]
-
-    comptime _Filtered[Q: Unary & Copyable] = _Query[Self.N, _And[Self.P, Self._Then[Q]], Self.F]
+    def _parts(deinit self) -> Tuple[Self.N, Self.P, Self.F]:
+        return (self.parent^, self.predicate^, self.projection^)
 
     @staticmethod
-    def _then[G: Unary & Copyable](var first: Self.F, var next: G) -> Self._Then[G]:
-        # Drop the identity before binding or encoding the job.
-        comptime if Self._Unchanged:
-            return rebind_var[Self._Then[G]](next^)
-        elif Self._Skip[G]:
-            return rebind_var[Self._Then[G]](first^)
-        else:
-            return rebind_var[Self._Then[G]](_After(first^, next^))
-
-    def map[G: Unary & Copyable](deinit self, var stage: G) -> Self._Mapped[G]:
-        """Append a projection that a final count can skip."""
-        return _Query(self.parent^, self.predicate^, Self._then(self.projection^, stage^))
-
-    def filter[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Filtered[Q]:
-        """Test the current projected value only after all preceding guards."""
-        # Membership and output are separate native consumers. Both can
-        # need the same pure stage. Copy its descriptor, never its results.
-        var test = Self._then(self.projection.copy(), predicate^)
-        return _Query(self.parent^, _And(self.predicate^, test^), self.projection^)
+    def _build[Q: Unary & Copyable, G: Unary & Copyable](
+        var parent: Self.N, var predicate: Q, var projection: G,
+    ) -> Self._With[Q, G]:
+        return _Query(parent^, predicate^, projection^)
 
     def bind[*Bs: ArrayBinding & Copyable](
         self, *args: *Bs,
@@ -202,6 +184,34 @@ struct Plan[N: _Node](_Steps):
     comptime _Parent = Self.N
     comptime _Default[C: _Natural] = C.Write[Self.N]
     comptime _Count[C: _Natural] = C.Length
+
+    comptime _Written = NoneType
+
+    def run_into[d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](
+        self, output: Span[Scalar[d], o], *inputs: *Xs,
+    ) raises -> Self._Written:
+        """Write the dense result and leave any unused suffix unchanged.
+
+        A mutable list is also accepted. The destination must be disjoint
+        from every input and already contain space for the entire result.
+
+        Parameters:
+            d: The exact result dtype.
+            o: The destination span's mutable origin.
+            Xs: The independent host input types.
+
+        Args:
+            output: Initialized storage for the result.
+            inputs: Lists or spans in input order.
+
+        Returns:
+            None after the synchronous write completes.
+
+        Raises:
+            Error: Invalid bounds or insufficient output capacity.
+        """
+        var executor = Executor()
+        return executor.run_into(self, output, *inputs)
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
         return C.Length()
@@ -626,70 +636,37 @@ struct Executor(Movable, Deinitable):
         """
         return _Evaluate[False](self.force.copy()).dispatch(job, job._count[_Arguments[*Xs]](request), *args)
 
-    def explain[
-        N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
-    ](
-        self, job: Plan[N], request: Reduction[P], *args: *Xs,
+    def explain[N: _Node, R: _RowRequest, *Xs: Sized & Movable & Deinitable](
+        self, job: Plan[N], request: R, *args: *Xs,
     ) raises -> Report:
-        """Plan a reduction over independent input slots."""
+        """Inspect a row request without consuming the plan or evaluating stages."""
         return _Evaluate[True](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
-    def run[
-        N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable,
-    ](
-        mut self, job: Plan[N], request: Reduction[P], *args: *Xs,
-    ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:
-        """Evaluate a reduction over independent input slots."""
+    def run[N: _Node, R: _RowRequest, *Xs: Sized & Movable & Deinitable](
+        mut self, job: Plan[N], request: R, *args: *Xs,
+    ) raises -> R._Consumer[_Arguments[*Xs]].Out:
+        """Apply a reduction, prefix or scan while keeping the input plan reusable."""
         return _Evaluate[False](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
 
-    def explain[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
-    ](
-        self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
-    ) raises -> Report:
-        """Plan a prefix over independent input slots."""
-        return _Evaluate[True](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
-
-    def run[
-        N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable,
-    ](
-        mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs,
-    ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:
-        """Evaluate a prefix over independent input slots."""
-        return _Evaluate[False](self.force.copy()).dispatch(job, request._resolve[_Arguments[*Xs]](), *args)
-
+    # Native Scan admits move-only values. Managed scans require copyable
+    # inputs, carries and emissions. Keep the stronger constraint
+    # here and let the same recurrence bind lists and spans at dispatch.
     def explain[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
+        S: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable,
     ](
-        self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
+        self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: S, *args: *Xs,
     ) raises -> Report:
-        """Plan a scan over independent input slots."""
-        return self.explain(job, request, Span(seeds), *args)
+        """Inspect a scan with the seed list or span before the inputs."""
+        return self.explain(job, _Recurrence(request.copy()), seeds, *args)
 
     def run[
         N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
+        S: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable,
     ](
-        mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs,
-    ) raises -> type_of(_Arguments[*Xs].bind(request, Span(seeds))).Out:
-        """Evaluate a scan over independent input slots."""
-        return self.run(job, request, Span(seeds), *args)
-
-    def explain[
-        N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable,
-    ](
-        self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,
-    ) raises -> Report:
-        """Plan a scan over independent input slots."""
-        return _Evaluate[True](self.force.copy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)
-
-    def run[
-        N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
-        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable,
-    ](
-        mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs,
-    ) raises -> type_of(_Arguments[*Xs].bind(request, seeds)).Out:
-        """Evaluate a scan over independent input slots."""
-        return _Evaluate[False](self.force.copy()).dispatch(job, _Arguments[*Xs].bind(request, seeds), *args)
+        mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: S, *args: *Xs,
+    ) raises -> _Recurrence[C, X, Y, step, reverse].Out:
+        """Run a scan with the seed list or span before the inputs."""
+        return self.run(job, _Recurrence(request.copy()), seeds, *args)

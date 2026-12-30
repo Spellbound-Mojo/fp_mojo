@@ -1,11 +1,13 @@
 """Run the same numerical jobs on the two host backends."""
 
 from fp.arrays import Backend, Executor
-from jobs import statistics, tensors
+from jobs import host_binary, statistics, tensors
 
 
 def main() raises:
     tensors()
+    host_binary[.float32]()
+    host_binary[.float64]()
     var ex = Executor()
     for backend in [Backend.scalar, Backend.simd]:
         ex.force = backend

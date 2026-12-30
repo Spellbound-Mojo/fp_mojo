@@ -70,26 +70,25 @@ trait _Invocation(Movable, Deinitable):
     def dispatch[J: ArrayJob, A: _Result, *Xs: Movable & Deinitable](
         deinit self, job: J, action: A, *args: *Xs,
     ) raises -> Self.Out[A]:
-        return _Arguments[*Xs].apply[0](self^, job._producer(), action, *args)
-
-    def natural[J: ArrayJob, *Xs: Movable & Deinitable](
-        deinit self, job: J, *args: *Xs,
-    ) raises -> Self.Out[J._Default[_Arguments[*Xs]]]:
-        comptime A = J._Default[_Arguments[*Xs]]
-        var request = job._natural[_Arguments[*Xs]]()
+        comptime Result = Self.Out[A]
         comptime if conforms_to(A, _Seeded):
             # Preserve the original seed borrow while adapting only the slots.
             comptime S = downcast[A, _Seeded]
             comptime assert Xs.length > 0, "expected a scan seed list or span first"
             comptime if conforms_to(Xs[0], _SpanInput):
                 ref seeds = rebind[downcast[Xs[0], _SpanInput]](args[0])
-                return rebind_var[Self.Out[A]](seeds._fp_scan(self^, job._producer(), request, *args))
+                return rebind_var[Result](seeds._fp_scan(self^, job._producer(), action, *args))
             else:
                 comptime assert Xs[0] == List[S.Carry], "expected a scan seed list or span first"
                 var seeds = Span(rebind[List[S.Carry]](args[0]))
-                return rebind_var[Self.Out[A]](seeds._fp_scan(self^, job._producer(), request, *args))
+                return rebind_var[Result](seeds._fp_scan(self^, job._producer(), action, *args))
         else:
-            return self^.dispatch(job, request, *args)
+            return _Arguments[*Xs].apply[0](self^, job._producer(), action, *args)
+
+    def natural[J: ArrayJob, *Xs: Movable & Deinitable](
+        deinit self, job: J, *args: *Xs,
+    ) raises -> Self.Out[J._Default[_Arguments[*Xs]]]:
+        return self^.dispatch(job, job._natural[_Arguments[*Xs]](), *args)
 
     def invoke[N: _Node, A: _Result, *Ss: ArrayBinding & Copyable](
         mut self, job: N, action: A, *sources: *Ss,

@@ -49,6 +49,9 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
     comptime Total = Self.total
     var stage: Self.F
 
+    def _take(deinit self) -> Self.F:
+        return self.stage^
+
     def _test(self, source: _IntFacts) -> Optional[_IntTest]:
         comptime if conforms_to(Self.F, _Comparison):
             return rebind[downcast[Self.F, _Comparison]](self.stage)._test(source)

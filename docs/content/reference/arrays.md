@@ -37,6 +37,11 @@ Each transformation consumes the expression. A named expression moves with
 read. For a stream or a callback that depends on evaluation order, use
 [`iterated`](iteration.md) instead.
 
+Use the same `.filter[positive]().map[quotient]()` on `indexed(xs)` or
+`indexed()`. A borrowed selection has `.count()` and `.compact(output)`
+terminals. A reusable job takes its inputs at execution. Each additional
+filter sees the result of the preceding maps on earlier matches only.
+
 In this example, the shorter offsets determine the zip length. Counting tests
 the four differences without dividing. Compaction divides only by the two
 positive differences, preserving their order. It requires output space for
@@ -59,8 +64,8 @@ A nonpositive take keeps nothing and a nonpositive drop skips nothing.
 Apply these operations before a filter. A strict `slice` still rejects
 out-of-range bounds even if a later take would discard everything.
 
-Inputs are zero-based. `indexed()` and `indexed[0]()` name the same input. A slot
-can recur in either branch. The element types,
+Inputs are zero-based. `indexed()` and `indexed[0]()` name the same input.
+An input can recur in either branch of an ordinary FP plan. The element types,
 origins and availability are checked at specialization. Binding validates
 each slice against the new inputs and copies the referenced descriptors
 and operations. It leaves the job reusable. Keep using a bound expression
@@ -156,26 +161,42 @@ With `xlogy` imported from `numax.special`, use
 two tensors. Use `indexed().map[xlogy](Float32(0.5)).run_into(out, xs)`
 to supply one right-hand scalar for every element.
 
-Append `.map[f]()` after either a zip or a scalar binding to evaluate
-the continuation inside the same NuMax operation. These binary forms
-use the completing `run_into` terminal. NuMax 0.5.0 exposes its queued
-generic `map_kernel` for unary functions.
+### Compose custom numerical operations
 
-A unary job can also run directly on a floating list or span. For
-example, this custom function works on ordinary host values and on
-the tensor returned by `linspace`. Import `indexed` from `fp_numax`,
-`FloatLike` from `numax.core` and `linspace` from `numax.core.tensor`.
+Import `indexed` from `fp_numax` and `FloatLike` from `numax.core`. A
+numerical job accepts floating lists and spans, including one of each.
+Inputs must share the element type. A scalar binding also needs that type.
+
+| Operation | Lists and spans | NuMax tensors |
+|---|---|---|
+| Unary map | `job.run(xs)` or `job.run_into(out, xs)` | `run` queues a GPU result. `run_into` completes the write. |
+| Zip | `job.run(xs, ys)` or `job.run_into(out, xs, ys)` through the shorter length | `job.run_into(out, xs, ys)` completes an equal-shape write. |
+| Bound right scalar | `job.run(xs)` or `job.run_into(out, xs)` | `job.run_into(out, xs)` completes the write. |
 
 Define `def twice[T: FloatLike](x: T) -> T` with the body
 `return x + x`. Build `var job = indexed().map[twice]()` once. For a
-device context `gpu`, create
+device context `gpu`, import `linspace` from `numax.core.tensor` and create
 `var x = linspace[1024, DType.float32](0.0, 1.0, gpu)`.
 `var y = job.run(x)` keeps the result on that GPU. Use `y.to_host()`
 to read it, keeping `x` alive until the read completes. The same
 `job.run(xs)` on a host list returns a list.
 
-For `score`, `score.specialize[Float32]()` produces a standard FP job. A generic map chain starts at the original
-`indexed()`. Specialize first to use ordinary filters and other FP stages.
+For two inputs, define `def combine[T: FloatLike](x: T, y: T) -> T`
+with the body `return x * x + y`. Use
+`var rhs = indexed[1]().map[twice]()` and
+`var both = indexed().map[twice]().zip_with[combine](rhs).map[twice]()`.
+Call `both.run_into(out, xs, ys)` with either host inputs or matching
+static tensors. NuMax evaluates both input maps, the combination and
+the final map inside one binary operation. To bind a scalar instead,
+use `indexed().map[twice]().map[combine](Float32(0.5))`.
+
+Use input zero for the left branch and input one for the right branch.
+The right branch cannot run alone. Only generic unary maps can precede
+the combination. To add ordinary FP filters, slices or type-changing
+maps, call `both.specialize[Float32]()` first. This produces a standard
+FP plan that accepts two inputs. The same specialization works for
+unary and scalar-bound jobs. A bound scalar keeps its original precision.
+
 See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
 for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
 for build instructions.
@@ -499,14 +520,15 @@ the sum still to come. The scan emits the carry before each step.
 
 ### Reuse output storage
 
-Use `ex.run_into(job, output, xs)` for a dense job. Supply a mutable
+Use `job.run_into(output, xs)` for a dense job. Supply a mutable
 list or span of the exact result type with at least one initialized
 slot per output position. Keep the destination disjoint from the inputs.
 Any suffix stays untouched. The call returns no value.
 
-For a guarded job, `var n = ex.run_into(job, output, xs)` writes matches
+For a guarded job, `var n = job.run_into(output, xs)` writes matches
 in order. Provide space for every candidate before filtering. Only the
 first `n` positions change. A mutable subspan works the same way.
+Use `ex.run_into(job, output, xs)` to apply an explicit CPU override.
 
 Use `ex.read_into(result, output)` to complete a queued device result
 into a disjoint list or mutable span. A dense read needs room for the
@@ -581,14 +603,16 @@ See `tests/device/test_chain.mojo` for a complete example.
 | `slot()` or `slot[1]()` | `indexed()` or `indexed[1]()` from the same package |
 | `ex.run(job, source(xs))` | `job.run(xs)` or `ex.run(job, xs)` when using a CPU override |
 | `Expression(indexed(Span(xs))).map(stage[f]())` for a positional read | `indexed(xs).map[f]()` |
-| `plan.select(predicate, projection)` | `plan.filter(predicate).map(projection)` |
+| `plan.select(p, f)` or `indexed(xs).select(p, f)` | `plan.filter(p).map(f)` or `indexed(xs).filter(p).map(f)` |
+| `Selection[V, R]` | Infer the selection type or write `Selection[V, P, F]` with the predicate and projection types. |
+| Explicit type arguments on executor row requests | Use `ex.run(plan, request, xs)` or `ex.explain(plan, request, xs)`. For scans insert the seeds before `xs`. |
 | `ex.run(plan, Dense(), xs)` or `ex.run(query, Compact(), xs)` | Omit the output request. The same applies to `ex.explain`. |
 | `E: Execution` as a host executor parameter | Accept `Executor` directly. Generic jobs can still use `J: ArrayJob`. |
 | `fp_gpu.tensor(tile)` | `fp_gpu.resident(tile)` for a read-only tile, or pass the tile directly to `submit`. |
 | `executor.submit(job, Dense(), x)` | `executor.submit(job, x)` |
 | `ArraySource` as an input parameter | Accept the actual list or span, preserving its origin. |
 
-The bound `select` operation, `Count()` on a reusable plan, and low-level
+The generic `Expression.select` operation, `Count()` on a reusable plan, and low-level
 `Dense()` and `Compact()` requests retain their separate uses. For example,
 `ex.run(job, Count(), xs)` lets you keep the original job to compute values
 later. Use `Expression` for a helper that takes a generic `ArrayBinding` or

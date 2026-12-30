@@ -4,10 +4,10 @@ from std.builtin.rebind import downcast, rebind_var
 from ._expression import ArrayBinding, _MapStage, _ZipStage, _SelectionStages
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Binary, Unary
-from ._stages import _StaticMaps, stage as _stage
+from ._stages import _StaticMaps, _StaticFilters, _Pass, _GuardChain, stage as _stage
 from fp.functions.tupled import Tupled, tupled
 from fp.iteration._cpu_selection import _CPU
-from fp.iteration._selection import _Guarded, _SelectionRule, _guarded
+from fp.iteration._selection import _Guarded, _guarded
 from fp.iteration._selection_views import _Selection, _select
 from fp.iteration._sources import _IndexedView, _SpanView
 from fp.iteration._views import (
@@ -16,14 +16,35 @@ from fp.iteration._views import (
 
 
 @fieldwise_init
-struct Selection[V: _IndexedView, R: _SelectionRule](Movable):
+struct Selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](_GuardChain):
     """A reusable guarded query over stable borrowed inputs.
 
     Parameters:
         V: The inferred expression type.
-        R: The inferred predicate and projection rule.
+        P: The predicate on the original element.
+        F: The projection evaluated only on matches.
     """
+    comptime R = _Guarded[Self.P, Self.F]
+    comptime _Base = Self.V
+    comptime _Test = Self.P
+    comptime _Project = Self.F
+    comptime _With[Q: Unary & Copyable, G: Unary & Copyable] = Selection[Self.V, Q, G]
     var _positions: _Selection[Self.V, Self.R]
+
+    def _parts(deinit self) -> Tuple[Self.V, Self.P, Self.F]:
+        # Move the underlying stages out of their lane adapters. The view
+        # can own a move-only callback and must keep its original borrow.
+        var (source, rule) = self._positions^._parts()
+        var (test, project) = rule^._parts()
+        return (source^, test^._take(), project^._take())
+
+    @staticmethod
+    def _build[Q: Unary & Copyable, G: Unary & Copyable](
+        var parent: Self.V, var predicate: Q, var projection: G,
+    ) -> Self._With[Q, G]:
+        comptime assert _SelectionStages[Indexed[Self.V], Q, G], "select requires matching non-raising stages"
+        comptime assert Self.V.Element == Scalar[_Guarded[Q, G].Input]
+        return Selection[Self.V, Q, G](_select(parent^, _guarded(predicate^, projection^)))
 
     def count(self) -> Int:
         """Count matches without invoking the projection.
@@ -54,7 +75,7 @@ comptime _Pairs[V: _IndexedView, W: _IndexedView] = _ZipView[
 
 
 @fieldwise_init
-struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where conforms_to(V, Copyable)):
+struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, _StaticFilters, Copyable where conforms_to(V, Copyable)):
     """An expression with stable length and independent reads.
 
     Transformations consume the expression and retain its borrows. Callbacks
@@ -72,7 +93,7 @@ struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where confor
     comptime Zipped[R: ArrayBinding, F: Binary] = Indexed[_UnaryMap[
         _Pairs[Self.V, downcast[R._Source, _IndexedView]], Tupled[F]
     ]]
-    comptime Selected[P: Unary & Copyable, F: Unary & Copyable] = Selection[Self.V, _Guarded[P, F]]
+    comptime Selected[P: Unary & Copyable, F: Unary & Copyable] = Selection[Self.V, P, F]
     var _view: Self.V
 
     def __len__(self) -> Int:
@@ -163,29 +184,21 @@ struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where confor
         comptime assert Tupled[F].Error == Never
         return Indexed(_UnaryMap[_Pairs[Self.V, W], Tupled[F]](pairs^, tupled(stage^)))
 
-    def select[P: Unary & Copyable, F: Unary & Copyable](
-        deinit self, var predicate: P, var projection: F,
-    ) -> Selection[Self.V, _Guarded[P, F]] where (
-        Self.V.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool
-        and P.Error == Never and F.Error == Never
-    ):
-        """Guard a scalar projection on native scalar inputs.
+    comptime _Filtered[P: Unary & Copyable] = Self.Selected[P, _Pass[P.Arg]]
+
+    def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]:
+        """Keep matching positions in input order, without reading them.
 
         Parameters:
-            P: A shared predicate returning Bool.
-            F: A shared projection returning a native scalar.
+            P: A shared non-raising Boolean predicate.
 
         Args:
             predicate: A total test, including on SIMD padding.
-            projection: An operation defined on matches. It may be partial elsewhere.
 
         Returns:
-            A reusable query that borrows the original storage.
+            A borrowed selection. A later map may be partial on rejected inputs.
         """
-        comptime R = _Guarded[P, F]
-        comptime assert Self.V.Element == Scalar[R.Input]
-        var positions = _select(self._view^, _guarded(predicate^, projection^))
-        return Selection[Self.V, R](positions^)
+        return self^._select(predicate^, _Pass[P.Arg]())
 
     def _map[F: Unary](deinit self, var stage: F) -> Self.Mapped[F]:
         comptime assert _MapStage[Self, F], "map requires a matching non-raising stage"
@@ -203,8 +216,7 @@ struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where confor
     def _select[P: Unary & Copyable, F: Unary & Copyable](
         deinit self, var predicate: P, var projection: F,
     ) -> Self.Selected[P, F]:
-        comptime assert _SelectionStages[Self, P, F], "select requires matching non-raising stages"
-        return self^.select(predicate^, projection^)
+        return Self.Selected[P, F]._build(self._view^, predicate^, projection^)
 
 
 def _borrow[T: Copyable & Deinitable, o: ImmOrigin](

@@ -77,7 +77,9 @@ def client(mut executor: Executor) raises:
     assert_equal(executor.run(plan, Count(), xs), 4)
     assert_equal(executor.run(matches, Count(), xs), 3)
     assert_equal(executor.run(matches, xs)[2], 4)
+    assert_equal(executor.explain(plan, Reduction[SmallSum](), xs).length, 4)
     assert_equal(executor.run(plan, Reduction[SmallSum](), xs), 6)
+    assert_equal(executor.explain(plan, Prefix[SmallSum](2), xs).length, 4)
     var (sums, values) = executor.run(plan, Prefix[SmallSum](2), xs)
     assert_equal(sums[1], 5)
     assert_equal(values[2], 2)
@@ -117,7 +119,9 @@ def client(mut executor: Executor) raises:
     var (backward, prior) = executor.run(reverse, seeds, xs)
     var padded: List[Int32] = [-1, 1, 2, -1]
     var section = Span(padded)[1:3]
+    assert_equal(executor.explain(plan, scan, section, xs).length, 4)
     assert_equal(executor.run(plan, scan, section, xs)[0], finals)
+    assert_equal(plan.run(xs), dense)
     assert_equal(executor.run(reverse, section, Span(xs))[1], prior)
     assert_equal(reverse.run(section, Span(xs))[1], prior)
     assert_equal(backward, finals)

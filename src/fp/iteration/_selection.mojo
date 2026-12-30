@@ -76,6 +76,9 @@ struct _Rule[P: _LaneOp, F: _LaneOp](
     var predicate: Self.P
     var projection: Self.F
 
+    def _parts(deinit self) -> Tuple[Self.P, Self.F]:
+        return (self.predicate^, self.projection^)
+
     def __init__(out self, var predicate: Self.P, var projection: Self.F):
         _check_predicate[Self.P]()
         self.predicate = predicate^

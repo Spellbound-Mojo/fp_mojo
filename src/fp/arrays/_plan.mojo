@@ -1,12 +1,9 @@
 """Specialize a reusable computation against the caller's native input types."""
 
 from std.builtin.rebind import rebind_var
-from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
-from fp.functions.composition import flow
 from fp.iteration._lanes import _ScalarFields
 from fp.iteration._selection import _Guarded, _SelectionRule
 from fp._internal.errors import _propagate_error
-from fp.iteration._properties import _ScalarDType
 from fp.iteration._views import _Stride
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
@@ -121,46 +118,6 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         return self.left._bind[*Bs](args).zip_with(self.right._bind[*Bs](args), self.stage.copy())
-
-
-@fieldwise_init
-struct _After[F: Unary & Copyable, G: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(F, _ScalarFields) and conforms_to(G, _ScalarFields),
-):
-    # MAX encodes the two original fields. Construct the ordinary flow
-    # from shared receivers at the point of use, never encode pointers.
-    comptime Arg = Self.F.Arg
-    comptime Out = Self.G.Out
-    var first: Self.F
-    var second: Self.G
-
-    @inline(.always)
-    def call(self, var x: Self.Arg) -> Self.Out:
-        comptime assert Self.F.Out == Self.G.Arg and Self.F.Error == Never and Self.G.Error == Never
-        var chain = flow(_SharedUnaryRef(Pointer(to=self.first)), _SharedUnaryRef(Pointer(to=self.second)))
-        comptime assert type_of(chain).Error == Never and type_of(chain).Out == Self.Out
-        return _unary_shared_as[Never](chain, x^)
-
-
-@fieldwise_init
-struct _And[P: Unary & Copyable, Q: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(Q, _ScalarFields),
-):
-    # Membership runs on native scalars. The second test may contain a
-    # partial projection, so even a SIMD lane must pass the first test.
-    comptime Arg = Scalar[_ScalarDType[Self.P.Arg]]
-    comptime Out = Bool
-    var first: Self.P
-    var second: Self.Q
-
-    @inline(.always)
-    def call(self, var x: Self.Arg) -> Bool:
-        comptime assert Self.P.Arg == Self.Arg and Self.Q.Arg == Self.Arg
-        comptime assert Self.P.Out == Bool and Self.Q.Out == Bool
-        comptime assert Self.P.Error == Never and Self.Q.Error == Never
-        if not rebind_var[Bool](_unary_shared_as[Never](self.first, rebind_var[Self.P.Arg](x))):
-            return False
-        return rebind_var[Bool](_unary_shared_as[Never](self.second, rebind_var[Self.Q.Arg](x)))
 
 
 @fieldwise_init

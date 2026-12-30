@@ -2321,20 +2321,12 @@
       "signature": "def explain[J: _Steps, *Xs: Sized & Movable & Deinitable]( self, job: J, request: Count, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "e18a334b65d96a5cb2d6e2c831d3c0d1392c5809d09f5bad18404f7b35d067aa",
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> Report:"
+      "sha256": "5d991d476b30abaf0299849906702e5b15ce02caa1afea16a60a9b25f3380fdc",
+      "signature": "def explain[N: _Node, R: _RowRequest, *Xs: Sized & Movable & Deinitable]( self, job: Plan[N], request: R, *args: *Xs, ) raises -> Report:"
      },
      {
-      "sha256": "4e8ffa06843ffef17769c888bd648a3f6bb744a23efcc3d2cb5487a233d01369",
-      "signature": "def explain[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "ab28698348e50918411c89de48b279db67fd6cd8816f5fe117c326ef541041aa",
-      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> Report:"
-     },
-     {
-      "sha256": "01eb1d2e79634e516f8e9928a54ca6e4207126d5b91913dacc02eff21e5f0add",
-      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs, ) raises -> Report:"
+      "sha256": "d7735b4cc1e7c83fd54e187eb0e26418e5c43e00cc645961b6388ff082dabcef",
+      "signature": "def explain[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, S: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable, ]( self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: S, *args: *Xs, ) raises -> Report:"
      }
     ],
     "run": [
@@ -2347,20 +2339,12 @@
       "signature": "def run[J: _Steps, *Xs: Sized & Movable & Deinitable]( mut self, job: J, request: Count, *args: *Xs, ) raises -> J._Count[_Arguments[*Xs]].Out:"
      },
      {
-      "sha256": "aea45bb74ebbf9d11c51bab857afc393596a69d5e8a4d91492172a7b1d64c594",
-      "signature": "def run[ N: _Node, P: ParallelMonoid, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Reduction[P], *args: *Xs, ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:"
+      "sha256": "9d2b8db096949c6df7edca2a9edf800434b11b173c64fe4887dadc5f063bff2f",
+      "signature": "def run[N: _Node, R: _RowRequest, *Xs: Sized & Movable & Deinitable]( mut self, job: Plan[N], request: R, *args: *Xs, ) raises -> R._Consumer[_Arguments[*Xs]].Out:"
      },
      {
-      "sha256": "3b31a8e6c4097879a9247c6cea330a4fcb0b9c0fc96d4ea36b6d33ce29a7bd2b",
-      "signature": "def run[ N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Prefix[P, reverse, exclusive], *args: *Xs, ) raises -> type_of(request._resolve[_Arguments[*Xs]]()).Out:"
-     },
-     {
-      "sha256": "5e39e98c12a38082dc902ddbcf398198f3470a06c492976a3bca2be11749ef40",
-      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: List[C], *args: *Xs, ) raises -> type_of(_Arguments[*Xs].bind(request, Span(seeds))).Out:"
-     },
-     {
-      "sha256": "acfa279f76eb0a1ac9408c957baa03c9b5b7e2d54d902f4cab3a43983208696c",
-      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin, *Xs: Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: Span[C, o], *args: *Xs, ) raises -> type_of(_Arguments[*Xs].bind(request, seeds)).Out:"
+      "sha256": "cc2a9d8b4e3be13478dc0ef71caf6168cf8847d9e1fcb649aa3259ca16aa07b7",
+      "signature": "def run[ N: _Node, C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, S: Sized & Movable & Deinitable, *Xs: Sized & Movable & Deinitable, ]( mut self, job: Plan[N], request: Scan[C, X, Y, step, reverse], seeds: S, *args: *Xs, ) raises -> _Recurrence[C, X, Y, step, reverse].Out:"
      }
     ],
     "run_into": [
@@ -2429,7 +2413,7 @@
   },
   "arrays.Indexed": {
    "declarations": [
-    "struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, Copyable where conforms_to(V, Copyable)):"
+    "struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, _StaticFilters, Copyable where conforms_to(V, Copyable)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2439,16 +2423,16 @@
       "signature": "def at(self, index: Int) -> Optional[Self.V.Element]:"
      }
     ],
+    "filter": [
+     {
+      "sha256": "55db0e5de20dff8461451a71991acb1790c8852f6d86fe594ad1fa204d2c7200",
+      "signature": "def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]:"
+     }
+    ],
     "map": [
      {
       "sha256": "cc501948fc844663ab1935754eb7e98364f2db64d319e2e76178659d79d7ccb3",
       "signature": "def map[F: Unary](deinit self, var stage: F) -> Indexed[_UnaryMap[Self.V, F]] where ( Self.V.Element == F.Arg and F.Error == Never ):"
-     }
-    ],
-    "select": [
-     {
-      "sha256": "0470445ae17f48c13b7cc4475ccc99c863761ceaa70b7db2c9fb521107978bef",
-      "signature": "def select[P: Unary & Copyable, F: Unary & Copyable]( deinit self, var predicate: P, var projection: F, ) -> Selection[Self.V, _Guarded[P, F]] where ( Self.V.Element == P.Arg and P.Arg == F.Arg and P.Out == Bool and P.Error == Never and F.Error == Never ):"
      }
     ],
     "slice": [
@@ -2535,6 +2519,12 @@
       "signature": "def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:"
      }
     ],
+    "run_into": [
+     {
+      "sha256": "426a23f816ff3412a373099ec262413028eb9e00cb61e0f0ea632be452d60b8a",
+      "signature": "def run_into[d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable]( self, output: Span[Scalar[d], o], *inputs: *Xs, ) raises -> Self._Written:"
+     }
+    ],
     "scan": [
      {
       "sha256": "58e1477c50b5d3b08bccf63db93496db2ffb42d9ab44607e8a4893d7a51c7517",
@@ -2604,7 +2594,7 @@
   },
   "arrays.Selection": {
    "declarations": [
-    "struct Selection[V: _IndexedView, R: _SelectionRule](Movable):"
+    "struct Selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](_GuardChain):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -2713,12 +2703,12 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "87e90e6c9de0b136bf584ac98c6fe02186f38a1922acfa4b5d03c8507c763bc2",
-     "signature": "def run[V: _IndexedView, R: _SelectionRule](job: Selection[V, R], request: Count) -> Int:"
+     "sha256": "aa6058109af4db94630178e55fe4aea1dac2d0b175efc7edde7173aae84dfcb0",
+     "signature": "def run[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](job: Selection[V, P, F], request: Count) -> Int:"
     },
     {
-     "sha256": "a3269112e23ce129c135eef7bb45d5320e33a4805b04acf90e4e2cc112855da6",
-     "signature": "def run[V: _IndexedView, R: _SelectionRule]( job: Selection[V, R], request: Compact, mut output: List[Scalar[R.Output]], ) raises -> Int:"
+     "sha256": "689a058feabfa22f5528565587771b43e2f5b00d306d0f51ec0908d3f4c659d4",
+     "signature": "def run[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable]( job: Selection[V, P, F], request: Compact, mut output: List[Scalar[_Guarded[P, F].Output]], ) raises -> Int:"
     },
     {
      "sha256": "e87ca2cd7be9489f4ceff5e745991bace38dcb5db865c2ee8b0f61284c5408ba",

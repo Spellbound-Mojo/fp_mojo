@@ -44,6 +44,35 @@ def combine[T: FloatLike](x: T, y: T) -> T:
     return x * x + y
 
 
+def host_binary[d: DType]() raises:
+    comptime T = Scalar[d]
+    var first: List[T] = [1, 2, 3, 4]
+    var second: List[T] = [5, 6]
+    var zipped = indexed().zip_with[combine](indexed[1]()).map[twice]()
+    var bound = indexed().map[combine](T(0.5)).map[twice]()
+    var expected: List[T] = [12, 20]
+    assert_equal(zipped.run(first, second), expected)
+    assert_equal(zipped.run(Span(first), second), expected)
+    assert_equal(zipped.run(first, Span(second)), expected)
+    assert_equal(zipped.run(Span(second), Span(first)), [T(52), 76])
+    assert_equal(zipped.specialize[T]().run(first, second), expected)
+    assert_equal(bound.run(Span(first)[1:3]), [T(9), 19])
+    assert_equal(bound.specialize[T]().run(second), [T(51), 73])
+    assert_equal(len(zipped.run(first, Span(second)[:0])), 0)
+    assert_equal(len(bound.run(Span(first)[:0])), 0)
+    var out = List[T](length=4, fill=-1)
+    zipped.run_into(out, Span(first), second)
+    assert_equal(out, [T(12), 20, -1, -1])
+    bound.run_into(Span(out)[1:], second)
+    assert_equal(out, [T(12), 51, 73, -1])
+    indexed().map[twice]().run_into(out, second)
+    assert_equal(out, [T(10), 12, 73, -1])
+    var lhs = indexed().map[twice]().zip_with[combine](indexed[1]())
+    var rhs = indexed().zip_with[combine](indexed[1]().map[twice]())
+    assert_equal(lhs.run(first, second), [T(9), 22])
+    assert_equal(rhs.run(first, second), [T(11), 16])
+
+
 def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     """The same numerical job accepts native owners and their borrowed tiles."""
     var values: List[Float32] = [-1, 0, 1, 2]
@@ -136,7 +165,6 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
         assert_true(abs(pairs[i] - xlogy(score, prob)) < 2e-6)
         assert_true(abs(weighted[i] - xlogy(score, Float32(0.5))) < 2e-6)
 
-
     # One user-defined binary operation, either two arrays or a scalar.
     # The same unary continuation also runs on the width-one remainder.
     var both = indexed().zip_with[combine](indexed[1]()).map[twice]()
@@ -145,8 +173,32 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     var fixed = indexed().map[combine](Float32(0.5)).map[twice]()
     fixed.run_into(result, left)
     var broadcast = result.to_host()
+    # The concrete FP job is the reference for numerical composition.
+    # Use the same stored inputs so device math rounding is immaterial.
+    var a_values = left.to_host()
+    var b_values = right.to_host()
+    var zip_reference = indexed().zip_with[combine[Float32]](indexed[1]()).map[twice[Float32]]()
+    var scalar_reference = indexed().map[combine[Float32]](Float32(0.5)).map[twice[Float32]]()
+    var expected_zip = zip_reference.run(a_values, b_values)
+    var expected_scalar = scalar_reference.run(a_values)
     for i in range(len(data)):
-        var prob = ndtr(data[i])
-        var score = log_expit(ndtr(prob))
-        assert_true(abs(fused[i] - twice(combine(score, prob))) < 3e-6)
-        assert_true(abs(broadcast[i] - twice(combine(score, Float32(0.5)))) < 3e-6)
+        assert_true(abs(fused[i] - expected_zip[i]) < 3e-6)
+        assert_true(abs(broadcast[i] - expected_scalar[i]) < 3e-6)
+
+    # Distinct transforms expose swapped operands and lost continuations.
+    var transformed_zip = indexed().map[twice]().zip_with[combine](
+        indexed[1]().map[twice]().map[twice]()
+    ).map[twice]()
+    transformed_zip.run_into(result, left, right)
+    var actual_zip = result.to_host()
+    var host_zip = transformed_zip.run(a_values, b_values)
+    var before_scalar = indexed().map[twice]().map[combine](Float32(0.5))
+    before_scalar.run_into(result, left)
+    var actual_scalar = result.to_host()
+    for i in range(len(data)):
+        var x = twice(a_values[i])
+        var y = twice(twice(b_values[i]))
+        var value = twice(combine(x, y))
+        assert_true(abs(host_zip[i] - value) < 3e-6)
+        assert_true(abs(actual_zip[i] - value) < 3e-6)
+        assert_true(abs(actual_scalar[i] - combine(x, Float32(0.5))) < 3e-6)
