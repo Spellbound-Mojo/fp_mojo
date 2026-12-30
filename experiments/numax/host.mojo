@@ -1,10 +1,11 @@
 """Run the same numerical jobs on the two host backends."""
 
 from fp.arrays import Backend, Executor
-from jobs import statistics
+from jobs import statistics, tensors
 
 
 def main() raises:
+    tensors()
     var ex = Executor()
     for backend in [Backend.scalar, Backend.simd]:
         ex.force = backend
@@ -16,7 +17,8 @@ def main() raises:
 
 def packed_cdf[d: DType, width: SIMDLength]() raises:
     """Use the existing indexed API when each position is already a SIMD value."""
-    from fp.arrays import slot, indexed, Dense, run
+    from fp.arrays import indexed, Dense, run
+    from fp_numax import slot
     from numax.special import ndtr
     from std.testing import assert_true
 
@@ -25,7 +27,7 @@ def packed_cdf[d: DType, width: SIMDLength]() raises:
     for i in range(len(rows)):
         for j in range(width):
             rows[i][j] = Scalar[d](i * width + j - width) / Scalar[d](width)
-    var job = slot().map[ndtr[Pack]]()
+    var job = slot().map[ndtr]().specialize[Pack]()
     var out = List[Pack](length=len(rows), fill=-1)
     run(job.bind(indexed(Span(rows))), Dense(), out)
     for i in range(len(rows)):

@@ -28,11 +28,14 @@ def reachable(graph, start):
 
 class ModuleLayerTests(unittest.TestCase):
     def test_native_packages_exclude_python_and_experiments(self):
-        for package in ('fp', 'fp_gpu', '_fp_gpu'):
+        for package in ('fp', 'fp_gpu', '_fp_gpu', 'fp_numax'):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):
                 for name in declared_imports(path):
                     parts = name.split('.')
-                    self.assertFalse({'python', 'experiments', 'numax'} & set(parts), (path, name))
+                    self.assertFalse({'python', 'experiments'} & set(parts), (path, name))
+                    if 'numax' in parts:
+                        self.assertEqual(package, 'fp_numax', (path, name))
+                        self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
                 # "from std import python" names only the parent module.
                 self.assertNotRegex(path.read_text(), r'(?s)\bfrom\s+std\s+import\s*\(?\s*python\b', path)
 
@@ -44,7 +47,7 @@ class ModuleLayerTests(unittest.TestCase):
         branch = re.compile(
             rf'(?:==|!=)\s*{numeric}|{numeric}\s*(?:==|!=)|\bin\s*[\[(]\s*{numeric}'
         )
-        folders = ('fp/arrays', 'fp/iteration', 'fp_gpu', '_fp_gpu')
+        folders = ('fp/arrays', 'fp/iteration', 'fp_gpu', '_fp_gpu', 'fp_numax')
         files = [p for folder in folders for p in (ROOT / 'src' / folder).rglob('*.mojo')]
         files.append(ROOT / 'experiments/max-graph/managed.mojo')
         for path in files:

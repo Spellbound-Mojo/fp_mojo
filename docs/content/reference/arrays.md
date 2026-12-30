@@ -103,6 +103,46 @@ to `submit`. It also shows an FFT that consumes its input and can
 synchronize. Use a single stream and keep all owners alive through
 completion.
 
+### Run one numerical job on CPU or GPU
+
+With the optional `fp_numax` package and NuMax 0.5.0, use
+`from fp_numax import slot` and `from numax.special import log_expit, ndtr`.
+Leave the numerical functions generic. For example, define
+`var score = slot().map[ndtr]().map[log_expit]()` once.
+
+For a contiguous floating vector `xs`, choose `score.run(xs)` to keep
+every value or `score.sum(xs)` to obtain only the sum. Each call
+evaluates the job once on the input's context. A CPU tensor uses
+NuMax's CPU implementation, including SIMD. A device tensor requires
+an accelerator build. Functions must be pure, total, lane-independent
+and preserve the input type.
+
+- `run` returns a new tensor with the same shape and dtype. It also
+  accepts matrices and borrowed views. Device work is queued. Keep
+  input owners alive and unchanged until you read the output with
+  `to_host()` or synchronize the context.
+- `sum` accepts vectors and returns a host scalar. It sums during the
+  traversal, may reassociate floating-point additions and returns zero
+  for an empty vector. A nonempty sum on Metal requires `-O2` or
+  `-O3`. Other Metal builds raise before launch. Use an ordered FP
+  fold when order matters.
+- `run_into` writes to an existing, disjoint tensor and waits for
+  completion. It accepts static row-major owners of the same shape,
+  dtype and residency. Device operands must share a context.
+
+For example, write directly to `out` with `score.run_into(out, xs)`.
+With `xlogy` imported from `numax.special`, use
+`slot().zip_with[xlogy](slot[1]()).run_into(out, xs, ys)` to combine
+two tensors. Use `slot().map[xlogy](Float32(0.5)).run_into(out, xs)`
+to supply one right-hand scalar for every element.
+
+For an ordinary Float32 sequence, `score.specialize[Float32]()`
+produces a standard FP job. A generic map chain starts at the original
+`slot()`. Specialize first to use ordinary filters and other FP stages.
+See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
+for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
+for build instructions.
+
 ## One job over spans and tensors
 
 Import `ArrayBinding` and `Expression` from `fp.arrays`. Bind each input

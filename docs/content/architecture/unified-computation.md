@@ -3002,6 +3002,204 @@ opt-in and picked a host route for every Mac case.
 | Ryzen 9 9950X3D | 72 | 14 → 6 | 28.02 → 13.74 µs |
 | M2 Max | 144 | 30 → 6 | 109.09 → 18.16 µs |
 
+## Numerical plans over NuMax tensors
+
+Passes 105–112 start from `f94ae4d`. Keep `fp` usable with Mojo alone.
+An optional `fp_numax` package may depend on the public NuMax 0.5.0
+interfaces in the numerical environment. Bind caller storage only at
+execution. Select a target from its residency and fail closed when a
+launch is unavailable. Never change a process-wide fallback setting,
+implicitly copy, or turn a queued operation into a synchronous one.
+
+| Pass | Work and acceptance condition |
+|---|---|
+| 105 | Identify the existing owner and replacement conditions for each numerical path. |
+| 106 | Bind native owned and borrowed tensors through `TensorLike`, preserving shape, dtype, context and ownership. |
+| 107 | Compose generic numerical stages before specialization. Reuse ordinary FP stages for fixed element types. |
+| 108 | Delegate a complete eligible unary chain to one public `map_kernel` call. Check host SIMD, tails and device code. |
+| 109 | Check binary maps, scalar arguments, broadcasting and destination reuse against the native contracts. |
+| 110 | Centralize residency and build eligibility. Keep explicit placement for ordinary FP jobs. |
+| 111 | Delegate compatible collectives. Remove redundant machinery where semantics and availability match. |
+| 112 | Qualify source and precompiled use, Python isolation, transfers, compilation and execution cost on Linux, Metal and CUDA where available. |
+
+### 105. Audit of execution responsibilities
+
+| Existing owner | Public NuMax candidate | Decision |
+|---|---|---|
+| FP slots, views and logical plans | `TensorLike` and `TensorView` | Let NuMax own numerical storage. Keep lazy plans and the origins of borrowed inputs. |
+| Host dense traversal and MAX independent writes | `map_kernel` | Delegate total, noncapturing, type-preserving floating kernels on contiguous tensors. Return one fresh tensor. Keep native scalar callbacks, type changes, strided jobs and explicit destinations. |
+| Binary zips, scalar parameters and explicit outputs | `functional.map`, named arithmetic and broadcasting | Check exact shape semantics and completion first. FP zips truncate to the shorter domain. |
+| Count, guarded projection and compaction | `extract`, `nonzero` | Both require an existing mask and the GPU packing path reads the count. Preserve FP guards, stable prefix and queued count. |
+| Folds and prefixes | `stats.sum`, `cumsum` | Admit reassociated numerical sums only by explicit request. Preserve ordered algebras, scratch bounds, prefix direction, output and wait contracts. |
+| Recurrences, batching and forks | Axis operations and `map_blocks` | Retain sequential carry, source reuse and explicit output guarantees. |
+| Transfer policy, mirrors, queues and completion | Tensor context, public target parameters | Follow existing numerical storage. Keep ordinary FP cost estimates for jobs that may move data. |
+| FFT, softmax and special functions | NuMax public operations | Reuse directly. Respect each operation's distinct completion and axis contract. |
+
+The [generic mapping interface](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/functional.mojo#L2705-L2775)
+takes a function generic over `FloatLike`. Specializing the function to
+one scalar type first discards the width information needed for SIMD.
+The optional integration must establish residency before calling any
+operation that permits host fallback. Numerical support alone cannot
+retire the native paths required by clients without NuMax.
+
+### 106. Use native numerical storage
+
+`from fp_numax import slot` imports the existing FP slot and adds a
+generic map overload in the optional package. A first map can start only
+at the original slot zero. Running it borrows a contiguous floating
+`TensorLike`, whether an owned tensor or a view. NuMax supplies one new
+tensor with the input's layout, dtype and context. The host and device
+clients check both storage forms. Ordinary `fp` and MAX clients have
+no NuMax dependency.
+
+### 107. Compose before specializing
+
+`slot().map[ndtr]().map[log_expit]()` retains one generic function
+until a consumer supplies the element type. Mojo's partially bound
+function parameters preserve the open `FloatLike` type through each
+composition. The ordinary `flow` operator requires concrete types.
+`job.specialize[Float32]()` produces a normal FP plan through the
+existing static map overload. The host client also specializes at
+native SIMD types. A nonzero slot, a slice or a scalar stage before
+the generic map fails at compile time instead of losing earlier work.
+
+### 108. Delegate the complete unary chain
+
+The numerical terminal supplies the composed generic function to
+`numax.core.map_kernel` exactly once. The 65,537-element Linux O3
+probe of `ndtr` followed by `log_expit` emitted one call to NuMax's
+mapping driver and one traversal launch. It contained width-16
+`erfc` calls and a width-one remainder. This establishes code generation
+on the test host without assuming a fixed lane count elsewhere.
+A shared client covers empty, single, 67- and 65,537-element dynamic
+tensors and a static 3 by 5 matrix.
+
+### 109. Reuse static destinations
+
+The public tensor overloads of `numax.core.functional.map` accept
+static row-major owners and complete their GPU launches before returning.
+Use them for synchronous `run_into` only. The three native signatures
+take a unary function, a pair of equal-shape tensors, or a tensor and
+one bound scalar. Their step arguments have distinct width contracts.
+The scalar occupies one lane and is broadcast inside the step. Each
+route writes directly to a disjoint tensor on the same device.
+
+An FP zip stops at the shorter input. An equal-shape zip needs no
+truncation. General NumPy broadcasting can enlarge the domain, so it
+remains an explicit NuMax operation. Dynamic layouts and borrowed
+views continue to use the allocating unary operation. Existing FP
+destinations and queued MAX submissions keep their original contracts.
+
+### 110. Select by residency once
+
+Every numerical terminal checks the input's native residency before
+launch. Additional operands and destinations must be on the host together
+or share the device context. A mismatch raises before the destination
+is written. A host tensor still uses the CPU on an accelerator machine.
+A build without an accelerator or with `NUMAX_CPU_ONLY` cannot launch
+against device storage. No code changes NuMax's global fallback policy.
+The host client also passed with an SM75 target and `NUMAX_CPU_ONLY`
+defined together. Ordinary FP jobs retain their placement policies.
+
+### 111. Sum a mapped vector
+
+`job.sum(x)` for a contiguous floating vector passes the complete map
+as the contribution to NuMax's public `rowwise.reduce_all`. A sum permits
+reassociation. An empty input returns zero. For a nonempty input the
+terminal waits for one scalar on the host. NuMax owns the reduction
+strategy, including any partial results. FP allocates no dense map or
+mask and introduces no reduction kernel.
+
+The public primitive requires a rank-one tile. NuMax's general
+`ravel` makes a copy and its internal flattening helper is private, so
+the terminal accepts vectors only. Ordered folds, prefix scans, guarded
+projection and asynchronous counts have different contracts and remain
+in FP. There is no corresponding reduction implementation in the optional
+package to maintain or a core dependency to remove.
+
+### 112. Qualify the optional package
+
+Passes 105–112 add 199 lines in `src/fp_numax` and change no production
+files in `fp`, `fp_gpu` or `_fp_gpu`. The numerical package supplies the
+plan and adapts the native signatures. NuMax and MAX own storage, SIMD,
+threading, GPU kernels and reduction scratch. The original executors still
+serve callers with other storage, effect and ordering requirements.
+The [array reference](../reference/arrays.md#run-one-numerical-job-on-cpu-or-gpu)
+covers the four numerical calls.
+
+The following commands build the optional host client using precompiled
+packages. Use `-I src` in place of the package directory for source use.
+
+```sh
+pkg=$(mktemp -d)
+env_file=experiments/numax/pixi.toml
+pixi run --locked --manifest-path "$env_file" mojo precompile --Werror -I src src/fp -o "$pkg/fp.mojoc"
+pixi run --locked --manifest-path "$env_file" mojo precompile --Werror -I "$pkg" src/fp_numax -o "$pkg/fp_numax.mojoc"
+pixi run --locked --manifest-path "$env_file" mojo run --Werror -O3 -I "$pkg" experiments/numax/host.mojo
+```
+
+#### Metal reduction limit
+
+On the M2 Max at O0, both the transformed reduction and a separate
+NuMax `stats.sum` over mapped values returned zero for nonzero sums
+at lengths 1, 4, 17, 67, 127, 1,024 and 65,537. At O1 the separate
+sum still failed for 65,537. O2 and O3 passed both probes in six repeats.
+The optional terminal therefore rejects nonempty Metal sums below O2
+before launching. The check uses the caller's compile-time optimization
+level, including when importing precompiled packages. CPU sums, empty
+inputs and other Metal operations remain available. This guard applies
+to the pinned versions and should be retested when they change.
+
+#### Qualification results
+
+The December 30 run used Mojo 1.3.0 (`421b1046`), MAX 26.8.0 and
+NuMax 0.5.0. Linux built both import routes at O0 and O3 with warnings
+as errors. Device clients created their tensors on the accelerator.
+They checked mixed residency before writes, read mapped outputs explicitly
+and exercised synchronous writes and scalar sums.
+
+| Check | Passed |
+|---|---:|
+| Linux host clients with Python unavailable | 4 |
+| Apple M2 AIR builds on Linux | 4 |
+| x86-64-v3 SM75 builds on Linux | 4 |
+| MacBook host and Metal clients at O0 through O3 | 16 |
+| MacBook reruns with Python access denied | 16 |
+| High-RAM Colab T4 clients at O0 and O3 | 4 |
+| T4 reruns in a filesystem without Python | 4 |
+| Targeted rejection probes across both import routes and O0/O3 | 24 |
+| Core precompiled O3 suite | 1,160 |
+| Core expected compile failures | 2,945 |
+| Documentation example runs | 592 |
+| Tooling tests | 118 |
+
+The Python control failed under isolation on all three machines.
+The six rejection probes covered an earlier slice, a different slot,
+a preceding concrete map, nonfloating input, unequal zip shapes and a
+matrix passed to the vector sum. The strict documentation build and
+both core package builds passed.
+
+#### Linux cost probe
+
+On a single pinned Linux CPU at O3, the job mapped `ndtr` followed by
+`log_expit` over 16,387 resident Float32 values. Each timing below is
+the median of 60 batches of 80 calls, in microseconds per call. Six
+processes per variant each discarded two warmup batches. The direct
+comparison passed the composed function to `map_kernel`. The two sum
+variants produced matching checksums.
+
+| Operation | Microseconds |
+|---|---:|
+| FP plan returning a tensor | 57.43 |
+| Direct NuMax mapping returning a tensor | 57.28 |
+| FP plan summing during the map | 51.36 |
+| Map followed by a separate NuMax sum | 58.60 |
+
+Two fresh-cache, two-job O3 builds took 3.97 and 4.00 seconds for the
+plan and 3.52 and 4.89 seconds for the direct mapping. These small
+samples describe one host and workload. They do not establish a general
+speedup or supply a crossover threshold for ordinary FP placement.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

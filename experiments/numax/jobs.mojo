@@ -1,8 +1,14 @@
 """Ordinary FP jobs using numerical functions supplied by NuMax."""
 
+from std.sys.compile import optimization_level
+from std.sys.info import CompilationTarget
 from std.testing import assert_equal, assert_true
 from numax.special import log_expit, ndtr, xlogy
-from fp.arrays import Above, AtLeast, Count, Execution, slot
+from max.gpu.host import DeviceContext
+from numax.core import TensorView
+from numax.core.tensor import Static, asarray, zeros
+from fp.arrays import Above, AtLeast, Count, Execution
+from fp_numax import slot
 
 
 def statistics[E: Execution](mut ex: E) raises:
@@ -10,7 +16,7 @@ def statistics[E: Execution](mut ex: E) raises:
     xs[0] = 0
     xs[1] = 1
     xs[66] = 2
-    var normal = slot().map[ndtr[Float32]]()
+    var normal = slot().map[ndtr]().specialize[Float32]()
     var cdf = ex.run(normal, xs)
     assert_equal(cdf[0], Float32(0.5))
     assert_true(abs(cdf[1] - 0.84134475) < 1e-6)
@@ -28,3 +34,90 @@ def statistics[E: Execution](mut ex: E) raises:
     assert_equal(values[0], Float32(0))
     assert_true(abs(values[1] + 0.17275378) < 1e-6)
     assert_true(abs(values[66] + 0.04602582) < 1e-6)
+
+
+def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
+    """The same numerical job accepts native owners and their borrowed tiles."""
+    var values: List[Float32] = [-1, 0, 1, 2]
+    var owner = asarray(values^, ctx)
+    var view = TensorView(owner.tile(), owner.context())
+    var job = slot().map[ndtr]()
+    var first = job.run(owner)
+    var combined = job.map[log_expit]()
+    var second = combined.run(view)
+    assert_true(first.on_host() == owner.on_host())
+    assert_true(second.on_host() == owner.on_host())
+    assert_equal(first.size(), owner.size())
+    assert_equal(second.size(), owner.size())
+    var a = first.to_host()
+    var b = second.to_host()
+    for i in range(len(a)):
+        assert_true(abs(b[i] - log_expit(a[i])) < 1e-6)
+    assert_equal(a[1], Float32(0.5))
+    assert_true(abs(a[2] - 0.84134475) < 1e-6)
+    var can_sum = True
+    comptime if CompilationTarget.is_macos() and Int(optimization_level) < 2:
+        can_sum = owner.on_host()
+    if can_sum:
+        assert_true(abs(job.sum(view) - (a[0] + a[1] + a[2] + a[3])) < 1e-6)
+    else:
+        var rejected = False
+        try:
+            _ = job.sum(view)
+        except error:
+            rejected = "-O2" in String(error)
+        assert_true(rejected)
+    _ = owner^
+
+    # Exercise a scalar remainder and both sides of NuMax's threading
+    # threshold. A single map_kernel must see the entire composed function.
+    for n in [0, 1, 67, 65537]:
+        var samples = List[Float32](length=n, fill=0)
+        for i in range(n):
+            samples[i] = Float32(i % 19 - 9) / 3
+        var input = asarray(Span(samples), ctx)
+        var output = combined.run(input)
+        assert_true(output.on_host() == input.on_host())
+        var scores = output.to_host()
+        assert_equal(len(scores), n)
+        var expected = Float64(0)
+        for i in range(n):
+            var score = log_expit(ndtr(samples[i]))
+            assert_true(abs(scores[i] - score) < 2e-6)
+            expected += Float64(score)
+        if n == 0:
+            assert_equal(combined.sum(input), Float32(0))
+        elif can_sum:
+            var actual = combined.sum(input)
+            assert_true(abs(Float64(actual) - expected) < 2e-5 * abs(expected))
+        _ = input^
+
+    var matrix = zeros[DType.float32, 3, 5](ctx)
+    var transformed = combined.run(matrix)
+    comptime assert type_of(transformed) == type_of(matrix)
+    var flat = transformed.to_host()
+    assert_equal(len(flat), 15)
+    assert_true(abs(flat[14] - log_expit(Float32(0.5))) < 1e-6)
+    _ = matrix^
+
+    var data = List[Float32](length=17, fill=0)
+    for i in range(len(data)):
+        data[i] = Float32(i - 8) / 8
+    var left = Static[DType.float32, 17](data.copy(), ctx)
+    var right = zeros[DType.float32, 17](ctx)
+    var result = zeros[DType.float32, 17](ctx)
+    if can_sum:
+        assert_equal(job.sum(right), Float32(8.5))
+    job.run_into(right, left)
+    combined.run_into(left, right)
+    var paired = slot().zip_with[xlogy](slot[1]())
+    paired.run_into(result, left, right)
+    var pairs = result.to_host()
+    var bound = slot().map[xlogy](Float32(0.5))
+    bound.run_into(result, left)
+    var weighted = result.to_host()
+    for i in range(len(data)):
+        var prob = ndtr(data[i])
+        var score = log_expit(ndtr(prob))
+        assert_true(abs(pairs[i] - xlogy(score, prob)) < 2e-6)
+        assert_true(abs(weighted[i] - xlogy(score, Float32(0.5))) < 2e-6)

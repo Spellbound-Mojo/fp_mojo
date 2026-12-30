@@ -1,14 +1,15 @@
 """Compose FP jobs with native NuMax softmax and FFT operations."""
 
 from layout import TileTensor, row_major
-from numax.special import softmax
+from numax.special import ndtr, softmax, xlogy
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from numax.core.tensor import zeros
 from numax.fft import rfft
-from fp.arrays import multiply, slot
+from fp.arrays import multiply
+from fp_numax import slot
 from fp_gpu import Backend, Executor
-from jobs import statistics
+from jobs import statistics, tensors
 
 
 def power(re: Float32, im: Float32) -> Float32:
@@ -62,8 +63,33 @@ def probabilities(ctx: DeviceContext[]) raises:
         assert_true(abs(values[i] - expected[i]) < 1e-4)
 
 
+def check_residency(ctx: DeviceContext[]) raises:
+    var host = zeros[DType.float32, 17]()
+    var device = zeros[DType.float32, 17](ctx)
+    var output = zeros[DType.float32, 17](ctx)
+    var job = slot().map[ndtr]()
+    var on_cpu = job.run(host)
+    assert_true(on_cpu.on_host())
+    var failed = False
+    try:
+        job.run_into(host, device)
+    except:
+        failed = True
+    assert_true(failed)
+    assert_equal(host[0], Float32(0))
+    failed = False
+    try:
+        slot().zip_with[xlogy](slot[1]()).run_into(output, device, host)
+    except:
+        failed = True
+    assert_true(failed)
+    assert_equal(output[0], Float32(0))
+
+
 def main() raises:
     var ctx = DeviceContext()
+    tensors(ctx)
+    check_residency(ctx)
     var ex = Executor(ctx, force=Backend.device)
     statistics(ex)
     probabilities(ctx)
