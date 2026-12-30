@@ -3,10 +3,8 @@
 from std.testing import assert_equal
 from bench_algebra import mix
 from fp.iteration import collect_list
-from fp.iteration._views import (
-    _MapView, _Reindexed, _Repetitions, _Stride, _gather, _repeat_unchecked,
-    _reverse, _slice_unchecked,
-)
+from fp.iteration._views import _Reindexed, _Stride
+from support.views import _MapView, _Repetitions, _gather, _repeat_unchecked, _reverse, _slice_unchecked
 from indexed_pairs import Inputs, Pairs, indexed_sum
 
 

@@ -73,7 +73,7 @@ def main():
         errors = rejection_markers(ROOT / name)
         if bool(errors) != (group == 'rejection'):
             raise ValueError(f'Invalid rejection markers in {name}')
-        includes = ('docs/examples/device', 'tests/device')
+        includes = ('docs/examples/device', 'tests', 'tests/device')
         if group == 'rejection':
             includes += ('experiments/max-graph',)
         case = CompileCase.from_source(

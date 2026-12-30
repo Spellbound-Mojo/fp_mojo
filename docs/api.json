@@ -4226,6 +4226,22 @@
     },
     {
      "description": "",
+     "name": "Accumulate"
+    },
+    {
+     "description": "",
+     "name": "BindCompatible"
+    },
+    {
+     "description": "",
+     "name": "Bound"
+    },
+    {
+     "description": "",
+     "name": "BindError"
+    },
+    {
+     "description": "",
      "name": "Element"
     },
     {
@@ -4247,22 +4263,6 @@
     {
      "description": "",
      "name": "CombineError"
-    },
-    {
-     "description": "",
-     "name": "Accumulate"
-    },
-    {
-     "description": "",
-     "name": "BindCompatible"
-    },
-    {
-     "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
-     "name": "BindError"
     },
     {
      "description": "Preserve fixed native Result admission for existing custom dictionaries. Families with other carrier shapes override this public predicate.\nDeferred representations need not equal Pure.",
@@ -4326,144 +4326,6 @@
       "signature": "def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V) raises Self.BindError[V, F] -> Self.Bound[V, F]",
       "summary": "Run a dependent step and prepend earlier diagnostics to its result."
      }
-    ],
-    "map": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The callback, consumed; Left skips it.",
-        "name": "f",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The source Ior, consumed without copying its fields.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "F.Error",
-      "parameters": [
-       {
-        "description": "The exact Ior carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The value callback type, in any receiver mode.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The exact native callback error.",
-      "returns": {
-       "doc": "Left unchanged, or Right/Both with the transformed value.",
-       "type": "Self.Mapped[V, F]"
-      },
-      "signature": "def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V) raises F.Error -> Self.Mapped[V, F]",
-      "summary": "Transform the right payload once, retaining all diagnostics."
-     }
-    ],
-    "map2_lazy": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The combiner, consumed and called only when both values exist.",
-        "name": "f",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The left carrier, consumed.",
-        "name": "left",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The consumed thunk; IorFamily skips it on Left, while\n    IorValidationFamily always forces it once.",
-        "name": "right",
-        "type": "R",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.CombineError[V, F, R]",
-      "parameters": [
-       {
-        "description": "The left Ior carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The binary value callback type.",
-        "inferred": false,
-        "name": "F",
-        "type": "BinaryContract & Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The right thunk type, producing Ior with S.Value diagnostics.",
-        "inferred": false,
-        "name": "R",
-        "type": "ThunkContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The exact native thunk, combiner or Semigroup error, immediately.",
-      "returns": {
-       "doc": "The combined value when both exist, with diagnostics in order;\notherwise Left of the diagnostics encountered by this policy.",
-       "type": "Self.Combined[V, F, R]"
-      },
-      "signature": "def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](var f: F, var left: V, var right: R) raises Self.CombineError[V, F, R] -> Self.Combined[V, F, R]",
-      "summary": "Combine values and diagnostics according to the selected Ior policy."
-     }
-    ],
-    "pure": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The payload, consumed.",
-        "name": "value",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type, including its origins.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "Right of the supplied value.",
-       "type": "Self.Pure[A]"
-      },
-      "signature": "def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]",
-      "summary": "Introduce a value as Right, without diagnostics."
-     }
     ]
    },
    "parameters": [
@@ -4476,12 +4338,13 @@
     }
    ],
    "provider": "algebra/ior",
-   "signature": "struct IorFamily[S: Semigroup](Monad)",
+   "signature": "struct IorFamily[S: Semigroup](Monad, _IorApplicative)",
    "summary": "Sequential inclusive-or: Left stops, Both continues and retains diagnostics.",
    "traits": [
     "Applicative",
     "Functor",
-    "Monad"
+    "Monad",
+    "_IorApplicative"
    ]
   },
   "algebra.IorValidationFamily": {
@@ -4497,6 +4360,10 @@
     {
      "description": "",
      "name": "CollectCompatible"
+    },
+    {
+     "description": "",
+     "name": "Accumulate"
     },
     {
      "description": "",
@@ -4523,10 +4390,6 @@
      "name": "CombineError"
     },
     {
-     "description": "",
-     "name": "Accumulate"
-    },
-    {
      "description": "Preserve fixed native Result admission for existing custom dictionaries. Families with other carrier shapes override this public predicate.\nDeferred representations need not equal Pure.",
      "name": "CarrierCompatible"
     },
@@ -4542,146 +4405,7 @@
    "description": "This alternative Applicative shares IorFamily's map, pure and combination\nkernel. It forces the right thunk once even after Left. It keeps a combined\nvalue only when both operands have values, and combines every present\ndiagnostic in left-to-right order. A value combiner runs before S.combine,\nonly when both values exist. Native raises stop immediately, including\nraises from the diagnostic policy; they never become stored diagnostics.\n\nList traversal and collect visit every input after stored Left values,\ndiscarding partial successes while retaining warnings and errors together.\nEmpty input produces Right of an empty List. This policy is Applicative\nonly: it has no dependent flat_map. No threads or runtime wrapper are added.\nOwnership, costs and error compatibility follow IorFamily. Applicative laws\nassume associative S and pure, terminating callbacks.",
    "fields": [],
    "kind": "struct",
-   "methods": {
-    "map": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The callback, consumed; Left skips it.",
-        "name": "f",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The source Ior, consumed without copying its fields.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "F.Error",
-      "parameters": [
-       {
-        "description": "The exact Ior carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The value callback type, in any receiver mode.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The exact native callback error.",
-      "returns": {
-       "doc": "Left unchanged, or Right/Both with the transformed value.",
-       "type": "Self.Mapped[V, F]"
-      },
-      "signature": "def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V) raises F.Error -> Self.Mapped[V, F]",
-      "summary": "Transform the right payload once, retaining all diagnostics."
-     }
-    ],
-    "map2_lazy": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The combiner, consumed and called only when both values exist.",
-        "name": "f",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The left carrier, consumed.",
-        "name": "left",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The consumed thunk; IorFamily skips it on Left, while\n    IorValidationFamily always forces it once.",
-        "name": "right",
-        "type": "R",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.CombineError[V, F, R]",
-      "parameters": [
-       {
-        "description": "The left Ior carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The binary value callback type.",
-        "inferred": false,
-        "name": "F",
-        "type": "BinaryContract & Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The right thunk type, producing Ior with S.Value diagnostics.",
-        "inferred": false,
-        "name": "R",
-        "type": "ThunkContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The exact native thunk, combiner or Semigroup error, immediately.",
-      "returns": {
-       "doc": "The combined value when both exist, with diagnostics in order;\notherwise Left of the diagnostics encountered by this policy.",
-       "type": "Self.Combined[V, F, R]"
-      },
-      "signature": "def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](var f: F, var left: V, var right: R) raises Self.CombineError[V, F, R] -> Self.Combined[V, F, R]",
-      "summary": "Combine values and diagnostics according to the selected Ior policy."
-     }
-    ],
-    "pure": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The payload, consumed.",
-        "name": "value",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type, including its origins.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "Right of the supplied value.",
-       "type": "Self.Pure[A]"
-      },
-      "signature": "def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]",
-      "summary": "Introduce a value as Right, without diagnostics."
-     }
-    ]
-   },
+   "methods": {},
    "parameters": [
     {
      "description": "The diagnostic Semigroup, such as NonEmptyListSemigroup[E].",
@@ -4692,11 +4416,12 @@
     }
    ],
    "provider": "algebra/ior",
-   "signature": "struct IorValidationFamily[S: Semigroup](Applicative)",
+   "signature": "struct IorValidationFamily[S: Semigroup](_IorApplicative)",
    "summary": "Independent inclusive-or validation, accumulating diagnostics after Left.",
    "traits": [
     "Applicative",
-    "Functor"
+    "Functor",
+    "_IorApplicative"
    ]
   },
   "algebra.LinkedListFamily": {
@@ -20939,9 +20664,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage with the native operation's domain and precision.",
-      "type": "_Unary[Scalar[d], Scalar[d], _absolute[d]]"
+      "type": "_Absolute[d]"
      },
-     "signature": "def absolute[d: DType]() -> _Unary[Scalar[d], Scalar[d], _absolute[d]]",
+     "signature": "def absolute[d: DType]() -> _Absolute[d]",
      "summary": "Take the native absolute value."
     }
    ],
@@ -20977,9 +20702,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage computing `x + value`.",
-      "type": "_WithScalar[Scalar[d], Scalar[d], d, _add[d]]"
+      "type": "_AddBy[d]"
      },
-     "signature": "def add[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _add[d]]",
+     "signature": "def add[d: DType](value: Scalar[d]) -> _AddBy[d]",
      "summary": "Add with a constant right operand."
     },
     {
@@ -20999,9 +20724,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A binary stage computing `x + y`.",
-      "type": "_Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]"
+      "type": "_Add[d]"
      },
-     "signature": "def add[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]",
+     "signature": "def add[d: DType]() -> _Add[d]",
      "summary": "Add two inputs in slot order."
     }
    ],
@@ -21036,9 +20761,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage with an explicit result type.",
-      "type": "_Unary[Scalar[d], Scalar[result], _convert[d, result]]"
+      "type": "_Convert[d, result]"
      },
-     "signature": "def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _convert[d, result]]",
+     "signature": "def convert[d: DType, result: DType]() -> _Convert[d, result]",
      "summary": "Convert an element with Mojo's native scalar cast."
     }
    ],
@@ -21119,9 +20844,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage computing `x * value`.",
-      "type": "_WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]"
+      "type": "_MultiplyBy[d]"
      },
-     "signature": "def multiply[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]",
+     "signature": "def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]",
      "summary": "Multiply with a constant right operand."
     },
     {
@@ -21141,9 +20866,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A binary stage computing `x * y`.",
-      "type": "_Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]"
+      "type": "_Multiply[d]"
      },
-     "signature": "def multiply[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]",
+     "signature": "def multiply[d: DType]() -> _Multiply[d]",
      "summary": "Multiply two inputs in slot order."
     }
    ],
@@ -21844,9 +21569,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage with the native operation's domain and precision.",
-      "type": "_Unary[Scalar[d], Scalar[d], _square[d]]"
+      "type": "_Square[d]"
      },
-     "signature": "def square[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square[d]]",
+     "signature": "def square[d: DType]() -> _Square[d]",
      "summary": "Square the input."
     }
    ],
@@ -21874,9 +21599,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage with the native operation's domain and precision.",
-      "type": "_Unary[Scalar[d], Scalar[d], _square_root[d]]"
+      "type": "_SquareRoot[d]"
      },
-     "signature": "def square_root[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square_root[d]]",
+     "signature": "def square_root[d: DType]() -> _SquareRoot[d]",
      "summary": "Take the native square root."
     }
    ],
@@ -21912,15 +21637,22 @@
        "name": "function",
        "type": "def(var A) thin -> R",
        "variadic": false
+      },
+      {
+       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
+       "inferred": false,
+       "name": "name",
+       "type": "StaticString",
+       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared operation with no runtime function pointer.",
-      "type": "_Unary[A, R, function]"
+      "type": "_Unary[A, R, function, name=name]"
      },
-     "signature": "def stage[A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R]() -> _Unary[A, R, function]",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, name: StaticString = \"\", ]() -> _Unary[A, R, function, name=name]",
      "summary": "Adapt a static unary function for a map, predicate or projection."
     },
     {
@@ -21955,15 +21687,22 @@
        "name": "function",
        "type": "def(var A, var B) thin -> R",
        "variadic": false
+      },
+      {
+       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
+       "inferred": false,
+       "name": "name",
+       "type": "StaticString",
+       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared binary operation.",
-      "type": "_Binary[A, B, R, function]"
+      "type": "_Binary[A, B, R, function, name=name]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]",
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, name: StaticString = \"\", ]() -> _Binary[A, B, R, function, name=name]",
      "summary": "Adapt a static function for a binary combination."
     },
     {
@@ -22006,15 +21745,22 @@
        "name": "function",
        "type": "def(var A, var Scalar[dtype]) thin -> R",
        "variadic": false
+      },
+      {
+       "description": "Optional calibration key. Use a distinct name per operation.\n    Empty keeps the function opaque. Reserve fp. for library stages\n    and omit question marks.",
+       "inferred": false,
+       "name": "name",
+       "type": "StaticString",
+       "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
       "doc": "A shared unary operation with a single scalar capture.",
-      "type": "_WithScalar[A, R, dtype, function]"
+      "type": "_WithScalar[A, R, dtype, function, name=name]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, name: StaticString = \"\", ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function, name=name]",
      "summary": "Bind a native scalar as the second argument of a static function."
     }
    ],
@@ -22050,9 +21796,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A unary stage computing `x - value`.",
-      "type": "_WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]"
+      "type": "_SubtractBy[d]"
      },
-     "signature": "def subtract[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]",
+     "signature": "def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]",
      "summary": "Subtract with a constant right operand."
     },
     {
@@ -22072,9 +21818,9 @@
      "raises_doc": "",
      "returns": {
       "doc": "A binary stage computing `x - y`.",
-      "type": "_Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]"
+      "type": "_Subtract[d]"
      },
-     "signature": "def subtract[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]",
+     "signature": "def subtract[d: DType]() -> _Subtract[d]",
      "summary": "Subtract two inputs in slot order."
     }
    ],
@@ -52391,87 +52137,11 @@
     },
     {
      "description": "",
-     "name": "RegionPoll"
-    },
-    {
-     "description": "",
-     "name": "Canceled"
-    },
-    {
-     "description": "",
-     "name": "Stopped"
-    },
-    {
-     "description": "",
-     "name": "Ceded"
-    },
-    {
-     "description": "",
-     "name": "Backgrounded"
-    },
-    {
-     "description": "",
      "name": "RefWritten"
     },
     {
      "description": "",
      "name": "DeferredCompleted"
-    },
-    {
-     "description": "",
-     "name": "GuaranteeCompatible"
-    },
-    {
-     "description": "",
-     "name": "Guaranteed"
-    },
-    {
-     "description": "",
-     "name": "OnCanceled"
-    },
-    {
-     "description": "",
-     "name": "CaseCompatible"
-    },
-    {
-     "description": "",
-     "name": "CaseGuaranteed"
-    },
-    {
-     "description": "",
-     "name": "UncancelableCompatible"
-    },
-    {
-     "description": "",
-     "name": "Uncanceled"
-    },
-    {
-     "description": "",
-     "name": "RestoreCompatible"
-    },
-    {
-     "description": "",
-     "name": "Restored"
-    },
-    {
-     "description": "",
-     "name": "Handle"
-    },
-    {
-     "description": "",
-     "name": "StartCompatible"
-    },
-    {
-     "description": "",
-     "name": "Started"
-    },
-    {
-     "description": "",
-     "name": "Joined"
-    },
-    {
-     "description": "",
-     "name": "Forever"
     },
     {
      "description": "",
@@ -52548,6 +52218,82 @@
     {
      "description": "",
      "name": "Waited"
+    },
+    {
+     "description": "",
+     "name": "RegionPoll"
+    },
+    {
+     "description": "",
+     "name": "Canceled"
+    },
+    {
+     "description": "",
+     "name": "Stopped"
+    },
+    {
+     "description": "",
+     "name": "Ceded"
+    },
+    {
+     "description": "",
+     "name": "Backgrounded"
+    },
+    {
+     "description": "",
+     "name": "GuaranteeCompatible"
+    },
+    {
+     "description": "",
+     "name": "Guaranteed"
+    },
+    {
+     "description": "",
+     "name": "OnCanceled"
+    },
+    {
+     "description": "",
+     "name": "CaseCompatible"
+    },
+    {
+     "description": "",
+     "name": "CaseGuaranteed"
+    },
+    {
+     "description": "",
+     "name": "UncancelableCompatible"
+    },
+    {
+     "description": "",
+     "name": "Uncanceled"
+    },
+    {
+     "description": "",
+     "name": "RestoreCompatible"
+    },
+    {
+     "description": "",
+     "name": "Restored"
+    },
+    {
+     "description": "",
+     "name": "Handle"
+    },
+    {
+     "description": "",
+     "name": "StartCompatible"
+    },
+    {
+     "description": "",
+     "name": "Started"
+    },
+    {
+     "description": "",
+     "name": "Joined"
+    },
+    {
+     "description": "",
+     "name": "Forever"
     }
    ],
    "description": "`sleep` lifts the base's. Timeouts forward the layer's programs, which are\nbase programs, so a layer's absence or stored error is a base success that\nbeats the deadline; `timeout` raises the base's domain error. `delay_by`\nand `and_wait` bind through the destination family, as Cats Effect derives\nthem, so a layer's absence skips the sleep after it. Concurrent members\ndelegate to LiftConcurrent; Timing members read the same lifted clock as\nLiftTiming.",
@@ -52591,102 +52337,6 @@
       },
       "signature": "def and_wait[V: Movable & Deinitable](var program: V, duration: Duration) -> Self.Waited[V]",
       "summary": "Run the program, then sleep through the layer, keeping its value."
-     }
-    ],
-    "background": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's resource.",
-       "type": "Self.Backgrounded[V]"
-      },
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "cancel": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The handle, borrowed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Stopped"
-      },
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "canceled": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Canceled"
-      },
-      "signature": "def canceled() -> Self.Canceled",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "cede": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.Ceded"
-      },
-      "signature": "def cede() -> Self.Ceded",
-      "summary": "Delegate to LiftConcurrent."
      }
     ],
     "complete_deferred": [
@@ -52831,130 +52481,6 @@
       "summary": "Delegate to LiftConcurrent."
      }
     ],
-    "guarantee": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's guaranteed carrier.",
-       "type": "Self.Guaranteed[V, Q]"
-      },
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "guarantee_case": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The base provider's case finalizer type.",
-        "inferred": false,
-        "name": "F",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.CaseGuaranteed[V, F]"
-      },
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "join": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The handle, consumed.",
-        "name": "fiber",
-        "type": "Self.Handle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The layer program's success type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the outcome.",
-       "type": "Self.Joined[T]"
-      },
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
     "make_deferred": [
      {
       "args": [],
@@ -53080,76 +52606,6 @@
       "summary": "Lift the base's clock reading, as LiftTiming does."
      }
     ],
-    "never": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The success type the carrier declares.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier.",
-       "type": "Self.Forever[A]"
-      },
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "on_cancel": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The finalizer, consumed.",
-        "name": "finalizer",
-        "type": "Q",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The finalizer's unit carrier type.",
-        "inferred": false,
-        "name": "Q",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.OnCanceled[V, Q]"
-      },
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
     "real_time": [
      {
       "args": [],
@@ -53164,45 +52620,6 @@
       },
       "signature": "def real_time() -> Self.RealTime",
       "summary": "Lift the base's wall-clock reading, as LiftTiming does."
-     }
-    ],
-    "restore": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The region's poll, borrowed.",
-        "name": "poll",
-        "type": "Self.RegionPoll",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's carrier.",
-       "type": "Self.Restored[V]"
-      },
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]",
-      "summary": "Delegate to LiftConcurrent."
      }
     ],
     "set_ref": [
@@ -53266,38 +52683,6 @@
       },
       "signature": "def sleep(duration: Duration) -> Self.Slept",
       "summary": "Lift the base's sleep."
-     }
-    ],
-    "start": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The program, consumed.",
-        "name": "program",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The program's carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the fiber's handle.",
-       "type": "Self.Started[V]"
-      },
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]",
-      "summary": "Delegate to LiftConcurrent."
      }
     ],
     "timed": [
@@ -53470,38 +52855,6 @@
       "summary": "Forward a layer program and fallback to the base's timeout_to."
      }
     ],
-    "uncancelable": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The region's factory, consumed.",
-        "name": "body",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "A once-callable taking RegionPoll and returning a layer carrier.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The base's masked carrier.",
-       "type": "Self.Uncanceled[F]"
-      },
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
     "update_ref": [
      {
       "args": [
@@ -53566,14 +52919,15 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable)",
+   "signature": "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable)",
    "summary": "Lift a selected Temporal capability through OptionalT or ResultT.",
    "traits": [
     "Cancel",
     "Concurrent",
     "Spawn",
     "Temporal",
-    "Timing"
+    "Timing",
+    "_ForwardSpawn"
    ]
   },
   "effects.LiftTiming": {

@@ -7,7 +7,7 @@ from fp.control import fori_loop
 from fp.algebra import IntSumMonoid
 from fp.iteration._sources import _IndexedView
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._views import _RangePairs, _range_pairs, _pair_window
+from support.views import _RangePairs, _range_pairs, _pair_window
 from fp.iteration import collect_list, iterated
 
 

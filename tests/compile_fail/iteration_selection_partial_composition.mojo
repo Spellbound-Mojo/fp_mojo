@@ -1,6 +1,7 @@
 # error: selection requires a total Boolean predicate
-from fp.iteration._lanes import Above, _LaneOp, _Then
-from fp.iteration._selection import _matching
+from fp.iteration._lanes import Above, _LaneOp
+from support.lanes import _Then
+from support.lanes import _matching
 
 
 @fieldwise_init

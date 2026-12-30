@@ -5,8 +5,9 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from std.builtin.rebind import rebind_var
 from std.testing import assert_equal, assert_true
 from fp.iteration._selection_plan import _SelectionOutput as Operation
-from fp.iteration._lanes import AtLeast, Above, _Keep, _Minimum, _Then
-from fp.iteration._selection import _Rule, _matching
+from fp.iteration._lanes import AtLeast, Above, _Keep
+from support.lanes import _Minimum, _Then, _matching
+from fp.iteration._selection import _Rule
 from _fp_gpu.selection import Workspace
 from fp_gpu import resident
 

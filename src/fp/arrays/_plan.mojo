@@ -8,13 +8,12 @@ from fp.iteration._lanes import _ScalarFields
 from fp.iteration._selection import _Guarded, _guarded, _SelectionRule, _ValidGuard
 from fp._internal.errors import _propagate_error
 from fp.iteration._properties import _ScalarDType
-from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
+from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from ._terminals import _Recurrence, scan as _scan, Count, Compact, _GuardRequest, Reduction, _CombineAll, Prefix, _Result, _RowRequest, _RowTargets
-from ._stages import stage as _stage
-from ._math import _Pass, _unary_symbol, _binary_symbol
+from ._stages import stage as _stage, _Operation, _symbol, _Pass, _IsIdentity
 from ._expression import ArrayBinding, Expression
 
 
@@ -61,7 +60,7 @@ def _end(domain: _Stride) -> Int:
 
 trait _DemandObserver:
     """Observe each affine use before repeated inputs merge into one transfer."""
-    def observe(mut self, domain: _Stride): ...
+    def observe[slot: Int](mut self, domain: _Stride): ...
 
 
 trait _Captures:
@@ -75,10 +74,12 @@ trait _Node(Movable, Deinitable):
 
     # Project demand down to leaves only after binding the complete job.
     # Rebase each use relative to the one interval staged for its slot.
+    # Normalize the workload type separately so binding still checks every stage.
+    comptime Key: _Node
     comptime Symbols: String
     comptime Windowed: Bool
     comptime Projected[*Bs: ArrayBinding & Copyable]: ArrayBinding
-    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval: ...
+    def _demand[O: _DemandObserver](self, domain: _Stride, mut observer: O): ...
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
     ) raises -> Expression[Self.Projected[*Bs]]: ...
@@ -109,16 +110,13 @@ struct _Input[index: Int](_Node):
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
+    comptime Key = Self
     comptime Symbols = String("")
     comptime Windowed = False
     comptime Projected[*Bs: ArrayBinding & Copyable] = Bs[Self.index].Sliced
 
-    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
-        comptime if Self.Uses[i]:
-            observer.observe(domain)
-            return _Interval(domain.start, _end(domain))
-        else:
-            return _Interval(0, 0)
+    def _demand[O: _DemandObserver](self, domain: _Stride, mut observer: O):
+        observer.observe[Self.index](domain)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -148,12 +146,13 @@ struct _Slice[N: _Node](_Node):
     var bounded: Bool
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C]
+    comptime Key = _Slice[Self.N.Key]
     comptime Symbols = Self.N.Symbols
     comptime Windowed = True
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs]
 
-    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
-        return self.parent._demand[i](_inside(self.start, self.step, domain), observer)
+    def _demand[O: _DemandObserver](self, domain: _Stride, mut observer: O):
+        self.parent._demand(_inside(self.start, self.step, domain), observer)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -200,19 +199,24 @@ struct _Slice[N: _Node](_Node):
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime Uses[i: Int] = Self.N.Uses[i]
     comptime Root = _Map[Self.N.Root, Self.F]
-    comptime Skip = Self.F == Identity[Self.F.Arg]
+    comptime Skip = _IsIdentity[Self.F]
     comptime Accepts[C: _Captures] = Self.N.Accepts[C] and (Self.Skip or C.Accepts[Self.F])
-    comptime Applied[B: ArrayBinding] = B if Self.Skip else B.Mapped[Self.F]
+    # Mojo defers equality of thin functions in public binding types.
+    # Keep their native view concrete. A static identity inlines to a
+    # pass-through and still disappears from visits and workload keys.
+    comptime _Bare = Self.F == Identity[Self.F.Arg]
+    comptime Applied[B: ArrayBinding] = B if Self._Bare else B.Mapped[Self.F]
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Bound[*Bs]]
     var parent: Self.N
     var stage: Self.F
 
-    comptime Symbols = Self.N.Symbols + _unary_symbol[Self.F]()
+    comptime Key = Self.N.Key if Self.Skip else _Map[Self.N.Key, Self.F]
+    comptime Symbols = Self.N.Symbols if Self.Skip else Self.N.Symbols + _symbol[Self.F]()
     comptime Windowed = Self.N.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.Applied[Self.N.Projected[*Bs]]
 
-    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
-        return self.parent._demand[i](domain, observer)
+    def _demand[O: _DemandObserver](self, domain: _Stride, mut observer: O):
+        self.parent._demand(domain, observer)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -228,7 +232,7 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
         return self.parent._index_limit()
 
     def _apply[B: ArrayBinding](self, var operand: Expression[B]) -> Expression[Self.Applied[B]]:
-        comptime if Self.Skip:
+        comptime if Self._Bare:
             comptime assert B.Element == Self.F.Arg, "identity input type mismatch"
             return rebind_var[Expression[Self.Applied[B]]](operand^)
         else:
@@ -256,13 +260,14 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
     var stage: Self.F
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C] and Self.R.Accepts[C] and C.Accepts[Self.F]
-    comptime Symbols = Self.N.Symbols + Self.R.Symbols + _binary_symbol[Self.F]()
+    comptime Key = _Zip[Self.N.Key, Self.R.Key, Self.F]
+    comptime Symbols = Self.N.Symbols + Self.R.Symbols + _symbol[Self.F]()
     comptime Windowed = Self.N.Windowed or Self.R.Windowed
     comptime Projected[*Bs: ArrayBinding & Copyable] = Self.N.Projected[*Bs].Zipped[Self.R.Projected[*Bs], Self.F]
 
-    def _demand[i: Int, O: _DemandObserver](self, domain: _Stride, mut observer: O) -> _Interval:
-        var left = self.left._demand[i](domain, observer)
-        return left.merge(self.right._demand[i](domain, observer))
+    def _demand[O: _DemandObserver](self, domain: _Stride, mut observer: O):
+        self.left._demand(domain, observer)
+        self.right._demand(domain, observer)
 
     def _project[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs], areas: Array[_Interval, Bs.length], domain: _Stride,
@@ -283,8 +288,9 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
 @fieldwise_init
 struct _After[F: Unary & Copyable, G: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(F, _ScalarFields) and conforms_to(G, _ScalarFields),
+    Unary, Copyable, _Operation, _ScalarFields where conforms_to(F, _ScalarFields) and conforms_to(G, _ScalarFields),
 ):
+    comptime _Symbol = _symbol[Self.F]() + _symbol[Self.G]()
     # MAX encodes the two original fields. Construct the ordinary flow
     # from shared receivers at the point of use, never encode pointers.
     comptime Arg = Self.F.Arg
@@ -302,8 +308,9 @@ struct _After[F: Unary & Copyable, G: Unary & Copyable](
 
 @fieldwise_init
 struct _And[P: Unary & Copyable, Q: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(Q, _ScalarFields),
+    Unary, Copyable, _Operation, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(Q, _ScalarFields),
 ):
+    comptime _Symbol = _symbol[Self.P]() + _symbol[Self.Q]()
     # Membership runs on native scalars. The second test may contain a
     # partial projection, so even a SIMD lane must pass the first test.
     comptime Arg = Scalar[_ScalarDType[Self.P.Arg]]
@@ -322,9 +329,11 @@ struct _And[P: Unary & Copyable, Q: Unary & Copyable](
 
 
 @fieldwise_init
-struct _Contribution[R: _SelectionRule, P: ParallelMonoid](
-    Unary, Copyable, _ScalarFields where conforms_to(R, _ScalarFields),
+struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: ParallelMonoid,
+                     R: _SelectionRule = _Guarded[Test, Projection]](
+    Unary, Copyable, _Operation, _ScalarFields where conforms_to(R, _ScalarFields),
 ):
+    comptime _Symbol = _symbol[Self.Test]() + _symbol[Self.Projection]()
     # Use the selection's guarded read. Rejected positions contribute the
     # algebra's own identity, so the normal ordered reduction can consume
     # this dense view without collecting or counting matches.
@@ -471,16 +480,18 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
         return C.keep(self, request)
 
     def combine_all[M: ParallelMonoid](deinit self) -> _Rows[
-        _Map[Self.N, _Contribution[_Guarded[Self.P, Self.F], M]], _CombineAll[M],
+        _Map[Self.N, _Contribution[Self.P, Self.F, M]], _CombineAll[M],
     ]:
         """Combine matches in order, returning the identity when none match."""
         comptime assert _ValidGuard[Self.P, Self.F]
         var rule = _guarded(self.predicate^, self.projection^)
-        var stage = _Contribution[type_of(rule), M](rule^)
+        var stage = _Contribution[Self.P, Self.F, M](rule^)
         return Plan(self.parent^).map(stage^).combine_all[M]()
 
+    comptime _Unchanged = _IsIdentity[Self.F] and Self.F.Arg == Self.P.Arg
+    comptime _Skip[G: Unary] = _IsIdentity[G] and Self.F.Out == G.Arg
     comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
-        G if Self.F == _Pass[Self.P.Arg] else _After[Self.F, G]
+        G if Self._Unchanged else (Self.F if Self._Skip[G] else _After[Self.F, G])
     )
 
     comptime _Mapped[G: Unary & Copyable] = _Query[Self.N, Self.P, Self._Then[G]]
@@ -490,8 +501,10 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
     @staticmethod
     def _then[G: Unary & Copyable](var first: Self.F, var next: G) -> Self._Then[G]:
         # Drop the identity before binding, costing or encoding the job.
-        comptime if Self.F == _Pass[Self.P.Arg]:
+        comptime if Self._Unchanged:
             return rebind_var[Self._Then[G]](next^)
+        elif Self._Skip[G]:
+            return rebind_var[Self._Then[G]](first^)
         else:
             return rebind_var[Self._Then[G]](_After(first^, next^))
 

@@ -3,10 +3,8 @@
 from std.collections import Array
 from std.builtin.rebind import rebind_var
 from fp.algebra._parallel import ParallelMonoid
-from fp.algebra._parallel_product import _ParallelProduct
-from fp.algebra._segmented import _ParallelSegments
 from fp.algebra.monoids import SIMDSumMonoid
-from ._value_codec import _ValueCodec, _ScalarWords, _BooleanWords, _ProductWords
+from ._value_codec import _ValueCodec, _ScalarWords
 
 
 trait _ReductionCodec:
@@ -35,20 +33,6 @@ struct _Encoded[P: ParallelMonoid, C: _ValueCodec](_ReductionCodec):
 
 
 comptime _ScalarCodec[P: ParallelMonoid, dtype: DType] = _Encoded[P, _ScalarWords[dtype]]
-comptime _BooleanCodec[P: ParallelMonoid, dtype: DType] = _Encoded[P, _BooleanWords[dtype]]
-struct _ProductCodec[
-    L: _ReductionCodec, R: _ReductionCodec,
-    P: ParallelMonoid = _ParallelProduct[L.Execution, R.Execution],
-](_ReductionCodec) where L.Encoding.Word == R.Encoding.Word:
-    comptime Execution = Self.P
-    comptime Encoding = _ProductWords[Self.L.Encoding, Self.R.Encoding]
-
-
-comptime _SegmentCodec[C: _ReductionCodec] = _Encoded[
-    _ParallelSegments[C.Execution], _ProductWords[_BooleanWords[C.Encoding.Word], C.Encoding]
-]
-
-
 struct _ExactSum[dtype: DType](ParallelMonoid):
     """The caller bounds every subset sum, including nonadjacent lanes."""
     comptime Algebra = SIMDSumMonoid[Self.dtype, 1]

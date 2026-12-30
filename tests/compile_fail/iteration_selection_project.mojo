@@ -1,7 +1,8 @@
-# error: @9 no matching function in initialization
+# error: @10 no matching function in initialization
 # error: violated constraint
 # error: P.Input == F.Input
-from fp.iteration._lanes import _Keep, _Less
+from fp.iteration._lanes import _Keep
+from support.lanes import _Less
 from fp.iteration._selection import _Rule
 
 

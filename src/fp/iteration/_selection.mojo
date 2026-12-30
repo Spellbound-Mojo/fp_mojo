@@ -101,14 +101,6 @@ struct _Rule[P: _LaneOp, F: _LaneOp](
         return rebind[SIMD[Self.Output, w]](self.projection(arg))
 
 
-@inline(.always)
-def _matching[P: _LaneOp](var predicate: P) -> _Rule[P, _Keep[P.Input]] where (
-    P.Output == DType.bool
-):
-    """Keep matching values in the predicate's original input type."""
-    return _Rule[P, _Keep[P.Input]](predicate^)
-
-
 # Give both lane adapters the same symbolic input. Mojo checks _Rule before
 # specializing the constructor's equality of the native argument types.
 comptime _Predicate[P: Unary & Copyable] = _ScalarLanes[P, _ScalarDType[P.Arg], .bool, True]

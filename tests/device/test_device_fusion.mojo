@@ -10,7 +10,8 @@ from std.time import perf_counter_ns
 from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
 from _fp_gpu._materialize import _enqueue_into
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
-from _fp_gpu._reduction import _ProductCodec, _SumCodec
+from _fp_gpu._reduction import _SumCodec
+from support.codecs import _ProductCodec
 from _fp_gpu.selection import Workspace
 from test_loop_mapping import recurrence, expected, lower_bound
 from test_selection_workspace import Rule, qualify

@@ -5,7 +5,8 @@ from std.os import abort
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _IndexedView, _SpanView
 from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
-from fp.iteration._lanes import _Equal, Above, _Keep, _LaneOp, _Less, _Minimum, _Then
+from fp.iteration._lanes import Above, _Keep, _LaneOp
+from support.lanes import _Equal, _Less, _Minimum, _Then
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from support.profile import _IntegerProfile

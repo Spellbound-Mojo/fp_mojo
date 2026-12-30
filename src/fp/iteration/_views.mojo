@@ -5,16 +5,13 @@ ownership and effects, but cannot establish purity. Ordinary lazy pipelines
 continue to use the ordered callback and traversal drivers.
 """
 from std.builtin.rebind import downcast, rebind_var
-from std.iter import iter
 from std.math import ceildiv
 from std.os import abort
-from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables.protocols import Unary
 from fp.callables._receiver import _unary_shared_as
 from fp.callables._transforms import _Pair
-from ._advance import _remaining_count, _shorter
 from ._sources import (
-    _PackView, _IndexedCursor, _IndexedView, _SpanCursor, _SpanView, _check_slice, _in_domain,
+    _PackView, _IndexedView, _check_slice, _in_domain,
 )
 from ._properties import (
     _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _TransfersIntFacts, _forget,
@@ -130,18 +127,6 @@ def _map_independent[V: _IndexedView, F: Unary](
 ) -> _UnaryMap[V, F] where V.Element == F.Arg and F.Error == Never:
     """Promise a total, repeatable, effect-free stage on this stable domain."""
     return _UnaryMap[V, F](source^, stage^)
-
-
-@inline(.always)
-def _map_one[A: Movable & Deinitable, T: Movable & Deinitable,
-             project: def(var A) thin -> T](_operands: type_of(None), var x: A) -> T:
-    # Plain thin functions carry no runtime operands.
-    return project(x^)
-
-
-comptime _MapView[V: _IndexedView, T: Movable & Deinitable, project: def(var V.Element) thin -> T] = (
-    _Pointwise[V, T, type_of(None), _map_one[V.Element, T, project]]
-)
 
 
 @inline(.always)
@@ -276,44 +261,6 @@ struct _Stride(_IndexedView, _HasIntFacts, Copyable):
         return self.start + index * self.step
 
 
-comptime _RangePairs[T: Movable & Deinitable, project: def(var Int, var Int) thin -> T] = (
-    _ZipView[_Stride, _Stride, T, project]
-)
-
-
-def _pair_window[T: Movable & Deinitable, project: def(var Int, var Int) thin -> T](
-    left: Int, right: Int, length: Int
-) -> _RangePairs[T, project]:
-    """Bind already checked offsets and length, including at the device boundary."""
-    return _RangePairs[T, project](_Stride(left, length, 1), _Stride(right, length, 1))
-
-
-def _range_pairs[T: Movable & Deinitable, project: def(var Int, var Int) thin -> T](
-    left: Int, left_end: Int, right: Int, right_end: Int, *, consumed: Int = 0
-) raises -> _RangePairs[T, project]:
-    var length = _shorter(
-        _remaining_count(iter(range(left, left_end))),
-        _remaining_count(iter(range(right, right_end))),
-    )
-    if not length or consumed < 0 or consumed > length.value():
-        raise Error("range pairs: unrepresentable length or invalid position")
-    # The offset fits both ranges, including the one-past-end position.
-    return _pair_window[T, project](left + consumed, right + consumed, length.value() - consumed)
-
-
-def _remaining_view[T: Copyable & Deinitable, o: ImmOrigin](
-    var cursor: _SpanCursor[T, o]
-) -> _SpanView[T, o] where _TrivialArrayElement[T]:
-    """A span cursor already holds exactly the unread domain."""
-    return cursor^._into_view()
-
-
-def _remaining_view[V: _IndexedView](var cursor: _IndexedCursor[V]) -> _Reindexed[V, _Stride]:
-    """Transfer the owner and restrict subsequent transformations to unread positions."""
-    var unread = _Stride(cursor.position, cursor._remaining_count().value(), 1)
-    return _Reindexed(cursor^._into_owner(), unread^)
-
-
 def _window_unchecked(start: Int, stop: Int, step: Int) -> _Stride:
     return _Stride(start, ceildiv(stop - start, step), step)
 
@@ -324,83 +271,8 @@ def _window(length: Int, start: Int, stop: Int, step: Int) raises -> _Stride:
     return _window_unchecked(start, stop, step)
 
 
-def _slice_unchecked[V: _IndexedView](
-    var source: V, start: Int, stop: Int, step: Int
-) -> _Reindexed[V, _Stride]:
-    return _Reindexed(source^, _window_unchecked(start, stop, step))
-
-
 def _slice[V: _IndexedView](
     var source: V, start: Int, stop: Int, step: Int = 1
 ) raises -> _Reindexed[V, _Stride]:
     var positions = _window(len(source), start, stop, step)
     return _Reindexed(source^, positions^)
-
-
-def _reverse[V: _IndexedView](var source: V) -> _Reindexed[V, _Stride]:
-    var n = len(source)
-    return _Reindexed(source^, _Stride(n - 1, n, -1))
-
-
-@fieldwise_init
-struct _Repetitions[each: Bool](_IndexedView, _HasIntFacts):
-    comptime Element = Int
-    var count: Int
-    var divisor: Int
-
-    def __len__(self) -> Int:
-        return self.count
-
-    def _int_facts(self) -> _IntFacts:
-        if self.count == 0:
-            return _IntFacts.unknown()
-        comptime if Self.each:
-            return _IntFacts.endpoints(0, self._read(self.count - 1), self.divisor == 1)
-        else:
-            if self.count <= self.divisor or self.divisor == 1:
-                return _IntFacts.endpoints(0, self._read(self.count - 1), self.count <= self.divisor)
-            return _IntFacts(.unknown, False, 0, self.divisor - 1)
-
-    @inline(.always)
-    def _read(self, index: Int) -> Int:
-        comptime if Self.each:
-            return index // self.divisor
-        else:
-            return index % self.divisor
-
-
-def _repeat_unchecked[each: Bool, V: _IndexedView](
-    var source: V, times: Int
-) -> _Reindexed[V, _Repetitions[each]]:
-    var n = len(source)
-    # Only empty domains can have a zero divisor, and they admit no reads.
-    var positions = _Repetitions[each](n * times, times if each else n)
-    return _Reindexed(source^, positions^)
-
-
-def _repeat[each: Bool, V: _IndexedView](
-    var source: V, times: Int
-) raises -> _Reindexed[V, _Repetitions[each]]:
-    if times < 0 or (times > 0 and len(source) > Int.max // times):
-        raise Error("invalid indexed repetition count")
-    return _repeat_unchecked[each](source^, times)
-
-
-def _gather_view[V: _IndexedView, I: _IndexedView](
-    var source: V, var positions: I
-) raises -> _Reindexed[V, I, True] where I.Element == Int:
-    # A loose bound cannot reject a gather. Check the actual positions
-    # whenever the whole interval cannot be proved valid.
-    var bounds = _facts(positions)
-    if bounds.lower < 0 or bounds.upper >= len(source):
-        for i in range(len(positions)):
-            var index = _int_at(positions, i)
-            if not _in_domain(index, len(source)):
-                raise Error("gather index outside source")
-    return _Reindexed[V, I, True](source^, positions^)
-
-
-def _gather[V: _IndexedView, o: ImmOrigin](
-    var source: V, indices: Span[Int, o]
-) raises -> _Reindexed[V, _SpanView[Int, o], True]:
-    return _gather_view(source^, _SpanView(indices))

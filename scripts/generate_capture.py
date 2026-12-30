@@ -211,14 +211,6 @@ def builder(shape, kw):
     ]
     stored = storage_type(shape, kw, "Self.")
     out += [f"    var _arguments: {stored}\n"]
-    out += [
-        f"    def _run[R: {MD}, X: {MD}, F: {MD}, raising: Bool, q: ImmOrigin](deinit self, ref[q] function: F) -> Result[R, X]:\n"
-    ]
-    # The error belongs to invocation, not to argument storage.
-    out += ["        var arguments = self._arguments^\n"]
-    out += [
-        f"        return _attempt_once(_BoundThunk[type_of(arguments), R, X, F, q, raising](arguments^, Pointer(to=function)))\n\n"
-    ]
     for kind in (
         "pure",
         "raising",
@@ -240,7 +232,7 @@ def builder(shape, kw):
         condition = " where Self.E != Never" if kind in ("never", "never_void") else ""
         bracket = "[" + ", ".join(gen) + "]" if gen else ""
         out += [
-            f"    def run{bracket}(deinit self, {arg}) -> Result[{result}, {err}]{condition}:\n        return self^._run[{result}, {err}, type_of(function), {raised}](function)\n\n"
+            f"    def run{bracket}(deinit self, {arg}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raised}](self._arguments^, function)\n\n"
         ]
     # The literal Never specialization resolves the native read/read tie with
     # the selected-error closure signature. It retains the same ABI evidence
@@ -277,7 +269,7 @@ def builder(shape, kw):
                 condition = " where " + " and ".join(conditions) if conditions else ""
                 bracket = "[" + ", ".join(gen + ["//"]) + "]" if gen else ""
                 out += [
-                    f"    def run{bracket}(deinit self, function: {typ}) -> Result[{result}, {err}]{condition}:\n        return self^._run[{result}, {err}, type_of(function), {raising}](function)\n\n"
+                    f"    def run{bracket}(deinit self, function: {typ}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raising}](self._arguments^, function)\n\n"
                 ]
     out += [transitions(shape, kw, stored=False)]
     return "".join(out)
@@ -295,10 +287,9 @@ No allocation or type erasure is added.
 """
 from std.collections import StringDict
 from fp.callables.protocols import ThunkContract, MutableUnary
-from fp.callables._binding import _BoundThunk
 from fp.callables.native import _NativeOwnedArg
 from fp.data._result import Result
-from fp.data._attempt import _attempt_once
+from fp.data._attempt import _attempt_bound, _attempt_once
 from fp._internal.errors import _DefaultErrorAdmits
 
 '''
@@ -341,8 +332,7 @@ methods = (
     .replace("(deinit self)", "()")
 )
 methods = methods.replace("](/, var **values:", "](var **values:")
-methods = methods.replace("return self^._run[", "return Self.args()._run[")
-methods = methods.replace("self._arguments^.", "_ArgumentsZ().")
+methods = methods.replace("self._arguments^", "_ArgumentsZ()")
 for name in ("run", "kwargs", "borrow", "mutable", "take"):
     methods = re.sub(
         r"    def " + name + r"\b", r"    @staticmethod\n    def " + name, methods
@@ -370,8 +360,8 @@ state_class = """struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitab
     def into_state(deinit self) -> Self.S:
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
-        var arguments = Capture[Self.E].mutable(self._state).take(value^)
-        return arguments^._run[Self.R, Self.E, Self.F, Self.raising](self._function.value())
+        var arguments = _ArgumentsZ().mutable(self._state).take(value^)
+        return _attempt_bound[Self.R, Self.E, Self.raising](arguments^, self._function.value())
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
 

@@ -7,7 +7,8 @@ from std.testing import assert_equal, assert_true
 from std.memory import ImmPointer
 from fp.algebra import BoolAllMonoid, SIMDSumMonoid
 from fp.arrays import ParallelMonoid
-from _fp_gpu._reduction import _BooleanCodec, _ScalarCodec, _ProductCodec, _ExactSum, _PermutableAddition
+from _fp_gpu._reduction import _ScalarCodec, _ExactSum, _PermutableAddition
+from support.codecs import _BooleanCodec, _ProductCodec
 from _fp_gpu._collectives import _ordered_reduce
 from _fp_gpu._binding import _DeviceBinding, _MappedBinding, _TensorBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction

@@ -6,6 +6,10 @@ choosing an implementation. The [refactoring plan](array-fusion-refactor.md)
 tracks the implementation and the subsequent architecture review.
 Public iterators retain their ordered behavior.
 
+Pass 129 moved experimental views and lane operations to
+`tests/support/views.mojo` and `tests/support/lanes.mojo`. The
+experiments below use those fixtures through `-I tests`.
+
 The target is to write an element operation once and use it in an
 ordered iterator, a counted CPU loop or an explicit GPU kernel when
 its contract permits. Existing code keeps its evaluation order,

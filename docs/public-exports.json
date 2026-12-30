@@ -898,7 +898,7 @@
   },
   "algebra.IorFamily": {
    "declarations": [
-    "struct IorFamily[S: Semigroup](Monad):"
+    "struct IorFamily[S: Semigroup](Monad, _IorApplicative):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -907,53 +907,15 @@
       "sha256": "4b4f37ffee27f9f0aa37b0cfbea7ced54db5b10e008eda7806d8048887ca2552",
       "signature": "def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V ) raises Self.BindError[V, F] -> Self.Bound[V, F]:"
      }
-    ],
-    "map": [
-     {
-      "sha256": "4cf6ad4cb966e574b4bb2aab001a2d29536c424e5de079316c7f6c7ea4c80d6b",
-      "signature": "def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V ) raises F.Error -> Self.Mapped[V, F]:"
-     }
-    ],
-    "map2_lazy": [
-     {
-      "sha256": "cafa1f073e4795cfb31f42ecd2f9eee19c891dcde9629275fd4f9ea0f2d34874",
-      "signature": "def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable]( var f: F, var left: V, var right: R ) raises Self.CombineError[V, F, R] -> Self.Combined[V, F, R]:"
-     }
-    ],
-    "pure": [
-     {
-      "sha256": "54092216fe5b666ba05e4c190879fb905b8eeb9abbfb4a0c28d2feaa9a02f936",
-      "signature": "def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:"
-     }
     ]
    },
    "provider": "algebra/ior"
   },
   "algebra.IorValidationFamily": {
    "declarations": [
-    "struct IorValidationFamily[S: Semigroup](Applicative):"
+    "struct IorValidationFamily[S: Semigroup](_IorApplicative):"
    ],
    "kind": "type or alias",
-   "methods": {
-    "map": [
-     {
-      "sha256": "4cf6ad4cb966e574b4bb2aab001a2d29536c424e5de079316c7f6c7ea4c80d6b",
-      "signature": "def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V ) raises F.Error -> Self.Mapped[V, F]:"
-     }
-    ],
-    "map2_lazy": [
-     {
-      "sha256": "cafa1f073e4795cfb31f42ecd2f9eee19c891dcde9629275fd4f9ea0f2d34874",
-      "signature": "def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable]( var f: F, var left: V, var right: R ) raises Self.CombineError[V, F, R] -> Self.Combined[V, F, R]:"
-     }
-    ],
-    "pure": [
-     {
-      "sha256": "54092216fe5b666ba05e4c190879fb905b8eeb9abbfb4a0c28d2feaa9a02f936",
-      "signature": "def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:"
-     }
-    ]
-   },
    "provider": "algebra/ior"
   },
   "algebra.LinkedListFamily": {
@@ -2774,8 +2736,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "2ea157e59d4659979c0e09d3ab62d89bfa0f1da20ee728eed02414f0e2123cbd",
-     "signature": "def absolute[d: DType]() -> _Unary[Scalar[d], Scalar[d], _absolute[d]]:"
+     "sha256": "b3ae7fc35d83cd91dd6a1eedf7c756e267084a49e25c813f441c59cdcf740b12",
+     "signature": "def absolute[d: DType]() -> _Absolute[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2784,12 +2746,12 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "f6e1abfcac46cf8619ae22da33f32b86e4de018feb719141df19ff97a6e00bea",
-     "signature": "def add[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _add[d]]:"
+     "sha256": "46867013e48b1e7e5428f98992b5dc0ace2380c9112c454a5b80a6f46d17679b",
+     "signature": "def add[d: DType](value: Scalar[d]) -> _AddBy[d]:"
     },
     {
-     "sha256": "fc6a2e7f388ad9fad09963b80f2b2b4e8a3e9f7250fb4b5c2ba076b177ef2df2",
-     "signature": "def add[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]:"
+     "sha256": "e56407f230cd02013a8218343719866c1f3d9d306ff32fd874b983a317629297",
+     "signature": "def add[d: DType]() -> _Add[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2798,8 +2760,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "a6d06012a97ca1b4dd028fd85834ea3849e4b3daa0ab93e02b65f3646fccd3ad",
-     "signature": "def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _convert[d, result]]:"
+     "sha256": "4c1087ab7a43ed3719dd1408050273a8d0d8a32fc701968a1f2b564128c7aef5",
+     "signature": "def convert[d: DType, result: DType]() -> _Convert[d, result]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2818,12 +2780,12 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "3accd2502ca79cc8d1ca016915522650ca1c340e3ca69b981d08c4dd6478e2c1",
-     "signature": "def multiply[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]:"
+     "sha256": "cea430fb955672cafed8d704acdd98c51b356e8b004b0728b3d16f622123c5ed",
+     "signature": "def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]:"
     },
     {
-     "sha256": "7b4fe4f019905a15019b18ea88f4eca64d8f50b1087911f660b99c938d1db54e",
-     "signature": "def multiply[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]:"
+     "sha256": "d7a9bf7b11940c0a968e566f440922da15608e7ea07d06a17e2378fb1922bb6b",
+     "signature": "def multiply[d: DType]() -> _Multiply[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2920,8 +2882,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "8f004646da9e903c8954e2334815e14775a92b8a8b5a403a1699cc6fb51feaa4",
-     "signature": "def square[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square[d]]:"
+     "sha256": "e49b8820fd599216c51d4722fe51c7b32d7ca578d14261cdc1bafdafb9b65703",
+     "signature": "def square[d: DType]() -> _Square[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2930,8 +2892,8 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "bbbb5a0c92426f14dce93ecf5fe6f26eb6792e01ced39ead20d362213f39a956",
-     "signature": "def square_root[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square_root[d]]:"
+     "sha256": "1025fd9999b341c68a38587fe0b8de25193b14ae9ae0330b84a1c0d51e7fd887",
+     "signature": "def square_root[d: DType]() -> _SquareRoot[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -2940,16 +2902,16 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "a40aa9be8e08f5f8fe33916ee0bf5ebceeb0ef32bbfde07879f0b78af857135b",
-     "signature": "def stage[A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R]( ) -> _Unary[A, R, function]:"
+     "sha256": "e06540786374fc9e5fe21003e64778d2f53b177c8450ba20ae2b7a42fc5cc0bc",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A) thin -> R, name: StaticString = \"\", ]() -> _Unary[A, R, function, name=name]:"
     },
     {
-     "sha256": "61d9a03c547acb52eceebee642ee5f0263c6e5865f80340abe4d562da8af631e",
-     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, ]() -> _Binary[A, B, R, function]:"
+     "sha256": "b088c7c3d8fec0d929e41eb6c9775c80a868e5d8391b4804d4bfa5de6c2fad68",
+     "signature": "def stage[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //, function: def(var A, var B) thin -> R, name: StaticString = \"\", ]() -> _Binary[A, B, R, function, name=name]:"
     },
     {
-     "sha256": "5f6ccf7aca0f01ab23d7561b9abe292e48cd653255bc47cff77652b631593005",
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]:"
+     "sha256": "e5916f73b4cc2a2695ee850b9b9e7d05d31ee037313e61c6b1f7695bfc8ab62f",
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, name: StaticString = \"\", ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function, name=name]:"
     }
    ],
    "provider": "arrays/_stages"
@@ -2958,12 +2920,12 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "9823cef6deef6270543ebd30b5f6405acb647247f22697d25b474c2e1fd5f79e",
-     "signature": "def subtract[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]:"
+     "sha256": "e66d5dd490c8a6d8bfa1257cbec6cafb5531ea1823e81c445621fcaa19691300",
+     "signature": "def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]:"
     },
     {
-     "sha256": "66be2727abc420da5ddec23666977d54297c8b4e9d78f36fde972c9220080b8f",
-     "signature": "def subtract[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]:"
+     "sha256": "2315e1eeca89e0162f51d30d87e7d0cadbc6b1380b645711351980d047a4db7b",
+     "signature": "def subtract[d: DType]() -> _Subtract[d]:"
     }
    ],
    "provider": "arrays/_math"
@@ -6457,7 +6419,7 @@
   },
   "effects.LiftTemporal": {
    "declarations": [
-    "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable):"
+    "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -6465,30 +6427,6 @@
      {
       "sha256": "74ff6f467440056a3cca4932ff6dd32ba59a7a5bf2688954190f82567ae01a65",
       "signature": "def and_wait[V: Movable & Deinitable](var program: V, duration: Duration) -> Self.Waited[V]:"
-     }
-    ],
-    "background": [
-     {
-      "sha256": "63aa6c970ab29f7a438833b4e97f76a9b3bf632b75a2bc9dce9ebb8a30de1651",
-      "signature": "def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:"
-     }
-    ],
-    "cancel": [
-     {
-      "sha256": "59855e2d0d3fe580ffadfef33daacb435696e9d794483a55614fb20e4a31c4f1",
-      "signature": "def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:"
-     }
-    ],
-    "canceled": [
-     {
-      "sha256": "f3aa99e858d6d4061966c304805229031e88685aac4a1aa86e714fcd1ceeea3f",
-      "signature": "def canceled() -> Self.Canceled:"
-     }
-    ],
-    "cede": [
-     {
-      "sha256": "77a860e45d61963f241310f5497f832db84a8be28e34f7b3739128873397027c",
-      "signature": "def cede() -> Self.Ceded:"
      }
     ],
     "complete_deferred": [
@@ -6515,24 +6453,6 @@
       "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:"
      }
     ],
-    "guarantee": [
-     {
-      "sha256": "79ed2420e9ac1e61216af0b5c8bea244167133fd31d26bca5ef4605ca213bc51",
-      "signature": "def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:"
-     }
-    ],
-    "guarantee_case": [
-     {
-      "sha256": "7da09899f80251be0b1edf7da8ceead11a69f014517394e58973663bb76a8102",
-      "signature": "def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:"
-     }
-    ],
-    "join": [
-     {
-      "sha256": "57583f3b0fad88ab2a52b8e8799f7d93d5411575a0f6ff6fa7ba7e587e2db37b",
-      "signature": "def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:"
-     }
-    ],
     "make_deferred": [
      {
       "sha256": "3566bdb7d5bc653f09a42298e2593600ef3bb86c91fe1fe52f5ba94a32fd6fea",
@@ -6557,28 +6477,10 @@
       "signature": "def monotonic() -> Self.Monotonic:"
      }
     ],
-    "never": [
-     {
-      "sha256": "fde9ac119aa2357f19804ebae7dd6c2840596e7e2e7835be7505444b6c3989d1",
-      "signature": "def never[A: Movable & Deinitable]() -> Self.Forever[A]:"
-     }
-    ],
-    "on_cancel": [
-     {
-      "sha256": "b0ce8b5894742335988807b8a9794f2d870f96abec90e550660eea7d810c1a21",
-      "signature": "def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:"
-     }
-    ],
     "real_time": [
      {
       "sha256": "dd5644f879bffbe145d1fc9582367d13b145634203ff491dd17322b88d7eaa9e",
       "signature": "def real_time() -> Self.RealTime:"
-     }
-    ],
-    "restore": [
-     {
-      "sha256": "85d16a9c6e8547772ae605848c3b65422b471012794412356d052e5f068956b4",
-      "signature": "def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:"
      }
     ],
     "set_ref": [
@@ -6591,12 +6493,6 @@
      {
       "sha256": "820b96b63cda41c6104cca6ce1230d15ea9a5f3ccee40e33ee3a0c05a015fedb",
       "signature": "def sleep(duration: Duration) -> Self.Slept:"
-     }
-    ],
-    "start": [
-     {
-      "sha256": "5c225fbed5acc02645a9b6bd98f76437058c1159d2ff4538d54a4a7278394363",
-      "signature": "def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:"
      }
     ],
     "timed": [
@@ -6621,12 +6517,6 @@
      {
       "sha256": "b2bd61a077474b371a839d66ea940494b9747a47f856734caed67db387ba1283",
       "signature": "def timeout_to[V: Movable & Deinitable](var program: V, duration: Duration, var fallback: V) -> Self.TimedOut[V]:"
-     }
-    ],
-    "uncancelable": [
-     {
-      "sha256": "a23469a0c8bfdfbfe12044f884a9702f9ca24ad2d5ccd16e5d958f53adabc546",
-      "signature": "def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:"
      }
     ],
     "update_ref": [

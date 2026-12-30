@@ -10,7 +10,8 @@ from fp.iteration._sources import _SpanView
 from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from fp.iteration._selection_views import _select
-from fp.iteration._lanes import AtLeast, _BitAnd, _Minimum, _Then
+from fp.iteration._lanes import AtLeast
+from support.lanes import _BitAnd, _Minimum, _Then
 from fp.iteration._selection import _Rule, _SelectionRule
 from indexed_pairs import Limit
 from masked_inputs import Below, Guard, Sample, Sentinel, below, shapes

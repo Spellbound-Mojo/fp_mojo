@@ -8,6 +8,8 @@ from fp.arrays._actions import _Action
 
 
 def main() raises:
+    check_custom()
+    check_membership()
     check_interpolation()
     check_density()
     check_uses()
@@ -141,6 +143,18 @@ def check_uses() raises:
     ex.tuning.record(both, Costs(1, 2, 3, 0, 0, 0, 0))
     assert_true(ex.explain(zip, Dense(), source(xs), source(xs)).calibrated)
 
+    # Slot order differs from leaf order. Two overlapping uses of slot
+    # two share an upload, while unused slot zero contributes nothing.
+    var sparse = slot[2]().slice(1, 8, 2).zip_with(
+        slot[1]().slice(1, 5), add[.int32]()
+    ).zip_with(slot[2]().slice(3, 7), add[.int32]())
+    var blank = List[Int32]()
+    var report = ex.explain(sparse, blank, xs, xs)
+    assert_equal(report.upload_bytes, (7 + 4) * 4)
+    ex.tuning.record(report, Costs(3, 2, 1, 0, 0, 0, 0))
+    assert_true(ex.explain(sparse, xs, xs, xs).calibrated)
+    assert_equal(ex.run(sparse, blank, xs, xs)[3], 3)
+
 
 def check_calibration() raises:
     from fp.arrays import source
@@ -238,3 +252,69 @@ def check_zip_estimates() raises:
     ex.tuning.record(ex.explain(zip, Dense(), source(xs), source(ys)), Costs(1, 2, 3, 0, 0, 0, 0))
     ys.resize(256, 4)
     assert_true(not ex.explain(zip, Dense(), source(xs), source(ys)).scalar_cost)
+
+
+def triple(var x: Int32) -> Int32:
+    return 3 * x
+
+
+def difference(var x: Int32, var y: Int32) -> Int32:
+    return x - y
+
+
+def positive(var x: Int32) -> Bool:
+    return x > 0
+
+
+def check_custom() raises:
+    from fp.arrays import stage
+    from fp.functions import identity, flow
+    var xs = List[Int32](length=129, fill=2)
+    var ex = Executor()
+    var scale = stage[triple, name="example.triple"]()
+    var offset = stage[difference, name="example.subtract"](Int32(1))
+    var combine = stage[difference, name="example.subtract"]()
+    var job = slot().map(scale.copy()).map(offset.copy()).zip_with(slot(), combine.copy())
+    assert_equal(ex.run(job, xs)[0], 3)
+    assert_true(ex.calibrate(job, xs).calibrated)
+    var equivalent = slot().map[identity[Int32]]().map(scale.copy()).map(offset.copy()).zip_with(
+        slot().map(flow[Int32]()), combine.copy()
+    )
+    assert_true(ex.explain(equivalent, xs).calibrated)
+    var other = slot().map(scale.copy()).map(offset.copy()).zip_with(
+        slot(), stage[difference, name="example.alternate"]()
+    )
+    assert_true(not ex.explain(other, xs).calibrated)
+    var test = stage[positive, name="example.positive"]()
+    var query = slot().filter(test.copy()).map(scale.copy()).map(offset.copy()).filter(test.copy())
+    assert_equal(ex.run(query, xs)[0], 5)
+    ex.tuning.record(ex.explain(query, xs), Costs(1, 2, 3, 0, 0, 0, 0))
+    assert_true(ex.explain(query, xs).calibrated)
+    var unchanged = slot().filter(test.copy()).map(scale.copy()).map(offset.copy()).filter(
+        test.copy()
+    ).map[identity[Int32]]()
+    assert_true(ex.explain(unchanged, xs).calibrated)
+    var opaque = slot().filter(test.copy()).map[triple]().map(offset.copy()).filter(test.copy())
+    assert_true(not ex.explain(opaque, xs).calibrated)
+    var failed = False
+    try:
+        _ = ex.calibrate(opaque, xs)
+    except e:
+        failed = String(e) == "calibration requires an identifiable managed workload"
+    assert_true(failed)
+
+
+def check_membership() raises:
+    from fp.arrays import Count, Above
+    var xs = List[Int32](length=93, fill=2)
+    var ex = Executor()
+    var raw = slot().filter(Above(Int32(0))).count()
+    var q = slot().filter(Above(Int32(0))).map[triple]()
+    var amounts = Costs(1, 2, 3, 0, 0, 0, 0)
+    ex.tuning.record(ex.explain(raw, xs), amounts)
+    assert_true(ex.explain(q, Count(), xs).calibrated)
+    assert_true(ex.explain(slot().filter(Above(Int32(0))).map[triple]().count(), xs).calibrated)
+    assert_true(not ex.explain(q, xs).calibrated)
+    var nested = slot().filter(Above(Int32(0))).map[triple]().filter(Above(Int32(5)))
+    assert_true(not ex.explain(nested, Count(), xs).calibrated)
+    assert_equal(ex.run(nested, Count(), xs), len(xs))

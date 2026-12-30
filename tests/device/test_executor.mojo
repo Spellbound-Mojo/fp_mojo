@@ -11,6 +11,10 @@ def add(var a: Int16, var b: Int32) -> Int32:
     return Int32(a) + b
 
 
+def increment(var x: Int32) -> Int32:
+    return x + 1
+
+
 def check_host_capture(mut ex: Executor) raises:
     var xs: List[Int16] = [1, 2, 3]
     var offset = HostOffset([Int32(4)])
@@ -41,6 +45,7 @@ def main() raises:
     var ctx = DeviceContext()
     check_reuse(ctx)
     check_selection(ctx)
+    check_membership(ctx)
     var ex = Executor(ctx)
     check_host_capture(ex)
     var xs = List[Int16](length=1031, fill=9)
@@ -77,7 +82,7 @@ def main() raises:
     assert_true(ex.explain(job, Dense(), xs).waits())
 
     var ys: List[Int32] = [1, 2, 3, 4]
-    var mixed = slot[0]().zip_with(slot[2]().slice(0, 4, 2), stage[add]())
+    var mixed = slot[0]().zip_with(slot[2]().slice(0, 4, 2), stage[add, name="example.mixed_add"]())
     var repeated = slot().zip_with[add](mixed^)
     var mirror = ctx.enqueue_create_buffer[.int32](4)
     var pinned = ctx.enqueue_create_host_buffer[.int32](4)
@@ -117,7 +122,7 @@ def main() raises:
     assert_equal(result[1], 1)
 
     from fp.arrays import Costs
-    var measured = slot[0]().map(increase(Int32(1)))
+    var measured = slot[0]().map(stage[increment, name="example.increment"]())
     ex.force = None
     var current = ex.explain(measured, Dense(), ys)
     ex.tuning.record(current, Costs(10, 10, 1, 0, 0, 1, 1), compilation=100)
@@ -191,3 +196,23 @@ def check_selection(ctx: DeviceContext[]) raises:
     var selected = ex.run(slot().filter(Above(Int64(0))), wide)
     assert_equal(len(selected), 1)
     assert_equal(selected[0], Int64.max)
+
+
+def check_membership(ctx: DeviceContext[]) raises:
+    from fp.arrays import Count
+    from fp_gpu import resident
+    var ex = Executor(ctx, force=Backend.device)
+    var xs: List[Int16] = [1, 2, 3]
+    var q = slot().filter(Above(Int16(1))).map(HostOffset([Int32(4)]))
+    assert_true(ex.explain(q, xs).decision.backend == Backend.unavailable)
+    assert_true(ex.explain(q, Count(), xs).decision.backend == Backend.device)
+    assert_equal(ex.run(q, Count(), xs), 2)
+    var input = ex.upload(xs)
+    var before = ex._store.traffic.waits
+    var counted = ex.submit(q^.count(), resident(input))
+    assert_equal(ex._store.traffic.waits, before)
+    assert_equal(ex.read(counted), 2)
+    var nested = slot().filter(Above(Int16(1))).map(HostOffset([Int32(4)])).filter(Above(Int32(6)))
+    assert_true(ex.explain(nested, Count(), xs).decision.backend == Backend.unavailable)
+    ex.force = Backend.scalar
+    assert_equal(ex.run(nested, Count(), xs), 1)

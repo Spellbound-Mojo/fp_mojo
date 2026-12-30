@@ -12,7 +12,8 @@ from _fp_gpu._binding import _MappedBinding, _TensorBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from _fp_gpu._materialize import _enqueue_into
 from test_record_fields import _Columns, _RecordBinding
-from _fp_gpu._reduction import _Encoded, _ProductCodec
+from _fp_gpu._reduction import _Encoded
+from support.codecs import _ProductCodec
 from _fp_gpu._value_codec import _ScalarWords
 
 

@@ -277,12 +277,15 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         witness = 'algebra._parallel'
         self.assertEqual(graph[witness], {'algebra.protocols'})
-        self.assertEqual(graph['algebra._parallel_product'], {witness, 'algebra.monoids'})
+        self.assertEqual(declared_imports(ROOT / 'tests/support/parallel.mojo'),
+                         {'fp.algebra._parallel', 'fp.algebra.monoids', 'fp.algebra.protocols'})
         self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
         backend = ROOT / 'src/_fp_gpu/_reduction.mojo'
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
-        self.assertIn('fp.algebra._parallel_product', imports)
+        self.assertNotIn('fp.algebra._parallel_product', imports)
+        self.assertIn('support.parallel',
+                      declared_imports(ROOT / 'tests/support/codecs.mojo'))
         self.assertFalse([name for name in imports if name.startswith('fp.iteration.')])
         # Native adapters share the row executor, which delegates lane merging.
         self.assertIn('_ordered_reduce[',
@@ -335,7 +338,8 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('iteration._views', graph['iteration._selection_views'])
         self.assertIn('iteration._selection_views', graph['iteration._queries'])
         sources = ROOT / 'src/fp/iteration'
-        self.assertIn('struct _ArrayView', (sources / '_sources.mojo').read_text())
+        self.assertIn('struct _ArrayView', (ROOT / 'tests/support/views.mojo').read_text())
+        self.assertNotIn('struct _ArrayView', (sources / '_sources.mojo').read_text())
         self.assertNotIn('struct _ArrayView', (sources / '_views.mojo').read_text())
         self.assertIn('def _inspect_ints', profile.read_text())
         self.assertNotIn('def _inspect_ints', (sources / '_properties.mojo').read_text())

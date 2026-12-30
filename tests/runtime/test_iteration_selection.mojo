@@ -4,12 +4,11 @@ from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
 from support.selection import _packed
 from fp.iteration._exact_addition import _ExactAddition
-from fp.iteration._views import _remaining_view
+from support.views import _remaining_view
 from fp.iteration._selection_views import _select
-from fp.iteration._lanes import (
-    AtLeast, _AtMost, _BitAnd, _Equal, Above, _LaneOp, _Less, _Maximum, _Minimum, _Then, _Unequal,
-)
-from fp.iteration._selection import _Rule, _SelectionRule, _matching
+from fp.iteration._lanes import AtLeast, Above, _LaneOp
+from support.lanes import _AtMost, _BitAnd, _Equal, _Less, _Maximum, _Minimum, _Then, _Unequal, _matching
+from fp.iteration._selection import _Rule, _SelectionRule
 
 
 @fieldwise_init

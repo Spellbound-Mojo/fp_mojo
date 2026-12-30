@@ -1,5 +1,6 @@
 # error: exact selection addition requires 8-, 16- or 32-bit integer outputs
-from fp.iteration._lanes import _Equal, _Keep
+from fp.iteration._lanes import _Keep
+from support.lanes import _Equal
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from support.selection import _scalar

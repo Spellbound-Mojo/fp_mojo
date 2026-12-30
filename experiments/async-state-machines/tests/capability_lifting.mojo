@@ -5,7 +5,7 @@ from fp.algebra import Monad, flat_map, map, StringMonoid
 from fp.algebra.protocols import _Lifting
 from fp.callables import OnceThunk, OnceUnary
 from fp.data import Result
-from fp.effects import (Outcome, Defer, Cancel, Spawn, LiftConcurrent, LiftEvalOn, OptionalT, ResultT, ReaderT, StateT, WriterT, LiftDefer, LiftRaise, LiftCancel, LiftSpawn,
+from fp.effects import (Outcome, Defer, Cancel, Spawn, LiftConcurrent, LiftEvalOn, LiftTemporal, OptionalT, ResultT, ReaderT, StateT, WriterT, LiftDefer, LiftRaise, LiftCancel, LiftSpawn,
     delay, defer, raise_error, guarantee, on_cancel, uncancelable, canceled, start, join, cancel, never, cede, lift, run as run_layer)
 from fp.effects.async_runtime import IO, Async, Fiber, run
 
@@ -251,6 +251,7 @@ def layers_spawn() raises:
 def main() raises:
     check_spawn_types[LiftConcurrent[O, A]]()
     check_spawn_types[LiftEvalOn[O, A]]()
+    check_spawn_types[LiftTemporal[O, A]]()
     layers_defer_and_raise()
     layers_cancel()
     layers_spawn()

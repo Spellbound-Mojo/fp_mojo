@@ -512,7 +512,7 @@ The adapters live in `src/fp/algebra/collections.mojo`, separate from pipeline
 syntax. Existing List, Optional and Result instances remain their canonical
 owners. Identity traversal and collection construction share `_map_accumulate`
 and its existing `_Accumulate` rules; algebra operations adapt native callbacks
-through `_map_native`.
+through `_map_as`.
 
 Mojo's native receiver constraints infer array lengths, key types and hashers.
 Dict and StringDict do not expose their value parameter through a trait, so

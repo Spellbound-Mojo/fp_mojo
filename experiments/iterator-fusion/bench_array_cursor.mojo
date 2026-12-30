@@ -7,7 +7,7 @@ from std.testing import assert_true
 from bench_algebra import mix, paired
 from fp.iteration import first, iterated, sum as total
 from fp.iteration._advance import _Source
-from fp.iteration._sources import _array_cursor
+from support.views import _array_cursor
 
 
 enum Storage:

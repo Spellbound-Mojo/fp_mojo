@@ -108,42 +108,20 @@ struct _IorAccumulator[K: _Accumulate, S: Semigroup, Accumulate: Bool](_Accumula
             _AccumulatePair[Self.K](), acc^, _ValueThunk(item^))
 
 
-struct IorFamily[S: Semigroup](Monad):
-    """Sequential inclusive-or: Left stops, Both continues and retains diagnostics.
-
-    Select this family explicitly in checked algebra or Pipeline operations.
-    Dictionary primitives assume their documented carrier/callback types;
-    entry-point signature admission checks embedded origins before delegation. The
-    `map` transforms a Right or Both value once, preserving its diagnostics;
-    Left skips the callback. `pure` creates Right. `map2_lazy` skips its right
-    thunk on Left, otherwise forces it once and calls the combiner only when
-    both values exist. `flat_map` follows the same sequencing rule. Diagnostics
-    combine left to right with S, after the value callback, only when both
-    operands have diagnostics. `collect` uses the shared pull loop, stopping
-    after the first Left and retaining all preceding warnings. Empty input is
-    Right of an empty native List.
-
-    Carriers and library callbacks are consumed, including skipped owners.
-    Values and diagnostics need not be copyable. Native callback or policy
-    errors propagate immediately with their exact types and clean up all owned
-    values. Raising components must share one error type or raise Never.
-    Operations add constant tag work and no heap storage; collect adds its
-    output List and uses constant native stack space. Functor, Applicative and
-    Monad laws assume associative S and pure, terminating callbacks.
-
-    Parameters:
-        S: The diagnostic Semigroup; S.Value is the left type of the Ior.
-    """
-    # Native signature admission retains nested diagnostic and payload origins.
-    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[V] == Self.S.Value
-    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _IorDiagnostics[V] == Self.S.Value and Self.Element[V] == F.First and _IorDiagnostics[R.Out] == Self.S.Value and Self.Element[R.Out] == F.Second and _IorErrors[Self.S.Error, F.Error] and _IorErrors[Self.S.Error, R.Error] and _IorErrors[R.Error, F.Error]
-    comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[F.Out] == Self.S.Value and _IorErrors[Self.S.Error, F.Error]
-    comptime Element[V: Movable & Deinitable] = _IorElement[V]
-    comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Ior[Self.S.Value, F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime Pure[A: Movable & Deinitable] = Ior[Self.S.Value, A]
-    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Ior[Self.S.Value, F.Out]
-    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[Self.S.Error, _CommonError[F.Error, R.Error]]
+trait _IorApplicative(Applicative):
+    comptime _Policy: Semigroup
+    comptime Accumulate: Bool
+    # Applicative defines defaults for these three checks. Mojo requires
+    # concrete families to override them, so both select these same rules.
+    comptime _MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[V] == Self._Policy.Value
+    comptime _CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _IorDiagnostics[V] == Self._Policy.Value and Self.Element[V] == F.First and _IorDiagnostics[R.Out] == Self._Policy.Value and Self.Element[R.Out] == F.Second and _IorErrors[Self._Policy.Error, F.Error] and _IorErrors[Self._Policy.Error, R.Error] and _IorErrors[R.Error, F.Error]
+    comptime _CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[F.Out] == Self._Policy.Value and _IorErrors[Self._Policy.Error, F.Error]
+    comptime Element[V: Movable & Deinitable]: Movable & Deinitable = _IorElement[V]
+    comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = Ior[Self._Policy.Value, F.Out]
+    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = F.Error
+    comptime Pure[A: Movable & Deinitable]: Movable & Deinitable = Ior[Self._Policy.Value, A]
+    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable]: Movable & Deinitable = Ior[Self._Policy.Value, F.Out]
+    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable]: Movable & Deinitable = _CommonError[Self._Policy.Error, _CommonError[F.Error, R.Error]]
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -164,8 +142,8 @@ struct IorFamily[S: Semigroup](Monad):
         Raises:
             The exact native callback error.
         """
-        comptime assert V == Ior[Self.S.Value, F.Arg], "map: same Ior family required"
-        return rebind_var[Self.Mapped[V, F]](_ior_map(f^, rebind_var[Ior[Self.S.Value, F.Arg]](value^)))
+        comptime assert V == Ior[Self._Policy.Value, F.Arg], "map: same Ior family required"
+        return rebind_var[Self.Mapped[V, F]](_ior_map(f^, rebind_var[Ior[Self._Policy.Value, F.Arg]](value^)))
 
     @staticmethod
     def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:
@@ -180,7 +158,8 @@ struct IorFamily[S: Semigroup](Monad):
         Returns:
             Right of the supplied value.
         """
-        return Right(value^)
+        var right: Ior[Self._Policy.Value, A] = Right(value^)
+        return rebind_var[Self.Pure[A]](right^)
 
     @staticmethod
     def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
@@ -206,22 +185,60 @@ struct IorFamily[S: Semigroup](Monad):
         Raises:
             The exact native thunk, combiner or Semigroup error, immediately.
         """
-        comptime assert V == Ior[Self.S.Value, F.First], "map2: same Ior family required"
-        return _ior_map2[Self.S, Self.Accumulate, X=Self.CombineError[V, F, R]](
-            f^, rebind_var[Ior[Self.S.Value, F.First]](left^), right^)
+        comptime assert V == Ior[Self._Policy.Value, F.First], "map2: same Ior family required"
+        var result = _ior_map2[Self._Policy, Self.Accumulate, X=Self.CombineError[V, F, R]](
+            f^, rebind_var[Ior[Self._Policy.Value, F.First]](left^), right^)
+        return rebind_var[Self.Combined[V, F, R]](result^)
 
-    comptime Accumulate = False
-    comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Ior[Self.S.Value, K.Acc]
-    comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[Self.S.Error, _CommonError[F.Error, K.Error]]
+    comptime _IorLoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[Self._Policy.Error, _CommonError[F.Error, K.Error]]
+
+    @staticmethod
+    def _ior_loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
+    ) raises Self._IorLoopError[V, F, K] -> Ior[Self._Policy.Value, K.Acc]:
+        comptime A = _IorAccumulator[K, Self._Policy, Self.Accumulate]
+        comptime X = Self._IorLoopError[V, F, K]
+        comptime assert _ErrorCompatible[X, A.Error]
+        return _map_accumulate[V, F, A, X](f^, source^, _start_as[X, A]())
+
+
+struct IorFamily[S: Semigroup](Monad, _IorApplicative):
+    """Sequential inclusive-or: Left stops, Both continues and retains diagnostics.
+
+    Select this family explicitly in checked algebra or Pipeline operations.
+    Dictionary primitives assume their documented carrier/callback types;
+    entry-point signature admission checks embedded origins before delegation. The
+    `map` transforms a Right or Both value once, preserving its diagnostics;
+    Left skips the callback. `pure` creates Right. `map2_lazy` skips its right
+    thunk on Left, otherwise forces it once and calls the combiner only when
+    both values exist. `flat_map` follows the same sequencing rule. Diagnostics
+    combine left to right with S, after the value callback, only when both
+    operands have diagnostics. `collect` uses the shared pull loop, stopping
+    after the first Left and retaining all preceding warnings. Empty input is
+    Right of an empty native List.
+
+    Carriers and library callbacks are consumed, including skipped owners.
+    Values and diagnostics need not be copyable. Native callback or policy
+    errors propagate immediately with their exact types and clean up all owned
+    values. Raising components must share one error type or raise Never.
+    Operations add constant tag work and no heap storage; collect adds its
+    output List and uses constant native stack space. Functor, Applicative and
+    Monad laws assume associative S and pure, terminating callbacks.
+
+    Parameters:
+        S: The diagnostic Semigroup; S.Value is the left type of the Ior.
+    """
+    comptime _Policy = Self.S
+    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._MapCompatible[V, F]
+    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Self._CombineCompatible[V, F, R]
+    comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CollectCompatible[V, F]
+    comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self._IorLoopError[V, F, K]
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
     ) raises Self._LoopError[V, F, K] -> Self._Looped[V, F, K]:
-        comptime A = _IorAccumulator[K, Self.S, Self.Accumulate]
-        comptime X = Self._LoopError[V, F, K]
-        comptime assert _ErrorCompatible[X, A.Error]
-        return _map_accumulate[V, F, A, X](f^, source^, _start_as[X, A]())
+        return Self._ior_loop[V, F, K](f^, source^)
 
+    comptime Accumulate = False
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.MapCompatible[V, F] and Self.CollectCompatible[V, F]
     comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
     comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[Self.S.Error, F.Error]
@@ -252,7 +269,7 @@ struct IorFamily[S: Semigroup](Monad):
             f^, rebind_var[Ior[Self.S.Value, F.Arg]](value^)))
 
 
-struct IorValidationFamily[S: Semigroup](Applicative):
+struct IorValidationFamily[S: Semigroup](_IorApplicative):
     """Independent inclusive-or validation, accumulating diagnostics after Left.
 
     This alternative Applicative shares IorFamily's map, pure and combination
@@ -272,90 +289,15 @@ struct IorValidationFamily[S: Semigroup](Applicative):
     Parameters:
         S: The diagnostic Semigroup, such as NonEmptyListSemigroup[E].
     """
-    # Native signature admission retains nested diagnostic and payload origins.
-    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[V] == Self.S.Value
-    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _IorDiagnostics[V] == Self.S.Value and Self.Element[V] == F.First and _IorDiagnostics[R.Out] == Self.S.Value and Self.Element[R.Out] == F.Second and _IorErrors[Self.S.Error, F.Error] and _IorErrors[Self.S.Error, R.Error] and _IorErrors[R.Error, F.Error]
-    comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _IorDiagnostics[F.Out] == Self.S.Value and _IorErrors[Self.S.Error, F.Error]
-    comptime Element[V: Movable & Deinitable] = _IorElement[V]
-    comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Ior[Self.S.Value, F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime Pure[A: Movable & Deinitable] = Ior[Self.S.Value, A]
-    comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Ior[Self.S.Value, F.Out]
-    comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[Self.S.Error, _CommonError[F.Error, R.Error]]
-
-    @staticmethod
-    def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
-    ) raises F.Error -> Self.Mapped[V, F]:
-        """Transform the right payload once, retaining all diagnostics.
-
-        Parameters:
-            V: The exact Ior carrier type.
-            F: The value callback type, in any receiver mode.
-
-        Args:
-            f: The callback, consumed; Left skips it.
-            value: The source Ior, consumed without copying its fields.
-
-        Returns:
-            Left unchanged, or Right/Both with the transformed value.
-
-        Raises:
-            The exact native callback error.
-        """
-        comptime assert V == Ior[Self.S.Value, F.Arg], "map: same Ior family required"
-        return rebind_var[Self.Mapped[V, F]](_ior_map(f^, rebind_var[Ior[Self.S.Value, F.Arg]](value^)))
-
-    @staticmethod
-    def pure[A: Movable & Deinitable](var value: A) -> Self.Pure[A]:
-        """Introduce a value as Right, without diagnostics.
-
-        Parameters:
-            A: The value type, including its origins.
-
-        Args:
-            value: The payload, consumed.
-
-        Returns:
-            Right of the supplied value.
-        """
-        return Right(value^)
-
-    @staticmethod
-    def map2_lazy[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable](
-        var f: F, var left: V, var right: R
-    ) raises Self.CombineError[V, F, R] -> Self.Combined[V, F, R]:
-        """Combine values and diagnostics according to the selected Ior policy.
-
-        Parameters:
-            V: The left Ior carrier type.
-            F: The binary value callback type.
-            R: The right thunk type, producing Ior with S.Value diagnostics.
-
-        Args:
-            f: The combiner, consumed and called only when both values exist.
-            left: The left carrier, consumed.
-            right: The consumed thunk; IorFamily skips it on Left, while
-                IorValidationFamily always forces it once.
-
-        Returns:
-            The combined value when both exist, with diagnostics in order;
-            otherwise Left of the diagnostics encountered by this policy.
-
-        Raises:
-            The exact native thunk, combiner or Semigroup error, immediately.
-        """
-        comptime assert V == Ior[Self.S.Value, F.First], "map2: same Ior family required"
-        return _ior_map2[Self.S, Self.Accumulate, X=Self.CombineError[V, F, R]](
-            f^, rebind_var[Ior[Self.S.Value, F.First]](left^), right^)
-
-    comptime Accumulate = True
-    comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Ior[Self.S.Value, K.Acc]
-    comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[Self.S.Error, _CommonError[F.Error, K.Error]]
+    comptime _Policy = Self.S
+    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._MapCompatible[V, F]
+    comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Self._CombineCompatible[V, F, R]
+    comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._CollectCompatible[V, F]
+    comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = Self._IorLoopError[V, F, K]
 
     @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
     ) raises Self._LoopError[V, F, K] -> Self._Looped[V, F, K]:
-        comptime A = _IorAccumulator[K, Self.S, Self.Accumulate]
-        comptime X = Self._LoopError[V, F, K]
-        comptime assert _ErrorCompatible[X, A.Error]
-        return _map_accumulate[V, F, A, X](f^, source^, _start_as[X, A]())
+        return Self._ior_loop[V, F, K](f^, source^)
+
+    comptime Accumulate = True

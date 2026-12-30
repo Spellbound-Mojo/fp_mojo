@@ -6,7 +6,7 @@ from std.testing import assert_true
 from bench_algebra import mix, paired
 from bench_fusion import combine
 from fp.iteration import sum as total_of
-from fp.iteration._views import _gather
+from support.views import _gather
 from indexed_pairs import Limit, cases, check_host, indexed_sum, window
 from indexed_transforms import check_pattern, original_position, pattern, picks, sampled
 

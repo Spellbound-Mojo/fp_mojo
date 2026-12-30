@@ -204,19 +204,6 @@ comptime _EntryError[Expected: AnyType, Actual: Movable & Deinitable]: Movable &
 )
 
 
-def _map_native[V: Movable & Deinitable, A: Movable & Deinitable, R: Movable & Deinitable,
-                E: Movable & Deinitable, I: Functor, F: Movable & Deinitable, raising: Bool,
-                o: ImmOrigin, Raised: Movable & Deinitable = I.MapError[V, _ErrorProbe[A, R, E]]](
-    ref[o] f: F, var value: V
-) raises Raised -> I.Mapped[V, _NativeUnaryRef[A, R, E, F, raising, o]]:
-    # Native admission belongs to the public signatures; this shared bridge
-    # only spells the adapter.
-    comptime D = _NativeUnaryRef[A, R, E, F, raising, o]
-    comptime assert I.MapError[V, D] == I.MapError[V, _ErrorProbe[A, R, E]]
-    comptime assert _ErrorCompatible[Raised, I.MapError[V, D]]
-    return _map_as[Raised, I](D(Pointer(to=f)), value^)
-
-
 # Native functions and closures for every instance, generated from the callback
 # catalog: closures are borrowed in place, plain functions are copied into an
 # owned NativeUnary so deferred families such as IO can keep them.

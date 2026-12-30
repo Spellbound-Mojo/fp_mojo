@@ -1603,7 +1603,7 @@ struct LiftTiming[I: Monad & _Lifting, C: Timing](Timing, not Deinitable):
         return _timed[Self._Source, V](program^)
 
 
-struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable):
+struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable):
     """Lift a selected Temporal capability through OptionalT or ResultT.
 
     `sleep` lifts the base's. Timeouts forward the layer's programs, which are
@@ -1622,27 +1622,9 @@ struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable):
     comptime _Selected = Self._Concurrent._Selected
     comptime Family = Self.I
     comptime Error = Self.C.Error
-    comptime RegionPoll = Self._Concurrent.RegionPoll
-    comptime Canceled = Self._Concurrent.Canceled
-    comptime Stopped = Self._Concurrent.Stopped
-    comptime Ceded = Self._Concurrent.Ceded
-    comptime Backgrounded[V: Movable & Deinitable] = Self._Concurrent.Backgrounded[V]
+    comptime _Spawning = Self._Concurrent._Spawning
     comptime RefWritten = Self._Concurrent.RefWritten
     comptime DeferredCompleted = Self._Concurrent.DeferredCompleted
-    comptime GuaranteeCompatible[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Concurrent.GuaranteeCompatible[V, Q]
-    comptime Guaranteed[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Concurrent.Guaranteed[V, Q]
-    comptime OnCanceled[V: Movable & Deinitable, Q: Movable & Deinitable] = Self._Concurrent.OnCanceled[V, Q]
-    comptime CaseCompatible[V: Movable & Deinitable, F: Movable & Deinitable] = Self._Concurrent.CaseCompatible[V, F]
-    comptime CaseGuaranteed[V: Movable & Deinitable, F: Movable & Deinitable] = Self._Concurrent.CaseGuaranteed[V, F]
-    comptime UncancelableCompatible[F: UnaryContract & Movable & Deinitable] = Self._Concurrent.UncancelableCompatible[F]
-    comptime Uncanceled[F: UnaryContract & Movable & Deinitable] = Self._Concurrent.Uncanceled[F]
-    comptime RestoreCompatible[V: Movable & Deinitable] = Self._Concurrent.RestoreCompatible[V]
-    comptime Restored[V: Movable & Deinitable] = Self._Concurrent.Restored[V]
-    comptime Handle[T: Movable & Deinitable] = Self._Concurrent.Handle[T]
-    comptime StartCompatible[V: Movable & Deinitable] = Self._Concurrent.StartCompatible[V]
-    comptime Started[V: Movable & Deinitable] = Self._Concurrent.Started[V]
-    comptime Joined[T: Movable & Deinitable] = Self._Concurrent.Joined[T]
-    comptime Forever[A: Movable & Deinitable] = Self._Concurrent.Forever[A]
     comptime RefHandle[T: Movable & Deinitable] = Self._Concurrent.RefHandle[T]
     comptime DeferredHandle[T: Copyable & Deinitable] = Self._Concurrent.DeferredHandle[T]
     comptime RefMade[T: Movable & Deinitable] = Self._Concurrent.RefMade[T]
@@ -1666,178 +1648,6 @@ struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, not Deinitable):
     comptime TimedOut[V: Movable & Deinitable] = Self.C.TimedOut[V]
     comptime DelayedBy[V: Movable & Deinitable] = _DelayedOf[Self._Source, V]
     comptime Waited[V: Movable & Deinitable] = _WaitedOf[Self._Source, V]
-
-    @staticmethod
-    def canceled() -> Self.Canceled:
-        """Delegate to LiftConcurrent.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Concurrent.canceled()
-
-    @staticmethod
-    def guarantee[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.Guaranteed[V, Q]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-            Q: The finalizer's unit carrier type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's guaranteed carrier.
-        """
-        return Self._Concurrent.guarantee(program^, finalizer^)
-
-    @staticmethod
-    def on_cancel[V: Movable & Deinitable, Q: Movable & Deinitable](var program: V, var finalizer: Q) -> Self.OnCanceled[V, Q]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-            Q: The finalizer's unit carrier type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Concurrent.on_cancel(program^, finalizer^)
-
-    @staticmethod
-    def guarantee_case[V: Movable & Deinitable, F: Movable & Deinitable](var program: V, var finalizer: F) -> Self.CaseGuaranteed[V, F]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-            F: The base provider's case finalizer type.
-
-        Args:
-            program: The program, consumed.
-            finalizer: The finalizer, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Concurrent.guarantee_case(program^, finalizer^)
-
-    @staticmethod
-    def restore[V: Movable & Deinitable](poll: Self.RegionPoll, var program: V) -> Self.Restored[V]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            poll: The region's poll, borrowed.
-            program: The program, consumed.
-
-        Returns:
-            The base's carrier.
-        """
-        return Self._Concurrent.restore(poll, program^)
-
-    @staticmethod
-    def uncancelable[F: UnaryContract & Movable & Deinitable](var body: F) -> Self.Uncanceled[F]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            F: A once-callable taking RegionPoll and returning a layer carrier.
-
-        Args:
-            body: The region's factory, consumed.
-
-        Returns:
-            The base's masked carrier.
-        """
-        return Self._Concurrent.uncancelable(body^)
-
-    @staticmethod
-    def start[V: Movable & Deinitable](var program: V) -> Self.Started[V]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            program: The program, consumed.
-
-        Returns:
-            The destination family's carrier of the fiber's handle.
-        """
-        return Self._Concurrent.start(program^)
-
-    @staticmethod
-    def join[T: Movable & Deinitable](var fiber: Self.Handle[T]) -> Self.Joined[T]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The layer program's success type.
-
-        Args:
-            fiber: The handle, consumed.
-
-        Returns:
-            The destination family's carrier of the outcome.
-        """
-        return Self._Concurrent.join[T](fiber^)
-
-    @staticmethod
-    def cancel[T: Movable & Deinitable](fiber: Self.Handle[T]) -> Self.Stopped:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The layer program's success type.
-
-        Args:
-            fiber: The handle, borrowed.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Concurrent.cancel[T](fiber)
-
-    @staticmethod
-    def never[A: Movable & Deinitable]() -> Self.Forever[A]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            A: The success type the carrier declares.
-
-        Returns:
-            The destination family's carrier.
-        """
-        return Self._Concurrent.never[A]()
-
-    @staticmethod
-    def cede() -> Self.Ceded:
-        """Delegate to LiftConcurrent.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Concurrent.cede()
-
-    @staticmethod
-    def background[V: Movable & Deinitable](var program: V) -> Self.Backgrounded[V]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            V: The program's carrier type.
-
-        Args:
-            program: The program, consumed.
-
-        Returns:
-            The base's resource.
-        """
-        return Self._Concurrent.background(program^)
 
     @staticmethod
     def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:

@@ -5,6 +5,7 @@ consumed, called once through `call_once`, and its declared error is stored in
 `Err`. Argument bundles and Result storage have separate owners.
 """
 from ._result import Result, Ok, Err
+from fp.callables._binding import _NativeArguments, _BoundThunk
 from fp.callables.protocols import ThunkContract
 from fp.callables.invoke import call_once, _OnceThunkAvailable
 
@@ -33,3 +34,12 @@ def _attempt_once[F: ThunkContract & Movable & Deinitable](var function: F) -> R
         return Result[F.Out, F.Error](Ok(call_once(function^)))
     except error:
         return Result[F.Out, F.Error](Err(error^))
+
+
+def _attempt_bound[
+    R: Movable & Deinitable, X: Movable & Deinitable, raising: Bool,
+    B: _NativeArguments, F: Movable & Deinitable, q: ImmOrigin,
+](var arguments: B, ref[q] function: F) -> Result[R, X]:
+    # Only admission needs the native signature. Borrow the callback in
+    # place and let the consuming bundle handle partially moved arguments.
+    return _attempt_once(_BoundThunk[B, R, X, F, q, raising](arguments^, Pointer(to=function)))

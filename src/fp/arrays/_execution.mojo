@@ -10,16 +10,18 @@ from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._advance import _OwnedElement
 from fp.iteration._views import _Stride
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._properties import _ScalarDType
+from fp.iteration._properties import _ScalarDType, _NativeScalar
+from fp.iteration._selection import _ValidGuard
 from fp.iteration._placement import _Backend, _Cost, _Decision, _Estimates, _Exclusion, _Placement
 from fp.iteration._packs import _can_pack
 from ._calibration import _Accesses, _Coverage, _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
-from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked, ArrayJob, _Natural
+from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _end, _Forked, ArrayJob, _Natural
 from ._terminals import _Seeded, _Result, _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
-from ._actions import _Action, _Length, _Needs, _Write, _Into, _Select, _Fork, _Reduce, _Prefix, _Scan
+from ._stages import _Pass
+from ._actions import _Action, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
 
 
 @fieldwise_init
@@ -401,29 +403,32 @@ def _known(ex: _Settings, length: Int, n: Int, resident: Bool) raises -> Report:
     return info^
 
 
-@fieldwise_init
-struct _AccessLog(_DemandObserver):
+struct _AccessLog[*Xs: ArraySource](_DemandObserver):
     var inputs: _Accesses
-    var dtype: DType
-    var resident: Bool
+    var resident: Array[Bool, Self.Xs.length]
+    var areas: Array[_Interval, Self.Xs.length]
 
-    def observe(mut self, domain: _Stride):
-        self.inputs.record(self.dtype, self.resident, domain.start, domain.step)
+    def __init__(out self):
+        self.inputs = _Accesses()
+        self.resident = Array[Bool, Self.Xs.length](fill=False)
+        self.areas = Array[_Interval, Self.Xs.length](fill=_Interval(0, 0))
 
-    def take(deinit self) -> _Accesses:
-        return self.inputs^
+    def observe[slot: Int](mut self, domain: _Stride):
+        # Evidence distinguishes repeated reads even when staging can
+        # cover them with a single transfer.
+        self.inputs.record(Self.Xs[slot].D, self.resident[slot], domain.start, domain.step)
+        self.areas[slot] = self.areas[slot].merge(_Interval(domain.start, _end(domain)))
+
+    def take(deinit self) -> Tuple[Array[_Interval, Self.Xs.length], _Accesses]:
+        return (self.areas^, self.inputs^)
 
 
+@fieldwise_init
 struct _Resources[slots: Int, Layout: Copyable & Deinitable](Movable):
     """Per-call storage facts. The backend owns the native terminal layout."""
     var domain: _Stride
     var areas: Array[_Interval, Self.slots]
     var layout: Optional[Self.Layout]
-
-    def __init__(out self, length: Int):
-        self.domain = _Stride(0, length, 1)
-        self.areas = Array[_Interval, Self.slots](fill=_Interval(0, 0))
-        self.layout = None
 
 
 struct _Inputs[*Xs: ArraySource]:
@@ -461,24 +466,26 @@ struct _Inputs[*Xs: ArraySource]:
         if candidate:
             policy.force = candidate.copy()
         var host = Self.host(job, args)
-        var resources = _Resources[Self.Xs.length, E._Layout[A]](len(host))
+        var domain = _Stride(0, len(host), 1)
         var limit = job._index_limit()
-        var upload = 0
-        var resident = False
-        var log = _AccessLog(_Accesses(), Self.Result[N], False)
+        var log = _AccessLog[*Self.Xs]()
         comptime for i in range(Self.Xs.length):
             comptime if N.Uses[i]:
                 limit = max(limit, len(args[i]))
-                log.dtype = Self.Xs[i].D
-                log.resident = args[i]._resident()
-                var area = job._demand[i](resources.domain, log)
-                if log.resident:
+                log.resident[i] = args[i]._resident()
+        job._demand(domain, log)
+        var upload = 0
+        var resident = False
+        comptime for i in range(Self.Xs.length):
+            comptime if N.Uses[i]:
+                if log.resident[i]:
                     # A current mirror retains original coordinates.
-                    resources.areas[i] = _Interval(0, len(args[i]))
+                    log.areas[i] = _Interval(0, len(args[i]))
                     resident = True
                 else:
-                    resources.areas[i] = area^
-                    upload += len(resources.areas[i]) * size_of[Scalar[Self.Xs[i].D]]()
+                    upload += len(log.areas[i]) * size_of[Scalar[Self.Xs[i].D]]()
+        var (areas, inputs) = log^.take()
+        var resources = _Resources[Self.Xs.length, E._Layout[A]](domain^, areas^, None)
         comptime V = downcast[Self.Binding[N]._Source, _IndexedView]
         comptime assert Self.Binding[N] == Indexed[V]
         var spec = action.needs(rebind[Indexed[V]](host._binding)._view)
@@ -486,7 +493,7 @@ struct _Inputs[*Xs: ArraySource]:
             return (_known(policy, len(host), spec.hits.value(), resident), host^, resources^)
         comptime if E._Admits[N, A]:
             resources.layout = ex._size(action, len(host), spec)
-        comptime plan = reflect[N].name()
+        comptime plan = reflect[N.Key].name()
         comptime terminal = reflect[A].name()
         comptime identifiable = (
             "?" not in N.Symbols and "?" not in A.Symbols
@@ -498,7 +505,7 @@ struct _Inputs[*Xs: ArraySource]:
         )
         var size = _Dimensions(len(host), upload + spec.upload, spec.download, spec.scratch)
         var scalable = len(host) > 1 and spec.width == len(host)
-        var key = _Workload(identity^, size.copy(), log^.take(), scalable, spec.packs, spec.hits.copy())
+        var key = _Workload(identity^, size.copy(), inputs^, scalable, spec.packs, spec.hits.copy())
         var evidence = _Evidence(key^, identifiable, .supplied, None)
         ref tuning = ex._tuning()
         tuning._validate()
@@ -735,7 +742,7 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
 
     comptime Length = _Length
     comptime Write[N: _Node] = _Write[Self.Result[N]]
-    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Kept[P, F, T == Compact]
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
 
     @staticmethod
@@ -743,7 +750,13 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
         job: _Query[N, P, F], request: T,
     ) -> Self.Keep[P, F, T]:
         comptime assert T == Count or T == Compact
-        return Self.Keep[P, F, T](job.predicate.copy(), job.projection.copy(), None)
+        # Check the original contract before discarding any unused output.
+        comptime assert _ValidGuard[P, F], "selection requires matching non-raising stages"
+        comptime if T == Compact:
+            return Self.Keep[P, F, T](job.predicate.copy(), job.projection.copy(), None)
+        else:
+            comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
+            return Self.Keep[P, F, T](job.predicate.copy(), _Pass[P.Arg](), None)
 
     @staticmethod
     def pair[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](
@@ -842,7 +855,7 @@ trait Execution(Movable, Deinitable):
         mut self, job: Plan[N], output: Span[Scalar[d], o], *args: *Xs,
     ) raises:
         """Write into a disjoint mutable span using the synchronous executor."""
-        _ = _Evaluate[False](Pointer(to=self)).dispatch(job, _Into(output), *args)
+        _ = _Evaluate[False](Pointer(to=self)).dispatch(job, _Write[d, True, o](output), *args)
 
     def run_into[N: _Node, P: Unary & Copyable, F: Unary & Copyable, d: DType, *Xs: Sized & Movable & Deinitable](
         mut self, job: _Query[N, P, F], mut output: List[Scalar[d]], *args: *Xs,

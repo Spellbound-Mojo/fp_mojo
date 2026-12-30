@@ -7,7 +7,7 @@ from std.time import perf_counter_ns
 from fp.iteration import all as all_of, any as any_of, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
 from support.selection import _cpu, _packed, _Query, _SelectionStrategy
-from fp.iteration._views import _remaining_view
+from support.views import _remaining_view
 from fp.iteration._selection_views import _select
 from indexed_pairs import Limit
 from masked_inputs import Automatic, Sample, below as threshold

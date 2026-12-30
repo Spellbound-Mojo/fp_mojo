@@ -1,7 +1,8 @@
-"""Lift an ordered associative summary to runs separated by head flags."""
+"""Product and segment witnesses for the parallel reduction clients."""
 
-from ._parallel import ParallelMonoid
-from .protocols import Monoid
+from fp.algebra._parallel import ParallelMonoid
+from fp.algebra.protocols import Monoid
+from fp.algebra.monoids import ProductMonoid
 
 
 struct _Segmented[M: Monoid](Monoid):
@@ -31,3 +32,8 @@ struct _Segmented[M: Monoid](Monoid):
 struct _ParallelSegments[P: ParallelMonoid](ParallelMonoid):
     """Regroup only when all ordered subintervals have admitted summaries."""
     comptime Algebra = _Segmented[Self.P.Algebra]
+
+
+struct _ParallelProduct[L: ParallelMonoid, R: ParallelMonoid](ParallelMonoid):
+    """Both witnesses must hold for their components on the same input domain."""
+    comptime Algebra = ProductMonoid[Self.L.Algebra, Self.R.Algebra]

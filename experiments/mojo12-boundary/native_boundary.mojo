@@ -2,12 +2,27 @@
 from std.builtin.rebind import downcast
 from fp.algebra.protocols import Functor, Filterable
 from fp.algebra.instances import ListFamily, OptionalFamily, ResultFamily
-from fp.algebra.operations import _map_native, _ErrorProbe
+from fp._internal.errors import _ErrorCompatible
+from fp.algebra.protocols import _map_as
+from fp.callables.protocols import _ErrorProbe
 from fp.algebra.filtering import _filter_native
 from fp.algebra._admission import _MapCompatible
 from fp.callables.native import _NativeUnaryRef, _NativeBorrowRef, _NativeBorrow
 from fp.callables.protocols import UnaryContract, BorrowCallable, OnceThunk
 from fp.data._result import Result, _attempt_core, _attempt_native, _attempt_native_pure, attempt_once
+
+def _map_native[V: Movable & Deinitable, A: Movable & Deinitable, R: Movable & Deinitable,
+                E: Movable & Deinitable, I: Functor, F: Movable & Deinitable, raising: Bool,
+                o: ImmOrigin, Raised: Movable & Deinitable = I.MapError[V, _ErrorProbe[A, R, E]]](
+    ref[o] f: F, var value: V
+) raises Raised -> I.Mapped[V, _NativeUnaryRef[A, R, E, F, raising, o]]:
+    # Native admission belongs to the public signatures; this shared bridge
+    # only spells the adapter.
+    comptime D = _NativeUnaryRef[A, R, E, F, raising, o]
+    comptime assert I.MapError[V, D] == I.MapError[V, _ErrorProbe[A, R, E]]
+    comptime assert _ErrorCompatible[Raised, I.MapError[V, D]]
+    return _map_as[Raised, I](D(Pointer(to=f)), value^)
+
 
 comptime _Filtering[I: Functor] = downcast[I, Filterable]
 

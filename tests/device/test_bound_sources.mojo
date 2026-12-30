@@ -5,9 +5,11 @@ from max.gpu.host import DeviceBuffer, DeviceContext
 from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import ArcPointer, ImmPointer, MutOpaquePointer
 from std.testing import assert_equal, assert_true
-from fp.iteration._views import _Stride, _MapView, _Reindexed, _gather_view
-from fp.iteration._lanes import Above, _Keep, _Minimum, _AtWidth
-from fp.iteration._selection import _Rule, _matching
+from fp.iteration._views import _Stride, _Reindexed
+from support.views import _MapView, _gather_view
+from fp.iteration._lanes import Above, _Keep
+from support.lanes import _Minimum, _AtWidth, _matching
+from fp.iteration._selection import _Rule
 from fp.iteration._selection_plan import _SelectionOutput as Operation
 from _fp_gpu._binding import _DeviceBinding, _BoundUnary, _TensorBinding, _ValueCapture
 from _fp_gpu.selection import Workspace

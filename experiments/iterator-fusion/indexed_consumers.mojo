@@ -4,7 +4,8 @@ from std.testing import assert_equal
 from fp.algebra import IntSumMonoid, OptionalMonoid, ProductMonoid
 from fp.algebra._accumulation import _KeyedExtremum
 from fp.iteration import fold_map, iterated
-from fp.iteration._views import _MapView, _Stride, _ZipView
+from fp.iteration._views import _Stride, _ZipView
+from support.views import _MapView
 from fp.iteration._view_terminals import _indexed_combine
 from indexed_pairs import Inputs, Limit, Pairs, cases
 from bench_fusion import combine

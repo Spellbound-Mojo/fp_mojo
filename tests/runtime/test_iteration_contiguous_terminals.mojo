@@ -5,10 +5,9 @@ from std.testing import assert_equal, assert_true
 from fp.iteration import all as all_of, any as any_of, count, count_where, find, sum_by
 from fp.iteration._sources import _SpanCursor
 from support.selection import _packed
-from fp.iteration._lanes import _Less
-from fp.iteration._selection import _matching
+from support.lanes import _Less, _matching
 from fp.iteration._selection_views import _select
-from fp.iteration._views import _remaining_view
+from support.views import _remaining_view
 
 
 def windows(data: Span[Int32, _], upper: Int32) raises:

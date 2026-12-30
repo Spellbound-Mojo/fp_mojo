@@ -7,7 +7,7 @@ from support.segments import _Flagged
 from fp.iteration._views import _Stride, _ZipView
 from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._prefix import _PrefixSchedule, _enqueue_prefix
-from _fp_gpu._reduction import _SegmentCodec
+from support.codecs import _SegmentCodec
 from indexed_pairs import Limit
 from indexed_segments import Keys, amount, inputs
 from indexed_consumers import Low

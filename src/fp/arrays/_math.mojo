@@ -1,19 +1,20 @@
 """Recognizable operations with native scalar semantics and no runtime tags."""
 
 from std.math import sqrt
-from fp.functions.pipeline import identity
-from fp.callables.protocols import Unary, Binary
 from fp.iteration._lanes import _LaneOp, Above
 from fp.iteration._selection import _MaskedProjection, _Rule
-from fp.iteration._properties import _NativeScalar, _ScalarDType, _IntFacts, _as_int
-from ._stages import _Unary, _Binary, _WithScalar, stage
+from fp.iteration._properties import _IntFacts, _as_int
+from ._stages import _Unary, _Binary, _WithScalar
 
 
 def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x + y
 
 
-def add[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _add[d]]:
+comptime _AddBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _add[d], name="fp.add"]
+
+
+def add[d: DType](value: Scalar[d]) -> _AddBy[d]:
     """Add with a constant right operand.
 
     Parameters:
@@ -25,10 +26,13 @@ def add[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _add
     Returns:
         A unary stage computing `x + value`.
     """
-    return stage[_add[d]](value)
+    return _AddBy[d](value)
 
 
-def add[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]:
+comptime _Add[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d], name="fp.add"]
+
+
+def add[d: DType]() -> _Add[d]:
     """Add two inputs in slot order.
 
     Parameters:
@@ -37,14 +41,17 @@ def add[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _add[d]]:
     Returns:
         A binary stage computing `x + y`.
     """
-    return stage[_add[d]]()
+    return _Add[d]()
 
 
 def _subtract[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x - y
 
 
-def subtract[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]:
+comptime _SubtractBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _subtract[d], name="fp.subtract"]
+
+
+def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]:
     """Subtract with a constant right operand.
 
     Parameters:
@@ -56,10 +63,13 @@ def subtract[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d,
     Returns:
         A unary stage computing `x - value`.
     """
-    return stage[_subtract[d]](value)
+    return _SubtractBy[d](value)
 
 
-def subtract[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]:
+comptime _Subtract[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d], name="fp.subtract"]
+
+
+def subtract[d: DType]() -> _Subtract[d]:
     """Subtract two inputs in slot order.
 
     Parameters:
@@ -68,14 +78,17 @@ def subtract[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _subtract[d
     Returns:
         A binary stage computing `x - y`.
     """
-    return stage[_subtract[d]]()
+    return _Subtract[d]()
 
 
 def _multiply[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x * y
 
 
-def multiply[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]:
+comptime _MultiplyBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _multiply[d], name="fp.multiply"]
+
+
+def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]:
     """Multiply with a constant right operand.
 
     Parameters:
@@ -87,10 +100,13 @@ def multiply[d: DType](value: Scalar[d]) -> _WithScalar[Scalar[d], Scalar[d], d,
     Returns:
         A unary stage computing `x * value`.
     """
-    return stage[_multiply[d]](value)
+    return _MultiplyBy[d](value)
 
 
-def multiply[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]:
+comptime _Multiply[d: DType] = _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d], name="fp.multiply"]
+
+
+def multiply[d: DType]() -> _Multiply[d]:
     """Multiply two inputs in slot order.
 
     Parameters:
@@ -99,14 +115,17 @@ def multiply[d: DType]() -> _Binary[Scalar[d], Scalar[d], Scalar[d], _multiply[d
     Returns:
         A binary stage computing `x * y`.
     """
-    return stage[_multiply[d]]()
+    return _Multiply[d]()
 
 
 def _square[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return x * x
 
 
-def square[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square[d]]:
+comptime _Square[d: DType] = _Unary[Scalar[d], Scalar[d], _square[d], name="fp.square"]
+
+
+def square[d: DType]() -> _Square[d]:
     """Square the input.
 
     Parameters:
@@ -115,14 +134,17 @@ def square[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square[d]]:
     Returns:
         A unary stage with the native operation's domain and precision.
     """
-    return stage[_square[d]]()
+    return _Square[d]()
 
 
 def _square_root[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return sqrt(x)
 
 
-def square_root[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square_root[d]]:
+comptime _SquareRoot[d: DType] = _Unary[Scalar[d], Scalar[d], _square_root[d], name="fp.square_root"]
+
+
+def square_root[d: DType]() -> _SquareRoot[d]:
     """Take the native square root.
 
     Parameters:
@@ -131,14 +153,17 @@ def square_root[d: DType]() -> _Unary[Scalar[d], Scalar[d], _square_root[d]]:
     Returns:
         A unary stage with the native operation's domain and precision.
     """
-    return stage[_square_root[d]]()
+    return _SquareRoot[d]()
 
 
 def _absolute[d: DType](var x: Scalar[d]) -> Scalar[d]:
     return abs(x)
 
 
-def absolute[d: DType]() -> _Unary[Scalar[d], Scalar[d], _absolute[d]]:
+comptime _Absolute[d: DType] = _Unary[Scalar[d], Scalar[d], _absolute[d], name="fp.absolute"]
+
+
+def absolute[d: DType]() -> _Absolute[d]:
     """Take the native absolute value.
 
     Parameters:
@@ -147,14 +172,17 @@ def absolute[d: DType]() -> _Unary[Scalar[d], Scalar[d], _absolute[d]]:
     Returns:
         A unary stage with the native operation's domain and precision.
     """
-    return stage[_absolute[d]]()
+    return _Absolute[d]()
 
 
 def _convert[d: DType, result: DType](var x: Scalar[d]) -> Scalar[result]:
     return x.cast[result]()
 
 
-def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _convert[d, result]]:
+comptime _Convert[d: DType, result: DType] = _Unary[Scalar[d], Scalar[result], _convert[d, result], name="fp.convert"]
+
+
+def convert[d: DType, result: DType]() -> _Convert[d, result]:
     """Convert an element with Mojo's native scalar cast.
 
     Parameters:
@@ -164,7 +192,7 @@ def convert[d: DType, result: DType]() -> _Unary[Scalar[d], Scalar[result], _con
     Returns:
         A unary stage with an explicit result type.
     """
-    return stage[_convert[d, result]]()
+    return _Convert[d, result]()
 
 
 @fieldwise_init
@@ -196,7 +224,7 @@ def _quotient_bounds[d: DType](source: _IntFacts, numerator: Scalar[d]) -> _IntF
 
 
 comptime _Quotient[d: DType] = _WithScalar[
-    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d],
+    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d], name="fp.positive_quotient",
 ]
 
 
@@ -213,48 +241,3 @@ def positive_quotient[d: DType](numerator: Scalar[d]) -> _Quotient[d]:
         A total dense stage preserving every position.
     """
     return _Quotient[d](numerator)
-
-
-# Reflection prints thin function arguments as <unprintable>. Distinguish
-# their native identities at specialization time. A question mark prevents
-# an unknown function from sharing another operation's measurements.
-# The ordinary stage adapter also makes identity a valid launch operand.
-comptime _Pass[T: Movable & Deinitable] = type_of(stage[identity[T]]())
-
-
-def _unary_symbol[F: Unary & Copyable]() -> StaticString:
-    comptime if _NativeScalar[F.Arg] and _NativeScalar[F.Out]:
-        comptime d = _ScalarDType[F.Arg]
-        comptime y = _ScalarDType[F.Out]
-        comptime T = Scalar[d]
-        comptime if F == _Pass[T]:
-            return "identity/"
-        elif F == type_of(convert[d, y]()):
-            return "cast/"
-        elif F == type_of(add(T(0))):
-            return "add/"
-        elif F == type_of(subtract(T(0))):
-            return "sub/"
-        elif F == type_of(multiply(T(0))):
-            return "mul/"
-        elif F == _Quotient[d]:
-            return "guard/"
-        elif F == type_of(square[d]()):
-            return "square/"
-        elif F == type_of(absolute[d]()):
-            return "abs/"
-        elif F == type_of(square_root[d]()):
-            return "sqrt/"
-    return "?/" if "<unprintable>" in reflect[F].name() else "native/"
-
-
-def _binary_symbol[F: Binary & Copyable]() -> StaticString:
-    comptime if _NativeScalar[F.First]:
-        comptime d = _ScalarDType[F.First]
-        comptime if F == type_of(add[d]()):
-            return "add/"
-        elif F == type_of(subtract[d]()):
-            return "sub/"
-        elif F == type_of(multiply[d]()):
-            return "mul/"
-    return "?/" if "<unprintable>" in reflect[F].name() else "native/"

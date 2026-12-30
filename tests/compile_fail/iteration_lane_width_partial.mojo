@@ -1,6 +1,7 @@
-# error: @17 no matching function in initialization
+# error: @18 no matching function in initialization
 # error: F.Total
-from fp.iteration._lanes import _LaneOp, _AtWidth
+from fp.iteration._lanes import _LaneOp
+from support.lanes import _AtWidth
 
 
 @fieldwise_init

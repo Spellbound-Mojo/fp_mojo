@@ -1,5 +1,6 @@
 # error: origin_of(local["element"])
-from fp.iteration._views import _Stride, _gather
+from fp.iteration._views import _Stride
+from support.views import _gather
 
 
 def check(anchor: List[Int]) raises:

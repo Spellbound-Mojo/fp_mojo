@@ -6,8 +6,8 @@ from fp.iteration._indexed_count import _count_indexed_or
 from fp.iteration._pack_policy import _use_packs
 from fp.iteration._packs import _pack_width
 from fp.iteration._rank import _count_matches
-from fp.iteration._lanes import _Equal
-from fp.iteration._selection import _SelectionRule, _matching
+from support.lanes import _Equal, _matching
+from fp.iteration._selection import _SelectionRule
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _FactInteger, _ScalarDType, _as_int
 from fp.iteration._selection_plan import _Membership

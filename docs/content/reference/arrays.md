@@ -71,6 +71,25 @@ must compile for the target. A dynamic closure over host storage cannot
 be used here. Chain maps to compose operations in the job. Within a
 kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
 
+To [calibrate](#calibrate-automatic-placement) a custom function, give it
+a name when you adapt it. The same stage works with the scalar, SIMD and
+GPU executors when its implementation is legal on that target.
+
+| Function | Use in a plan |
+| --- | --- |
+| Unary | `.map(stage[normalize, name="scores.normalize"]())` |
+| Predicate | `.filter(stage[eligible, name="scores.eligible"]())` |
+| Binary | `.zip_with(other, stage[combine, name="scores.combine"]())` |
+| Binary with a fixed right operand | `.map(stage[boost, name="scores.boost"](Int32(5)))` |
+
+Choose a distinct name for each operation. Two functions with the same
+name and signature can share measurements. The library reserves the
+`fp.` prefix and `?`. Omitting the name keeps an opaque function usable
+for execution. Calibration requires an identity for every operation that
+survives simplification, including those in composed predicates. Naming
+a function adds no kernel arguments and does not promise that a device
+can execute it.
+
 A predicate accepts a scalar capture too. This example skips a header
 and counts readings strictly above a threshold.
 
@@ -81,6 +100,13 @@ It uses the validated length of a dense input or tests membership
 in a guarded job, skipping the final projection. To reuse a named
 plan for both counts and values, pass `Count()` at the call site.
 To finish building it instead, move it with `var n = job^.count()`.
+
+A count can run on the GPU even if the final projection needs host
+storage. For example, `filter(p).map(f).count()` has the same placement
+requirements and measurements as `filter(p).count()`. In
+`filter(p).map(f).filter(q).count()`, the second predicate reads the
+result of `f`, so its implementation still matters. All stages must
+satisfy the original type and error contracts.
 
 ### Use NuMax functions
 

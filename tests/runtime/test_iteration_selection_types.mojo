@@ -4,8 +4,9 @@ from std.testing import assert_equal, assert_true
 from std.os import abort
 from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
 from fp.iteration._properties import _IntFacts
-from fp.iteration._lanes import AtLeast, _Equal, Above, _LaneOp, _Then, _AtWidth, _Maximum, _Minimum
-from fp.iteration._selection import _Rule, _matching
+from fp.iteration._lanes import AtLeast, Above, _LaneOp
+from support.lanes import _Equal, _Then, _AtWidth, _Maximum, _Minimum, _matching
+from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from fp.iteration._views import _map_independent
 from fp.iteration._selection_plan import _SelectionPlan

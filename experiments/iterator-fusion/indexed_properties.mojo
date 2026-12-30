@@ -2,8 +2,9 @@
 
 from fp.functions.pipeline import identity
 from fp.iteration._sources import _IndexedView
-from fp.iteration._lanes import _Maximum, _Minimum, _Then, _AtWidth
-from fp.iteration._views import _MapView, _Stride, _repeat_unchecked, _map_independent
+from support.lanes import _Maximum, _Minimum, _Then, _AtWidth
+from fp.iteration._views import _Stride, _map_independent
+from support.views import _MapView, _repeat_unchecked
 from support.count_equal import _count_equal
 
 

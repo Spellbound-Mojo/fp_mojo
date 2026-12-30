@@ -7,11 +7,13 @@ from std.testing import assert_equal, assert_true
 from fp.iteration import collect_list, compact, zip_with
 from fp.iteration._advance import _remaining_count
 from support.selection import _scalar
-from fp.iteration._lanes import AtLeast, _Minimum
+from fp.iteration._lanes import AtLeast
+from support.lanes import _Minimum
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from fp.iteration._sources import _ContiguousCursor, _IndexedView, _SpanCursor, _SpanView
-from fp.iteration._views import _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _reverse, _slice
+from fp.iteration._views import _Stride, _ZipView, _slice
+from support.views import _MapView, _gather, _gather_view, _remaining_view, _reverse
 
 
 comptime Rule = _Rule[AtLeast[.int32], _Minimum[.int32]]

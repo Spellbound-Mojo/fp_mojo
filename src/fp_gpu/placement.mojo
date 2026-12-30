@@ -13,7 +13,7 @@ from fp.arrays._execution import (
     Costs, Tuning, Report, _Arguments, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
-    _write_host, _Action, _Needs, _Targets, _Write, _Into, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
+    _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _Kept, _SelectionResult, _Reduce, _Prefix, _Scan,
 )
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
@@ -169,37 +169,21 @@ trait _Terminal:
     ) raises -> Self.Action.Out: ...
 
 
-struct _GPUWrite[dtype: DType](_Terminal):
-    comptime Action = _Write[Self.dtype]
+struct _GPUWrite[dtype: DType, into: Bool, o: MutOrigin](_Terminal):
+    comptime Action = _Write[Self.dtype, Self.into, Self.o]
 
     @staticmethod
     def device[B: _DeviceBinding](
         action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
         layout: Optional[Self.Layout],
     ) raises -> Self.Action.Out:
-        var output = Self.produce(store, job, i)
-        return store.read(i, output)
-
-    @staticmethod
-    def produce[B: _DeviceBinding](
-        mut store: _Buffers, job: Expression[TensorExpr[B]], i: Int,
-    ) raises -> DeviceBuffer[Self.dtype]:
         var output = store.device[Self.dtype](i, len(job))
         _write_device(store.ctx, job, output)
-        return output^
-
-
-struct _GPUInto[dtype: DType, o: MutOrigin](_Terminal):
-    comptime Action = _Into[Self.dtype, Self.o]
-
-    @staticmethod
-    def device[B: _DeviceBinding](
-        action: Self.Action, mut store: _Buffers, var job: Expression[TensorExpr[B]], i: Int,
-        layout: Optional[Self.Layout],
-    ) raises -> Self.Action.Out:
-        var output = _GPUWrite[Self.dtype].produce(store, job, i)
-        store.read_into(i, output, action.output)
-        return None
+        comptime if Self.into:
+            store.read_into(i, output, action.output)
+            return rebind_var[Self.Action.Out](None)
+        else:
+            return store.read(i, output)
 
 
 struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Terminal):
@@ -410,8 +394,7 @@ struct _GPUScan[
 
 struct _MAX(_Targets, _Captures):
     comptime Accepts[F: Movable & Deinitable] = _can_encode[F]()
-    comptime Write[dtype: DType] = _GPUWrite[dtype]
-    comptime Into[dtype: DType, o: MutOrigin] = _GPUInto[dtype, o]
+    comptime Write[dtype: DType, into: Bool, o: MutOrigin] = _GPUWrite[dtype, into, o]
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _GPUFork[L, R, expensive]
     comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool, o: MutOrigin] = _GPUSelect[P, F, compact, into, o]
     comptime Reduce[P: ParallelMonoid] = _GPUReduce[P]
@@ -491,7 +474,7 @@ struct _Destination[d: DType, L: TensorLayout, o: MutOrigin, E: TensorEngine](_Q
 @fieldwise_init
 struct _Gather[P: Unary & Copyable, F: Unary & Copyable, T: Copyable & Deinitable](_Queued):
     comptime Out = _GPUSelect[Self.P, Self.F, Self.T == Compact].Work
-    var action: _Select[Self.P, Self.F, Self.T == Compact]
+    var action: _Kept[Self.P, Self.F, Self.T == Compact]
     var request: Self.T
 
     def write[B: ArrayBinding](self, mut store: _Buffers, var job: Expression[B]) raises -> Self.Out:

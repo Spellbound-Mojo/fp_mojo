@@ -8,7 +8,8 @@ from indexed_consumers import Extremum, Summary, Observations, observations, che
 from indexed_pairs import Limit, window
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
 from fp.arrays import ParallelMonoid
-from _fp_gpu._reduction import _ProductCodec, _Encoded
+from _fp_gpu._reduction import _Encoded
+from support.codecs import _ProductCodec
 from fp.algebra import IntSumMonoid
 from _fp_gpu._binding import _DeviceBinding
 from _fp_gpu._tagged import _OptionalWords

@@ -1,9 +1,9 @@
 """Total predicates compose as selections, fixed-width callbacks and maps."""
 
 from std.testing import assert_equal
-from fp.iteration._lanes import AtLeast, _AtMost, _Equal, Above, _LaneOp, _Less, _Minimum, _Then, _Unequal, _AtWidth
+from fp.iteration._lanes import AtLeast, Above, _LaneOp
+from support.lanes import _AtMost, _Equal, _Less, _Minimum, _Then, _Unequal, _AtWidth, _matching
 from fp.iteration._views import _map_independent
-from fp.iteration._selection import _matching
 from fp.iteration._sources import _SpanView
 
 

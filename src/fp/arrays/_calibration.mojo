@@ -46,8 +46,8 @@ struct _Dimensions(Copyable):
         )
 
 
-# In slot order, then in plan order for repeated uses. The type of the
-# plan fixes which slot each leaf refers to. No storage address is retained.
+# In left-to-right leaf order. The normalized plan type fixes the slot of
+# every leaf, including repeated uses. No storage address is retained.
 comptime _Access = Tuple[DType, Bool, Int, Int]
 
 

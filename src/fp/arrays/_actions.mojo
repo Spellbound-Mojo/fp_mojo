@@ -18,7 +18,7 @@ from ._expression import ArrayBinding, Expression
 from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, indexed
 from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
-from ._math import _unary_symbol
+from ._stages import _symbol, _Pass
 
 
 def _write_host[B: ArrayBinding, dtype: DType, o: MutOrigin](
@@ -54,8 +54,7 @@ def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dty
 
 trait _Targets:
     """Map a terminal to a native adapter without importing its implementation."""
-    comptime Write[d: DType]: AnyType
-    comptime Into[d: DType, o: MutOrigin]: AnyType
+    comptime Write[d: DType, into: Bool, o: MutOrigin]: AnyType
     comptime Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: AnyType
     comptime Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool, o: MutOrigin]: AnyType
     comptime Reduce[P: ParallelMonoid]: AnyType
@@ -85,43 +84,44 @@ trait _Action(_Result):
     ) raises -> Self.Out: ...
 
 
+# Only a borrowed destination has a span and carries a real origin.
+comptime _OutputSpan[d: DType, into: Bool, o: MutOrigin] = (
+    Span[Scalar[d], o] if into else type_of(None)
+)
+
+
 @fieldwise_init
-struct _Write[dtype: DType](_Action, Defaultable):
-    comptime Adapter[G: _Targets] = G.Write[Self.dtype]
-    comptime Out = List[Scalar[Self.dtype]]
+struct _Write[dtype: DType, into: Bool = False, o: MutOrigin = MutUnsafeUntrackedOrigin](
+    _Action, Defaultable where not into,
+):
+    comptime Adapter[G: _Targets] = G.Write[Self.dtype, Self.into, Self.o]
+    comptime Out = type_of(None) if Self.into else List[Scalar[Self.dtype]]
+    var output: _OutputSpan[Self.dtype, Self.into, Self.o]
+
+    def __init__(out self) where not Self.into:
+        self.output = None
 
     def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+        comptime if Self.into:
+            _require_slots(len(view), len(self.output))
         return _needs[Self.dtype, _pack_width[V, Self.dtype]()](view, len(view) * size_of[Scalar[Self.dtype]]())
 
     def host[V: _IndexedView](
         self, var job: Expression[Indexed[V]], backend: _Backend,
     ) raises -> Self.Out:
-        var out = Self.Out(length=len(job), fill=0)
-        _write_host(job, Span(out), backend)
-        return out^
-
-
-@fieldwise_init
-struct _Into[dtype: DType, o: MutOrigin](_Action):
-    comptime Adapter[G: _Targets] = G.Into[Self.dtype, Self.o]
-    comptime Out = type_of(None)
-    var output: Span[Scalar[Self.dtype], Self.o]
-
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
-        _require_slots(len(view), len(self.output))
-        return _Write[Self.dtype]().needs(view)
-
-    def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
-    ) raises -> Self.Out:
-        _write_host(job, self.output, backend)
-        return None
+        comptime if Self.into:
+            _write_host(job, self.output, backend)
+            return rebind_var[Self.Out](None)
+        else:
+            var out = List[Scalar[Self.dtype]](length=len(job), fill=0)
+            _write_host(job, Span(out), backend)
+            return out^
 
 
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
     comptime Adapter[G: _Targets] = G.Fork[Self.L, Self.R, Self.expensive]
-    comptime Symbols = _unary_symbol[Self.L]() + _unary_symbol[Self.R]()
+    comptime Symbols = _symbol[Self.L]() + _symbol[Self.R]()
     comptime Policy = _Evaluation[2, Self.expensive]
     comptime D = _ScalarDType[Self.L.Arg]
     comptime A = _ScalarDType[Self.L.Out]
@@ -166,19 +166,25 @@ comptime _SelectionResult[compact: Bool, dtype: DType, into: Bool = False] = (
 )
 
 
+# A count consumes membership alone. Use the same action as a bare filter,
+# including for a queued submission. Guards already contain every projection
+# needed to evaluate a later predicate.
+comptime _Kept[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _Select[
+    P, F if compact else _Pass[P.Arg], compact,
+]
+
+
 @fieldwise_init
 struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, dest: MutOrigin = MutUnsafeUntrackedOrigin](_Action):
     comptime Adapter[G: _Targets] = G.Select[Self.P, Self.F, Self.compact, Self.into, Self.dest]
-    comptime Symbols = _unary_symbol[Self.P]() + _unary_symbol[Self.F]()
+    comptime Symbols = _symbol[Self.P]() + _symbol[Self.F]()
     comptime Rule = _Guarded[Self.P, Self.F]
     comptime D = Self.Rule.Input
     comptime Y = Self.Rule.Output
     comptime Out = _SelectionResult[Self.compact, Self.Y, Self.into]
     var pred: Self.P
     var project: Self.F
-    # Only a borrowed destination has a span and carries a real origin.
-    comptime Destination = Span[Scalar[Self.Y], Self.dest] if Self.into else type_of(None)
-    var output: Self.Destination
+    var output: _OutputSpan[Self.Y, Self.into, Self.dest]
 
     def to_span[o: MutOrigin](deinit self, output: Span[Scalar[Self.Y], o]) -> _Select[Self.P, Self.F, True, True, o]:
         comptime assert Self.compact and not Self.into

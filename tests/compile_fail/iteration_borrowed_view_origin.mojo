@@ -1,7 +1,7 @@
 # error: origin_of(local)
 from std.collections import Array
 from fp.iteration._sources import _SpanView
-from fp.iteration._views import _remaining_view
+from support.views import _remaining_view
 
 
 def check(anchor: Array[Float64, 3]) raises:

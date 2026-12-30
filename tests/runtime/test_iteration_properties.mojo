@@ -11,15 +11,11 @@ from support.selection import _scalar, _cpu
 from fp.iteration._count_policy import _preferred_count_method
 from fp.iteration._count_plan import _CountChoices
 from fp.iteration._selection_plan import _Membership
-from fp.iteration._lanes import (
-    AtLeast, _AtMost, _BitAnd, _Equal, Above, _Keep, _LaneOp, _Less, _Maximum, _Minimum, _Then,
-    _Unequal, _AtWidth,
-)
-from fp.iteration._selection import _Rule, _matching
-from fp.iteration._views import (
-    _map_independent, _MapView, _Stride, _ZipView, _gather, _gather_view, _remaining_view, _repeat,
-    _reverse, _slice,
-)
+from fp.iteration._lanes import AtLeast, Above, _Keep, _LaneOp
+from support.lanes import _AtMost, _BitAnd, _Equal, _Less, _Maximum, _Minimum, _Then, _Unequal, _AtWidth, _matching
+from fp.iteration._selection import _Rule
+from fp.iteration._views import _map_independent, _Stride, _ZipView, _slice
+from support.views import _MapView, _gather, _gather_view, _remaining_view, _repeat, _reverse
 from fp.iteration._selection_views import _select
 from fp.iteration._properties import _FactInteger, _HasIntFacts, _IntFacts, _IntTest, _Order
 from fp.iteration._indexed_count import _indexed_count

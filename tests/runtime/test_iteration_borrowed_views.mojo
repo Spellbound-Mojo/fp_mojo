@@ -8,12 +8,14 @@ from fp.iteration import collect_list, run_lengths
 from fp.iteration._advance import _remaining_count
 from support.contiguous import _contiguous_runs
 from support.selection import _packed
-from fp.iteration._lanes import AtLeast, _Minimum
+from fp.iteration._lanes import AtLeast
+from support.lanes import _Minimum
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from fp.iteration._sources import _ContiguousCursor, _Cursor, _IndexedView, _SpanCursor, _SpanView
 from fp.iteration._view_terminals import _indexed_combine
-from fp.iteration._views import _gather, _remaining_view, _reverse, _slice
+from fp.iteration._views import _slice
+from support.views import _gather, _remaining_view, _reverse
 
 
 def consume[V: _IndexedView](var view: V) -> _Cursor[V]:

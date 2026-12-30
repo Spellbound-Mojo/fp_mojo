@@ -12,7 +12,8 @@ from fp.algebra._accumulation import _Combine
 from fp.algebra._result_accumulation import _FirstError, _ResultAccumulator
 from _fp_gpu._binding import _LaunchPair, _MappedBinding
 from _fp_gpu._indexed_reduction import _ReductionSchedule, _enqueue_reduction
-from _fp_gpu._reduction import _ProductCodec, _Encoded
+from _fp_gpu._reduction import _Encoded
+from support.codecs import _ProductCodec
 from _fp_gpu._tagged import _OptionalWords, _ResultWords
 from test_bound_sources import Generated
 from test_ordered_reduction import Count

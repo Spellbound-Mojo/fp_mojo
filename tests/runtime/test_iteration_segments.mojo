@@ -5,13 +5,13 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 from algebra_support.alignment import I4Source, i4_done
 from fp.algebra import IntSumMonoid, StringMonoid
-from fp.algebra._segmented import _Segmented
+from support.parallel import _Segmented
 from fp.iteration import collect_list, iterated, run_lengths
 from fp.iteration._sources import _SpanView
 from fp.iteration._advance import _remaining_count
 from fp.iteration.runs import _reduce_runs
 from support.segments import _AdjacentView, _Flagged, _RunHeads, _adjacent
-from fp.iteration._views import _MapView
+from support.views import _MapView
 from fp.iteration._terminal import _drive
 
 

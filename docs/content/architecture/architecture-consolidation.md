@@ -1177,6 +1177,164 @@ and MacBook development environments and failed under both restrictions. Both ma
 the record and workspace clients. These runs cover the selected
 native paths and do not qualify every optional backend.
 
+## Generalizing operations and removing special cases (passes 129–137)
+
+The goal is for a user-defined operation to participate in the same
+planning, measurement and execution rules as a built-in operation.
+FP Mojo owns the logical job and placement. Native Mojo and the selected
+backend own execution. Keep the execution path Python-free.
+
+| Pass | Change | Check |
+| --- | --- | --- |
+| 129 | Move experiment and test helpers out of production packages. | Exercise their consumers against source and package imports. |
+| 130 | Give all native capture shapes one invocation path. | Preserve ownership, effects and native call signatures. |
+| 131 | Share spawn forwarding with temporal lifting. | Check associated types and async clients. |
+| 132 | Give both inclusive-or families one applicative implementation. | Preserve sequential short-circuiting and validation accumulation. |
+| 133 | Let operations supply calibration identity, including named user stages and compositions. | Check distinct names, opaque fallback and identity maps. |
+| 134 | Remove unobserved final projections from guarded counts before placement. | Preserve validation and every projection used by a later predicate. |
+| 135 | Share input demand traversal across slots. | Preserve access order, repeated reads and interval accounting. |
+| 136 | Share destination handling for owned and borrowed dense output. | Check capacity, prefixes, ownership and queue behavior. |
+| 137 | Qualify the changes locally and on available Metal and CUDA hosts. | Record scope, failures and skipped checks. |
+
+### Pass 129 — qualification helpers
+
+The experimental views, lane operations and composite reduction witnesses
+now live in `tests/support`. Standalone clients using those fixtures include
+`-I tests`. The production modules keep the indexed, selection and codec
+contracts. The old closure bridge stays with the Mojo 1.2 experiment.
+All 20 affected rejection cases passed with source and package imports at
+both optimization levels. The targeted host clients and module checks passed.
+
+### Pass 130 — native capture
+
+All 85 argument shapes use `_attempt_bound` to borrow a function and
+consume its native bundle. The generated overloads retain native signature
+admission. Stateful calls build the same bundle directly, so an owned field
+is never moved out of a live wrapper. The four runtime and six ownership
+clients and six targeted diagnostics passed through both import routes at
+`-O0` and `-O3`.
+
+### Pass 131 — temporal lifting
+
+`LiftTemporal`, `LiftConcurrent` and `LiftEvalOn` inherit the same spawn
+methods and associated types. The temporal lift still delegates cell and
+deferred operations to its concurrent capability. Five async clients
+passed at both optimization levels with both import routes.
+
+### Pass 132 — inclusive-or policies
+
+One applicative trait now owns mapping, pure values, lazy combination,
+traversal and admission. Mojo requires concrete overrides for defaults
+on `Applicative`. Both families forward those checks and the pull loop
+to the shared policy. Only the sequential family supports dependent bind.
+The Ior runtime, error and ownership cases and all 18 Ior rejections
+passed through both routes and optimization levels.
+
+### Pass 133 — calibrating a custom operation
+
+Use `stage[boost, name="scores.boost"](Int32(5))` for a function taking
+a value and a right-hand scalar. The same optional `name` works on
+`stage[transform, name="scores.transform"]()` and
+`stage[combine, name="scores.combine"]()` in a map or zip.
+The [calibration example](../reference/arrays.md#calibrate-automatic-placement) demonstrates a named
+operation with an executor supplied by the caller.
+
+A name identifies the operation for measurement in this executable.
+Give different functions different names, even when they take and return
+the same types. Runtime scalar values remain operands. Reuse a name only
+when measurements may be shared. Library operations reserve the `fp.`
+prefix and the planner reserves `?` for missing identity. An anonymous
+thin function can still run. Its cost remains unknown even inside a
+composed predicate, projection or guarded reduction.
+
+The operation supplies its symbol at compile time. A name carries no
+device data and grants no placement or speculative execution permission.
+The built-in factories use private aliases carrying the same metadata.
+The planner removes recognized identities from the workload key while
+retaining the original input-type check at binding. The six targeted
+array clients and 12 rejection cases passed through both import routes
+at both optimization levels.
+
+### Pass 134 — membership before placement
+
+Both forms of guarded count select the bare filter action after checking
+the original predicate and projection. A final host-only projection no
+longer excludes a GPU count. A later predicate that reads its value
+keeps the projection and its placement constraints. The queued path
+uses the same action and preserves its count workspace and stream.
+Five array clients and 13 rejections passed with both import routes and
+optimization levels. The updated device client cross-compiled for SM75.
+
+One validation limit predates this change. With a final
+`.map(add(Int32(5))).map(as_unary(fail)).count()` after a filter,
+both `41f2975` and `2f8d376` accepted a raising `fail` buried in the
+discarded composition. The composition exposes a non-raising outer
+signature and Mojo never instantiates its call body. A directly supplied
+raising projection is rejected. Callers must still supply non-raising
+stages throughout. Rejecting the nested case would tighten admission.
+
+### Pass 135 — input demand
+
+The planner walks the validated plan once for all slots. Each leaf records
+its affine access, then merges its covering interval into the slot's upload
+range. The private log follows left-to-right leaf order. The normalized
+plan type fixes each slot, including unused gaps and repeated reads.
+Evidence stays local to the executable.
+
+Mojo defers equality between thin functions in some generic return types.
+A static identity therefore retains a concrete pass-through view at native
+binding. Logical visits and measurements still omit it. The packed-view
+regression, sparse-slot case and five other array clients passed through
+both routes and optimization levels, as did all 13 array rejections.
+
+### Pass 136 — destinations
+
+Dense `run` and `run_into` now use one write action and one MAX adapter.
+The borrowed form alone carries a mutable span and its origin. Guarded
+compaction uses the same destination representation and keeps its valid
+prefix count. The checks covered oversized and short destinations, empty
+input, alias rejection and queued device writes. Nine host clients and
+13 array rejection cases passed in all four configurations. The chained
+device client cross-compiled for SM75 at both optimization levels.
+
+### Pass 137 — qualification
+
+On the Linux workstation with locked Mojo 1.3.0 (`421b1046`), the change
+from `41f2975` to `2f8d376` took the shipped Mojo source from 115,765
+to 114,825 lines. This includes moving fixtures out of the shipped
+packages. The four new test support files contain 411 lines. Three clean
+precompilations per revision produced `fp.mojoc` files of 8,443,556
+and 8,399,749 bytes respectively. These measurements describe size only.
+
+| Linux check | Passed |
+| --- | ---: |
+| Host suite at `-O3`, source and package | 1,160 per route |
+| Expected compiler errors, package at `-O0` and `-O3` | 2,947 per level |
+| Documentation examples across both import routes and optimization levels | 592 |
+| Tooling tests | 118 |
+| CUDA SM75 builds, native host checks and device rejections | 56, 8 and 68 |
+| Apple M2 AIR builds | 28 |
+| Optional NuMax 0.5.0 host checks without Python and SM75 builds | 4 each |
+
+A separate client calibrated a guarded reduction with a named
+projection. It checked that opaque projections, differently named
+functions and differently grouped names containing slashes could
+not reuse the same evidence. All four Linux configurations passed.
+
+The High-RAM Tesla T4 passed all 56 CUDA configurations and all
+four optional NuMax configurations. The same binaries passed again in
+a filesystem without Python, where a control program importing Python
+failed. The first regular NuMax launch omitted the NVIDIA driver library
+directory. All four passed on a fresh High-RAM T4 with the correct
+library path. Both sessions were released.
+
+The Apple silicon host passed 92 ARM and Metal checks across 23 clients,
+including the custom-stage and count cases. The runner checked each
+process for Python library loads. The last available logs also confirm
+all four NuMax host checks and the optimized NuMax device client with
+source imports. The MacBook disconnected before the remaining optional
+results, the second benchmark and the sandbox reruns could be verified.
+
 ## Verification and change control
 
 Use locked stable Mojo 1.3.0 and follow the

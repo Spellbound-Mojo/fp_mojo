@@ -1,6 +1,6 @@
 # error: origin_of(local)
 from std.collections import Array
-from fp.iteration._sources import _array_cursor
+from support.views import _array_cursor
 
 
 def check(mut anchor: Int):

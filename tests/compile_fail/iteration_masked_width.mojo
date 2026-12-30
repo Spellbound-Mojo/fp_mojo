@@ -1,8 +1,8 @@
 # error: masked width must be in 1 through 16
 from fp.iteration._sources import _SpanView
 from support.selection import _packed
-from fp.iteration._lanes import _Less
-from fp.iteration._selection import _matching
+from support.lanes import _Less
+from support.lanes import _matching
 from fp.iteration._selection_views import _select
 
 
