@@ -159,6 +159,9 @@ def check_guards[E: Execution](mut ex: E, backend: Backend) raises:
     assert_true(ex.explain(job, xs).decision.backend == backend)
     assert_equal(ex.run(job, Count(), xs), 64)
     var values = evaluate(ex, job, xs)
+    var counter = job^.count()
+    assert_equal(evaluate(ex, counter, xs), 64)
+    assert_true(ex.explain(counter, xs).decision.backend == backend)
     assert_equal(len(values), 64)
     for i in range(len(values)):
         assert_equal(values[i], Int32(61 if i % 2 == 0 else 21))

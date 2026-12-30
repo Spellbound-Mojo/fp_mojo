@@ -11,15 +11,14 @@ from fp.arrays._execution import (
     DenseCosts, Tuning, Report, Exclusion, _Resources, _describe, ArraySource, _Operand, Execution, _Settings,
 )
 from fp.arrays._actions import (
-    _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _Reduce, _Prefix, _Scan,
+    _write_host, _Action, _Needs, _Targets, _Write, _Fork, _Select, _SelectionResult, _Reduce, _Prefix, _Scan,
 )
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp._internal.levels import _MaxPositions
 from _fp_gpu._rows import _batch_fits
 from _fp_gpu._value_codec import _ScalarWords
-from .arrays import _SelectionWorkspace, WorkspaceSize
-from _fp_gpu.selection import Operation
+from .arrays import _Submitted, WorkspaceSize
 from .algebra import reduction_scratch, prefix_scratch, enqueue_prefix, enqueue_scan
 from .batching import Batch
 from fp.arrays.indexed import Indexed, indexed
@@ -27,7 +26,7 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from ._buffers import _Buffers
 from _fp_gpu._binding import _DeviceBinding
-from fp.arrays._plan import Plan, _Node, _Query, _Captures, _Interval
+from fp.arrays._plan import Plan, _Node, _Query, _Counting, _Captures, _Interval
 from fp.iteration._placement import _Backend, _Decision
 from ._expression import TensorExpr, TensorSelection, resident as _resident, _can_encode
 from .terminals import enqueue, _require_device
@@ -191,15 +190,31 @@ struct _GPUFork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Term
             return Self._outputs(action, store, job._binding, i)
 
 
+def _collect_selection[compact: Bool, d: DType, y: DType](
+    mut store: _Buffers, i: Int, work: _Submitted[compact, d, y].Work,
+) raises -> _SelectionResult[compact, y]:
+    # Read the count first. The rest of the output is uninitialized and
+    # even a full-capacity download followed by truncation would read it.
+    comptime Out = _SelectionResult[compact, y]
+    var hits = Int(store.scalar(i, work.count()))
+    comptime if compact:
+        var values = List[Scalar[y]]()
+        if hits:
+            var prefix = work.output().create_sub_buffer[y](0, hits)
+            values = store.read(i+1, prefix)
+        return rebind_var[Out](values^)
+    else:
+        return rebind_var[Out](hits)
+
+
 struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Terminal):
     comptime Layout = WorkspaceSize
     comptime Encodable = _can_encode[Self.P]() and _can_encode[Self.F]()
     comptime Action = _Select[Self.P, Self.F, Self.compact]
     comptime D = Self.Action.D
     comptime Y = Self.Action.Y
-    comptime Work = _SelectionWorkspace[
-        Operation.compact if Self.compact else Operation.count, Self.D, Self.Y if Self.compact else Self.D,
-    ]
+    comptime Pending = _Submitted[Self.compact, Self.D, Self.Y]
+    comptime Work = Self.Pending.Work
 
     @staticmethod
     def size(action: Self.Action, n: Int, mut spec: _Needs) raises -> Optional[Self.Layout]:
@@ -230,15 +245,7 @@ struct _GPUSelect[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Term
             enqueue(store.ctx, q, Compact(), work)
         else:
             enqueue(store.ctx, q, Count(), work)
-        var hits = Int(store.scalar(i+1, work.count()))
-        comptime if Self.compact:
-            var values = List[Scalar[Self.Y]]()
-            if hits:
-                var prefix = work.output().create_sub_buffer[Self.Y](0, hits)
-                values = store.read(i+2, prefix)
-            return rebind_var[Self.Action.Out](values^)
-        else:
-            return rebind_var[Self.Action.Out](hits)
+        return _collect_selection[Self.compact, Self.D, Self.Y](store, i+1, work)
 
 
 struct _GPUReduce[P: ParallelMonoid](_Terminal):
@@ -465,6 +472,24 @@ struct Executor(Execution):
         return input^
 
     def submit[N: _Node, *Bs: ArrayBinding & Copyable](
+        mut self, job: Plan[N], *args: *Bs,
+    ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs].Element]]:
+        """Submit a dense job and retain its full result on the stream."""
+        return self.submit[N, *Bs](job, Dense(), *args)
+
+    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: ArrayBinding & Copyable](
+        mut self, job: _Query[N, P, F], *args: *Bs,
+    ) raises -> _GPUSelect[P, F, True].Pending:
+        """Submit a guarded job and retain its count and compacted prefix."""
+        return _GPUSelect[P, F, True].Pending(self.submit(job, Compact(), *args))
+
+    def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: ArrayBinding & Copyable](
+        mut self, job: _Counting[_Query[N, P, F]], *args: *Bs,
+    ) raises -> _GPUSelect[P, F, False].Pending:
+        """Submit a guarded count without requesting its projection."""
+        return _GPUSelect[P, F, False].Pending(self.submit(job.job, Count(), *args))
+
+    def submit[N: _Node, *Bs: ArrayBinding & Copyable](
         mut self, job: Plan[N], request: Dense, *args: *Bs,
     ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs].Element]]:
         """Queue a dense producer on resident tensor slots without a wait."""
@@ -497,6 +522,17 @@ struct Executor(Execution):
         enqueue(self._store.ctx, query, request, work)
         self._store.chaining = True
         return work^
+
+    def read[compact: Bool, d: DType, y: DType](
+        mut self, result: _Submitted[compact, d, y],
+    ) raises -> _SelectionResult[compact, y]:
+        """Wait for a submitted selection and return its count or matching values.
+
+        Use the submitting executor. A nonempty compaction waits again
+        to copy only the initialized prefix into an independent list.
+        """
+        self._begin()
+        return _collect_selection[compact, d, y](self._store, 0, result._work)
 
     def read[dtype: DType](mut self, result: DeviceBuffer[dtype]) raises -> List[Scalar[dtype]]:
         """Copy exactly this native buffer to an owned list and finish the stream."""

@@ -3,6 +3,44 @@
 from fp.algebra._parallel import ParallelMonoid
 
 
+trait _Result(Movable, Deinitable):
+    comptime Out: Movable & Deinitable
+
+
+# The plan owns only the native request. Its execution supplies the
+# corresponding typed consumer without a dependency on host or MAX code.
+trait _RowTargets:
+    comptime Bound[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
+    ]: _Result
+
+    @staticmethod
+    def bind[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
+    ](request: Scan[C, X, Y, step, reverse], seeds: List[C]) -> Self.Bound[
+        C, X, Y, step, reverse, origin_of(seeds[0])
+    ]: ...
+
+    comptime Total[P: ParallelMonoid]: _Result
+    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: _Result
+
+    @staticmethod
+    def total[P: ParallelMonoid](request: Reduction[P]) -> Self.Total[P]: ...
+
+    @staticmethod
+    def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
+        request: Prefix[P, reverse, exclusive],
+    ) -> Self.Prefixes[P, reverse, exclusive]: ...
+
+
+trait _RowRequest(Copyable, Deinitable):
+    comptime _Consumer[T: _RowTargets]: _Result
+
+    def _resolve[T: _RowTargets](self) -> Self._Consumer[T]: ...
+
+
 trait _Direct(Copyable, Deinitable):
     """A dense request without state, seeds or an algebra."""
     pass
@@ -32,17 +70,20 @@ struct Dense(_Direct):
 
 
 @fieldwise_init
-struct Reduction[P: ParallelMonoid](Copyable):
+struct Reduction[P: ParallelMonoid](_RowRequest):
     """Request one nonempty ordered reduction.
 
     Parameters:
         P: Permission for adjacent regrouping of the supplied monoid.
     """
-    pass
+    comptime _Consumer[T: _RowTargets] = T.Total[Self.P]
+
+    def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
+        return T.total(self)
 
 
 @fieldwise_init
-struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](Copyable):
+struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](_RowRequest):
     """Request a prefix at each position and a total per equal-length row.
 
     Empty rows produce the identity. Suffixes preserve operand order.
@@ -55,6 +96,10 @@ struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False]
         exclusive: Emit before incorporating the current element.
     """
     var rows: Int
+    comptime _Consumer[T: _RowTargets] = T.Prefixes[Self.P, Self.reverse, Self.exclusive]
+
+    def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
+        return T.prefixes(self)
 
 
 @fieldwise_init
@@ -97,6 +142,33 @@ def scan[
         A Scan request. Supply one seed per row when running it.
     """
     return Scan[C, X, Y, step, reverse](rows)
+
+
+trait _Seeded(_Result):
+    comptime Carry: Copyable & Deinitable
+    comptime Bound[T: _RowTargets, o: ImmOrigin]: _Result
+
+    def bind[T: _RowTargets](self, seeds: List[Self.Carry]) -> Self.Bound[T, origin_of(seeds[0])]: ...
+
+
+# Only managed scans require copyable values. Keep the original transition
+# and its exact request type, and supply the seed origin at invocation.
+@fieldwise_init
+struct _Recurrence[
+    C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+    step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
+](_RowRequest, _Seeded):
+    var request: Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
+    comptime Carry = Self.C
+    comptime Out = Tuple[List[Self.C], List[Self.Y]]
+    comptime Bound[T: _RowTargets, o: ImmOrigin] = T.Bound[Self.C, Self.X, Self.Y, Self.step, Self.reverse, o]
+    comptime _Consumer[T: _RowTargets] = _Recurrence[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
+
+    def _resolve[T: _RowTargets](self) -> Self:
+        return self.copy()
+
+    def bind[T: _RowTargets](self, seeds: List[Self.C]) -> Self.Bound[T, origin_of(seeds[0])]:
+        return T.bind(self.request, seeds)
 
 
 def _width(n: Int, rows: Int) raises -> Int:

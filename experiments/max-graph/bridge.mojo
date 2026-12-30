@@ -47,6 +47,9 @@ struct _Graph(_Visitor):
             result.emit = self.adapter.value().input_at(i)
         return Optional(result^)
 
+    def extent(self, parent: Self.Value) -> Int:
+        return parent.value().n if parent else 0
+
     def window(self, var parent: Self.Value, start: Int, stop: Int, step: Int) raises -> Self.Value:
         if not parent:
             return None

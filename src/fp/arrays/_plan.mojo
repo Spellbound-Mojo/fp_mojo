@@ -9,6 +9,8 @@ from fp.iteration._properties import _ScalarDType
 from fp.callables._identity import Identity
 from fp.iteration._views import _Stride
 from fp.callables.protocols import Binary, Unary
+from fp.algebra._parallel import ParallelMonoid
+from ._terminals import _Recurrence, scan as _scan, Count, Compact, _GuardRequest, Reduction, Prefix, _Result, _RowRequest, _RowTargets
 from ._stages import stage as _stage
 from ._math import _Pass, _unary_symbol, _binary_symbol
 from ._expression import ArrayBinding, Expression
@@ -19,6 +21,7 @@ trait _Visitor:
     comptime Value: Movable & Deinitable
 
     def input[i: Int](self) raises -> Self.Value: ...
+    def extent(self, parent: Self.Value) -> Int: ...
     def window(self, var parent: Self.Value, start: Int, stop: Int, step: Int) raises -> Self.Value: ...
     def unary[F: Unary & Copyable](self, var parent: Self.Value, op: F) raises -> Self.Value: ...
     def binary[F: Binary & Copyable](
@@ -140,6 +143,7 @@ struct _Slice[N: _Node](_Node):
     var start: Int
     var stop: Int
     var step: Int
+    var bounded: Bool
 
     comptime Accepts[C: _Captures] = Self.N.Accepts[C]
     comptime Symbols = Self.N.Symbols
@@ -155,10 +159,26 @@ struct _Slice[N: _Node](_Node):
         return self.parent._project[*Bs](args, areas, _inside(self.start, self.step, domain))
 
     def _visit[V: _Visitor](self, visitor: V) raises -> V.Value:
-        return visitor.window(self.parent._visit(visitor), self.start, self.stop, self.step)
+        var parent = self.parent._visit(visitor)
+        if self.bounded:
+            var (start, stop) = self._bounds(visitor.extent(parent))
+            return visitor.window(parent^, start, stop, self.step)
+        else:
+            return visitor.window(parent^, self.start, self.stop, self.step)
+
+    def _bounds(self, n: Int) -> Tuple[Int, Int]:
+        if self.bounded:
+            return (min(self.start, n), min(self.stop, n))
+        else:
+            return (self.start, self.stop)
 
     def _index_limit(self) -> Int:
-        return max(self.parent._index_limit(), max(self.stop, self.step))
+        # Take and drop never exceed the input extent already checked by
+        # the executor. Only strict slices can supply a larger operand.
+        if self.bounded:
+            return self.parent._index_limit()
+        else:
+            return max(self.parent._index_limit(), max(self.stop, self.step))
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         var (root, domain) = self._window[*Bs](args)
@@ -169,7 +189,8 @@ struct _Slice[N: _Node](_Node):
         self, args: VariadicPack[False, *Bs],
     ) raises -> Tuple[Expression[Self.Root.Bound[*Bs]], _Stride]:
         var (root, outer) = self.parent._window[*Bs](args)
-        var inner = Self.Root.Bound[*Bs]._domain(len(outer), self.start, self.stop, self.step)
+        var (start, stop) = self._bounds(len(outer))
+        var inner = Self.Root.Bound[*Bs]._domain(len(outer), start, stop, self.step)
         return (root^, _inside(outer.start, outer.step, inner))
 
 
@@ -300,19 +321,16 @@ struct _And[P: Unary & Copyable, Q: Unary & Copyable](
 
 # A job describes its natural consumer without depending on the actions
 # that implement it. The executor supplies the input types at the call.
-trait _Result(Movable, Deinitable):
-    comptime Out: Movable & Deinitable
-
-
-trait _Natural:
+trait _Natural(_RowTargets):
+    comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable
-    comptime Keep[P: Unary & Copyable, F: Unary & Copyable]: _Result
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest]: _Result
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: _Result
 
     @staticmethod
-    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable](
-        job: _Query[N, P, F],
-    ) -> Self.Keep[P, F]: ...
+    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest](
+        job: _Query[N, P, F], request: T,
+    ) -> Self.Keep[P, F, T]: ...
 
     @staticmethod
     def pair[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](
@@ -338,6 +356,14 @@ trait ArrayJob(Movable, Deinitable):
 # A runtime function argument cannot supply a thin compile-time
 # parameter. Keep that adaptation common to plain and guarded plans.
 trait _Steps(ArrayJob):
+    comptime _Count[C: _Natural]: _Result
+
+    def _count[C: _Natural](self, request: Count) -> Self._Count[C]: ...
+
+    def count(deinit self) -> _Counting[Self]:
+        """Describe a reusable length or match count without collecting values."""
+        return _Counting(self^)
+
     comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable
 
     def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
@@ -351,6 +377,12 @@ trait _Steps(ArrayJob):
     ) -> Self._Filtered[type_of(_stage[f]())]:
         """Keep positions accepted by a static predicate."""
         return self^.filter(_stage[f]())
+
+    def filter[
+        A: Movable & Deinitable, d: DType, //, f: def(var A, var Scalar[d]) thin -> Bool,
+    ](deinit self, value: Scalar[d]) -> Self._Filtered[type_of(_stage[f](value))]:
+        """Bind a scalar as the second argument of a static predicate."""
+        return self^.filter(_stage[f](value))
 
     def map[A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R](
         deinit self,
@@ -367,18 +399,49 @@ trait _Steps(ArrayJob):
 
 
 @fieldwise_init
-struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
+struct _Rows[N: _Node, R: _RowRequest](ArrayJob):
     var parent: Self.N
-    var predicate: Self.P
-    var projection: Self.F
+    var request: Self.R
     comptime _Parent = Self.N
-    comptime _Default[C: _Natural] = C.Keep[Self.P, Self.F]
+    comptime _Default[C: _Natural] = Self.R._Consumer[C]
 
     def _producer(ref self) -> ref[self] Self.N:
         return self.parent
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
-        return C.keep(self)
+        return self.request._resolve[C]()
+
+
+@fieldwise_init
+struct _Counting[J: _Steps](ArrayJob):
+    var job: Self.J
+    comptime _Parent = Self.J._Parent
+    comptime _Default[C: _Natural] = Self.J._Count[C]
+
+    def _producer(ref self) -> ref[self] Self._Parent:
+        return self.job._producer()
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        return self.job._count[C](Count())
+
+
+@fieldwise_init
+struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps):
+    var parent: Self.N
+    var predicate: Self.P
+    var projection: Self.F
+    comptime _Parent = Self.N
+    comptime _Default[C: _Natural] = C.Keep[Self.P, Self.F, Compact]
+    comptime _Count[C: _Natural] = C.Keep[Self.P, Self.F, Count]
+
+    def _producer(ref self) -> ref[self] Self.N:
+        return self.parent
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        return C.keep(self, Compact())
+
+    def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
+        return C.keep(self, request)
 
     comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
         G if Self.F == _Pass[Self.P.Arg] else _After[Self.F, G]
@@ -456,6 +519,10 @@ struct Plan[N: _Node](_Steps):
     var _node: Self.N
     comptime _Parent = Self.N
     comptime _Default[C: _Natural] = C.Write[Self.N]
+    comptime _Count[C: _Natural] = C.Length
+
+    def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
+        return C.Length()
 
     def _producer(ref self) -> ref[self] Self.N:
         return self._node
@@ -483,6 +550,78 @@ struct Plan[N: _Node](_Steps):
         """
         return self._node._bind[*Bs](args)
 
+    def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:
+        """Describe an ordered reduction over a nonempty input.
+
+        Parameters:
+            P: Explicit permission to regroup adjacent segments.
+
+        Returns:
+            A job producing one value of the algebra.
+        """
+        return _Rows(self._node^, Reduction[P]())
+
+    def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
+        deinit self, rows: Int,
+    ) -> _Rows[Self.N, Prefix[P, reverse, exclusive]]:
+        """Describe an ordered prefix and total for each row.
+
+        Parameters:
+            P: Explicit permission to regroup adjacent segments.
+            reverse: Traverse each row from the end.
+            exclusive: Exclude the element at the current position.
+
+        Args:
+            rows: Positive number of equal-length rows.
+
+        Returns:
+            A job producing row totals and prefixes in input positions.
+        """
+        return _Rows(self._node^, Prefix[P, reverse, exclusive](rows))
+
+    def scan[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
+    ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]:
+        """Describe an ordered scan with one seed per row supplied at execution.
+
+        Parameters:
+            C: Inferred carry type.
+            X: Inferred input type.
+            Y: Inferred emission type.
+            step: Static non-raising transition returning a carry and emission.
+            reverse: Traverse each row from the end.
+
+        Args:
+            rows: Positive number of equal-length rows.
+
+        Returns:
+            A job producing final carries and emissions in input positions.
+        """
+        return _Rows(self._node^, _Recurrence(_scan[step, reverse](rows)))
+
+    def take(deinit self, n: Int) -> Plan[_Slice[Self.N]]:
+        """Keep at most n positions. A nonpositive count keeps none.
+
+        Args:
+            n: Number of positions, clipped to the current length at binding.
+
+        Returns:
+            A plan over up to the first n positions.
+        """
+        return Plan(_Slice(self._node^, 0, max(n, 0), 1, True))
+
+    def drop(deinit self, n: Int) -> Plan[_Slice[Self.N]]:
+        """Skip up to n positions. A nonpositive count skips none.
+
+        Args:
+            n: Number of positions, clipped to the current length at binding.
+
+        Returns:
+            A plan over the remaining positions.
+        """
+        return Plan(_Slice(self._node^, max(n, 0), Int.max, 1, True))
+
     def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]:
         """Record a half-open restriction checked at binding time.
 
@@ -494,7 +633,7 @@ struct Plan[N: _Node](_Steps):
         Returns:
             A restricted plan.
         """
-        return Plan(_Slice(self._node^, start, stop, step))
+        return Plan(_Slice(self._node^, start, stop, step, False))
 
     comptime _Mapped[F: Unary & Copyable] = Plan[_Map[Self.N, F]]
 

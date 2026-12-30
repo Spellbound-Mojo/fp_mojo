@@ -5,7 +5,7 @@ from max.gpu.host import DeviceContext
 from fp.arrays import slot, stage, Count, Compact, Above, Prefix, Reduction, scan
 from fp.arrays import Dense, convert, multiply, add, subtract, positive_quotient, square_root, absolute, square
 from fp_gpu import Backend, Executor, source
-from test_expression_host import divide_into, shared_job, check_widths, check_guards
+from test_expression_host import evaluate, divide_into, shared_job, check_widths, check_guards
 from test_public_algebra import Bounded
 
 
@@ -45,13 +45,21 @@ def main() raises:
         assert_equal(values[2], 15)
 
         var ys: List[Int32] = [1, 2, 3, 4, 5, 6]
+        var window = slot().drop(1).take(Int.max).slice(0, 5, 2).drop(1).take(2)
+        assert_equal(ex.explain(window, ys).upload_bytes, 12)
+        assert_equal(ex.run(window, ys), [Int32(4), 6])
         var plain = slot[0]()
         var reduction = Reduction[Bounded]()
         assert_true(ex.explain(plain, reduction, source(ys)).scratch_bytes > 0)
         assert_equal(ex.run(plain, reduction, source(ys)), 21)
         var prefix = Prefix[Bounded, reverse=True, exclusive=True](2)
+        assert_equal(evaluate(ex, slot().reduce[Bounded](), ys), 21)
+        var suffix = slot().prefix[Bounded, reverse=True, exclusive=True](2)
+        var (expected, remaining) = evaluate(ex, suffix, ys)
         var waits = ex._store.traffic.waits
         var (totals, ranks) = ex.run(plain, prefix, source(ys))
+        assert_equal(totals, expected)
+        assert_equal(ranks, remaining)
         assert_equal(totals[1], 15)
         assert_equal(ranks[0], 5)
         assert_equal(ranks[5], 0)
@@ -62,6 +70,10 @@ def main() raises:
         assert_equal(finals[1], 48)
         assert_equal(output[4], 8)
         assert_equal(ex._store.traffic.waits - waits, 2 if backend == Backend.device else 0)
+        var complete = slot().scan[step](rows=2)
+        var (last, seen) = evaluate(ex, complete, starts, source(ys))
+        assert_equal(last, finals)
+        assert_equal(seen, output)
         var failed = False
         try:
             _ = ex.explain(plain, Prefix[Bounded](4), source(ys))

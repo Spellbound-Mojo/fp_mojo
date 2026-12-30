@@ -3,6 +3,9 @@
     "docs/examples/array_calibration.mojo": {
       "stdout": "True\n256 7\n"
     },
+    "docs/examples/array_counts.mojo": {
+      "stdout": "2\n"
+    },
     "docs/examples/array_compare.mojo": {
       "stdout": "3 -1\n1\n1\n"
     },

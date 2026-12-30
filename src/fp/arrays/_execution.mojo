@@ -15,11 +15,11 @@ from fp.iteration._placement import _Backend, _Cost, _Decision, _Estimates, _Exc
 from fp.iteration._packs import _can_pack
 from ._calibration import _Accesses, _Coverage, _EstimateSource, _Identity, _Dimensions, _Workload, _Bracket, _Evidence, _blend
 from ._expression import ArrayBinding, Expression
-from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked, ArrayJob, _Natural, _Result
-from ._terminals import _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
+from ._plan import _DemandObserver, Plan, _Node, _Query, _fits_axis, _Interval, _Forked, ArrayJob, _Natural
+from ._terminals import _Seeded, _Result, _Direct, _GuardRequest, Count, Compact, Dense, Reduction, Prefix, Scan
 from .indexed import Indexed, indexed
 from ._staging import _Stager
-from ._actions import _Action, _Length, _Needs, _Write, _Select, _Fork, _action
+from ._actions import _Action, _Length, _Needs, _Write, _Select, _Fork, _Reduce, _Prefix, _Scan, _action
 
 
 @fieldwise_init
@@ -584,7 +584,20 @@ trait _Invocation(Movable, Deinitable):
     def natural[J: ArrayJob, *Xs: Movable & Deinitable](
         deinit self, job: J, *args: *Xs,
     ) raises -> Self.Out[J._Default[_Arguments[*Xs]]]:
-        return self^.dispatch(job._producer(), job._natural[_Arguments[*Xs]](), *args)
+        comptime A = J._Default[_Arguments[*Xs]]
+        var request = job._natural[_Arguments[*Xs]]()
+        comptime if conforms_to(A, _Seeded):
+            # Preserve the original seed borrow while adapting only the slots.
+            comptime S = downcast[A, _Seeded]
+            comptime assert Xs.length > 0 and Xs[0] == List[S.Carry], "expected a scan seed list first"
+            ref seeds = rebind[List[S.Carry]](args[0])
+            var action = rebind[S](request).bind[_Arguments[*Xs]](seeds)
+            comptime assert Self.Out[A] == Self.Out[type_of(action)]
+            return rebind_var[Self.Out[A]](
+                _Arguments[*Xs].apply[1](self^, job._producer(), action, *args)
+            )
+        else:
+            return self^.dispatch(job._producer(), request, *args)
 
     def direct[N: _Node, T: _Direct, *Xs: Movable & Deinitable](
         deinit self, job: Plan[N], request: T, *args: *Xs,
@@ -654,15 +667,43 @@ struct _Slot[I: _Invocation, S: ArraySource, o: ImmOrigin](_Invocation):
 
 struct _Arguments[*Xs: Movable & Deinitable](_Natural):
     comptime Result[N: _Node] = _Inputs[*Self.Xs.Map[_Descriptor]()].Result[N]
+    comptime Bound[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
+    ] = _Scan[C, X, Y, step, reverse, o]
+
+    @staticmethod
+    def bind[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool,
+    ](request: Scan[C, X, Y, step, reverse], seeds: List[C]) -> Self.Bound[
+        C, X, Y, step, reverse, origin_of(seeds[0])
+    ]:
+        return _action(request, seeds)
+
+    comptime Total[P: ParallelMonoid] = _Reduce[P]
+    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Prefix[P, reverse, exclusive]
+
+    @staticmethod
+    def total[P: ParallelMonoid](request: Reduction[P]) -> Self.Total[P]:
+        return _action(request)
+
+    @staticmethod
+    def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
+        request: Prefix[P, reverse, exclusive],
+    ) -> Self.Prefixes[P, reverse, exclusive]:
+        return _action(request)
+
+    comptime Length = _Length
     comptime Write[N: _Node] = _Write[Self.Result[N]]
-    comptime Keep[P: Unary & Copyable, F: Unary & Copyable] = _Select[P, F, True]
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
 
     @staticmethod
-    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable](
-        job: _Query[N, P, F],
-    ) -> Self.Keep[P, F]:
-        return _action(job, Compact())
+    def keep[N: _Node, P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest](
+        job: _Query[N, P, F], request: T,
+    ) -> Self.Keep[P, F, T]:
+        return _action(job, request)
 
     @staticmethod
     def pair[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](
@@ -671,7 +712,7 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural):
         return _action(job, Dense())
 
     comptime Direct[N: _Node, T: _Direct]: _Result & Defaultable = (
-        _Length if T == Count else Self.Write[N]
+        Self.Length if T == Count else Self.Write[N]
     )
 
     @staticmethod
@@ -725,7 +766,7 @@ trait Execution(Movable, Deinitable):
     def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](
         mut self, job: J, *args: *Xs,
     ) raises -> J._Default[_Arguments[*Xs]].Out:
-        """Return a list, a stable list of matches or both fork outputs."""
+        """Return the owned result described by the job."""
         return _Evaluate[False](Pointer(to=self)).natural(job, *args)
 
     def calibrate[J: ArrayJob, *Xs: Sized & Movable & Deinitable](

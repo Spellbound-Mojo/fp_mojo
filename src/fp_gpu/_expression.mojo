@@ -17,7 +17,7 @@ from _fp_gpu._binding import _DeviceBinding, _ValidPrefix, _TensorBinding, _MapO
 from _fp_gpu._batch import _Axis, _OnAxis, _ProductBinding, _ZipBinding
 from _fp_gpu._value_codec import _ValueCodec
 from _fp_gpu._materialize import _enqueue_into
-from .arrays import CompactWorkspace
+from .arrays import CompactWorkspace, _Submitted
 
 
 comptime _Stage[B: _DeviceBinding, A: DevicePassable & Copyable & Deinitable,
@@ -283,3 +283,17 @@ def resident[dtype: DType, result: DType](
     and unchanged through completion, including after submission errors.
     """
     return _live(_vector(work.output()), _vector(work.count()))
+
+
+def resident[dtype: DType, result: DType](
+    pending: _Submitted[True, dtype, result],
+) -> type_of(_live(_vector(pending._work.output()), _vector(pending._work.count()))):
+    """Borrow the live prefix as optional positions without a host wait."""
+    return resident(pending._work)
+
+
+def resident[dtype: DType, result: DType](
+    pending: _Submitted[False, dtype, result],
+) -> type_of(_vector(pending.count())):
+    """Borrow the submitted count as a single device position."""
+    return resident(pending.count())

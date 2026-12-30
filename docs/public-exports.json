@@ -2586,6 +2586,12 @@
       "signature": "def bind[*Bs: ArrayBinding & Copyable](self, *args: *Bs) raises -> Expression[Self.N.Bound[*Bs]]:"
      }
     ],
+    "drop": [
+     {
+      "sha256": "ab4242eb47bdc9ea9d162dbe5adf70f891b61193cfc8b866c6be4111b09f7028",
+      "signature": "def drop(deinit self, n: Int) -> Plan[_Slice[Self.N]]:"
+     }
+    ],
     "filter": [
      {
       "sha256": "ef98bf40bc041692aeef264551ac5797b306ae785c49ff41f30f1d83454e6e79",
@@ -2608,6 +2614,24 @@
       "signature": "def map[F: Unary & Copyable](deinit self, var stage: F) -> Plan[_Map[Self.N, F]]:"
      }
     ],
+    "prefix": [
+     {
+      "sha256": "c90db20951505d2348d17d5515af7666c3b1c805208e58517b1b6b48a6f78e2c",
+      "signature": "def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False]( deinit self, rows: Int, ) -> _Rows[Self.N, Prefix[P, reverse, exclusive]]:"
+     }
+    ],
+    "reduce": [
+     {
+      "sha256": "a156c4ffb9b003fa1f5746e84882edf1e77eefaa0d9f66fdd69564f3d28c1159",
+      "signature": "def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]:"
+     }
+    ],
+    "scan": [
+     {
+      "sha256": "58e1477c50b5d3b08bccf63db93496db2ffb42d9ab44607e8a4893d7a51c7517",
+      "signature": "def scan[ C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]:"
+     }
+    ],
     "select": [
      {
       "sha256": "61c60f9851df3f4407cfde111602523e9da8d99b893d7d787830823ac5029931",
@@ -2618,6 +2642,12 @@
      {
       "sha256": "fa2974fa404593874fbf60bdedc58cd3a3a0af9f2e059a30b02832a56b5bcbb9",
       "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]:"
+     }
+    ],
+    "take": [
+     {
+      "sha256": "a96f13f880242a21d9aaef1bb94b9cf150795199dd456ca6ea60b04fc0b08f7d",
+      "signature": "def take(deinit self, n: Int) -> Plan[_Slice[Self.N]]:"
      }
     ],
     "zip_with": [
@@ -2635,14 +2665,14 @@
   },
   "arrays.Prefix": {
    "declarations": [
-    "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](Copyable):"
+    "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](_RowRequest):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"
   },
   "arrays.Reduction": {
    "declarations": [
-    "struct Reduction[P: ParallelMonoid](Copyable):"
+    "struct Reduction[P: ParallelMonoid](_RowRequest):"
    ],
    "kind": "type or alias",
    "provider": "arrays/_terminals"

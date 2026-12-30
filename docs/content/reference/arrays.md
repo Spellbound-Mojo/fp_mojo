@@ -44,6 +44,12 @@ defines a job without choosing storage. Use
 `job.bind(tensor(xs_device), tensor(ys_device))` for MAX inputs.
 Append `.select(test, project)` before binding for a guarded job.
 
+Use `drop(n)` to skip up to n positions and `take(n)` to retain up to n.
+Each uses the length at its place in the plan when the inputs arrive.
+A nonpositive take keeps nothing and a nonpositive drop skips nothing.
+Apply these operations before a filter. A strict `slice` still rejects
+out-of-range bounds even if a later take would discard everything.
+
 Slots are zero-based. `slot()` and `slot[0]()` name the same input. A slot
 can recur in either branch. The element types,
 origins and availability are checked at specialization. Binding validates
@@ -64,6 +70,17 @@ parameter. It must be non-raising, and all code reached from a GPU job
 must compile for the target. A dynamic closure over host storage cannot
 be used here. Chain maps to compose operations in the job. Within a
 kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
+
+A predicate accepts a scalar capture too. This example skips a header
+and counts readings strictly above a threshold.
+
+<!-- example: docs/examples/array_counts.mojo -->
+
+`count()` on a plan builds another job. Running it returns an Int.
+It uses the validated length of a dense input or tests membership
+in a guarded job, skipping the final projection. To reuse a named
+plan for both counts and values, pass `Count()` at the call site.
+To finish building it instead, move it with `var n = job^.count()`.
 
 ## One job over spans and tensors
 
@@ -317,9 +334,9 @@ A generic function taking `mut executor: E` with `E: Execution` uses
 the same plan, request, inputs and return type on either path.
 Pass ordinary lists directly. Use `X: ArraySource` to accept a borrowed
 descriptor from either `fp.arrays.source(xs)` or `fp_gpu.source(xs, mirror)`.
-Use `J: ArrayJob` for a function that accepts plain, guarded or forked
-jobs. For a parameter `job: J`, the return type
-`type_of(executor.run(job, xs))` preserves the concrete list or pair of
+Use `J: ArrayJob` for a function that accepts plain, guarded, forked
+or complete jobs. For a parameter `job: J`, the return type
+`type_of(executor.run(job, xs))` preserves the concrete scalar, list or pair of
 lists. The `evaluate` function in `tests/device/test_expression_host.mojo`
 also forwards a variable number of slots.
 
@@ -364,8 +381,13 @@ report. The explicit and inferred forms share calibration data.
 | Input, slice, map or zip | One list | `Dense()` |
 | Filter or selection, including later maps | Matching values in order | `Compact()` |
 | Fork | Two independent lists | `Dense()` |
+| `.count()` on a dense or filtered plan | Length or number of matches | `Count()` |
+| `.reduce[P]()` | One combined value | `Reduction[P]()` |
+| `.prefix[P](rows)` | Totals and prefixes | `Prefix[P](rows)` |
+| `.scan[step](rows)` | Final carries and emissions | `scan[step](rows)` |
 
-Supply a request after the job to count, reduce, compute prefixes or scan.
+Attach the result when defining a complete job, or supply the request
+after the job to reuse a plan for different results.
 Pass one list per slot to any managed request. For a guarded
 two-input job, `executor.run(job, xs, ys)` returns a new
 list in input order. The same arguments work with `executor.explain` and `executor.calibrate`.
@@ -392,10 +414,20 @@ when supplied the same list.
 | `Prefix[P](rows)` | A pair of lists containing row totals and prefixes |
 | `scan[step](rows)` | A pair of lists containing final carries and emissions |
 
+Attach `reduce[P]()` or `prefix[P](rows)` to a dense plan to reuse
+the same request for inspection, calibration and execution. Both require
+an explicit `ParallelMonoid`. A reduction requires a nonempty input.
+A prefix over empty rows gives one identity per row.
+
 For a prefix, set `reverse=True` to accumulate from the end and
 `exclusive=True` to exclude the current item. Both default to false.
 
-For a scan, pass the seed list between the request and the first slot.
+For a complete scan use `var job = slot().scan[step](rows)` and
+`ex.run(job, seeds, xs)`. The same order works for inspection and
+calibration. Each invocation borrows its own seed list. Calibration
+requires an identifiable transition. An opaque step can still be
+inspected and run. With an
+explicit request, pass seeds between the request and the first slot.
 `scan[step](rows)` infers `C`, `X` and `Y` from a static non-raising
 `def step(var carry: C, var item: X) -> Tuple[C, Y]`. The result has
 the same type as `Scan[C, X, Y, step](rows)`. Use
@@ -496,9 +528,15 @@ An unknown count returns `None`. Inspecting the job reads no values.
 ### Continue on the device
 
 Import `resident` from `fp_gpu`. Use `var x = executor.upload(xs)` once,
-then `var y = executor.submit(job, Dense(), resident(x))`. Pass
-`resident(y)` to another job on this stream. A submitted `Count()` or
-`Compact()` returns a workspace. If you name it `work`,
+then `var y = executor.submit(job, resident(x))`. Pass
+`resident(y)` to another job on this stream. A dense job produces a
+device buffer. A guarded job queues stable compaction. A guarded job
+ending in `count()` queues only membership testing. Use `resident(result)`
+to feed the compacted positions or a single count to another job.
+`resident(result.count())` borrows the count of a compacted result.
+
+With an explicit request, a submitted `Count()` or `Compact()` returns
+a workspace. If you name it `work`,
 `resident(work.count())` can feed a one-element job directly. A single
 `Compact()` submission supplies both that count and the live prefix of
 `work.output()`. Keep the workspace alive while either consumer uses it.
@@ -510,8 +548,17 @@ past the device count are absent. No host length read is needed. Submit
 the consumer on the same stream and keep the workspace alive through
 completion.
 
-`executor.read(y)` requests the complete buffer as an owned list and
-waits. Use `executor.finish()` for completion alone. Queued submissions
+Read a result on the executor that submitted it. For example,
+`var pending = executor.submit(job, resident(x))` queues the job.
+`var values = executor.read(pending)` explicitly requests a completed
+host result. A dense buffer yields an owned list. A submitted guarded
+count yields an Int. A submitted compaction yields an owned list of just
+the matching values. It waits for the count first, then transfers the
+valid prefix and waits again only when the count is positive.
+A raw workspace cannot be read this way because a count-only operation
+can reuse compaction storage without initializing its output.
+
+Use `executor.finish()` for completion alone. Queued submissions
 keep results on device and never fall back to a CPU after an error.
 External buffer owners must stay live and unchanged until completion.
 See `tests/device/test_chain.mojo` for a complete example.

@@ -74,9 +74,15 @@ caller can supply `fp_gpu.Executor(ctx)` for synchronous GPU execution.
 |---|---|
 | Define a reusable job | `var job = slot().filter(Above(Int32(0))).map(add(Int32(5)))` |
 | Keep just the matching results | `ex.run(job, xs)` |
+| Skip a header and keep at most 100 positions | `slot().drop(1).take(100)` |
+| Reuse a count with a fixed threshold | `var counts = slot().filter[above](limit).count()` |
+| Run the count | `ex.run(counts, xs)` |
 | Count without the final map | `ex.run(job, Count(), xs)` |
 | Combine two lists through the shorter one | `ex.run(slot[0]().zip_with[combine](slot[1]()), xs, ys)` |
 | Apply named static functions | `slot().filter[positive]().map[transform]()` |
+| Reduce under an explicit parallel algebra | `slot().reduce[Sum]()` |
+| Compute per-row suffixes | `slot().prefix[Sum, reverse=True](rows=2)` |
+| Run a seeded scan | `ex.run(slot().scan[advance](rows=2), seeds, xs)` |
 | Inspect placement without running | `ex.explain(job, xs)` |
 | Measure a repeatable job explicitly | `ex.calibrate(job, xs)` |
 

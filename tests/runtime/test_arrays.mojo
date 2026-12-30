@@ -138,6 +138,16 @@ def check_plan() raises:
     var view = job^.into_binding()
     assert_equal(view.at(0).value(), 3)
     assert_equal(view.at(1).value(), 7)
+    var odds = slot().slice(1, 8, 2).map(flow[Int16]()).drop(1).take(2)
+    var span = odds.bind(indexed(Span(xs))).into_binding()
+    assert_equal(len(span), 2)
+    assert_equal(span.at(1).value(), 5)
+    var invalid = False
+    try:
+        _ = slot().take(2).slice(0, 3).take(0).bind(indexed(Span(xs)))
+    except:
+        invalid = True
+    assert_true(invalid)
     var singleton = slot[0]().slice(0, 1, Int.max).slice(0, 1, Int.max)
     assert_equal(len(singleton.bind(indexed(Span(xs)))), 1)
     var empty = slot[0]().slice(0, 1, Int.max).slice(1, 1, Int.max)

@@ -2471,6 +2471,154 @@ connection dropped during the T4 run. The same worker finished, its
 logs covered every uploaded test and Colab confirmed termination.
 The separate Python Graph experiment remains outside native qualification.
 
+## Complete reusable array jobs
+
+Passes 81–88 build on `dc7ee7d`. A complete job describes both the
+computation and the desired result. Constructing it consumes a plan
+and captures no input storage, executor or seeds. Execution borrows
+the job and the current arguments. Keep explicit requests for several
+consumers of the same plan. Equivalent forms share validation, result
+types, placement and calibration. FP describes the work and MAX owns
+device traversal. Native execution stays Python-free.
+
+### 81. Scalar predicates
+
+Use `filter[above](limit)` on a plain or already guarded job. The same
+static stage adapter as `map` copies one scalar into the plan. Predicates
+must return Bool and be pure and non-raising. At `b80ddbb`, the public count example used
+an explicit request and a checked slice ending at the current input length.
+
+### 82. Length-independent windows
+
+Add `drop(n)` and `take(n)` before filtering. Resolve bounds relative
+to each current domain at binding time. Follow iterator semantics for
+negative and oversized counts. Keep strict slice validation and share
+the existing affine composition, staging and calibration machinery.
+
+### 83. Count jobs
+
+Attach Count to a plain or guarded plan. Keep dense counts as metadata
+and guarded counts as membership tests. Forward complete jobs through
+the same generic `ArrayJob` client for inspection, calibration and execution.
+A forwarding call that tried to infer its own return type from another
+`run` overload caused recursive resolution. The existing typed consumer
+contract selects the length action or the same guarded action as an
+explicit request.
+
+### 84. Reduction and prefix jobs
+
+Use `reduce[P]()` and `prefix[P](rows)` on dense plans. Keep the explicit
+parallel algebra permission, named direction and exclusion parameters,
+nonempty reduction and existing prefix order.
+
+### 85. Ordered scan jobs
+
+Use `scan[step](rows)` with a static transition. Borrow one seed per row
+before the slot arguments at each invocation. Preserve the exact carry
+and emission types and validate geometry before submission.
+Reconstructing the transition through a trait method lost type identity.
+The private recurrence keeps the original Scan request and acquires a
+seed origin inside the invocation. The input adapter starts at argument
+one so that only the remaining lists or descriptors become slots.
+
+### 86. Queued results
+
+Infer dense writes, stable compaction and guarded counts for resident
+inputs on the executor stream. Submission alone cannot authorize a host
+transfer, wait or fallback. Keep explicit workspace calls available.
+
+### 87. Readback
+
+Read a submitted count as an Int and a submitted compaction as the valid
+prefix only. Share collection with synchronous execution. The submitted
+operation determines what may be read. A reusable compact workspace
+can also receive a count and alone cannot prove that output was written.
+
+### 88. Qualification
+
+The [reference](../reference/arrays.md#multiple-slots-and-terminal-results)
+pairs each fluent form with the explicit request. The count example uses
+two imports, down from three at `b80ddbb`. It no longer looks up the
+input length or passes a terminal to the executor. The row example
+uses four imports including the algebra, down from seven. All three
+terminals are part of their jobs. In the queued chain, a consumer can
+read just the matches without knowing their number or constructing a
+sub-buffer.
+
+The qualified source is `a61c006`, with `src` tree
+`96b38430edd1b7c6986fbb0608ec6d249b9d4a88` on Mojo 1.3.0
+(`421b1046`) and the locked MAX environment. Both package formats
+passed. Targeted clients used source and precompiled imports at O0 and
+O3 with warnings as errors. The first MAX host audit detected changes to
+four documentation pages. A fresh run on the stable snapshot passed.
+
+| Check | Passed |
+|---|---:|
+| Linux precompiled O3 suite | 1,159 |
+| Expected compile failures | 2,942 |
+| Linux runs with Python unavailable, including 16 without MAX and 24 MAX host checks | 128 |
+| Targeted rejection checks | 112 |
+| Executable examples, 148 at four configurations | 592 |
+| Tooling tests | 118 |
+| Apple M2 AIR builds | 20 |
+| M2 Max host and Metal runs | 44 |
+| M2 Max reruns with Python paths denied | 44 |
+| SM75 builds for x86-64-v3 | 100 |
+| High-RAM Tesla T4 executions | 100 |
+| T4 reruns in a filesystem without Python | 16 |
+
+The Mac used macOS 26.6.2 and Xcode 27.3. The T4 used driver 580.82.07.
+The Python control failed under isolation on all three machines.
+Colab confirmed termination. The separate Python Graph experiment was
+compile-checked at its visitor boundary and excluded from native execution.
+
+#### Equivalent calls and build costs
+
+The Linux O3 count and row clients from `b80ddbb` and their simplified
+versions printed identical results against the current library.
+For each pair, the executable `.text` sections were byte-identical.
+A separate check of 1,920 combinations of drop and take counts and
+unequal zip lengths verified values, counts and planned upload sizes.
+On both GPUs the chain client checked zero, partial and full matches.
+Reading a count takes one wait and eight bytes. Reading matching values
+adds only the bytes of the live prefix and one wait when it is nonempty.
+Queued consumers executed without intervening transfers or waits.
+
+The cold build comparison used the same Pass 80 clients against
+`dc7ee7d` and `a61c006`. Times are means of two O3 builds with fresh
+caches and two compiler jobs, in prior, current, current, prior order.
+
+| Client | Pass 80 | Pass 88 | Pass 80 bytes | Pass 88 bytes |
+|---|---:|---:|---:|---:|
+| Host array executor | 5.96 s | 6.00 s | 708,808 | 709,184 |
+| Managed SM75 executor | 14.00 s | 14.01 s | 1,698,368 | 1,699,224 |
+
+#### Placement and movement
+
+The [held-out sweep](#placement-on-held-out-lengths) compares one call
+per case with the fastest eligible forced route. Excess time excludes
+training. Linux figures are medians of three runs pinned to one core.
+
+| Machine | Cases | Slower choices, default → interpolation | Total excess time |
+|---|---:|---:|---:|
+| Ryzen 9 9950X3D | 72 | 14 → 6 | 36.66 → 14.85 µs |
+| M2 Max | 144 | 30 → 6 | 103.86 → 15.49 µs |
+| Tesla T4 host and device | 144 | 30 → 5 | 4,214.24 → 31.63 µs |
+
+Interpolation selected the T4 for 21 requests and kept every Mac
+result on the host. One strided compaction at 65,537 positions
+accounted for 31.35 µs of the remaining T4 excess. Interpolation stays
+opt-in. For the two-list zip at that length, inspection and calibration
+took 414.53 µs on Linux, 6,825 µs on the Mac and 4,687.10 µs on Colab.
+The corresponding warm calls took 5.19, 10 and 18.60 µs.
+
+Warm allocation, pinned storage, upload, download and wait counters
+matched Pass 80 for host inputs and current device mirrors on both GPUs.
+For the existing scalar Int16 count at 65,537 positions, median times
+changed from 14.18 to 14.20 µs on pinned Linux and from 50.52 to
+50.07 µs on the Colab CPU. Both Mac runs gave 21.38 µs. All element
+types use the same implementation.
+
 ## Verification and review
 
 Run targeted checks during each pass. Before claiming support, repeat the

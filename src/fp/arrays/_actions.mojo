@@ -15,8 +15,8 @@ from fp.iteration._placement import _Backend
 from fp.iteration._pack_policy import _prefer_packs
 from fp.iteration._packs import _pack_width, _can_pack
 from ._expression import ArrayBinding, Expression
-from ._plan import _Node, _Query, _Forked, _Result
-from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _width
+from ._plan import _Node, _Query, _Forked
+from ._terminals import _Recurrence, _Result, Count, Compact, Dense, Reduction, Prefix, Scan, _width
 from .indexed import Indexed, indexed
 from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
 from ._math import _unary_symbol
@@ -144,6 +144,9 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
             return self._outputs(job._binding, backend)
 
 
+comptime _SelectionResult[compact: Bool, dtype: DType] = List[Scalar[dtype]] if compact else Int
+
+
 @fieldwise_init
 struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action):
     comptime Adapter[G: _Targets] = G.Select[Self.P, Self.F, Self.compact]
@@ -151,7 +154,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
     comptime Rule = _Guarded[Self.P, Self.F]
     comptime D = Self.Rule.Input
     comptime Y = Self.Rule.Output
-    comptime Out = List[Scalar[Self.Y]] if Self.compact else Int
+    comptime Out = _SelectionResult[Self.compact, Self.Y]
     var pred: Self.P
     var project: Self.F
 
@@ -251,7 +254,7 @@ struct _Scan[
     comptime Adapter[G: _Targets] = G.Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse, Self.o]
     comptime c = _ScalarDType[Self.C]
     comptime y = _ScalarDType[Self.Y]
-    comptime Out = Tuple[List[Self.C], List[Self.Y]]
+    comptime Out = _Recurrence[Self.C, Self.X, Self.Y, Self.step, Self.reverse].Out
     var request: Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
     var seeds: Span[Self.C, Self.o]
 

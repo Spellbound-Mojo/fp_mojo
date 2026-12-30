@@ -57,6 +57,21 @@ comptime CompactWorkspace[dtype: DType, result: DType = dtype] = _SelectionWorks
 comptime CountWorkspace[dtype: DType] = _SelectionWorkspace[.count, dtype, dtype]
 
 
+# A raw compact workspace also accepts count-only writes. Only a
+# successful inferred submission can establish which result is live.
+@fieldwise_init
+struct _Submitted[compact: Bool, dtype: DType, result: DType](Movable):
+    comptime Work = _SelectionWorkspace[
+        Operation.compact if Self.compact else Operation.count,
+        Self.dtype, Self.result if Self.compact else Self.dtype,
+    ]
+    var _work: Self.Work
+
+    def count(ref self) -> ref[self] DeviceBuffer[.int64]:
+        """Borrow the count for a dependent submission on this stream."""
+        return self._work.count()
+
+
 def enqueue_into[
     A: DevicePassable & Copyable & Deinitable, F: Unary, build: def(A) thin -> F,
     dtype: DType, result: DType, L: TensorLayout, O: TensorLayout,

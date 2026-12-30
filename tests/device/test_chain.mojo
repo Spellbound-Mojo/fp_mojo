@@ -28,7 +28,7 @@ def main() raises:
     var x = ex.upload(xs)
     xs[1] = -1
     var first = slot[0]().map(stage[shift]())
-    var y = ex.submit(first, Dense(), resident(x))
+    var y = ex.submit(first, resident(x))
     var guarded = slot[0]().select(Above[.int16](0), stage[divide_into](Int32(60)))
     var work = ex.submit(guarded, Compact(), resident(y))
     var twice = slot[0]().map(stage[double]())
@@ -67,13 +67,45 @@ def main() raises:
             input[i] = Int16(i+1)
         var before = ex._store.traffic.copy()
         var snapshot = ex.upload(input)
-        var compact = ex.submit(combined, Compact(), resident(snapshot))
-        var output = ex.submit(next, Dense(), resident(compact))
+        var compact = ex.submit(combined, resident(snapshot))
+        var output = ex.submit(next, resident(compact))
+        var counter = slot().filter(Above(Int16(0))).count()
+        var count = ex.submit(counter, resident(snapshot))
+        var doubled = ex.submit(twice, resident(count))
+        var again = ex.submit(twice, resident(compact.count()))
         assert_equal(ex._store.traffic.waits, before.waits)
         assert_equal(ex._store.traffic.downloaded, before.downloaded)
         var result = ex.read(output)
         assert_equal(ex._store.traffic.uploaded - before.uploaded, 2*len(input))
         assert_equal(ex._store.traffic.downloaded - before.downloaded, 4*len(input))
         assert_equal(ex._store.traffic.waits, before.waits + 1)
+        assert_equal(ex.read(doubled)[0], Int64(2 * matches))
+        assert_equal(ex.read(again)[0], Int64(2 * matches))
         for i in range(4):
             assert_equal(result[i], Int32(60 // (i+1) + 1 if i < matches else -7))
+
+        var start = ex._store.traffic.copy()
+        var n = ex.read(count)
+        comptime assert type_of(n) == Int
+        assert_equal(n, matches)
+        assert_equal(ex._store.traffic.downloaded - start.downloaded, 8)
+        assert_equal(ex._store.traffic.waits - start.waits, 1)
+        var kept = ex.read(compact)
+        comptime assert type_of(kept) == List[Int32]
+        assert_equal(len(kept), matches)
+        for i in range(matches):
+            assert_equal(kept[i], result[i])
+        assert_equal(ex._store.traffic.downloaded - start.downloaded, 16 + 4 * matches)
+        assert_equal(ex._store.traffic.waits - start.waits, 2 + Int(matches > 0))
+        assert_true(not ex._store.pending)
+        if matches:
+            kept[0] = -1
+            assert_equal(ex.read(compact)[0], 61)
+
+    # A direct read must also finish a pending submission.
+    var none = slot().take(0).filter(Above(Int16(0)))
+    var blank = ex.submit(none, resident(x))
+    var last = ex._store.traffic.copy()
+    assert_equal(len(ex.read(blank)), 0)
+    assert_equal(ex._store.traffic.waits - last.waits, 1)
+    assert_equal(ex._store.traffic.downloaded - last.downloaded, 8)

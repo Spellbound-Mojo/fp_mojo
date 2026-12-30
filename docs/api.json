@@ -18519,7 +18519,7 @@
        "type": "J._Default[_Arguments[*Xs]].Out"
       },
       "signature": "def run[J: ArrayJob, *Xs: Sized & Movable & Deinitable](mut self, job: J, *args: *Xs,) raises -> J._Default[_Arguments[*Xs]].Out",
-      "summary": "Return a list, a stable list of matches or both fork outputs."
+      "summary": "Return the owned result described by the job."
      },
      {
       "args": [
@@ -19523,6 +19523,30 @@
       "summary": "Bind this job to native inputs in slot order."
      }
     ],
+    "drop": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Number of positions, clipped to the current length at binding.",
+        "name": "n",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan over the remaining positions.",
+       "type": "Plan[_Slice[Self.N]]"
+      },
+      "signature": "def drop(deinit self, n: Int) -> Plan[_Slice[Self.N]]",
+      "summary": "Skip up to n positions. A nonpositive count skips none."
+     }
+    ],
     "filter": [
      {
       "args": [
@@ -19684,6 +19708,136 @@
       "summary": "Record an independent transformation."
      }
     ],
+    "prefix": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Positive number of equal-length rows.",
+        "name": "rows",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "Explicit permission to regroup adjacent segments.",
+        "inferred": false,
+        "name": "P",
+        "type": "ParallelMonoid",
+        "variadic": false
+       },
+       {
+        "description": "Traverse each row from the end.",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       },
+       {
+        "description": "Exclude the element at the current position.",
+        "inferred": false,
+        "name": "exclusive",
+        "type": "Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job producing row totals and prefixes in input positions.",
+       "type": "_Rows[Self.N, Prefix[P, reverse, exclusive]]"
+      },
+      "signature": "def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](deinit self, rows: Int,) -> _Rows[Self.N, Prefix[P, reverse, exclusive]]",
+      "summary": "Describe an ordered prefix and total for each row."
+     }
+    ],
+    "reduce": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "Explicit permission to regroup adjacent segments.",
+        "inferred": false,
+        "name": "P",
+        "type": "ParallelMonoid",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job producing one value of the algebra.",
+       "type": "_Rows[Self.N, Reduction[P]]"
+      },
+      "signature": "def reduce[P: ParallelMonoid](deinit self) -> _Rows[Self.N, Reduction[P]]",
+      "summary": "Describe an ordered reduction over a nonempty input."
+     }
+    ],
+    "scan": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Positive number of equal-length rows.",
+        "name": "rows",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "Inferred carry type.",
+        "inferred": true,
+        "name": "C",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Inferred input type.",
+        "inferred": true,
+        "name": "X",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Inferred emission type.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Static non-raising transition returning a carry and emission.",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var C, var X) thin -> Tuple[C, Y]",
+        "variadic": false
+       },
+       {
+        "description": "Traverse each row from the end.",
+        "inferred": false,
+        "name": "reverse",
+        "type": "Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job producing final carries and emissions in input positions.",
+       "type": "_Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]"
+      },
+      "signature": "def scan[ C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable, //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False, ](deinit self, rows: Int) -> _Rows[Self.N, _Recurrence[C, X, Y, step, reverse]]",
+      "summary": "Describe an ordered scan with one seed per row supplied at execution."
+     }
+    ],
     "select": [
      {
       "args": [
@@ -19766,6 +19920,30 @@
       },
       "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]",
       "summary": "Record a half-open restriction checked at binding time."
+     }
+    ],
+    "take": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Number of positions, clipped to the current length at binding.",
+        "name": "n",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan over up to the first n positions.",
+       "type": "Plan[_Slice[Self.N]]"
+      },
+      "signature": "def take(deinit self, n: Int) -> Plan[_Slice[Self.N]]",
+      "summary": "Keep at most n positions. A nonpositive count keeps none."
      }
     ],
     "zip_with": [
@@ -19926,10 +20104,11 @@
     }
    ],
    "provider": "arrays/_terminals",
-   "signature": "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](Copyable)",
+   "signature": "struct Prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](_RowRequest)",
    "summary": "Request a prefix at each position and a total per equal-length row.",
    "traits": [
-    "Copyable"
+    "Copyable",
+    "_RowRequest"
    ]
   },
   "arrays.Reduction": {
@@ -19948,10 +20127,11 @@
     }
    ],
    "provider": "arrays/_terminals",
-   "signature": "struct Reduction[P: ParallelMonoid](Copyable)",
+   "signature": "struct Reduction[P: ParallelMonoid](_RowRequest)",
    "summary": "Request one nonempty ordered reduction.",
    "traits": [
-    "Copyable"
+    "Copyable",
+    "_RowRequest"
    ]
   },
   "arrays.Report": {
