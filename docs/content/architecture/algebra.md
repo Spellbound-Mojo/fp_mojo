@@ -107,8 +107,13 @@ effects, eager stages have their specified separate call order instead.
    A pattern such as `var (value, state) = pair^` transfers both fields,
    even when neither type supports copying. For a dictionary entry,
    `_internal.native_collections._take_entry` receives both fields from
-   `deinit_with` and returns one owned tuple. Value-only folds call
-   `reap_value()` directly.
+   `deinit_with` and returns one owned tuple. For `pipeline_values` folds,
+   `_map_accumulate` applies `reap_value()` and appends each value to a
+   List reserved for the full dictionary. The `take_items()` cursor borrows
+   its dictionary, so it cannot escape into a deferred fold. Even an eager
+   search could observe a change if it extracted values on demand. With
+   three entries, its first callback would see one key destroyed. Draining
+   the dictionary first releases all three keys before that call.
 4. **Fixed-arity callbacks.** Operations take `Unary`, `Binary` (combiners) and
    `Thunk` (lazy right operands) in shared, exclusive or consuming modes; see
    [callables](callables.md#fixed-arity-protocols). Native functions and
@@ -226,13 +231,25 @@ sources and Result. Its Result path composes the callback with an effect-payload
 errors without another branch implementation. Custom Traversable-only sources
 use `traverse_tap` or supply an owned iterator for `traverse_void`.
 
-`flat_traverse` and `traverse_filter` share `_traverse_then`: source traversal
-followed by a target `map`. The postprocessing callables delegate to the existing
-`flatten` and `compact` operations. Custom sources supply `Traversable` plus
-`Monad` or `FunctorFilter`; they implement no new combinator primitive. Keeping
-the second step inside the target effect preserves failure and deferred timing.
-For List sources this deliberately uses a temporary collection and a second
-linear pass instead of adding a fused traversal/filtering protocol.
+`flat_traverse` and `traverse_filter` share `_traverse_then`. By default the
+source traverses and the target maps `flatten` or `compact` over the result.
+This lets a failed target skip that step and a deferred target run it later.
+Custom sources use `Traversable` plus `Monad` or `FunctorFilter`. The source's
+operations and the target's `collect` and `map` can all have observable effects.
+
+Two private guarantees allow direct accumulation. The List source delegates
+to `collect` and uses ordinary list compaction and concatenation. An eager
+linear target can use the same loop with a different accumulator without
+adding effects in its finishing map. Identity, Optional, Result and validation
+opt in. For elements with trivial destruction, `_Keep[_Append[T]]` can store
+present values as they arrive. Other elements keep the original traversal
+and finishing map to preserve cleanup order. Intermediate transfers can vary
+between implementations.
+
+Flattening uses `_Combine[ListMonoid[T]]` directly only for a nonraising
+traversal that returns the bare list. A late failure would skip flattening
+entirely in the original composition. Extending the output as chunks arrive
+could allocate and move an arbitrarily large prefix in that case.
 
 `filter_effect` uses the same borrowing adapter and `_Retained` callable as
 `traverse_tap`, with selection enabled. The retained callable converts each Bool
@@ -337,13 +354,24 @@ so it needs `Monad`, rather than independent Applicative accumulation.
 `any_effect` and `all_effect` use the same fold with a Bool accumulator and a
 borrowing predicate. Their live policy stops each branch at its decisive Bool.
 
-`algebra.protocols._bind_loop` owns source advancement, the live-branch probe
-and dependent binding. The default `Monad._fold` delegates to this driver.
-It maps a probe over the accumulator carrier before pulling another element;
-failure or absence therefore ends the loop without another pull. After one
-preparation call per element, it binds a step across live accumulators. An
-inactive accumulator is lifted unchanged, so a finished List branch appears
-once in the output, without being expanded by later predicate results.
+`Monad._fold` opens the source before `pure` and lends the cursor to
+`algebra.protocols._bind_loop`. A custom family's `map` may replace the
+carrier or raise even on an empty source. The first probe sets the initial
+demand flag for `iteration._terminal._pull`. Each successful pull prepares
+the item once, binds across the accumulators and probes the new carrier
+before another pull. An inactive accumulator is lifted unchanged, so a
+finished List branch appears once without expansion by later predicate
+results.
+
+The callbacks and an Optional holding the carrier share a scope inside
+the cursor's lifetime. If preparation raises, the step and preparation
+callbacks drop first, followed by the pending carrier and the cursor.
+Bind takes the carrier from the slot and the next probe refills it. A
+failure in either operation leaves the slot empty.
+
+The probe and bind adapters can change the number of intermediate native
+moves. The ownership contract preserves copies, callback order and cleanup
+as checked by `test_dependent_fold_moves`.
 
 The default driver requires the carrier type to stay the same across steps.
 Reader and State override `_Folded`, `_FoldError` and `_fold` to store one
@@ -353,8 +381,15 @@ also delegates to this driver: its preparation produces one action per element,
 while a dependent fold prepares the element itself. No second State pull loop
 or per-container reduction implementation is needed.
 
-Branching copies prepared items because each live accumulator needs its own
-input. Result, Optional and Identity move them. The fold itself does not copy
+`ListFamily` opts into the same borrowed liveness check as its Applicative
+loop. This skips a temporary list before every pull. If the final list has
+spare capacity, one identity map preserves the exact reservation previously
+made by the final probe. An external family returning a List retains its
+own `map`, including any effects and native errors.
+
+List bind copies prepared items once per branch, including a settled
+branch carried forward without running the user step. Result, Optional
+and Identity move them. The fold itself does not copy
 the accumulator; any copying required by the target effect's own operations
 still applies. The driver adds constant stack depth and holds the accumulator
 carrier and one source element. List's map and bind allocate carriers and its

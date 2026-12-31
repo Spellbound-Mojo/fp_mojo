@@ -93,7 +93,6 @@ def folds(mode):
             params += [f'{hint}: AnyType = _InferError']
             source = 'V' if mode == 'free' else 'Self.I'
             value = 'source^' if mode == 'free' else 'self._iterator^'
-            condition = f'_Source[{source}].Element == {elem}'
             plan = operation.bind('G', source, elem, cb, build, effect,
                                   accumulator=acc, initial=initial)
             contract = plan.contract
@@ -236,7 +235,6 @@ def searches(mode):
             params+=['X: AnyType = _InferError']
             source='V' if mode=='free' else 'Self.I'
             value='source^' if mode=='free' else 'self._iterator^'
-            condition=f'_Source[{source}].Element == {elem}'
             plan = operation.bind('G', source, elem, cb, build, effect,
                                   monoid='M' if folding else '',
                                   retained=f'_EffectRetain[{elem}, G, {cb}, True]' if borrowing else '')

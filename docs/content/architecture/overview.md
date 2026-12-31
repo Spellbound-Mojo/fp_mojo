@@ -30,6 +30,8 @@ describes how to write one indexed job and choose scalar CPU, SIMD or MAX
 execution when the inputs and requested result are known. All paths follow
 the [Python-free execution requirement](principles.md#python-free-execution).
 The Python MAX Graph clients in earlier plans are experiments.
+The [traversal and accumulation plan](compositional-traversal.md) traces
+how shared execution mechanisms serve collections, effects and arrays.
 
 ## Packages
 
@@ -46,7 +48,7 @@ write `fp.match(...)`.
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Independent indexed expressions over borrowed spans and guarded selection | `indexed` |
-| `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_memo`, `data`, `indirect`, `algorithms` |
+| `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
 | `fp.algebra.contracts` | Operation contracts (`MapContract` and others) for generic wrappers | Re-exports from the algebra modules that own each operation |
@@ -118,6 +120,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Exact error compatibility, native error propagation and a callback's normalized error (`_NativeError`, `_forward`) | `_internal.errors` | Invocation, Result folds, match clauses and `when` |
 | Core algebraic and inductive contracts (`Data`, `Cases`, `SumView`, `ChildHandle`, `Identifiable`, `InductiveUnion`, `LayeredInductive`) | `adt.protocols` | `adt.data`, `adt.indirect`, `adt.algorithms`, matching, `Result`, `ControlFlow`, `Ior`, user code |
 | Shared child-shape classification, atomic reference counting and iterative worklist release | `adt._reclaim` | `Node`, `Indirect`, `Owned`, `adt.algorithms`, matching |
+| Fixed-arity child enumeration and leaf tags | `adt._fields._FoldFields` | `adt.algorithms`, `matching._engine` |
 | Pinned aligned storage and initialized-slot lifetime | `adt._stack._PinnedStack` | Growing ADT and graph traversals, height-bounded matching |
 | Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |

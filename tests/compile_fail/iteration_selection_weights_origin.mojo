@@ -11,8 +11,8 @@ def check(items: List[Int32]):
     var positions = _select(_SpanView(Span(items)), _matching(_Less(Int32(2))))
     var inner = _packed[4](positions^)._into_positions()
     comptime Strategy = type_of(outer).S
-    var weights = Strategy.weights[False](outer.positions)
-    weights = Strategy.weights[False](inner)
+    var weights = Strategy.weights(outer.positions)
+    weights = Strategy.weights(inner)
     _ = weights[0]
 
 

@@ -18,7 +18,7 @@ from fp.callables.protocols import (BorrowCallContract, _ErrorProbe, UnaryContra
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _binary_repeated_as, _unary_repeated_as, _thunk_once_as, _unary_once_as
 from fp.iteration._advance import _next_optional, _Source, _source
-from fp.iteration._terminal import _append, _AllLive, _consume
+from fp.iteration._terminal import _Append, _AllLive, _consume, _pull, _Running
 from fp.iteration._accumulation import _LiveAccumulator, _Accumulate
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._identity import Identity
@@ -288,6 +288,10 @@ trait Applicative(Functor):
     """The carrier `map2_lazy` returns."""
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable]: Movable & Deinitable
     """The error `map2_lazy` raises."""
+    # Opt in only for eager, linear collection through the default loop
+    # where mapping a pure list finish has no additional effects and a
+    # bare result guarantees that the finish runs.
+    comptime _LinearCollection: Bool = False
     # Private policy admission is opt-in for existing custom dictionaries.
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate]: Bool = True
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate]: Movable & Deinitable = Self.Pure[K.Acc]
@@ -523,6 +527,23 @@ trait Monad(Applicative):
     """The carrier `flat_map` returns: the callback's own carrier type."""
     comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable
     """The error `flat_map` raises."""
+    # A family may observe demand by borrow. The default must retain any
+    # effects and replacement carrier of a custom map, even for empty input.
+    @staticmethod
+    def _probe_fold[K: _LiveAccumulator, FoldError: Movable & Deinitable](
+        var carrier: Self.Pure[K.Acc], mut active: Bool
+    ) raises FoldError -> Self.Pure[K.Acc]:
+        comptime Carrier = Self.Pure[K.Acc]
+        comptime Probe = _Probe[K, origin_of(active)]
+        comptime assert Self.Mapped[Carrier, Probe] == Carrier, "fold_effect: eager carrier must keep one type across steps"
+        comptime assert Self.MapError[Carrier, Probe] == Self.MapError[Carrier, _ProbeShape[K]]
+        comptime assert _ErrorCompatible[FoldError, Self.MapError[Carrier, Probe]]
+        return rebind_var[Carrier](_map_as[FoldError, Self](Probe(Pointer(to=active)), carrier^))
+
+    @staticmethod
+    def _finish_fold[K: _LiveAccumulator](var carrier: Self.Pure[K.Acc]) -> Self.Pure[K.Acc]:
+        return carrier^
+
     # One dependent accumulation boundary. Eager families inherit the loop;
     # deferred families store its inputs and delegate when run.
     # Custom fold implementations retain their existing contract by default.
@@ -534,7 +555,11 @@ trait Monad(Applicative):
     ) raises Self._FoldError[V, P, F, K] -> Self._Folded[V, P, F, K]:
         comptime assert Self._Folded[V, P, F, K] == Self.Pure[K.Acc]
         try:
-            return rebind_var[Self._Folded[V, P, F, K]](_bind_loop[Self, V, P, F, K](prepare^, step^, initial^, source^))
+            # Open before pure and the first probe. Keep the cursor alive
+            # until both callbacks and any pending carrier have unwound.
+            var iterator = _iterator(source^)
+            return rebind_var[Self._Folded[V, P, F, K]](
+                _bind_loop[Self, _Iterator[V], P, F, K](prepare^, step^, initial^, iterator))
         except error:
             comptime assert _ErrorCompatible[Self._FoldError[V, P, F, K], type_of(error)]
             _propagate_error[Self._FoldError[V, P, F, K]](error^)
@@ -563,6 +588,9 @@ trait Monad(Applicative):
 
 trait Traversable(Functor):
     """A source shape whose elements can be visited with an effectful callback, keeping the shape: `traverse`."""
+    # Traversal delegates directly to G.collect and the source's list
+    # operations implement standard compaction and concatenation.
+    comptime _CollectsList: Bool = False
     comptime TraverseCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Bool = Self.MapCompatible[V, F]
     """Source admission for traversal; may accept more than materialized carriers."""
     comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Bool = G.CollectCompatible[V, F]
@@ -687,22 +715,6 @@ struct _AccumulatePair[K: _Accumulate](Binary, Copyable, Defaultable):
     comptime Error = Self.K.Error
     def call(self, var first: Self.First, var second: Self.Second) raises Self.Error -> Self.Out:
         return Self.K.combine(first^, second^)
-
-
-struct _Append[B: Movable & Deinitable](_Accumulate):
-    """Collect every payload in order."""
-    comptime Acc = List[Self.B]
-    comptime Item = Self.B
-    comptime Error = Never
-    @staticmethod
-    def start() -> Self.Acc:
-        return List[Self.B]()
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        return _append[Self.B](acc^, item^, Tuple())
 
 
 def _map_as[E: Movable & Deinitable, M: Functor, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
@@ -982,40 +994,49 @@ comptime _NativeFoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movab
 ) if conforms_to(V, Iterator) or conforms_to(V, IterableOwned) else False
 
 
-struct _BindLoop[M: Monad, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator]:
-    comptime Acc = Self.M.Pure[Self.K.Acc]
+struct _BindLoop[M: Monad, P: UnaryContract & Movable & Deinitable,
+                 F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator]:
+    """Hold the eager fold contracts for the shared source loop."""
+    comptime Carrier = Self.M.Pure[Self.K.Acc]
     comptime Error = _CommonError[Self.P.Error, _CommonError[
-        Self.M.MapError[Self.Acc, _ProbeShape[Self.K]],
-        Self.M.BindError[Self.Acc, _StepShape[Self.M, Self.F, Self.K]]]]
+        Self.M.MapError[Self.Carrier, _ProbeShape[Self.K]],
+        Self.M.BindError[Self.Carrier, _StepShape[Self.M, Self.F, Self.K]]]]
+
+    @staticmethod
+    def apply[po: MutOrigin, fo: MutOrigin, ro: MutOrigin](
+        var active: Bool, var item: Self.P.Arg,
+        context: Tuple[Pointer[Self.P, po], Pointer[Self.F, fo], Pointer[Optional[Self.Carrier], ro]]
+    ) raises Self.Error -> Bool:
+        comptime assert RepeatableUnary[Self.P] and RepeatableBinary[Self.F], "fold_effect: callbacks must be repeatable"
+        comptime assert Self.P.Out == Self.F.Second and Self.F.First == Self.K.Acc, "fold_effect: incompatible step arguments"
+        comptime assert Self.M.Element[Self.F.Out] == Self.K.Acc, "fold_effect: step must preserve the accumulator type"
+        comptime assert _ErrorCompatible[Self.Error, Self.P.Error] and _ErrorCompatible[Self.Error, Self.F.Error], "fold_effect: incompatible native errors"
+        comptime Step = _Step[Self.M, Self.F, Self.K, fo]
+        comptime assert Self.M.Bound[Self.Carrier, Step] == Self.Carrier, "fold_effect: eager carrier must keep one type across steps"
+        comptime assert Self.M.BindError[Self.Carrier, Step] == Self.M.BindError[Self.Carrier, _StepShape[Self.M, Self.F, Self.K]]
+        comptime assert _ErrorCompatible[Self.Error, Self.M.BindError[Self.Carrier, Step]]
+        # Preparation can fail with the carrier still owned by the caller.
+        # Only bind consumes it. A bind or probe error leaves the cell empty.
+        var prepared = _unary_repeated_as[Self.Error](context[0][], item^)
+        ref result = context[2][]
+        var bound = _flat_map_as[Self.Error, Self.M](
+            Step(context[1], rebind_var[Self.F.Second](prepared^)), result.unsafe_take())
+        active = False
+        result = Optional(Self.M._probe_fold[Self.K, Self.Error](rebind_var[Self.Carrier](bound^), active))
+        return active
 
 
-def _bind_loop[M: Monad, V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable,
+def _bind_loop[M: Monad, I: Iterator, P: UnaryContract & Movable & Deinitable,
                F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator](
-    var prepare: P, var step: F, var initial: K.Acc, var source: V
+    var prepare: P, var step: F, var initial: K.Acc, mut iterator: I
 ) raises _BindLoop[M, P, F, K].Error -> M.Pure[K.Acc]:
-    comptime E = _BindLoop[M, P, F, K].Error
-    comptime Acc = M.Pure[K.Acc]
-    comptime assert RepeatableUnary[P] and RepeatableBinary[F], "fold_effect: callbacks must be repeatable"
-    comptime assert P.Arg == _Item[V] and P.Out == F.Second and F.First == K.Acc, "fold_effect: incompatible step arguments"
-    comptime assert M.Element[F.Out] == K.Acc, "fold_effect: step must preserve the accumulator type"
-    comptime assert _ErrorCompatible[E, P.Error] and _ErrorCompatible[E, F.Error], "fold_effect: incompatible native errors"
-    var iterator = _iterator(source^)
-    var result = _pure[M](initial^)
-    while True:
-        var live = False
-        comptime Probe = _Probe[K, origin_of(live)]
-        comptime assert M.Mapped[Acc, Probe] == Acc, "fold_effect: eager carrier must keep one type across steps"
-        comptime assert M.MapError[Acc, Probe] == M.MapError[Acc, _ProbeShape[K]]
-        comptime assert _ErrorCompatible[E, M.MapError[Acc, Probe]]
-        result = rebind_var[Acc](_map_as[E, M](Probe(Pointer(to=live)), result^))
-        if not live:
-            return result^
-        var item = _next_item[V](iterator)
-        if not item:
-            return result^
-        var prepared = _unary_repeated_as[E](prepare, rebind_var[P.Arg](item.unsafe_take()))
-        comptime Step = _Step[M, F, K, origin_of(step)]
-        comptime assert M.Bound[Acc, Step] == Acc, "fold_effect: eager carrier must keep one type across steps"
-        comptime assert M.BindError[Acc, Step] == M.BindError[Acc, _StepShape[M, F, K]]
-        comptime assert _ErrorCompatible[E, M.BindError[Acc, Step]]
-        result = rebind_var[Acc](_flat_map_as[E, M](Step(Pointer(to=step), rebind_var[F.Second](prepared^)), result^))
+    comptime Loop = _BindLoop[M, P, F, K]
+    comptime assert P.Arg == I.Element, "fold_effect: incompatible step arguments"
+    var active = False
+    # Keep the carrier beside the callbacks so a preparation failure drops
+    # the callbacks first. Only the demand flag moves through the pull loop.
+    var result = Optional(M._probe_fold[K, Loop.Error](_pure[M](initial^), active))
+    var context = (Pointer(to=prepare), Pointer(to=step), Pointer(to=result))
+    _ = _pull[_Running, P.Arg, I, Loop.Error, type_of(context),
+        Loop.apply[origin_of(prepare), origin_of(step), origin_of(result)]](context, active, iterator)
+    return M._finish_fold[K](result.unsafe_take())

@@ -91,20 +91,26 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         self._cap = new_cap
         self._shift = new_shift
 
+    @always_inline
+    def _slot(self, key: Int) -> Int:
+        """Find a nonzero key or the first vacancy in its probe chain."""
+        var mask = self._cap - 1
+        var idx = _memo_slot(key, self._shift)
+        while True:
+            var k = self._keys.unsafe_offset(idx)[]
+            if k == 0 or k == key:
+                return idx
+            idx = (idx + 1) & mask
+
     def get(self, key: Int) -> Optional[Self.V]:
         if key == 0:
             if self._zero:
                 return Optional(self._zero.unsafe_value().copy())
             return None
-        var mask = self._cap - 1
-        var idx = _memo_slot(key, self._shift)
-        while True:
-            var k = self._keys.unsafe_offset(idx)[]
-            if k == 0:
-                return None
-            if k == key:
-                return Optional(self._vals.unsafe_offset(idx)[].copy())
-            idx = (idx + 1) & mask
+        var idx = self._slot(key)
+        if self._keys.unsafe_offset(idx)[] == 0:
+            return None
+        return Optional(self._vals.unsafe_offset(idx)[].copy())
 
     def put(mut self, key: Int, var value: Self.V):
         if key == 0:
@@ -112,20 +118,13 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
             return
         if self._len * 10 >= self._cap * 7:
             self._grow()
-        var mask = self._cap - 1
-        var idx = _memo_slot(key, self._shift)
-        while True:
-            var k = self._keys.unsafe_offset(idx)[]
-            if k == 0:
-                self._keys.unsafe_offset(idx)[] = key
-                self._vals.unsafe_offset(idx).unsafe_write(value^)
-                self._len += 1
-                return
-            if k == key:
-                self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
-                self._vals.unsafe_offset(idx).unsafe_write(value^)
-                return
-            idx = (idx + 1) & mask
+        var idx = self._slot(key)
+        if self._keys.unsafe_offset(idx)[] == 0:
+            self._keys.unsafe_offset(idx)[] = key
+            self._len += 1
+        else:
+            self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
+        self._vals.unsafe_offset(idx).unsafe_write(value^)
 
 
 @no_inline

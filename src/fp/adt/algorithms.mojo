@@ -11,6 +11,7 @@ from std.os import abort
 from fp.adt.protocols import Identifiable, InductiveUnion, Value
 from fp.adt._memo import _LazyMemo, _MemoWord, _NoMemo
 from fp.adt._reclaim import _FIELD, _MANY, _MAYBE, _ONE, _has_child_fields, _shape_of
+from fp.adt._fields import _FoldFields
 from fp.adt._stack import _SMALL_STACK_DEFAULT, _SmallStack, _small_inline_cap
 
 
@@ -300,67 +301,21 @@ def borrowed_visit_memoized[S: InductiveUnion, V: BorrowVisitor](
 
 # ----------------------------------------------------------------- compact fold frames
 
-def _case_one_arity[S: InductiveUnion, i: Int]() -> Int:
-    """Count of `_ONE` child fields in constructor `i`."""
-    comptime C = S.Cases.Case[i]
-    comptime Fs = reflect[C].field_types()
-    var n = 0
-    comptime for f in range(reflect[C].field_count()):
-        comptime if _shape_of[S.Child, Fs[f]]() == _ONE:
-            n += 1
-    return n
+struct _StructuralFields[S: InductiveUnion](_FoldFields):
+    comptime count = Self.S.Cases.count
+    comptime Case[i: Int] = Self.S.Cases.Case[i]
+    comptime Child = Self.S.Child
 
-
-def _case_one_field_at[S: InductiveUnion, i: Int, ord: Int]() -> Int:
-    """Field index of the `ord`-th `_ONE` child field in constructor `i`."""
-    comptime C = S.Cases.Case[i]
-    comptime Fs = reflect[C].field_types()
-    var seen = 0
-    comptime for f in range(reflect[C].field_count()):
-        comptime if _shape_of[S.Child, Fs[f]]() == _ONE:
-            if seen == ord:
-                return f
-            seen += 1
-    return -1
-
-
-def _is_fixed_arity_union[S: InductiveUnion]() -> Bool:
-    """Whether every constructor of `S` has only direct `_ONE` child fields (no `List`/`Optional`)."""
-    comptime for i in range(S.Cases.count):
-        comptime C = S.Cases.Case[i]
-        comptime Fs = reflect[C].field_types()
-        var ones = 0
-        comptime for f in range(reflect[C].field_count()):
-            comptime shape = _shape_of[S.Child, Fs[f]]()
-            comptime if shape == _MANY or shape == _MAYBE:
-                return False
-            elif shape == _ONE:
-                ones += 1
-        if ones > 255:
-            return False
-    return True
-
-
-def _union_leaf_mask[S: InductiveUnion]() -> UInt64:
-    """Bitmask of leaf constructors (zero child fields) for `S.Cases.count <= 64`."""
-    var mask = UInt64(0)
-    comptime for i in range(S.Cases.count):
-        comptime if i < 64 and _case_one_arity[S, i]() == 0:
-            mask |= UInt64(1) << UInt64(i)
-    return mask
+    @staticmethod
+    def selected[i: Int, f: Int]() -> Bool:
+        return _shape_of[Self.Child, reflect[Self.Case[i]].field_types()[f]]() != _FIELD
 
 
 @always_inline
 def _is_union_leaf_tag[S: InductiveUnion](tag: Int) -> Bool:
     if tag < 0 or tag >= S.Cases.count:
         abort("InductiveUnion: invalid case tag")
-    comptime if S.Cases.count <= 64:
-        comptime mask = _union_leaf_mask[S]()
-        return ((mask >> UInt64(tag)) & UInt64(1)) != 0
-    comptime for i in range(S.Cases.count):
-        if tag == i:
-            return _case_one_arity[S, i]() == 0
-    abort("InductiveUnion: invalid case tag")
+    return _StructuralFields[S].is_leaf(tag)
 
 
 struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
@@ -391,22 +346,6 @@ struct _FastFoldFrame[S: InductiveUnion, memoize: Bool](Movable):
             self.memo_key = rebind_var[_MemoWord[Self.memoize]](_NoMemo())
 
 
-def _union_suspending_count[S: InductiveUnion]() -> Int:
-    """Count of non-leaf constructors in `S` (for tag-dispatch elision on resume)."""
-    var count = 0
-    comptime for i in range(S.Cases.count):
-        comptime if _case_one_arity[S, i]() > 0:
-            count += 1
-    return count
-
-
-def _union_only_suspending[S: InductiveUnion]() -> Int:
-    comptime for i in range(S.Cases.count):
-        comptime if _case_one_arity[S, i]() > 0:
-            return i
-    return -1
-
-
 @always_inline
 def _fold_leaf_dispatch[S: InductiveUnion, H: FoldHandler, val_cap: Int](
     node: Pointer[S, ImmUntrackedOrigin],
@@ -415,7 +354,7 @@ def _fold_leaf_dispatch[S: InductiveUnion, H: FoldHandler, val_cap: Int](
     results: _SmallStack[downcast[H, FoldHandler].Result, val_cap],
 ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
     comptime for i in range(S.Cases.count):
-        comptime if _case_one_arity[S, i]() == 0:
+        comptime if _StructuralFields[S].arity[i]() == 0:
             if tag == i:
                 ref payload = node[].get[i]()
                 var early = handler.enter(payload)
@@ -457,7 +396,7 @@ def _descend_fixed[
                         if current_has_key:
                             memo.store(current_key, res)
                     return res^
-                comptime arity = _case_one_arity[S, i]()
+                comptime arity = _StructuralFields[S].arity[i]()
                 comptime if arity == 0:
                     var res = handler.fold(payload, results.empty_span())
                     comptime if memoize:
@@ -465,7 +404,7 @@ def _descend_fixed[
                             memo.store(current_key, res)
                     return res^
                 else:
-                    comptime f0 = _case_one_field_at[S, i, 0]()
+                    comptime f0 = _StructuralFields[S].field_at[i, 0]()
                     var next_node = current
                     var next_has_key = False
                     var next_key = 0
@@ -537,7 +476,7 @@ def _resume_fixed_case[
     mut handler: H,
 ) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
     comptime R = downcast[H, FoldHandler].Result
-    comptime arity = _case_one_arity[S, i]()
+    comptime arity = _StructuralFields[S].arity[i]()
     ref top = frames.top()
     ref payload = top.node[].get[i]()
     comptime if arity == 1:
@@ -546,7 +485,7 @@ def _resume_fixed_case[
         return _complete_fixed_frame[S, R, Memo, memoize](frames, memo, res^)
     elif arity == 2:
         if top.ord == 1:
-            comptime f1 = _case_one_field_at[S, i, 1]()
+            comptime f1 = _StructuralFields[S].field_at[i, 1]()
             var next_node = current
             var next_has_key = False
             var next_key = 0
@@ -582,7 +521,7 @@ def _resume_fixed_case[
             var next_key = 0
             comptime for ord in range(1, arity):
                 if next_ord == ord:
-                    comptime fk = _case_one_field_at[S, i, ord]()
+                    comptime fk = _StructuralFields[S].field_at[i, ord]()
                     _record_child[S, memoize](
                         rebind[S.Child](reflect[S.Cases.Case[i]].field_ref[fk](payload)),
                         next_node,
@@ -627,14 +566,15 @@ def _resume_fixed_step[
     mut handler: H,
 ) raises downcast[H, FoldHandler].Error -> Optional[downcast[H, FoldHandler].Result]:
     """Advance the top fixed-arity fold frame, eliding tag dispatch when only one constructor suspends."""
-    comptime if _union_suspending_count[S]() == 1:
-        comptime only = _union_only_suspending[S]()
+    comptime suspended = _StructuralFields[S].suspending()
+    comptime if suspended[0] == 1:
+        comptime only = suspended[1]
         return _resume_fixed_case[S, H, Memo, memoize, only](
             frames, results, acc^, current, current_has_key, current_key, memo, handler
         )
     var ctor = Int(frames.top().ctor)
     comptime for i in range(S.Cases.count):
-        comptime if _case_one_arity[S, i]() > 0:
+        comptime if _StructuralFields[S].arity[i]() > 0:
             if ctor == i:
                 return _resume_fixed_case[S, H, Memo, memoize, i](
                     frames, results, acc^, current, current_has_key, current_key, memo, handler
@@ -786,7 +726,7 @@ def _bottom_up_fold_impl[
     root: S, mut handler: H
 ) raises downcast[H, FoldHandler].Error -> downcast[H, FoldHandler].Result:
     """Canonical flat-frame bottom-up fold loop: fixed-arity fast path or general cursor loop."""
-    comptime if _is_fixed_arity_union[S]():
+    comptime if _StructuralFields[S].fixed():
         return _bottom_up_fold_fixed[S, H, Memo, memoize](root, handler)
     comptime R = downcast[H, FoldHandler].Result
     comptime val_cap = _small_inline_cap[R, _SMALL_STACK_DEFAULT]()

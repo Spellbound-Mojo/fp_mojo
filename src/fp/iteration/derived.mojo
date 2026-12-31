@@ -17,10 +17,10 @@ from fp.callables.native import _Borrowing, _NativeBorrowRef, _NativeUnaryRef, N
 from fp.algebra.protocols import Functor, Applicative, Parallel
 from fp.algebra.parallel import _ParOf
 from fp.callables._transforms import _Fill, _Replace, _TupleWith, _ObserveOnce, _ObserveNative
-from ._advance import _Source, _source
+from ._advance import _Source, _source, _OwnedElement as _ListElement
 from .adapters import _Map, _FilterMap
 from fp.callables._identity import Identity
-from fp.algebra.instances import _ListElement, ListFamily, _InferredApplicative, _ViewTarget, _NativeFamily, _ViewFamily
+from fp.algebra.instances import ListFamily, _InferredApplicative, _ViewTarget, _NativeFamily, _ViewFamily
 
 
 def fill[U: Copyable & Deinitable, I: Movable & Deinitable, //, T: Movable & Deinitable = downcast[_Source[I].Element, Movable & Deinitable]](

@@ -2,17 +2,22 @@
 from ._primitive_contracts import BindContract, MapContract, FilterMapContract
 from ._contracts import TraverseContract
 from fp.algebra._admission import _BindCompatible
+from std.traits.deinitable import is_trivially_deinitable
 from std.builtin.rebind import downcast, rebind, rebind_var
 from fp.callables.protocols import Unary, UnaryContract, BorrowCallContract
 from fp.callables._transforms import _Fill
 from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible
 from .protocols import Applicative, Traversable, Monad, FunctorFilter, _Accumulate, _map_as, _traverse_as, _loop_as
+from ._accumulation import _Combine
+from ._selection import _Keep
+from .monoids import ListMonoid
 from ._sequencing import _EffectRetain
 from ._derived import flatten
 from .filtering import compact
 from fp.callables._identity import Identity
 from fp.callables.invoke import _OnceUnaryAvailable
 from fp.iteration._advance import _OwnedElement
+from fp.iteration._terminal import _Append
 
 
 struct _Discard[T: Movable & Deinitable](_Accumulate):
@@ -34,10 +39,18 @@ def _traverse_void[V: Movable & Deinitable, F: UnaryContract & Movable & Deinita
     return _loop_as[Raised, G, V, F, _Discard[G.Element[F.Out]]](function^, source^)
 
 
+trait _ListFinish(Unary):
+    """The same operation as a policy for a direct list collection."""
+    comptime _MayExpand: Bool
+    comptime _ListAccumulator[T: Movable & Deinitable]: _Accumulate
+
+
 @fieldwise_init
-struct _FlattenAfter[S: Monad, V: Movable & Deinitable](Unary, Copyable, Defaultable):
+struct _FlattenAfter[S: Monad, V: Movable & Deinitable](_ListFinish, Copyable, Defaultable):
     """Remove one source-family layer after traversal, inside the target effect."""
     comptime Arg = Self.V
+    comptime _MayExpand = True
+    comptime _ListAccumulator[T: Movable & Deinitable] = _Combine[ListMonoid[T]]
     comptime _Operation = BindContract[Self.S, Self.V, Identity[Self.S.Element[Self.V]]]
     comptime Out = Self._Operation.Out
     comptime Error = Self._Operation.Error
@@ -47,9 +60,11 @@ struct _FlattenAfter[S: Monad, V: Movable & Deinitable](Unary, Copyable, Default
 
 
 @fieldwise_init
-struct _CompactAfter[S: FunctorFilter, V: Movable & Deinitable](Unary, Copyable, Defaultable):
+struct _CompactAfter[S: FunctorFilter, V: Movable & Deinitable](_ListFinish, Copyable, Defaultable):
     """Keep present payloads after traversal using the source's filtering owner."""
     comptime Arg = Self.V
+    comptime _MayExpand = False
+    comptime _ListAccumulator[T: Movable & Deinitable] = _Keep[_Append[T]]
     comptime _Operation = FilterMapContract[Self.S, Self.V, Identity[Self.S.Element[Self.V]]]
     comptime Out = Self._Operation.Out
     comptime Error = Self._Operation.Error
@@ -58,15 +73,29 @@ struct _CompactAfter[S: FunctorFilter, V: Movable & Deinitable](Unary, Copyable,
 
 
 def _traverse_then[S: Traversable, G: Applicative, V: Movable & Deinitable,
-                   F: UnaryContract & Movable & Deinitable, H: Unary,
+                   F: UnaryContract & Movable & Deinitable, H: _ListFinish,
                    Raised: Movable & Deinitable](
     var function: F, var source: V, var finish: H
 ) raises Raised -> G.Mapped[S.Traversed[G, V, F], H]:
-    # Postprocessing belongs inside G: failures skip it and deferred targets
-    # defer it. No assumptions about the target's representation or timing.
-    var produced = _traverse_as[S, G, V, F, Raised](function^, source^)
-    comptime assert _ErrorCompatible[Raised, G.MapError[S.Traversed[G, V, F], H]]
-    return _map_as[Raised, G](finish^, produced^)
+    comptime Out = G.Mapped[S.Traversed[G, V, F], H]
+    # Keep observable element destruction with the original traversal.
+    # Flatten directly only when no failure can skip that work. Otherwise
+    # a later error could waste an arbitrarily large expanded prefix.
+    comptime if (
+        S._CollectsList and G._LinearCollection
+        and is_trivially_deinitable[_OwnedElement[H.Out]]
+        and (not H._MayExpand or (Raised == Never and Out == H.Out))
+    ):
+        comptime K = H._ListAccumulator[_OwnedElement[H.Out]]
+        comptime assert K.Acc == H.Out and K.Item == G.Element[F.Out] and H.Error == Never
+        comptime assert G._LoopCompatible[V, F, K] and G._Looped[V, F, K] == Out
+        comptime assert _ErrorCompatible[Raised, G._LoopError[V, F, K]]
+        return rebind_var[Out](_loop_as[Raised, G, V, F, K](function^, source^))
+    else:
+        # Inside G, failures can skip the finish and deferred targets defer it.
+        var produced = _traverse_as[S, G, V, F, Raised](function^, source^)
+        comptime assert _ErrorCompatible[Raised, G.MapError[S.Traversed[G, V, F], H]]
+        return _map_as[Raised, G](finish^, produced^)
 
 
 @fieldwise_init

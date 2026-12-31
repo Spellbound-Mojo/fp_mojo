@@ -12,6 +12,7 @@ from std.collections import Array, Deque, LinkedList
 from std.testing import assert_equal, assert_true, assert_false
 from algebra_support.iterators import Counted
 from test_combinators import CombinatorRestarting
+from test_iteration_scan import Snapshot
 from test_algebra_third_party import Cell, CellFamily
 
 
@@ -154,6 +155,41 @@ def ef_stops() raises:
     assert_equal(calls[],2); assert_equal(pulls,2)
 
 
+def branch_probes() raises:
+    for fail in [False, True]:
+        var copies = ArcPointer(0)
+        var drops = ArcPointer(0)
+        var calls = ArcPointer(0)
+        var pulls = 0
+        def snapshot(var item: Int) {copies, drops} -> Snapshot:
+            return Snapshot(copies, drops)
+        def decide(item: Snapshot) raises Int {calls, fail} -> List[Bool]:
+            calls[] += 1
+            if calls[] == 1:
+                return [True, False, False]
+            if fail and calls[] == 3:
+                raise 47
+            return [True]
+        var items = iterated(Counted(Pointer(to=pulls), 0, 5)).map(snapshot)
+        var code = 0
+        var result = List[Bool]()
+        try:
+            result = items^.any_effect[ListFamily](decide)
+        except error:
+            comptime assert type_of(error) == Int
+            code = error
+        if not fail:
+            assert_equal(result, [True, True, True])
+            assert_equal(result.capacity(), List[Bool](capacity=3).capacity())
+        assert_equal(code, 47 if fail else 0)
+        assert_equal(pulls, 2)
+        assert_equal(calls[], 3)
+        # Bind copies each prepared item once per branch, including the
+        # settled branch carried over from the first input.
+        assert_equal(copies[], 4)
+        assert_equal(drops[], 6)
+
+
 def ef_conditions() raises:
     assert_equal(pipeline(Result[Bool,String](Ok(True))).if_effect(ef_yes,ef_no).get().raise_on_err(),11)
     assert_equal(pipeline(Result[Bool,String](Ok(False))).if_effect(ef_yes,ef_no).get().raise_on_err(),22)
@@ -176,4 +212,5 @@ def ef_conditions() raises:
 def main() raises:
     ef_basics()
     ef_stops()
+    branch_probes()
     ef_conditions()

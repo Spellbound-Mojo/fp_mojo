@@ -11,10 +11,9 @@ from fp.algebra.operations import _EntryError, _InferError
 from fp.data._result import _ResultType
 from fp.callables.protocols import BinaryContract, BorrowCallable, UnaryContract, _ErrorProbe, _BorrowErrorProbe, _BinaryErrorProbe
 from fp.callables.native import _NativeBinaryRef, _NativeBorrowRef, _NativeUnaryRef, NativeUnary, _NativeBorrow, _NativeBinary, _NativeOwnedArg
-from fp.iteration._advance import _Source
+from fp.iteration._advance import _Source, _OwnedElement as _ListElement
 from std.builtin.rebind import downcast, rebind_var
 
-from fp.algebra.instances import _ListElement
 from fp.algebra.collections import _SourceFamily, _UnrecognizedCarrier, _CanonicalEffectMonoid
 
 # --- effect syntax (generated) ---

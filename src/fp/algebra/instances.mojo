@@ -6,24 +6,24 @@ Result transformations use the owned transformation of the Result methods.
 
 from std.builtin.rebind import rebind_var, rebind, downcast
 from std.iter import IterableOwned, Iterator
-from fp.callables.protocols import BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, Unary, BorrowCallable
+from std.traits.deinitable import is_trivially_deinitable
+from fp.callables._identity import Identity
+from fp.callables.protocols import BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, Unary, MutableUnary, BorrowCallable
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
 from fp.data._result import Result, Ok, Err, _ResultType, _transform_result_owned
-from fp.iteration._advance import _next_optional, _output_list
+from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._receiver import _unary_repeated_as
 from ._branches import _OptionalGuard, _ResultGuard, _TraverseBranch
-from ._accumulation import _OptionalAcc
+from ._accumulation import _Combine, _OptionalAcc
+from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
 from ._selection import _Select, _Keep
 from .protocols import _FamilyCallable
 from fp.callables._views import _UnaryViewable
 from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, Filterable, FunctorFilter, _Lifting, _Accumulate, _Present, _Item, _iterator,
                         _next_item, _start_as, _combine_as, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
-
-
-comptime _ListElement[V: Movable & Deinitable] = downcast[downcast[V, IterableOwned].IteratorOwnedType.Element, Movable & Deinitable]
 
 
 # Carrier recognition has one owner. Effects declare their family through
@@ -34,15 +34,15 @@ comptime _ListElement[V: Movable & Deinitable] = downcast[downcast[V, IterableOw
 comptime _NativeFamily[V: Movable & Deinitable, Fallback: Functor = IdentityFamily]: Functor = (
     downcast[V, _FamilyCarrier].Family if conforms_to(V, _FamilyCarrier) else
     ResultFamily[downcast[V, _ResultType].Error] if conforms_to(V, _ResultType) else
-    (ListFamily if V == List[_ListElement[V]] else
-     OptionalFamily if V == Optional[_ListElement[V]] else Fallback)
+    (ListFamily if V == List[_OwnedElement[V]] else
+     OptionalFamily if V == Optional[_OwnedElement[V]] else Fallback)
     if conforms_to(V, IterableOwned) else Fallback
 )
 
 # Project Optional payloads only after native carrier recognition. Invalid
 # carriers use an uninhabited placeholder; consumers still require the exact
 # equality V == Optional[_OptionalElement[V]] before invoking any callback.
-comptime _OptionalElement[V: Movable & Deinitable] = _ListElement[V] if _NativeFamily[V] == OptionalFamily else Never
+comptime _OptionalElement[V: Movable & Deinitable] = _OwnedElement[V] if _NativeFamily[V] == OptionalFamily else Never
 
 # Recognition requires only Functor. Legacy Applicative entry points select
 # their stronger capability here, retaining the existing Optional fallback.
@@ -65,6 +65,7 @@ struct IdentityFamily(Monad, Traversable):
 
     `Reader[R]`, `State[S]` and `Writer[W]` are their transformers over it.
     """
+    comptime _LinearCollection = True
     comptime _FoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator] = _NativeFoldCompatible[V, P, F, K, K.Acc, False]
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _LinearLoopCompatible[V, F, K.Item, K.Error]
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._LoopCompatible[V, F, _Append[F.Out]]
@@ -209,13 +210,14 @@ struct IdentityFamily(Monad, Traversable):
 struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
     """The standard `Optional` as a carrier: an absent value skips callbacks and right operands."""
     comptime _FoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator] = _NativeFoldCompatible[V, P, F, K, Optional[K.Acc], False]
+    comptime _LinearCollection = True
     comptime CarrierCompatible[V: Movable & Deinitable] = V == Optional[Self.Element[V]] if conforms_to(V, IterableOwned) else False
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == Optional[F.Arg]
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.MapCompatible[V, F] and Self.CarrierCompatible[F.Out]
     comptime CombineCompatible[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = V == Optional[F.First] and R.Out == Optional[F.Second]
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _LinearLoopCompatible[V, F, Optional[K.Item], K.Error]
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.CarrierCompatible[F.Out] & _LinearProducerCompatible[V, F, Never]
-    comptime Element[V: Movable & Deinitable] = _ListElement[V]
+    comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
     comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
     comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[F.Out]
@@ -233,7 +235,7 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
     comptime Lifted[V: Movable & Deinitable] = Optional[V]
     comptime LiftError[V: Movable & Deinitable] = Never
 
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[_ListElement[F.Out]]
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[_OwnedElement[F.Out]]
     comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -254,7 +256,7 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
         Raises:
             The exact callback, monoid or family error; Never for a non-raising operation.
         """
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         return rebind_var[Self.MapFiltered[V, F]](Self.flat_map(f^, value^))
 
@@ -378,7 +380,7 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
         var present = rebind_var[Optional[F.Arg]](value^)
         if present:
             return call_once(f^, present.unsafe_take())
-        return rebind_var[F.Out](Optional[_ListElement[F.Out]]())
+        return rebind_var[F.Out](Optional[_OwnedElement[F.Out]]())
 
     @staticmethod
     def traverse[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var source: V
@@ -454,6 +456,7 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         E: The stored error type.
     """
     comptime _FoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator] = _NativeFoldCompatible[V, P, F, K, Result[K.Acc, Self.E], False]
+    comptime _LinearCollection = True
     comptime Error = Self.E
     comptime Failure = Self.E
     # Keep exact nominal equality as the proof generic forwarders provide.
@@ -703,12 +706,32 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         return _pure[Self](value^)
 
 
+@fieldwise_init
+struct _ListProducer[F: UnaryContract & Movable & Deinitable](MutableUnary):
+    # List bind releases a failing producer before destroying partial output
+    # and the unread input. The shared driver normally drops the producer last.
+    var producer: Optional[Self.F]
+    comptime Arg = Self.F.Arg
+    comptime Out = Self.F.Out
+    comptime Error = Self.F.Error
+
+    def call_mut(mut self, var value: Self.Arg) raises Self.Error -> Self.Out:
+        comptime assert RepeatableUnary[Self.F]
+        try:
+            # The only transition to empty exits the traversal immediately.
+            return call_repeated(self.producer.unsafe_value(), value^)
+        except error:
+            self.producer = None
+            raise error^
+
+
 struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
     """The standard `List` as a carrier: operations run left to right, and combination is Cartesian.
 
     Callbacks run once per element, so they must be repeatable: a shared or
     exclusive receiver.
     """
+    comptime _CollectsList = True
     # Traversal also accepts an existing iterator, without restarting it.
     comptime _FoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator] = _NativeFoldCompatible[V, P, F, K, List[K.Acc], True]
     comptime CarrierCompatible[V: Movable & Deinitable] = V == List[Self.Element[V]] if conforms_to(V, IterableOwned) else False
@@ -741,7 +764,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = List[K.Acc]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[F.Error, K.Error]
 
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[_ListElement[F.Out]]
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[_OwnedElement[F.Out]]
     comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -762,7 +785,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         Raises:
             The exact callback, monoid or family error; Never for a non-raising operation.
         """
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert Self.MapCompatible[V, F], "filter_map: List carrier and repeatable callback required"
         return _map_accumulate[V, F, _Keep[_Append[U]], F.Error](f^, value^, List[U]())
@@ -895,17 +918,20 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         Raises:
             The callback's error, unchanged.
         """
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert RepeatableUnary[F], "List callbacks must be repeatable"
         comptime assert Self.MapCompatible[V, F], "algebra: List carrier required"
         comptime assert Self.CarrierCompatible[F.Out], "flat_map: List callback required"
-        var source = iter(rebind_var[List[F.Arg]](value^))
-        var result = List[U]()
-        while True:
-            var item = _next_optional[F.Arg](source)
-            if not item:
-                return rebind_var[F.Out](result^)
-            result.extend(rebind_var[List[U]](call_repeated(f, item.unsafe_take())))
+        comptime K = _Combine[ListMonoid[U]]
+        comptime preserve_drops = F.Error != Never and not is_trivially_deinitable[F]
+        comptime Step = _ListProducer[F] if preserve_drops else F
+        var step: Step
+        comptime if preserve_drops:
+            step = rebind_var[Step](_ListProducer[F](Optional(f^)))
+        else:
+            step = rebind_var[Step](f^)
+        return rebind_var[F.Out](_map_accumulate[List[F.Arg], Step, K, F.Error](
+            step^, rebind_var[List[F.Arg]](value^), K.start()))
 
     @staticmethod
     def traverse[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var source: V
@@ -934,6 +960,28 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         return G.collect(f^, source^)
 
     @staticmethod
+    def _any_live[K: _LiveAccumulator](ref branches: List[K.Acc]) -> Bool:
+        for index in range(len(branches)):
+            if K.live(branches[index]):
+                return True
+        return False
+
+    @staticmethod
+    def _probe_fold[K: _LiveAccumulator, FoldError: Movable & Deinitable](
+        var carrier: Self.Pure[K.Acc], mut active: Bool
+    ) raises FoldError -> Self.Pure[K.Acc]:
+        active = Self._any_live[K](carrier)
+        return carrier^
+
+    @staticmethod
+    def _finish_fold[K: _LiveAccumulator](var carrier: Self.Pure[K.Acc]) -> Self.Pure[K.Acc]:
+        # The old final map reserved exactly the branch count. Bind can
+        # leave spare slots, so keep that observable capacity on return.
+        if carrier.capacity() != len(carrier):
+            return Self.map(Identity[K.Acc](), carrier^)
+        return carrier^
+
+    @staticmethod
     def _loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate](var f: F, var source: V
     ) raises Self._LoopError[V, F, K] -> Self._Looped[V, F, K]:
         """One loop over branches: before each pull, stop unless a branch is
@@ -953,12 +1001,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         var branches = List[K.Acc]()
         branches.append(_start_as[E, K]())
         while True:
-            var live = False
-            for index in range(len(branches)):
-                if K.live(branches[index]):
-                    live = True
-                    break
-            if not live:
+            if not Self._any_live[K](branches):
                 return branches^
             var item = _next_item[V](iterator)
             if not item:

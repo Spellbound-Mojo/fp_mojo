@@ -1,7 +1,8 @@
 """Tests for `borrowed_visit_memoized`, `should_descend`/`enter` pruning, `_SmallStack`, and `GraphView`/`GraphScratch`."""
 from std.testing import assert_equal, assert_false, assert_true
 import fp
-from fp.adt._memo import _GenMemoTable, _gen_memo_slot
+from std.memory import ArcPointer
+from fp.adt._memo import _GenMemoTable, _MemoTable, _gen_memo_slot, _memo_slot
 from fp.adt import (
     BorrowVisitor,
     Cases,
@@ -594,6 +595,44 @@ def test_graph_view_and_scratch() raises:
     assert_equal(len(bscratch), 3)
 
 
+@fieldwise_init
+struct _MemoEntry(Copyable, Movable):
+    var value: Int
+    var drops: ArcPointer[Int]
+
+    def __deinit__(deinit self):
+        self.drops[] += 1
+
+
+def test_memo_collisions() raises:
+    var drops = ArcPointer(0)
+    var table = _MemoTable[_MemoEntry]()
+    var capacity = table._cap
+    table.put(0, _MemoEntry(0, drops))
+    # All keys start at the last slot, forcing wraparound.
+    var key = 1
+    var keys = List[Int]()
+    while len(keys) < 46:
+        if _memo_slot(key, table._shift) == capacity - 1:
+            keys.append(key)
+        key += 1
+    for i in range(45):
+        table.put(keys[i], _MemoEntry(i, drops))
+    assert_false(Bool(table.get(keys[45])))
+    assert_equal(table._cap, capacity)
+    assert_equal(drops[], 0)
+    # The ordinary table grows before probing, including on replacement.
+    table.put(keys[44], _MemoEntry(100, drops))
+    assert_equal(drops[], 1)
+    assert_equal(table._len, 45)
+    assert_equal(table._cap, 2 * capacity)
+    for i in range(45):
+        assert_equal(table.get(keys[i]).value().value, 100 if i == 44 else i)
+    assert_equal(table.get(0).value().value, 0)
+    _ = table^
+    assert_equal(drops[], 1 + 46 + 46)  # Replaced entry, copies, stored entries.
+
+
 def test_memo_replacement() raises:
     var table = _GenMemoTable[String]()
     # Fill a single probe chain right up to the growth threshold.
@@ -619,6 +658,7 @@ def test_memo_replacement() raises:
 
 
 def main() raises:
+    test_memo_collisions()
     test_memo_replacement()
     test_borrowed_visit_memoized_and_pruning()
     test_fold_enter_pruning_and_smallstack_spillover()

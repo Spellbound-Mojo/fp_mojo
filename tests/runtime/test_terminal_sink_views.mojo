@@ -1,7 +1,7 @@
 """Named partials, native adapters and compositions retain terminal contracts."""
 from fp.functions import partial, as_unary, flow
 from fp.iteration import iterated, count_where, for_each, collect_fold
-from fp.algebra import StringMonoid, Monoid
+from fp.algebra import IntProductMonoid, StringMonoid, Monoid
 from std.memory import ArcPointer
 from std.testing import assert_equal
 
@@ -64,8 +64,19 @@ def errors() raises:
         code = error
     assert_equal(code, 2)
 
+def optional_factors() raises:
+    var seen = List[Int]()
+    def select_zero(var value: Int) {mut seen} -> Optional[Int]:
+        seen.append(value)
+        return Optional(value) if value == 0 else None
+    var project = as_unary(select_zero^)
+    assert_equal(collect_fold[IntProductMonoid](range(1, 4), project), 1)
+    assert_equal(iterated(range(-1, 2)).collect_fold[IntProductMonoid](project), 0)
+    assert_equal(seen, [1, 2, 3, -1, 0, 1])
+
 def main() raises:
     errors()
+    optional_factors()
     var predicate = partial(below, 3)
     assert_equal(count_where(range(5), predicate), 3)
     assert_equal(iterated(range(5)).count_where(predicate), 3)

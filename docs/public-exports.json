@@ -10718,12 +10718,12 @@
    "methods": {
     "all_effect": [
      {
-      "sha256": "ee8f284327a252645b91dc28e9d6a48d3a4e568d33a24291f7e7b685d6788703",
-      "signature": "def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, Self.V, C].Error -> Pipeline[J, AllContract[J, Self.V, C].Out, Self.E] where AllContract[J, Self.V, C].Compatible:"
+      "sha256": "1e7c257d318f2822be962eea50169b5762fced60f879fca612452388a8e5aaa2",
+      "signature": "def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C].Compatible:"
      },
      {
-      "sha256": "f760af9914ae13cdbc04158bd9e6e08d8c3cbeaf39eb295cabb151a627b17de0",
-      "signature": "def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AllContract[J, Self.V, C._BorrowView[o]].Compatible:"
+      "sha256": "2e33a77571895c3be9648ff27c9afc0a48a8093075a1f07656e30f45b5ad80cb",
+      "signature": "def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:"
      },
      {
       "sha256": "dc1cff4245ac7854d05cc7b9e8b065b6095b67dee130796e14868856aa567c6c",
@@ -10764,12 +10764,12 @@
     ],
     "any_effect": [
      {
-      "sha256": "5d12039b35210135e95a9a9cba477562d2cdbc329998d2d43918b71307148641",
-      "signature": "def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, Self.V, C].Error -> Pipeline[J, AnyContract[J, Self.V, C].Out, Self.E] where AnyContract[J, Self.V, C].Compatible:"
+      "sha256": "9ca3f4324adb301e63fe5b9da4e63ba099397ed0e3eedd6f73af53496dff6cc8",
+      "signature": "def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C].Compatible:"
      },
      {
-      "sha256": "61cb91717fe240ab2b54cfd72249d6ec60f7dc3be285656af138e3b28dfe8583",
-      "signature": "def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AnyContract[J, Self.V, C._BorrowView[o]].Compatible:"
+      "sha256": "72d38f35e0a78997b2a75454f311251deceff8d6dfef2dd23be2a59c73dfb55a",
+      "signature": "def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:"
      },
      {
       "sha256": "2d3406aecc2ad0457b5c28d8360b16d99a8fd39213b7f4bf52767ae6758253d7",
@@ -11992,12 +11992,12 @@
     ],
     "find_effect": [
      {
-      "sha256": "b291f99f97883d3e7126e3b8fe2edca3a3fdb16c6df1e910c94d580921e780fa",
-      "signature": "def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, Self.V, C].Error -> Pipeline[J, FindContract[J, Self.V, C].Out, Self.E] where FindContract[J, Self.V, C].Compatible:"
+      "sha256": "b2975f07dd6affe8f628d21bb4fbdf609ce93f59cbacefc00ee3969d93ed13c4",
+      "signature": "def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C].Compatible:"
      },
      {
-      "sha256": "79109638fd0248fc99f7fc9558e53ebe955c407a91ff4ddbf02bfc46cb0b3240",
-      "signature": "def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where FindContract[J, Self.V, C._BorrowView[o]].Compatible:"
+      "sha256": "ec5bafb19ea7f0043cbba87171f0fc088f35a6bf9e3271d9b044d14176d001fb",
+      "signature": "def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:"
      },
      {
       "sha256": "1634525f60f4b69f069a92ecb643eed87dc7d76499f2da3a042686376df49c46",

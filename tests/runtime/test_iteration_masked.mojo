@@ -29,6 +29,7 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
             total += Int64(x)
         assert_equal(prefix[i], total)
         assert_equal(_contribution[True](rule, x, rule.matches(x)), Int64(x < upper))
+    assert_equal(selected.count(), n)
     assert_equal(k, n)
     assert_equal(last, total)
     assert_equal(selected.total(), total)
@@ -42,10 +43,10 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
         assert_equal(values[i], Int32(91))
     for i in range(len(items), len(prefix)):
         assert_equal(prefix[i], Int64(92))
-    var weights = type_of(selected).S.weights[False](selected.positions)
+    var weights = type_of(selected).S.weights(selected.positions)
     assert_equal(len(weights), (len(items) + w - 1) // w)
     assert_true(not weights.at(-1) and not weights.at(len(weights)))
-    var full = type_of(selected).S.weights[False, True](selected.positions)
+    var full = type_of(selected).S.weights[True](selected.positions)
     assert_equal(len(full), len(items) // w)
     assert_true(not full.at(-1) and not full.at(len(full)))
     for i in range(len(full)):

@@ -2,7 +2,7 @@
 
 from std.testing import assert_equal, assert_true
 from fp.algebra import Monoid
-from fp.arrays import ParallelMonoid, Above, Compact, Count, Dense, Reduction, indexed, run, stage
+from fp.arrays import ParallelMonoid, Prefix, Above, Compact, Count, Dense, Reduction, indexed, run, stage
 from fp.iteration._packs import _can_pack, _pack_width
 from fp.iteration._pack_policy import _eligible, _use_packs
 from test_array_terminals import Small, divide
@@ -41,6 +41,18 @@ def pair(var x: Int16, var y: Int16) -> Tuple[Int16, Int16]:
 
 
 def main() raises:
+    # The first nonzero element depends on operand order even in reverse.
+    var keys: List[Int32] = [1, 2, 3, 4, 5, 0]
+    var ordered = indexed().bind(indexed(keys))
+    var answer: List[Int32] = [-1, -1]
+    var prefixes = List[Int32](length=6, fill=-1)
+    run(ordered, Prefix[Ordered, True, True](2), answer, prefixes)
+    assert_equal(answer, [Int32(1), 4])
+    assert_equal(prefixes, [Int32(2), 3, 0, 5, 0, 0])
+    run(ordered, Prefix[Ordered, False, False](2), answer, prefixes)
+    assert_equal(answer, [Int32(1), 4])
+    assert_equal(prefixes, [Int32(1), 1, 1, 4, 4, 4])
+
     var xs = List[Int16]()
     var ys = List[Int16]()
     for i in range(2100):
@@ -55,7 +67,7 @@ def main() raises:
     for i in range(len(xs)):
         assert_equal(pairs[i], (xs[i], ys[i]))
     for stride in [1, 2]:
-        for n in [0, 1, 1024, 1031]:
+        for n in [0, 1, 3, 4, 5, 7, 8, 9, 15, 16, 17, 1023, 1024, 1025, 1031]:
             var job = indexed[0]().slice(1, 1040).map(stage[add_one]()).zip_with(
                 indexed[1]().slice(2, 2 + n * stride, stride), stage[difference]()
             ).map(stage[twice]()).map(stage[twice]())

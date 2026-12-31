@@ -5,6 +5,9 @@ from fp._internal.errors import _propagate_error
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.callables._scan import _Carry
+from fp._internal.loops import _indexed
+from fp.algebra._accumulation import _Combine
+from fp.algebra.protocols import _start_as, _combine_as
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration._cpu_lanes import _write_map
 from fp.iteration._lanes import _Keep
@@ -13,7 +16,8 @@ from fp.iteration._pack_policy import _use_packs
 from fp.iteration._placement import _Backend
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._selection import _SelectionRule, _Guarded
+from fp.iteration._selection_plan import _Membership
+from fp.iteration._selection import _Guarded
 from fp.callables.protocols import Unary
 from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
@@ -115,6 +119,37 @@ def _validate_rows(n: Int, rows: Int, finals: Int, outputs: Int) raises -> Int:
     return width
 
 
+def _scan_rows[
+    V: _IndexedView, C: Movable & Deinitable, Y: Movable & Deinitable,
+    Seed: def(Int, out _Carry[C]), //, reverse: Bool, X: Movable & Deinitable,
+    step: def(var C, var X) thin -> Tuple[C, Y],
+](
+    source: V, rows: Int, width: Int, var initial: Seed,
+    mut final: List[C], mut output: List[Y],
+):
+    # Keep the carry slot in this frame. Only its pointer advances through
+    # the counted loop so a user-defined move never sees an extra transfer.
+    var out = Span(output)
+    comptime Context = Tuple[type_of(Pointer(to=source)), type_of(out), Int, Int]
+
+    @inline(.always)
+    def advance[o: MutOrigin](
+        var slot: Pointer[_Carry[C], o], i: Int, ctx: Context
+    ) -> Pointer[_Carry[C], o]:
+        var j = ctx[2] + _position[reverse](i, ctx[3])
+        comptime assert X == V.Element
+        var next = step(slot[].take(), rebind_var[X](ctx[0][]._read(j)))
+        ctx[1][j] = slot[].replace(next^)
+        return slot
+
+    for row in range(rows):
+        var carry = initial(row)
+        var slot = Pointer(to=carry)
+        final[row] = _indexed[type_of(slot), Context, Never, advance[origin_of(carry)], 1](
+            0, width, (Pointer(to=source), out, row * width, width), slot
+        )[].take()
+
+
 def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
     job: Expression[Indexed[V]], request: Prefix[P, reverse, exclusive],
     mut final: List[V.Element], mut output: List[V.Element],
@@ -123,26 +158,29 @@ def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
     _check_parallel[P]()
     comptime assert _TrivialArrayElement[V.Element], "prefix snapshots must be unobservable"
     var width = _validate_rows(len(job), request.rows, len(final), len(output))
-    # The view and algebra spell the same type through different aliases.
-    # Rebind preserves ownership after the equality in the signature.
-    try:
-        for row in range(request.rows):
-            var acc = P.Algebra.empty()
-            for i in range(width):
-                var j = row * width + _position[reverse](i, width)
-                comptime if exclusive:
-                    output[j] = rebind[V.Element](acc).copy()
-                var x = rebind_var[P.Algebra.Value](job._binding._view._read(j))
-                comptime if reverse:
-                    acc = P.Algebra.combine(x^, acc^)
-                else:
-                    acc = P.Algebra.combine(acc^, x^)
-                comptime if not exclusive:
-                    output[j] = rebind[V.Element](acc).copy()
-            final[row] = rebind_var[V.Element](acc^)
-    except error:
-        comptime assert type_of(error) == Never
-        _propagate_error[Never](error^)
+
+    comptime K = _Combine[P.Algebra]
+
+    def identity(row: Int, out state: _Carry[V.Element]):
+        comptime assert K.Error == Never
+        state = _Carry(rebind_var[V.Element](_start_as[Never, K]()))
+
+    def combine(var acc: V.Element, var item: V.Element) -> V.Element:
+        comptime assert K.Error == Never
+        # The signature proves that the view and algebra share one type.
+        var a = rebind_var[K.Acc](acc^)
+        var x = rebind_var[K.Item](item^)
+        var next = _combine_as[Never, K](x^, a^) if reverse else _combine_as[Never, K](a^, x^)
+        return rebind_var[V.Element](next^)
+
+    def prefix(var acc: V.Element, var item: V.Element) -> Tuple[V.Element, V.Element]:
+        comptime if exclusive:
+            return (combine(acc.copy(), item^), acc^)
+        else:
+            var total = combine(acc^, item^)
+            return (total.copy(), total^)
+
+    _scan_rows[reverse, V.Element, prefix](job._binding._view, request.rows, width, identity, final, output)
 
 
 def run[
@@ -156,13 +194,11 @@ def run[
     var width = _validate_rows(len(job), request.rows, len(final), len(output))
     if len(seeds) != request.rows:
         raise Error("scan requires one seed per sequence")
-    for row in range(request.rows):
-        var carry = _Carry[C](rebind_var[C](seeds._binding._view._read(row)))
-        for i in range(width):
-            var j = row * width + _position[reverse](i, width)
-            var next = step(carry.take(), rebind_var[X](job._binding._view._read(j)))
-            output[j] = carry.replace(next^)
-        final[row] = carry.take()
+
+    def initial(row: Int, out state: _Carry[C]) {imm seeds}:
+        state = _Carry(rebind_var[C](seeds._binding._view._read(row)))
+
+    _scan_rows[reverse, X, step](job._binding._view, request.rows, width, initial, final, output)
 
 
 def run[V: _IndexedView](job: Expression[Indexed[V]], request: Count) -> Int:
@@ -208,23 +244,24 @@ def prepare[
         return rebind_var[Ready](job^)
 
 
-def _selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable, o: MutOrigin, //, route: _Backend, compact: Bool](
-    job: Selection[V, P, F], output: Span[Scalar[_Guarded[P, F].Output], o],
-) raises -> Int:
-    comptime Query = _CPU[V, _Guarded[P, F], route]
-    comptime if compact:
-        return Query._compact(job._positions, output)
-    else:
-        return Query._count(job._positions)
+@fieldwise_init
+struct _PreparedSelection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable, compact: Bool](Movable):
+    """One host invocation owns both the checked selection and its rank evidence."""
+    comptime Rule = _Guarded[Self.P, Self.F]
+    comptime Query = _CPU[Self.V, Self.Rule]
+    comptime Width = Self.Query.Compact if Self.compact else Self.Query.Membership
+    comptime Proof = NoneType if Self.compact else _Membership
+    var selection: Selection[Self.V, Self.P, Self.F]
+    var proof: Self.Proof
 
+    def _run[o: MutOrigin, //, route: _Backend](self, output: Span[Scalar[Self.Rule.Output], o]) -> Int:
+        comptime Strategy = _CPU[Self.V, Self.Rule, route]
+        comptime if Self.compact:
+            return Strategy.compact(self.selection._positions, output)
+        else:
+            return Strategy.count(self.selection._positions, rebind[_Membership](self.proof))
 
-def _selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable, o: MutOrigin, //, compact: Bool](
-    job: Selection[V, P, F], backend: _Backend, output: Span[Scalar[_Guarded[P, F].Output], o],
-) raises -> Int:
-    if backend == .simd:
-        return _selection[.simd, compact](job, output)
-    return _selection[.scalar, compact](job, output)
-
-
-def _selection_width[V: _IndexedView, R: _SelectionRule, compact: Bool]() -> SIMDLength:
-    return _CPU[V, R].Compact if compact else _CPU[V, R].Membership
+    def run[o: MutOrigin](self, backend: _Backend, output: Span[Scalar[Self.Rule.Output], o]) -> Int:
+        if backend == .simd:
+            return self._run[.simd](output)
+        return self._run[.scalar](output)

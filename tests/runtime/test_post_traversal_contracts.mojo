@@ -12,9 +12,9 @@ from std.testing import assert_equal
 
 # Both directions preserve existing expanded signature proofs.
 from fp.algebra._traversal import _CompactAfter, _FlattenAfter
-from fp.algebra.instances import _ListElement
+from fp.iteration._advance import _OwnedElement
 
-def legacy_select[S: Traversable & FunctorFilter, G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var source: V, var function: F) raises TraverseFilterContract[S,G,V,F].Error -> TraverseFilterContract[S,G,V,F].Out where S.Element[V] == F.Arg and S.TraverseCompatible[V,F] and S.TargetCompatible[G,V,F] and G.CarrierCompatible[F.Out] and G.MapCompatible[S.Traversed[G,V,F],_CompactAfter[S,G.Element[S.Traversed[G,V,F]]]] and G.Element[F.Out] == Optional[_ListElement[G.Element[F.Out]]]:
+def legacy_select[S: Traversable & FunctorFilter, G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var source: V, var function: F) raises TraverseFilterContract[S,G,V,F].Error -> TraverseFilterContract[S,G,V,F].Out where S.Element[V] == F.Arg and S.TraverseCompatible[V,F] and S.TargetCompatible[G,V,F] and G.CarrierCompatible[F.Out] and G.MapCompatible[S.Traversed[G,V,F],_CompactAfter[S,G.Element[S.Traversed[G,V,F]]]] and G.Element[F.Out] == Optional[_OwnedElement[G.Element[F.Out]]]:
     return pipeline[S](source^).traverse_filter[G](function^).get()
 
 def select_forward[S: Traversable & FunctorFilter, G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var source: V, var function: F) raises TraverseFilterContract[S,G,V,F].Error -> TraverseFilterContract[S,G,V,F].Out where TraverseFilterContract[S,G,V,F].Compatible:

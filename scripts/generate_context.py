@@ -688,12 +688,13 @@ def methods():
              TERMINALS[name].invoke(f"M={monoid}, E={monoid}.Error", f"Identity[{result}]()", FOLD.value),
              "Combine source elements in order, returning the identity for empty input.")
 
-    # Effectful terminals consume the native source, independently of its
-    # selected Functor. The target Monad owns ordering, stopping and deferral.
+    # Project the family's source once, independently of the callback.
+    # A seeded fold already owns that source when run(step) admits the step.
     for name in ("all_effect", "any_effect", "find_effect", "find_map_effect", "fold_effect", "fold_map_effect"):
         operation = EFFECT_REDUCTIONS[name]
         borrowing, folding, mapped_fold = operation.borrowing, operation.seeded, operation.mapped
-        element = BOUND.element if folding else FOLD.element
+        source = BOUND if folding else FOLD
+        element = source.element
         callbacks = (
             borrowing_callbacks(element, "function") if borrowing else
             owning_callbacks(operation.mode,
@@ -717,10 +718,6 @@ def methods():
             # retention type, matching the free entry and public contract.
             # Source equality remains admission, not another plan projection.
             plan_element = f"downcast[{c}.Payload, {MD}]" if name == "find_effect" else element
-            # Seeded stages already own their source. Library predicates and
-            # borrowed views admit the original carrier through their public
-            # contract, without specializing a native signature on its elements.
-            source = BOUND if folding or (borrowing and not cb["is_native"]) else FOLD
             target = "Self.J" if folding else "J"
             plan = operation.bind(target, source.type, plan_element, c, cb["build"], result,
                                   accumulator=f"{c}.First" if folding else "Self.A",

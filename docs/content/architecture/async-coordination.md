@@ -10,8 +10,11 @@ implementation reuses the canonical synchronous coordination state transitions.
 Canonical `fp.effects.coordination.Ref` still owns state transitions, callable
 invocation, exact error capture, unlocking, and cancellation settlement. Its
 private action boundary separates guard acquisition from execution under that
-guard. Synchronous IO retains its existing cancelable lock wait. A resumable
-operation attempts the same guard once per poll and yields on contention.
+guard. Synchronous modification and inspection share the cancelable lock
+wait in `_RefAction._run_ref`. The accessor borrows the cell from the
+action. Only a successful acquisition gives the guard a retained owner.
+A resumable operation attempts the same guard once per poll and yields on
+contention.
 No async operation holds the state guard across suspension.
 
 Each Ref also owns a change event. Mutation notifications happen after unlocking;

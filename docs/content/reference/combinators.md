@@ -55,6 +55,7 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.fold_effect(initial).run(step)` | Pass the accumulator and next element to an effectful step |
 | `.any_effect(predicate)` | Test until an effectful predicate succeeds with `True` |
 | `.all_effect(predicate)` | Test until an effectful predicate succeeds with `False` |
+| `.find_effect(predicate)` | Keep the first element accepted by an effectful predicate |
 | `.recover(handler)` | Replace the selected stored error with a success value |
 | `.or_else(handler)` | Replace the selected stored error with another effect |
 | `.if_effect(on_true, on_false)` | Select a zero-argument effect factory from an effectful Bool |
@@ -323,17 +324,24 @@ for a complete chain and generic forwarding conventions.
 | `flat_traverse`, `flat_sequence` | List, Optional, Result | Traversable and Monad source; Applicative target |
 | `traverse_filter`, `filter_effect` | List, Optional | Traversable and FunctorFilter source; Applicative target |
 | New reductions and searches | List, Array, Deque, LinkedList, Dict, StringDict, Optional | Use an owned iterator with `Iter` for other sources |
-| `fold_effect`, `any_effect`, `all_effect` | Native owned iterable sources and iterators; Array uses temporary List storage | Monad target |
+| `fold_effect`, `any_effect`, `all_effect`, `find_effect` | Owned iterable sources, iterators and explicitly selected dictionary values | Monad target |
 | `if_effect` | List, Optional, Result containing Bool | Monad |
 
-Container operations preserve native shape and settings. Dictionaries operate
-on **values**, retaining keys, insertion order and hasher for transformations;
-reductions consume values too. Deques retain bounds and storage policy. Arrays
-retain length for mapping; they cannot filter while retaining their type.
-Result has no implicit rejection policy or terminal that discards its error.
-`Pipeline.fold_left` and the three effectful reductions follow native iteration,
-including dictionary keys. Result is a target effect for these reductions;
-it is not an iterable source.
+Use `pipeline_values(dictionary^)` to transform, fold or search the values
+of a Dict or StringDict in insertion order. Transformations keep the keys
+and hasher. Folds and searches move all values into a temporary List before
+calling your predicate or step. Array effectful reductions also use a
+temporary List.
+
+If you used a library predicate or a borrowed callable view to search keys
+with `pipeline_values`, switch to `pipeline(dict^)` for native Dict key
+iteration. With `pipeline_values`, every predicate must accept the value type,
+including when the key has a different type.
+
+Deques retain bounds and storage policy. Arrays retain length for mapping.
+They cannot filter while retaining their type. Result can be the target of
+an effectful reduction. It has no native iteration, implicit rejection
+policy or terminal that discards its error.
 
 For a custom container, select its capability explicitly:
 `pipeline[TensorFamily](tensor^).fill(0)` or
@@ -570,6 +578,9 @@ step returns an effect containing the next accumulator of the same type.
 An empty source returns `EffectFamily.pure(initial)`. `any_effect` and
 `all_effect` borrow each element for a predicate returning an effect of Bool.
 They return `False` and `True`, respectively, on empty input.
+`find_effect` borrows each element for the same kind of predicate. It returns
+an effect containing an Optional with the first accepted element, or an empty
+Optional if no element matches.
 
 <!-- example: docs/examples/effectful_reductions.mojo -->
 

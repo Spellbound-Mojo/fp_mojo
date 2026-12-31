@@ -9,7 +9,7 @@ Existing state/error/origin clients cover both boundaries.
 from std.iter import IterableOwned, Iterator, iter
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
-from ._accumulation import _LiveAccumulator
+from ._accumulation import _Accumulate, _LiveAccumulator
 from fp.data.control import Break, Continue, ControlFlow
 from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _range_exhausted
 
@@ -284,14 +284,35 @@ def _quantify[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
     return not result^.unwrap[Continue[Bool]]().into_payload()
 
 
-def _append[T: Movable & Deinitable](
-    var values: List[T], var value: T, context: Tuple[]
-) -> List[T]:
-    values.append(value^)
-    return values^
+comptime _Append[B: Movable & Deinitable] = _AppendTo[
+    B, List[B], List[B].__init__, List[B].append,
+]
+
+
+struct _AppendTo[
+    B: Movable & Deinitable, A: Movable & Deinitable,
+    create: def() thin -> A,
+    append: def(mut A, var B) thin -> NoneType,
+](_Accumulate):
+    """Collect in order using the carrier's native consuming append."""
+    comptime Acc = Self.A
+    comptime Item = Self.B
+    @staticmethod
+    def start() -> Self.Acc:
+        return Self.create()
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return True
+    @staticmethod
+    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
+        return Self.step(acc^, item^, Tuple())
+    @staticmethod
+    def step(var acc: Self.Acc, var item: Self.Item, context: Tuple[]) -> Self.Acc:
+        Self.append(acc, item^)
+        return acc^
 
 
 def _collect_list[T: Movable & Deinitable, I: Movable & Deinitable](var source: I) -> List[T]:
     var values = _output_list[T, T, Never](source)
-    return _consume[_AllLive[List[T]], T, I, Never, Tuple[], _append[T]](
+    return _consume[_Append[T], T, I, Never, Tuple[], _Append[T].step](
         Tuple(), values^, source^)

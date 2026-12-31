@@ -40,7 +40,6 @@ from fp.callables.invoke import RepeatableBinary
 from fp.callables.native import _Binary, _RaisingBinary, _NativeBinaryRef, NativeBinary, _NativeOwnedArg
 from std.builtin.rebind import rebind_var
 
-from fp.algebra.instances import _ListElement
 
 from fp.algebra._traversal import _FlattenAfter, _CompactAfter, _traverse_then, _Discard, _TraverseTap, _traverse_void, _traverse_as, _EffectVoid
 from fp.callables.protocols import BorrowCallContract
@@ -69,7 +68,7 @@ from fp.iteration.derived import tap_each as _derived_tap_each
 from std.iter import Iterator, IterableOwned
 from fp.callables.protocols import Unary, Binary, BorrowCallable
 from fp.data.control import ControlFlow
-from fp.iteration._advance import _Source, _source, _Remaining, _remaining_count
+from fp.iteration._advance import _Source, _source, _Remaining, _remaining_count, _OwnedElement as _ListElement
 from fp.iteration._terminal import _Push, _Resumable, _drive as _drive_source
 from fp.iteration.adapters import (
     MapIterator,

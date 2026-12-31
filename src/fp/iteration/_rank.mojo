@@ -1,8 +1,10 @@
 """Count independent predicate matches at a caller-selected width."""
 
+from std.algorithm import vectorize
+from std.builtin.rebind import rebind_var
 from ._accumulation import _CountAccepted
 from ._exact_addition import _contribution
-from ._packs import _load, _load_one
+from ._packs import _load
 from ._selection import _SelectionRule
 from ._sources import _IndexedView
 
@@ -13,20 +15,19 @@ def _count_matches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](
 ) -> Int:
     """Count unit contributions without evaluating the projection."""
     comptime assert V.Element == Scalar[R.Input]
-    var n = len(view)
-    var first = 0
+    # Unit contributions cannot exceed the input length. Keep independent
+    # lane counts until one final reduction. The tail never observes padding.
+    var lanes = SIMD[DType.int64, w]()
     var total = _CountAccepted.start()
-    comptime if w > 1:
-        # No intermediate sum can exceed the input length. Keep independent
-        # lane counts until the last complete pack, then reduce only once.
-        var lanes = SIMD[DType.int64, w]()
-        first = n - n % w
-        for i in range(0, first, w):
-            var x = _load[w, V, R.Input](view, i)
-            lanes += _contribution[True](rule, x, rule.matches(x))
-        total = Int(lanes.reduce_add())
-    # The scalar traversal is also the tail. Never test padding.
-    for i in range(first, n):
-        var value = _load_one[V, R.Input](view, i)
-        total = _CountAccepted.combine(total, Bool(rule.matches(value)))
-    return total
+
+    def count[width: Int](i: Int) {imm view, imm rule, mut lanes, mut total}:
+        var x = _load[width, V, R.Input](view, i)
+        var mask = rule.matches(x)
+        comptime if width == 1:
+            total = _CountAccepted.combine(total, Bool(mask))
+        else:
+            comptime assert width == w
+            lanes += rebind_var[type_of(lanes)](_contribution[True](rule, x, mask))
+
+    vectorize[w](len(view), count)
+    return total + Int(lanes.reduce_add())

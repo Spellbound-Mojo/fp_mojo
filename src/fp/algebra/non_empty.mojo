@@ -6,7 +6,8 @@ from fp.callables.protocols import BorrowCallContract, Unary, UnaryContract, Bor
 from fp.callables.invoke import RepeatableUnary
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible
 from .protocols import Traversable, Filterable, FunctorFilter, Applicative, Semigroup
-from .instances import ListFamily, _ListElement
+from .instances import ListFamily
+from fp.iteration._advance import _OwnedElement
 from .monoids import ListMonoid
 from ._adapt import _map_as
 from .protocols import _traverse_as
@@ -67,14 +68,14 @@ struct NonEmptyListFamily(Traversable, Filterable, FunctorFilter):
     """
     comptime CarrierCompatible[V: Movable & Deinitable] = V == NonEmptyList[Self.Element[V]] if conforms_to(V, IterableOwned) else False
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == NonEmptyList[F.Arg] and RepeatableUnary[F]
-    comptime Element[V: Movable & Deinitable] = _ListElement[V]
+    comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = NonEmptyList[F.Out]
     comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime FilteredFamily = ListFamily
     comptime MapFilteredFamily = ListFamily
     comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = List[Self.Element[V]]
     comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[_ListElement[F.Out]]
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[_OwnedElement[F.Out]]
     comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = G.CollectCompatible[List[F.Arg], F] and G.MapCompatible[G.Collected[List[F.Arg], F], _NonEmptyAfter[G.Element[F.Out]]] and _CommonErrorCompatible[G.CollectError[List[F.Arg], F], G.MapError[G.Collected[List[F.Arg], F], _NonEmptyAfter[G.Element[F.Out]]]]
     comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = G.Mapped[G.Collected[List[F.Arg], F], _NonEmptyAfter[G.Element[F.Out]]]

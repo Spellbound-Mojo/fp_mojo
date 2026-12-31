@@ -13,7 +13,7 @@ from ._plan import _Node, ArrayJob, _Natural
 from ._terminals import _Seeded, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
 from .indexed import Indexed, _borrow
 from ._stages import _Pass
-from ._actions import _Action, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
+from ._actions import _HostAction, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
 
 
 comptime Exclusion = _Exclusion
@@ -109,23 +109,19 @@ struct _Evaluate[inspect: Bool](_Invocation):
         comptime B = N.Bound[*Ss]
         comptime V = downcast[B._Source, _IndexedView]
         comptime assert B == Indexed[V]
-        var spec: _Needs
-        comptime if A == _Length:
-            spec = _Needs(False, False, 0, len(host), False)
-        else:
-            spec = rebind[downcast[A, _Action]](action).needs(rebind[Indexed[V]](host._binding)._view)
-        var info = _describe(len(host), spec, self.force)
+        var n = len(host)
+        ref consumer = rebind[downcast[A, _HostAction]](action)
+        var (spec, prepared) = consumer.prepare(rebind_var[Expression[Indexed[V]]](host^))
+        var info = _describe(n, spec, self.force)
         comptime if Self.inspect:
             return rebind_var[Self.Out[A]](info^)
         else:
             var backend = info._require()
-            comptime if A == _Length:
-                return rebind_var[Self.Out[A]](info.length)
-            else:
-                ref consumer = rebind[downcast[A, _Action]](action)
-                if info.known_count:
-                    return rebind_var[Self.Out[A]](consumer.known(info.known_count.value()))
-                return rebind_var[Self.Out[A]](consumer.host(rebind_var[Expression[Indexed[V]]](host^), backend))
+            # Forced SIMD hides known_count in the report. Once its
+            # availability is checked, the proof still answers the job.
+            if not spec.needs_input:
+                return rebind_var[Self.Out[A]](consumer.known(spec.hits.value()))
+            return rebind_var[Self.Out[A]](consumer.host[V](prepared^, backend))
 
 
 # Mojo 1.3 rejects passing a VariadicPack alongside a span borrowed from

@@ -510,9 +510,12 @@ raised by a callback is an error, not source exhaustion. Result errors remain da
 
 The adapters live in `src/fp/algebra/collections.mojo`, separate from pipeline
 syntax. Existing List, Optional and Result instances remain their canonical
-owners. Identity traversal and collection construction share `_map_accumulate`
-and its existing `_Accumulate` rules; algebra operations adapt native callbacks
-through `_map_as`.
+owners. Identity traversal, List bind and collection construction share
+`_map_accumulate`. List, Deque and LinkedList use the same append policy
+with their native constructors and consuming append methods. Deque,
+LinkedList, Dict and StringDict derive `filter` from `filter_map` through
+one private trait. The collection still chooses its initial storage and
+keeps responsibility for keys and runtime settings.
 
 Mojo's native receiver constraints infer array lengths, key types and hashers.
 Dict and StringDict do not expose their value parameter through a trait, so
@@ -685,12 +688,21 @@ reuse the existing pull, error and cleanup loop. Sum uses private native Int and
 SIMD monoids; vector widths use Mojo's SIMDLength parameter, preserving native
 inference without a numeric type registry.
 
-Native dictionary terminals share one extraction boundary in
-`algebra.collections`. An internal terminal object exposes a generic `run`
-method, letting that boundary call it while the dictionary's borrowed entry
-iterator is still alive. This preserves the view's native origin and consumes
-values without allocating a second collection. StringDict delegates through
-its Dict storage. Array terminals that transfer the cursor to another
+`pipeline_values(dictionary^)` selects the same source for native predicates,
+library callbacks and borrowed callable views. The generator uses
+`_FoldSource` for admission, result and error types, then calls
+`_fold_source` once. A seeded `fold_effect(initial)` already owns that
+source when `run(step)` admits the callback. An ordinary `pipeline(dict^)`
+keeps native key iteration for reductions.
+
+For Dict and StringDict, `algebra.collections._dict_values` moves the values
+in insertion order into a temporary List with capacity for every entry.
+StringDict delegates through its native Dict storage. The keys are released
+before the terminal runs. A short-circuiting search can skip predicate
+calls, but extraction still takes O(N) time and temporary storage. Deferred
+targets keep the extracted values until execution or disposal.
+
+Array terminals that transfer the cursor to another
 owner still use `iteration._advance._buffer_owned` and buffer O(N) moved
 elements before the terminal runs.
 

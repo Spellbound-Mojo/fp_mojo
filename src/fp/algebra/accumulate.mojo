@@ -3,7 +3,7 @@ from std.builtin.rebind import downcast
 from std.iter import IterableOwned
 from .protocols import Applicative, _Accumulate
 from .validation import ValidationFamily, _ListErrors
-from .instances import _ListElement
+from fp.iteration._advance import _OwnedElement
 from .collections import _UnrecognizedCarrier, _NoElement
 from fp.data._result import _ResultType
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract
@@ -15,7 +15,7 @@ comptime _AccumulatingFor[R: Movable & Deinitable] = ValidationFamily[_ListError
 
 # Guard each projection: a Result whose stored error is a native List.
 comptime _ListErrorResult[R: Movable & Deinitable]: Bool = (
-    (downcast[R, _ResultType].Error == List[_ListElement[downcast[R, _ResultType].Error]]
+    (downcast[R, _ResultType].Error == List[_OwnedElement[downcast[R, _ResultType].Error]]
      if conforms_to(downcast[R, _ResultType].Error, IterableOwned) else False)
     if conforms_to(R, _ResultType) else False
 )

@@ -8,8 +8,9 @@ from fp.callables.invoke import RepeatableUnary
 from fp.callables._receiver import _unary_repeated_as
 from fp.callables.native import NativeUnary, _Unary, _RaisingUnary
 from fp._internal.errors import _CommonError, _ErrorCompatible
+from fp.iteration._terminal import _Continuing
 from .collections import _SourceFamily, _UnrecognizedCarrier
-from .protocols import Monad, _LiveAccumulator, _map_as
+from .protocols import Monad, _map_as
 from ._contracts import _EffectFold
 from ._primitive_contracts import MapContract
 from ._effect_combinators import _fold_effect
@@ -21,13 +22,6 @@ struct _LoopTicks(Iterator, Copyable, Defaultable):
     comptime Element = NoneType
     def __next__(mut self) raises StopIteration -> NoneType:
         return None
-
-
-struct _ContinueLive[B: Movable & Deinitable, A: Movable & Deinitable](_LiveAccumulator):
-    comptime Acc = ControlFlow[Self.B, Self.A]
-    @staticmethod
-    def live(ref value: Self.Acc) -> Bool:
-        return value.isa[Continue[Self.A]]()
 
 
 @fieldwise_init
@@ -64,7 +58,7 @@ struct TailRecContract[I: Monad, F: UnaryContract & Movable & Deinitable]:
     comptime Value = Self._Shape.BreakValue
     """The final Break payload type, inferred from the step's carrier."""
     comptime _Step = _TailRecStep[Self.Value, Self.F]
-    comptime _Live = _ContinueLive[Self.Value, Self.F.Arg]
+    comptime _Live = _Continuing[Self.F.Arg, Self.Value]
     comptime _Fold = _EffectFold[Self.I, _LoopTicks, Self._Step, Self._Live]
     comptime _Finish = _LoopResult[Self.Value, Self.F.Arg]
     comptime _Map = MapContract[Self.I, Self._Fold.Out, Self._Finish]

@@ -1,11 +1,49 @@
 """Composed accumulation keeps identities, collision order and native carriers."""
 from fp.algebra import (IntSumMonoid, IntProductMonoid, BoolAllMonoid, BoolAnyMonoid,
-                        SIMDSumMonoid, ProductMonoid, OptionalMonoid, DictMonoid,
+                        SIMDSumMonoid, ProductMonoid, OptionalMonoid, DictMonoid, Semigroup,
                         StringMonoid, ListMonoid, NonEmptyListSemigroup)
 from fp.data import NonEmptyList
 from fp.iteration import combine_all, sum
 from fp.effects import Writer, tell, run
 from std.testing import assert_equal, assert_false
+from std.memory import ArcPointer
+from test_container_map import ContainerMapKey as Key
+from test_iteration_branching import I3Token as Token
+
+
+struct OrderedCollision(Semigroup):
+    comptime Value = Token
+    comptime Error = StopIteration
+    @staticmethod
+    def combine(var left: Token, var right: Token) raises StopIteration -> Token:
+        left.drops[].append(-(left.id * 10 + right.id))
+        _ = right^
+        if left.id == 2:
+            raise StopIteration()
+        return left^
+
+
+def collision_failure() raises:
+    var keys = ArcPointer(0)
+    var events = ArcPointer(List[Int]())
+    var left = Dict[Key, Token]()
+    left[Key(2, keys)] = Token(2, events)
+    left[Key(1, keys)] = Token(1, events)
+    var right = Dict[Key, Token]()
+    right[Key(1, keys)] = Token(3, events)
+    right[Key(2, keys)] = Token(4, events)
+    right[Key(3, keys)] = Token(5, events)
+    var failed = False
+    try:
+        _ = DictMonoid[Key, OrderedCollision].combine(left^, right^)
+    except error:
+        comptime assert type_of(error) == StopIteration
+        failed = True
+    assert_equal(failed, True)
+    assert_equal(keys[], 5)
+    # Negative entries record the ordered arguments. The unread right entry
+    # must drop before the surviving left value on the second collision.
+    assert_equal(events[], [-13, 3, -24, 4, 2, 5, 1])
 
 
 def main() raises:
@@ -49,6 +87,7 @@ def main() raises:
     assert_equal(merged["b"], "b")
     assert_equal(merged["c"], "c")
     assert_equal(len(D.empty()), 0)
+    collision_failure()
     var logged = run[Writer[P]](tell[Writer[P]]((7, String("done"))))
     assert_equal(logged[0][0], 7)
     assert_equal(logged[0][1], "done")

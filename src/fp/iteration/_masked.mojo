@@ -93,12 +93,12 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
         return _Batch(inputs, matches)
 
     @staticmethod
-    def weights[rank: Bool, complete: Bool = False](
+    def weights[complete: Bool = False](
         positions: Self.Positions
     ) -> _Weights[
-        rank, complete, Self.w, Self.V, Self.R, origin_of(positions)
+        complete, Self.w, Self.V, Self.R, origin_of(positions)
     ]:
-        return _Weights[rank, complete, Self.w, Self.V, Self.R, origin_of(positions)](
+        return _Weights[complete, Self.w, Self.V, Self.R, origin_of(positions)](
             Pointer(to=positions)
         )
 
@@ -108,10 +108,10 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
             return Int64(_count_matches[Self.w](positions.source, positions.operands))
         else:
             comptime Sum = SIMDSumMonoid[DType.int64, Self.w]
-            var body = Self.weights[False, True](positions)
+            var body = Self.weights[True](positions)
             var result = _indexed_combine[Sum](body)
             comptime if Self.w > 1:
-                var padded = Self.weights[False](positions)
+                var padded = Self.weights(positions)
                 for i in Self._indices[False](positions):
                     result = Sum.combine(result, padded._read(i))
             return result.reduce_add()
@@ -133,7 +133,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
         var carry = Int64(0)
         comptime for part in range(Self._passes):
             comptime complete = part == 0
-            var weights = Self.weights[False, complete](positions)
+            var weights = Self.weights[complete](positions)
             for i in Self._indices[complete](positions):
                 var block = _prefix[1](weights._read(i)) + carry
                 carry = block[Self.w - 1]
@@ -172,7 +172,7 @@ struct _Batches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](_SelectionStr
 
 @fieldwise_init
 struct _Weights[
-    rank: Bool, complete: Bool, w: SIMDLength, V: _IndexedView, R: _SelectionRule,
+    complete: Bool, w: SIMDLength, V: _IndexedView, R: _SelectionRule,
     o: ImmOrigin,
 ](_IndexedView):
     """Borrow the selection for a reduction, including a move-only source."""
@@ -186,4 +186,4 @@ struct _Weights[
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
         var batch = Self.Strategy._pack[True, Self.complete](self.positions[], index)
-        return _contribution[Self.rank](self.positions[].operands, batch.inputs, batch.mask)
+        return _contribution[False](self.positions[].operands, batch.inputs, batch.mask)

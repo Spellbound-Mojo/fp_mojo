@@ -140,6 +140,19 @@ predicate has an exact number of **candidate** positions. Its number of
 | Accumulation | Reuse the accumulator and monoid owners in `fp.algebra`. Keep each operation's identity, update, completion and error rules together. |
 | Device execution | Optional `_fp_gpu` bindings construct existing independent views; the shared reducer owns row transport and reduction launches. `_fp_gpu.selection` owns its workspace and prefix execution. Clients control transfers and synchronization. Host imports and precompilation stay independent of MAX. |
 
+Dense writes and predicate counts delegate full packs and scalar
+remainders to Mojo's `std.algorithm.vectorize`. Counts reduce independent
+lane totals once. A strided view that cannot supply a pack stays scalar.
+Ordered reductions consume lanes in order and hand the tail to
+`_indexed`. A masked positional scan or compaction can require a padded
+batch with explicit validity bits.
+
+Host prefixes and scans use a single counted row traversal. Each row
+receives its own carry slot. For an exclusive prefix the transition emits
+the incoming carry. For an inclusive prefix it emits the updated total.
+A reverse prefix prepends the new operand. General scans can emit an
+unrelated move-only type. Device scheduling remains with MAX.
+
 The [existing iterator driver](iteration.md#terminal-driver) remains the
 reference for sequential behavior. A pull may pause after one output.
 A consuming terminal can accept a stream of outputs. An indexed operation
@@ -1094,9 +1107,20 @@ For a total, scan or compaction, `_SelectionPlan` checks arithmetic,
 reports the required output capacity and determines whether execution
 needs any input values. The plan holds no storage or execution strategy.
 
-On the CPU, indexed and managed arrays call the strategy's count and
-compaction checks directly on borrowed positions. The experimental
-`_Query` in `tests/support/selection.mojo` keeps an owner for repeated
+On the CPU, a borrowed `Selection` calls the strategy's checked count and
+compaction operations. A reusable host job binds its inputs and prepares
+the same checks once per invocation. A count keeps its `_Membership`
+with the bound selection so that an unresolved rank can still use ordered
+or unique search. Compaction validates destination capacity before an
+empty result can skip the writes. Other terminals carry no membership
+proof.
+
+Forcing SIMD still checks availability even when the count is known.
+The report leaves `known_count` empty in that mode. Once the backend is
+validated, execution can use the proof and skip input reads. Neither
+`explain` nor a previous run supplies facts for the next invocation.
+
+The experimental `_Query` in `tests/support/selection.mojo` keeps an owner for repeated
 queries. Its strategy can count matches, find a decisive input,
 reduce contributions, write prefixes and compact matches. The `_Batches`
 implementation binds either an indexed scalar read or a span load at

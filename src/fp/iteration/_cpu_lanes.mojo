@@ -1,7 +1,8 @@
 """Fixed-shape CPU output for independently mapped positions."""
 
+from std.algorithm import vectorize
 from ._sources import _IndexedView
-from ._packs import _can_pack, _load, _load_one
+from ._packs import _can_pack, _load
 from ._lanes import _LaneOp
 
 
@@ -13,13 +14,14 @@ def _write_map[w: SIMDLength, V: _IndexedView, F: _LaneOp, o: MutOrigin](
     var n = len(view)
     if n > len(output):
         raise Error("pointwise output needs space for every input")
-    var first = 0
+
+    def write[width: Int](i: Int) {imm view, imm op, imm output}:
+        # vectorize emits only complete packs and scalar remainder calls.
+        # Both shapes fit the checked prefix.
+        output.unsafe_ptr().unsafe_store(i, op(_load[width, V, F.Input](view, i)))
+
     comptime if w > 1:
-        first = n - n % w if _can_pack(view) else 0
-        for i in range(0, first, w):
-            var x = _load[w, V, F.Input](view, i)
-            var pack = op(x)
-            # SAFETY: each complete pack fits the checked prefix.
-            output.unsafe_ptr().unsafe_store(i, pack)
-    for i in range(first, n):
-        output[i] = op(_load_one[V, F.Input](view, i))
+        if _can_pack(view):
+            vectorize[w](n, write)
+            return
+    vectorize[1](n, write)

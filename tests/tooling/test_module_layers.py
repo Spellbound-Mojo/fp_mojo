@@ -98,16 +98,25 @@ class ModuleLayerTests(unittest.TestCase):
             self.assertNotIn('WARP_SIZE', module.read_text())
             self.assertNotIn('grid_dim', module.read_text())
 
-    def test_traversals_share_pinned_storage_below_matching(self):
+    def test_traversals_share_storage_and_field_enumeration_below_matching(self):
         graph = dependencies(ROOT)
         for user in ('adt.algorithms', 'adt.graph', 'matching._engine'):
             self.assertIn('adt._stack', graph[user])
-        self.assertFalse(any(m.startswith('matching.') for m in reachable(graph, 'adt._stack')))
+        for user in ('adt.algorithms', 'matching._engine'):
+            self.assertIn('adt._fields', graph[user])
+        for helper in ('adt._stack', 'adt._fields'):
+            self.assertFalse(any(m.startswith('matching.') for m in reachable(graph, helper)))
 
     def test_all_modules_form_a_dag(self):
         graph = dependencies(ROOT)
         self.assertGreater(len(graph), 50)
         tuple(TopologicalSorter(graph).static_order())
+
+    def test_monoids_stay_below_family_instances(self):
+        graph = dependencies(ROOT)
+        for consumer in ('algebra.monoids', 'algebra.instances'):
+            self.assertIn('iteration._advance', graph[consumer])
+        self.assertNotIn('algebra.instances', reachable(graph, 'algebra.monoids'))
 
     def test_primitive_contracts_stay_below_derived_algebra(self):
         graph = dependencies(ROOT)

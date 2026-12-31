@@ -585,6 +585,12 @@ accumulator needs input before the first pull and after each accepted item.
 - Algebra's `_map_accumulate` supplies its own liveness test and a single
   mapping and combining step. For example, `find_map` stops at the first
   present result.
+- List bind and dictionary value extraction use the same transformation
+  step with different accumulators. List bind concatenates each produced
+  chunk. Value extraction appends each moved value to reserved storage.
+- A dependent fold passes both the live carrier and its demand flag to
+  `_pull`. The effect family controls whether the next position is needed.
+  See [dependent folds](algebra.md#dependent-folds-and-conditions).
 
 Only the call to `__next__` can end the loop through `StopIteration`. The
 driver reads a native element directly, so an absent Optional is an ordinary

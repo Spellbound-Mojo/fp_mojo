@@ -30,7 +30,14 @@ trait _RefAction(ReaderAction):
     # A caller suppressing notification must publish any relevant mutation.
     comptime State: Movable & Deinitable
     comptime SelectedError: Movable & Deinitable
-    def _guard_cell(self) -> ArcPointer[_Cell[Self.State]]:
+
+    def _run_ref(deinit self, context: IOContext[Self.SelectedError], notify: Bool) -> Outcome[Self.Value, Self.SelectedError]:
+        var locked = _lock(self._guard_cell(), context)
+        if not locked:
+            return None
+        return self^._locked(locked.take(), context, notify)
+
+    def _guard_cell(ref self) -> ref[self] ArcPointer[_Cell[Self.State]]:
         ...
     def _changes(self) -> _Signal:
         ...
@@ -65,15 +72,12 @@ struct _RefModify[T: Movable & Deinitable, A: Movable & Deinitable, E: Movable &
     comptime Env = IOContext[Self.E]
     comptime Value = Self.A
     comptime Out[o: ImmOrigin] = Outcome[Self.A, Self.E]
-    def _guard_cell(self) -> ArcPointer[_Cell[Self.T]]:
-        return self.cell.copy()
+    def _guard_cell(ref self) -> ref[self] ArcPointer[_Cell[Self.T]]:
+        return self.cell
     def _changes(self) -> _Signal:
         return self.changed.copy()
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
-        var locked = _lock(self.cell, context)
-        if not locked:
-            return None
-        return self^._locked(locked.take(), context, True)
+        return self^._run_ref(context, True)
 
     def _locked(deinit self, var `guard`: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.A, Self.E]:
         comptime assert Self.F.Arg == Self.T and Self.F.Out == Tuple[Self.T, Self.A] and Self.F.Error == Never
@@ -100,15 +104,12 @@ struct _RefInspect[T: Movable & Deinitable, E: Movable & Deinitable, F: BorrowCa
     comptime Env = IOContext[Self.E]
     comptime Value = Self.F.Result
     comptime Out[o: ImmOrigin] = Outcome[Self.Value, Self.E]
-    def _guard_cell(self) -> ArcPointer[_Cell[Self.T]]:
-        return self.cell.copy()
+    def _guard_cell(ref self) -> ref[self] ArcPointer[_Cell[Self.T]]:
+        return self.cell
     def _changes(self) -> _Signal:
         return self.changed.copy()
     def run[o: ImmOrigin](deinit self, ref[o] context: Self.Env) -> Self.Out[o]:
-        var locked = _lock(self.cell, context)
-        if not locked:
-            return None
-        return self^._locked(locked.take(), context, False)
+        return self^._run_ref(context, False)
 
     def _locked(deinit self, var `guard`: _Guard[Self.T], context: IOContext[Self.E], notify: Bool) -> Outcome[Self.Value, Self.E]:
         comptime assert Self.F.Payload == Self.T and _ErrorCompatible[Self.E, Self.F.Failure]

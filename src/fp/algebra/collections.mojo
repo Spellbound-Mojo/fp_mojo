@@ -20,8 +20,9 @@ from fp.callables.invoke import call_repeated, RepeatableUnary
 from fp.callables._receiver import _unary_repeated_as
 from .protocols import Monoid, Functor, RebindingFunctor, Filterable, FunctorFilter, _Accumulate, _map_accumulate, Monad, Traversable, Applicative
 from ._selection import _Select, _Keep
-from .instances import _ListElement, _NativeFamily, IdentityFamily
-from fp.iteration._advance import _next_optional
+from .instances import _NativeFamily, IdentityFamily
+from fp.iteration._advance import _OwnedElement, _next_optional
+from fp.iteration._terminal import _Append, _AppendTo
 from .monoids import _CanonicalMonoid
 from .non_empty import NonEmptyListFamily
 from fp.data.non_empty_list import NonEmptyList
@@ -63,7 +64,7 @@ or Monad.
 
 struct _ArrayFamily[N: Int](Functor):
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == Array[F.Arg, Self.N] and RepeatableUnary[F]
-    comptime Element[V: Movable & Deinitable] = _ListElement[V]
+    comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Array[F.Out, Self.N]
     comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
@@ -91,35 +92,40 @@ struct _ArrayFamily[N: Int](Functor):
             return Array[F.Out, Self.N](fill_with=produce)
 
 
-
-struct _DequeAppend[T: Movable & Deinitable](_Accumulate):
-    comptime Acc = Deque[Self.T]
-    comptime Item = Self.T
-    @staticmethod
-    def start() -> Self.Acc:
-        return Self.Acc()
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        acc.append(item^)
-        return acc^
-
-
-struct _DequeFamily(Functor, Filterable, FunctorFilter):
-    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == Deque[F.Arg] and RepeatableUnary[F]
-    comptime Element[V: Movable & Deinitable] = _ListElement[V]
+trait _CollectionFilter(Filterable, FunctorFilter):
+    """Derive same-carrier selection from the collection's native filter_map."""
     comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
     comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
-    comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Deque[F.Out]
     comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Deque[_ListElement[F.Out]]
     comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
+    @staticmethod
+    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
+    ) raises Self.MapFilterError[V, _Select[Self.Element[V], P]] -> V:
+        comptime T = Self.Element[V]
+        comptime assert P.Payload == T and P.Result == Bool
+        comptime assert Self.MapFilterError[V, _Select[T, P]] == P.Failure
+        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
+
+
+def _empty_deque[T: Movable & Deinitable]() -> Deque[T]:
+    # Deque's keyword defaults do not form a nullary native function.
+    return Deque[T]()
+
+
+comptime _DequeAppend[T: Movable & Deinitable] = _AppendTo[
+    T, Deque[T], _empty_deque[T], Deque[T].append,
+]
+
+
+struct _DequeFamily(_CollectionFilter):
+    comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == Deque[F.Arg] and RepeatableUnary[F]
+    comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
+    comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Deque[F.Out]
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Deque[_OwnedElement[F.Out]]
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == Deque[F.Arg]
         return _deque_accumulate[F.Arg, U, F, _Keep[_DequeAppend[U]]](f^, rebind_var[Deque[F.Arg]](value^))
@@ -130,14 +136,6 @@ struct _DequeFamily(Functor, Filterable, FunctorFilter):
         comptime assert V == Deque[F.Arg], "map: Deque carrier required"
         return _deque_accumulate[F.Arg, F.Out, F, _DequeAppend[F.Out]](
             f^, rebind_var[Deque[F.Arg]](value^))
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Retain accepted deque elements, keeping the native settings."""
-        comptime T = Self.Element[V]
-        comptime assert P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
 
 
 def _deque_accumulate[T: Movable & Deinitable, U: Movable & Deinitable,
@@ -150,35 +148,20 @@ def _deque_accumulate[T: Movable & Deinitable, U: Movable & Deinitable,
         f^, source^, rebind_var[K.Acc](result^)))
 
 
-
-struct _LinkedAppend[T: Movable & Deinitable](_Accumulate):
-    comptime Acc = LinkedList[Self.T]
-    comptime Item = Self.T
-    @staticmethod
-    def start() -> Self.Acc:
-        return Self.Acc()
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        acc.append(item^)
-        return acc^
+comptime _LinkedAppend[T: Movable & Deinitable] = _AppendTo[
+    T, LinkedList[T], LinkedList[T].__init__, LinkedList[T].append,
+]
 
 
-struct _LinkedListFamily(Functor, Filterable, FunctorFilter):
+struct _LinkedListFamily(_CollectionFilter):
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == LinkedList[F.Arg] and RepeatableUnary[F]
-    comptime Element[V: Movable & Deinitable] = _ListElement[V]
-    comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
-    comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
+    comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = LinkedList[F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = LinkedList[_ListElement[F.Out]]
-    comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = LinkedList[_OwnedElement[F.Out]]
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == LinkedList[F.Arg]
         return _map_accumulate[V, F, _Keep[_LinkedAppend[U]], F.Error](f^, value^, LinkedList[U]())
@@ -189,14 +172,6 @@ struct _LinkedListFamily(Functor, Filterable, FunctorFilter):
         comptime assert V == LinkedList[F.Arg], "map: LinkedList carrier required"
         return _map_accumulate[LinkedList[F.Arg], F, _LinkedAppend[F.Out], F.Error](
             f^, rebind_var[LinkedList[F.Arg]](value^), LinkedList[F.Out]())
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Retain accepted linked-list elements in their original order."""
-        comptime T = Self.Element[V]
-        comptime assert P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
 
 
 @fieldwise_init
@@ -304,9 +279,9 @@ struct _UnrecognizedCarrier(Monad, Traversable, Filterable, FunctorFilter):
 # after recipes, Result, List and Optional, so a generic recipe type still
 # folds to its declared family.
 comptime _SequenceFamily[V: Movable & Deinitable]: Functor = downcast[
-    _DequeFamily if conforms_to(V, IterableOwned) and V == Deque[_ListElement[V]] else
-    _LinkedListFamily if conforms_to(V, IterableOwned) and V == LinkedList[_ListElement[V]] else
-    NonEmptyListFamily if conforms_to(V, IterableOwned) and V == NonEmptyList[_ListElement[V]] else
+    _DequeFamily if conforms_to(V, IterableOwned) and V == Deque[_OwnedElement[V]] else
+    _LinkedListFamily if conforms_to(V, IterableOwned) and V == LinkedList[_OwnedElement[V]] else
+    NonEmptyListFamily if conforms_to(V, IterableOwned) and V == NonEmptyList[_OwnedElement[V]] else
     IdentityFamily,
     Functor,
 ]
@@ -337,7 +312,7 @@ comptime _CanonicalEffectMonoid[R: Movable & Deinitable]: Monoid = _CanonicalMon
 ]
 
 
-struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](RebindingFunctor, Filterable, FunctorFilter, _ValueFolding):
+struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](RebindingFunctor, _CollectionFilter, _ValueFolding):
     comptime FoldSource[V: Movable & Deinitable] = List[Self.A]
     @staticmethod
     def fold_source[V: Movable & Deinitable](var value: V) -> List[Self.A]:
@@ -345,16 +320,12 @@ struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hashe
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == Dict[Self.K, Self.A, Self.H] and F.Arg == Self.A and RepeatableUnary[F]
     comptime WithElement[A: Movable & Deinitable] = _DictFamily[Self.K, A, Self.H]
     comptime Element[V: Movable & Deinitable] = Self.A
-    comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
-    comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Dict[Self.K, F.Out, Self.H]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Dict[Self.K, _ListElement[F.Out], Self.H]
-    comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Dict[Self.K, _OwnedElement[F.Out], Self.H]
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == Dict[Self.K, F.Arg, Self.H] and Self.A == F.Arg
         comptime C = _FilterValues[Self.K, U, Self.H, F]
@@ -368,14 +339,6 @@ struct _DictFamily[K: KeyElement & Deinitable, A: Movable & Deinitable, H: Hashe
         comptime C = _EntryValues[Self.K, Self.H, F]
         return _dict_accumulate[Self.K, F.Arg, F.Out, Self.H, C, _DictInsert[Self.K, F.Out, Self.H]](
             C(f^), rebind_var[Dict[Self.K, F.Arg, Self.H]](value^))
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Filter dictionary values, retaining accepted keys and insertion order."""
-        comptime T = Self.Element[V]
-        comptime assert P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
 
 
 trait _ValueFolding:
@@ -405,18 +368,25 @@ def _fold_source[I: AnyType, V: Movable & Deinitable](var value: V) -> _FoldSour
         return rebind_var[_FoldSource[I, V]](value^)
 
 
+@fieldwise_init
+struct _ReapValue[K: KeyElement & Deinitable, A: Movable & Deinitable](Unary):
+    comptime Arg = DictEntry[Self.K, Self.A]
+    comptime Out = Self.A
+
+    def call(self, var arg: Self.Arg) -> Self.Out:
+        return arg^.reap_value()
+
+
 def _dict_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](
     var source: Dict[K, A, H]
 ) -> List[A]:
     """Move every value out in insertion order; keys are destroyed, nothing is copied."""
+    # take_items borrows source. Drain it here so every key is released
+    # before the first callback, including when a target defers the fold.
     var values = List[A](capacity=len(source))
     var entries = source.take_items()
-    while True:
-        var entry = _next_optional[DictEntry[K, A]](entries)
-        if not entry:
-            break
-        values.append(entry.unsafe_take().reap_value())
-    return values^
+    return _map_accumulate[type_of(entries), _ReapValue[K, A], _Append[A], Never](
+        _ReapValue[K, A](), entries^, values^)
 
 
 def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Movable & Deinitable,
@@ -432,7 +402,7 @@ def _dict_accumulate[K: KeyElement & Deinitable, A: Movable & Deinitable, B: Mov
         f^, entries^, rebind_var[S.Acc](result^)))
 
 
-struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, FunctorFilter, _ValueFolding):
+struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, _CollectionFilter, _ValueFolding):
     comptime FoldSource[V: Movable & Deinitable] = List[Self.A]
     @staticmethod
     def fold_source[V: Movable & Deinitable](var value: V) -> List[Self.A]:
@@ -440,16 +410,12 @@ struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, 
     comptime MapCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = V == StringDict[Self.A] and F.Arg == Self.A and RepeatableUnary[F]
     comptime WithElement[A: Movable & Deinitable] = _StringDictFamily[A]
     comptime Element[V: Movable & Deinitable] = Self.A
-    comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
-    comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = StringDict[F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = StringDict[_ListElement[F.Out]]
-    comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
+    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = StringDict[_OwnedElement[F.Out]]
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
-        comptime U = _ListElement[F.Out]
+        comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == StringDict[Self.A] and F.Arg == Self.A
         var native = _take_string_dict(rebind_var[StringDict[Self.A]](value^))
@@ -462,15 +428,6 @@ struct _StringDictFamily[A: Movable & Deinitable](RebindingFunctor, Filterable, 
         var source = rebind_var[StringDict[F.Arg]](value^)
         var native = _take_string_dict(source^)
         return _string_dict_from_native(_DictFamily[String, F.Arg, DefaultHashBuilder[DefaultComptimeHasher]].map(f^, native^))
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Filter keyword dictionary values through the native Dict adapter."""
-        comptime T = Self.Element[V]
-        comptime assert P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
-
 
 
 @fieldwise_init

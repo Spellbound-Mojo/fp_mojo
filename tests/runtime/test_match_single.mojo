@@ -1,6 +1,7 @@
 """`fp.match` on one value: field delivery, Next, guards, catch-alls, order, context and sharing."""
 import fp
 from fp.adt import Data, Cases, Node, Value
+from fp.adt._fields import _FoldFields
 from fp.matching import Next
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
@@ -119,7 +120,26 @@ def count(counter: ArcPointer[Int], value: Int) -> Int:
     return value
 
 
+struct _WideFields[n: Int](_FoldFields):
+    """Use one reflected layout for many tags to exercise both leaf paths."""
+    comptime count = Self.n
+    comptime Child = X
+    comptime Case[i: Int] = SingleIf[X, X]
+
+    @staticmethod
+    def selected[i: Int, f: Int]() -> Bool:
+        return i < 63 and f > 0
+
+
 def main() raises:
+    comptime assert _WideFields[64].arity[0]() == 2
+    comptime assert _WideFields[64].field_at[0, 0]() == 1
+    for tag in range(65):
+        if tag < 64:
+            assert_equal(_WideFields[64].is_leaf(tag), tag == 63)
+        assert_equal(_WideFields[65].is_leaf(tag), tag >= 63)
+    assert_equal(_WideFields[65].is_leaf(65), False)
+
     var two: X = SingleNum(2)
     var three: X = SingleNum(3)
     assert_equal(value_of(X(SingleAdd(two, three))), 5)
@@ -128,8 +148,20 @@ def main() raises:
     assert_equal(value_of(X(SingleOpt(Optional[X](three)))), 3)
     assert_equal(value_of(X(SingleOpt(Optional[X](None)))), -1)
 
-    # Next continues with the branch taken; the other is never evaluated.
+    # Fixed-arity traversal skips the raw condition and folds fields 1 and 2.
     var bomb: X = SingleBoom(7)
+    var selected: Int
+    try:
+        selected = fp.match(X(SingleIf(bomb, two, three)),
+            lambda (n: SingleNum) -> Int: n.value,
+            lambda (c: SingleIf[X, Int]) -> Int: c.then * 10 + c.other,
+            boom,
+            lambda (e: X) -> Int: 0)
+    except error:
+        selected = -error.code
+    assert_equal(selected, 23)
+
+    # Next continues with the branch taken and leaves the other branch alone.
     assert_equal(value_of(X(SingleIf(two, three, bomb))), 3)
     assert_equal(value_of(X(SingleIf(X(SingleNum(0)), bomb, two))), 2)
     assert_equal(value_of(X(SingleIf(two, bomb, three))), -1007)

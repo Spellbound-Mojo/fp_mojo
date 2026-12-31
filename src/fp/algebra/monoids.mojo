@@ -3,11 +3,13 @@ from .protocols import Monoid, Semigroup, _start_as, _combine_as
 from ._accumulation import _Combine, _OptionalCombine
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from std.collections import KeyElement
+from std.collections.dict import DictEntry
+from fp.iteration._terminal import _drive
 from fp._internal.native_collections import _take_entry
 from std.os import abort
 from std.builtin.rebind import downcast
 from std.iter import IterableOwned
-from .instances import _ListElement
+from fp.iteration._advance import _OwnedElement
 
 
 struct StringMonoid(Monoid):
@@ -98,7 +100,7 @@ struct _NoMonoid(Monoid):
 # so the call is rejected and an explicit monoid still binds.
 comptime _CanonicalMonoid[V: Movable & Deinitable]: Monoid = downcast[
     StringMonoid if V == String else
-    (ListMonoid[_ListElement[V]] if V == List[_ListElement[V]] else _NoMonoid)
+    (ListMonoid[_OwnedElement[V]] if V == List[_OwnedElement[V]] else _NoMonoid)
     if conforms_to(V, IterableOwned) else _NoMonoid,
     Monoid,
 ]
@@ -363,7 +365,11 @@ struct DictMonoid[K: KeyElement & Deinitable, S: Semigroup](Monoid):
             The exact duplicate-value combination error. Partial output and
             remaining entries are destroyed; external effects are not rolled back.
         """
-        for var entry in right.take_items():
+        # Borrow the left table in place. If combining raises, the unread
+        # right entries must drop before the partially merged table.
+        var entries = right.take_items()
+        comptime Entry = DictEntry[Self.K, Self.S.Value]
+        def merge(var entry: Entry) raises Self.Error {ref left} -> Bool:
             var (key, value) = _take_entry(entry^)
             if key in left:
                 var earlier: Self.S.Value
@@ -374,4 +380,6 @@ struct DictMonoid[K: KeyElement & Deinitable, S: Semigroup](Monoid):
                 left[key^] = Self.S.combine(earlier^, value^)
             else:
                 left[key^] = value^
+            return True
+        _ = _drive[Entry, type_of(entries), Self.Error, type_of(merge)](entries, merge)
         return left^

@@ -78911,7 +78911,7 @@
        }
       ],
       "description": "",
-      "error": "AllContract[J, Self.V, C].Error",
+      "error": "AllContract[J, _FoldSource[Self.I, Self.V], C].Error",
       "parameters": [
        {
         "description": "The first library callback type, retaining its receiver and origins.",
@@ -78932,9 +78932,9 @@
       "raises_doc": "The exact callback or family error; it never becomes a stored Result error.",
       "returns": {
        "doc": "The pipeline containing the operation result, retaining its selected native error.",
-       "type": "Pipeline[J, AllContract[J, Self.V, C].Out, Self.E]"
+       "type": "Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E]"
       },
-      "signature": "def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, Self.V, C].Error -> Pipeline[J, AllContract[J, Self.V, C].Out, Self.E] where AllContract[J, Self.V, C].Compatible",
+      "signature": "def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {
@@ -78948,7 +78948,7 @@
        }
       ],
       "description": "",
-      "error": "AllContract[J, Self.V, C._BorrowView[o]].Error",
+      "error": "AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error",
       "parameters": [
        {
         "description": "",
@@ -78976,9 +78976,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "Pipeline[J, AllContract[J, Self.V, C._BorrowView[o]].Out, Self.E]"
+       "type": "Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E]"
       },
-      "signature": "def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AllContract[J, Self.V, C._BorrowView[o]].Compatible",
+      "signature": "def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {
@@ -79404,7 +79404,7 @@
        }
       ],
       "description": "",
-      "error": "AnyContract[J, Self.V, C].Error",
+      "error": "AnyContract[J, _FoldSource[Self.I, Self.V], C].Error",
       "parameters": [
        {
         "description": "The first library callback type, retaining its receiver and origins.",
@@ -79425,9 +79425,9 @@
       "raises_doc": "The exact callback or family error; it never becomes a stored Result error.",
       "returns": {
        "doc": "The pipeline containing the operation result, retaining its selected native error.",
-       "type": "Pipeline[J, AnyContract[J, Self.V, C].Out, Self.E]"
+       "type": "Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E]"
       },
-      "signature": "def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, Self.V, C].Error -> Pipeline[J, AnyContract[J, Self.V, C].Out, Self.E] where AnyContract[J, Self.V, C].Compatible",
+      "signature": "def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {
@@ -79441,7 +79441,7 @@
        }
       ],
       "description": "",
-      "error": "AnyContract[J, Self.V, C._BorrowView[o]].Error",
+      "error": "AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error",
       "parameters": [
        {
         "description": "",
@@ -79469,9 +79469,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "Pipeline[J, AnyContract[J, Self.V, C._BorrowView[o]].Out, Self.E]"
+       "type": "Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E]"
       },
-      "signature": "def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AnyContract[J, Self.V, C._BorrowView[o]].Compatible",
+      "signature": "def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {
@@ -95143,7 +95143,7 @@
        }
       ],
       "description": "",
-      "error": "FindContract[J, Self.V, C].Error",
+      "error": "FindContract[J, _FoldSource[Self.I, Self.V], C].Error",
       "parameters": [
        {
         "description": "The first library callback type, retaining its receiver and origins.",
@@ -95164,9 +95164,9 @@
       "raises_doc": "The exact callback or family error; it never becomes a stored Result error.",
       "returns": {
        "doc": "The pipeline containing the operation result, retaining its selected native error.",
-       "type": "Pipeline[J, FindContract[J, Self.V, C].Out, Self.E]"
+       "type": "Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E]"
       },
-      "signature": "def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, Self.V, C].Error -> Pipeline[J, FindContract[J, Self.V, C].Out, Self.E] where FindContract[J, Self.V, C].Compatible",
+      "signature": "def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {
@@ -95180,7 +95180,7 @@
        }
       ],
       "description": "",
-      "error": "FindContract[J, Self.V, C._BorrowView[o]].Error",
+      "error": "FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error",
       "parameters": [
        {
         "description": "",
@@ -95208,9 +95208,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "",
-       "type": "Pipeline[J, FindContract[J, Self.V, C._BorrowView[o]].Out, Self.E]"
+       "type": "Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E]"
       },
-      "signature": "def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where FindContract[J, Self.V, C._BorrowView[o]].Compatible",
+      "signature": "def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible",
       "summary": "Consume the source through the target Monad's ordered effectful reduction."
      },
      {

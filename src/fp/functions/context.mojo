@@ -12,7 +12,7 @@ from fp.algebra.protocols import _FamilyCarrier, _MappedFamily, Functor, Filtera
 from fp.algebra.validation import ValidationFamily, _ListErrors
 from fp.algebra.protocols import Parallel
 from fp.algebra.parallel import _InferredParallel
-from fp.algebra.instances import ListFamily, OptionalFamily, ResultFamily, IdentityFamily, _NativeFamily, _InferredApplicative, _ListElement
+from fp.algebra.instances import ListFamily, OptionalFamily, ResultFamily, IdentityFamily, _NativeFamily, _InferredApplicative
 from fp.algebra._contracts import FoldContract, AnyContract, AllContract, FindContract, FindMapContract, FoldMapContract, MapContract, FilterMapContract, BindContract, TraverseContract, TraverseTapContract, FilterContract, CombineContract
 from fp.algebra._admission import _TraverseCompatible, _MapCompatible, _BindCompatible, _CombineCompatible, _CarrierCompatible
 from fp.algebra._sequencing import _EffectRetain
@@ -43,7 +43,7 @@ from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.algebra.instances import _ViewFamily, _ViewTarget
 from fp.callables._identity import Identity
 from fp.functions.composition import Composition
-from fp.iteration._advance import _Source
+from fp.iteration._advance import _Source, _OwnedElement as _ListElement
 from fp.iteration.reductions import _find_map, _fold_map, _extremum, _IntSum, _SIMDSum, _CanonicalMonoid
 from fp.iteration.folds import fold_left as _context_fold_left, reduce_optional as _context_reduce_optional, fold_until as _context_fold_until
 from fp.data.control import ControlFlow
@@ -2918,7 +2918,7 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[_NativeFamily[_SIMDSum[dtype, size].Value], _SIMDSum[dtype, size].Value, Self.E](_fold_map[M=_SIMDSum[dtype, size], E=_SIMDSum[dtype, size].Error](Identity[_SIMDSum[dtype, size].Value](), _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, Self.V, C].Error -> Pipeline[J, AllContract[J, Self.V, C].Out, Self.E] where AllContract[J, Self.V, C].Compatible:
+    def all_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction.
 
         Parameters:
@@ -2934,12 +2934,12 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         Raises:
             The exact callback or family error; it never becomes a stored Result error.
         """
-        return Pipeline[J, AllContract[J, Self.V, C].Out, Self.E](_fold_effect[J, Self.V, _PredicateStep[C], _BoolLive[True], AllContract[J, Self.V, C].Error](_PredicateStep[C](function^), True, self.value^))
+        return Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[C], _BoolLive[True], AllContract[J, _FoldSource[Self.I, Self.V], C].Error](_PredicateStep[C](function^), True, _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AllContract[J, Self.V, C._BorrowView[o]].Compatible:
+    def all_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction."""
-        return Pipeline[J, AllContract[J, Self.V, C._BorrowView[o]].Out, Self.E](_fold_effect[J, Self.V, _PredicateStep[C._BorrowView[o]], _BoolLive[True], AllContract[J, Self.V, C._BorrowView[o]].Error](_PredicateStep[C._BorrowView[o]](function._borrow_view()), True, self.value^))
+        return Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[C._BorrowView[o]], _BoolLive[True], AllContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error](_PredicateStep[C._BorrowView[o]](function._borrow_view()), True, _fold_source[Self.I](self.value^)))
 
     @always_inline
     def all_effect[R: Movable & Deinitable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[R]], C: def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R = def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] function: C) raises AllContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Error -> Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Out, Self.E] where AllContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Compatible:
@@ -2987,7 +2987,7 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[J, AllContract[J, _FoldSource[Self.I, Self.V], _NativeBorrow[P, R, X, type_of(function), True]].Out, _CommonError[Self.E, X]](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[_NativeBorrow[P, R, X, type_of(function), True]], _BoolLive[True], AllContract[J, _FoldSource[Self.I, Self.V], _NativeBorrow[P, R, X, type_of(function), True]].Error](_PredicateStep[_NativeBorrow[P, R, X, type_of(function), True]](_NativeBorrow[P, R, X, type_of(function), True](function)), True, _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, Self.V, C].Error -> Pipeline[J, AnyContract[J, Self.V, C].Out, Self.E] where AnyContract[J, Self.V, C].Compatible:
+    def any_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction.
 
         Parameters:
@@ -3003,12 +3003,12 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         Raises:
             The exact callback or family error; it never becomes a stored Result error.
         """
-        return Pipeline[J, AnyContract[J, Self.V, C].Out, Self.E](_fold_effect[J, Self.V, _PredicateStep[C], _BoolLive[False], AnyContract[J, Self.V, C].Error](_PredicateStep[C](function^), False, self.value^))
+        return Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[C], _BoolLive[False], AnyContract[J, _FoldSource[Self.I, Self.V], C].Error](_PredicateStep[C](function^), False, _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where AnyContract[J, Self.V, C._BorrowView[o]].Compatible:
+    def any_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction."""
-        return Pipeline[J, AnyContract[J, Self.V, C._BorrowView[o]].Out, Self.E](_fold_effect[J, Self.V, _PredicateStep[C._BorrowView[o]], _BoolLive[False], AnyContract[J, Self.V, C._BorrowView[o]].Error](_PredicateStep[C._BorrowView[o]](function._borrow_view()), False, self.value^))
+        return Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[C._BorrowView[o]], _BoolLive[False], AnyContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error](_PredicateStep[C._BorrowView[o]](function._borrow_view()), False, _fold_source[Self.I](self.value^)))
 
     @always_inline
     def any_effect[R: Movable & Deinitable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[R]], C: def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R = def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] function: C) raises AnyContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Error -> Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Out, Self.E] where AnyContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Compatible:
@@ -3056,7 +3056,7 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         return Pipeline[J, AnyContract[J, _FoldSource[Self.I, Self.V], _NativeBorrow[P, R, X, type_of(function), True]].Out, _CommonError[Self.E, X]](_fold_effect[J, _FoldSource[Self.I, Self.V], _PredicateStep[_NativeBorrow[P, R, X, type_of(function), True]], _BoolLive[False], AnyContract[J, _FoldSource[Self.I, Self.V], _NativeBorrow[P, R, X, type_of(function), True]].Error](_PredicateStep[_NativeBorrow[P, R, X, type_of(function), True]](_NativeBorrow[P, R, X, type_of(function), True](function)), False, _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, Self.V, C].Error -> Pipeline[J, FindContract[J, Self.V, C].Out, Self.E] where FindContract[J, Self.V, C].Compatible:
+    def find_effect[C: BorrowCallable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction.
 
         Parameters:
@@ -3072,12 +3072,12 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         Raises:
             The exact callback or family error; it never becomes a stored Result error.
         """
-        return Pipeline[J, FindContract[J, Self.V, C].Out, Self.E](_fold_effect[J, Self.V, _SearchStep[downcast[C.Payload, Movable & Deinitable], _TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True]], _FirstPresent[downcast[C.Payload, Movable & Deinitable]], FindContract[J, Self.V, C].Error](_SearchStep[downcast[C.Payload, Movable & Deinitable], _TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True](function^)), Optional[downcast[C.Payload, Movable & Deinitable]](), self.value^))
+        return Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _SearchStep[downcast[C.Payload, Movable & Deinitable], _TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True]], _FirstPresent[downcast[C.Payload, Movable & Deinitable]], FindContract[J, _FoldSource[Self.I, Self.V], C].Error](_SearchStep[downcast[C.Payload, Movable & Deinitable], _TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], J, C, True](function^)), Optional[downcast[C.Payload, Movable & Deinitable]](), _fold_source[Self.I](self.value^)))
 
     @always_inline
-    def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, Self.V, C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, Self.V, C._BorrowView[o]].Out, Self.E] where FindContract[J, Self.V, C._BorrowView[o]].Compatible:
+    def find_effect[C: _BorrowViewable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[C._BorrowView[o].Result]]](deinit self, ref[o] function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Compatible:
         """Consume the source through the target Monad's ordered effectful reduction."""
-        return Pipeline[J, FindContract[J, Self.V, C._BorrowView[o]].Out, Self.E](_fold_effect[J, Self.V, _SearchStep[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True]], _FirstPresent[downcast[C._BorrowView[o].Payload, Movable & Deinitable]], FindContract[J, Self.V, C._BorrowView[o]].Error](_SearchStep[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True]](_TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True](function._borrow_view())), Optional[downcast[C._BorrowView[o].Payload, Movable & Deinitable]](), self.value^))
+        return Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Out, Self.E](_fold_effect[J, _FoldSource[Self.I, Self.V], _SearchStep[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True]], _FirstPresent[downcast[C._BorrowView[o].Payload, Movable & Deinitable]], FindContract[J, _FoldSource[Self.I, Self.V], C._BorrowView[o]].Error](_SearchStep[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True]](_TraverseTap[downcast[C._BorrowView[o].Payload, Movable & Deinitable], J, C._BorrowView[o], True](function._borrow_view())), Optional[downcast[C._BorrowView[o].Payload, Movable & Deinitable]](), _fold_source[Self.I](self.value^)))
 
     @always_inline
     def find_effect[R: Movable & Deinitable, o: ImmOrigin, //, J: Monad = _Binding[_InferredApplicative[R]], C: def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R = def(_FoldElement[_FoldSource[Self.I, Self.V]]) -> R](deinit self, ref[o] function: C) raises FindContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Error -> Pipeline[J, FindContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Out, Self.E] where FindContract[J, _FoldSource[Self.I, Self.V], _NativeBorrowRef[_FoldElement[_FoldSource[Self.I, Self.V]], R, Never, C, False, o]].Compatible:

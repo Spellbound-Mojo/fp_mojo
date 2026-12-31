@@ -6,9 +6,7 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _UnaryMap
-from fp.iteration._selection import _Guarded, _guarded, _ValidGuard
-from fp.iteration._selection_plan import _SelectionPlan, _SelectionOutput as Operation
-from fp.iteration._view_facts import _facts
+from fp.iteration._selection import _Guarded
 from fp.iteration._sources import _IndexedView
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from fp.iteration._placement import _Backend
@@ -17,7 +15,7 @@ from fp.iteration._packs import _pack_width
 from ._expression import ArrayBinding, Expression
 from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, _borrow
-from .terminals import _dense, _selection, _selection_width, _reduce, _require_reduction, run as _host_run
+from .terminals import _dense, _PreparedSelection, _reduce, _require_reduction, run as _host_run
 from ._stages import _Pass
 
 
@@ -46,21 +44,47 @@ def _needs[V: _IndexedView, //, dtype: DType, w: SIMDLength, result: DType = dty
     return _Needs(_eligible[w](view), _prefer_packs[dtype, w, result](len(view)), 0, None, True)
 
 
-@fieldwise_init
-struct _Length(_Result, Defaultable):
-    comptime Out = Int
+trait _HostAction(_Result):
+    comptime Prepared[V: _IndexedView]: Movable & Deinitable
 
-
-trait _Action(_Result):
-
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs: ...
+    def prepare[V: _IndexedView](
+        self, var job: Expression[Indexed[V]],
+    ) raises -> Tuple[_Needs, Self.Prepared[V]]: ...
 
     def known(self, n: Int) raises -> Self.Out:
         raise Error("expected a selection proof")
 
     def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
+        self, var job: Self.Prepared[V], backend: _Backend,
     ) raises -> Self.Out: ...
+
+
+trait _Action(_HostAction):
+    """Ordinary terminals only need the bound expression after validation."""
+    comptime Prepared[V: _IndexedView]: Movable & Deinitable = Expression[Indexed[V]]
+
+    def needs[V: _IndexedView](self, view: V) raises -> _Needs: ...
+
+    def prepare[V: _IndexedView](
+        self, var job: Expression[Indexed[V]],
+    ) raises -> Tuple[_Needs, Self.Prepared[V]]:
+        var spec = self.needs(job._binding._view)
+        comptime assert Self.Prepared[V] == Expression[Indexed[V]]
+        return (spec^, rebind_var[Self.Prepared[V]](job^))
+
+
+@fieldwise_init
+struct _Length(_Action, Defaultable):
+    comptime Out = Int
+
+    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+        return _Needs(False, False, 0, len(view), False)
+
+    def known(self, n: Int) raises -> Int:
+        return n
+
+    def host[V: _IndexedView](self, var job: Expression[Indexed[V]], backend: _Backend) raises -> Int:
+        return len(job)
 
 
 # Only a borrowed destination has a span and carries a real origin.
@@ -150,7 +174,7 @@ comptime _Kept[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _Selec
 
 
 @fieldwise_init
-struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, dest: MutOrigin = MutUnsafeUntrackedOrigin](_Action):
+struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bool = False, dest: MutOrigin = MutUnsafeUntrackedOrigin](_HostAction):
     comptime Rule = _Guarded[Self.P, Self.F]
     comptime D = Self.Rule.Input
     comptime Y = Self.Rule.Output
@@ -163,21 +187,30 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bo
         comptime assert Self.compact and not Self.into
         return _Select[Self.P, Self.F, True, True, o](self.pred^, self.project^, output)
 
-    def needs[V: _IndexedView](self, view: V) raises -> _Needs:
+    comptime Prepared[V: _IndexedView] = _PreparedSelection[V, Self.P, Self.F, Self.compact]
+
+    def prepare[V: _IndexedView](
+        self, var job: Expression[Indexed[V]],
+    ) raises -> Tuple[_Needs, Self.Prepared[V]]:
         comptime if Self.into:
             comptime assert Self.compact
-            _require_slots(len(view), len(self.output))
-        comptime w = _selection_width[V, Self.Rule, Self.compact]()
-        var n = len(view)
-        var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](view)
-        comptime assert _ValidGuard[Self.P, Self.F]
-        comptime Plan = _SelectionPlan[Operation.compact if Self.compact else Operation.count, Self.D, Self.Y]
-        var proof = Plan(n, _guarded(self.pred.copy(), self.project.copy()), _facts(view))
-        # A nonempty compact still needs the values at every matching
-        # position. Only the selection plan can discharge that traversal.
-        spec.hits = proof.known_count.copy()
-        spec.needs_input = proof.needs_input
-        return spec^
+            _require_slots(len(job), len(self.output))
+        comptime Plan = Self.Prepared[V]
+        comptime w = Plan.Width
+        var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](job._binding._view)
+        var q = job^.select(self.pred.copy(), self.project.copy())
+        comptime if Self.compact:
+            var plan = Plan.Query._plan_for[.compact](q._positions)
+            spec.hits = plan.known_count.copy()
+            spec.needs_input = plan.needs_input
+            return (spec^, Plan(q^, rebind_var[Plan.Proof](None)))
+        else:
+            # An unresolved rank can still use order or uniqueness. Keep
+            # its proof with the exact selection that established it.
+            var proof = Plan.Query._membership(q._positions)
+            spec.hits = proof.count()
+            spec.needs_input = not spec.hits
+            return (spec^, Plan(q^, rebind_var[Plan.Proof](proof^)))
 
     def known(self, n: Int) raises -> Self.Out:
         comptime if Self.compact and not Self.into:
@@ -187,19 +220,18 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bo
             return rebind_var[Self.Out](n)
 
     def host[V: _IndexedView](
-        self, var job: Expression[Indexed[V]], backend: _Backend,
+        self, var job: Self.Prepared[V], backend: _Backend,
     ) raises -> Self.Out:
-        var q = job^.select(self.pred.copy(), self.project.copy())
         comptime if not Self.into:
-            var values = List[Scalar[Self.Y]](length=len(q._positions) if Self.compact else 0, fill=0)
-            var n = _selection[Self.compact](q, backend, Span(values))
+            var values = List[Scalar[Self.Y]](length=len(job.selection._positions) if Self.compact else 0, fill=0)
+            var n = job.run(backend, Span(values))
             comptime if Self.compact:
                 values.resize(n, 0)
                 return rebind_var[Self.Out](values^)
             else:
                 return rebind_var[Self.Out](n)
         else:
-            return rebind_var[Self.Out](_selection[Self.compact](q, backend, self.output))
+            return rebind_var[Self.Out](job.run(backend, self.output))
 
 
 @fieldwise_init

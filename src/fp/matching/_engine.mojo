@@ -12,6 +12,7 @@ from std.memory import MaybeUninit
 from std.builtin.rebind import rebind_var, downcast
 from std.os import abort
 from std.sys.info import size_of
+from fp.adt._fields import _FoldFields
 from fp.adt._stack import _ExactStack, _small_inline_cap, _SMALL_STACK_DEFAULT
 from fp.adt.protocols import Data, Value
 from fp.adt._reclaim import _FIELD, _ONE, _MANY, _MAYBE
@@ -558,28 +559,14 @@ def _any_guard[C: _ClauseSet]() -> Bool:
     return False
 
 
-def _folded_arity[F: Data, C: _ClauseSet, R: Value, i: Int]() -> Int:
-    """Number of folded fields of constructor `i`'s unique unguarded clause."""
-    comptime Stored = F.Layer[Node[F]].Case[i]
-    comptime fields = reflect[Stored].field_count()
-    var count = 0
-    comptime for f in range(fields):
-        comptime if _folds[F, C, R, False, i, 0, f]():
-            count += 1
-    return count
+struct _MatchedFields[F: Data, C: _ClauseSet, R: Value](_FoldFields):
+    comptime Child = Node[Self.F]
+    comptime count = Self.F.Layer[Self.Child].count
+    comptime Case[i: Int] = Self.F.Layer[Self.Child].Case[i]
 
-
-def _folded_field_at[F: Data, C: _ClauseSet, R: Value, i: Int, ord: Int]() -> Int:
-    """Field index of the `ord`-th folded `_ONE` field of constructor `i`."""
-    comptime Stored = F.Layer[Node[F]].Case[i]
-    comptime fields = reflect[Stored].field_count()
-    var seen = 0
-    comptime for f in range(fields):
-        comptime if _folds[F, C, R, False, i, 0, f]():
-            if seen == ord:
-                return f
-            seen += 1
-    return -1
+    @staticmethod
+    def selected[i: Int, f: Int]() -> Bool:
+        return _folds[Self.F, Self.C, Self.R, False, i, 0, f]()
 
 
 def _fast_fold_eligible[F: Data, C: _ClauseSet, R: Value, rewrite: Bool]() -> Bool:
@@ -591,42 +578,7 @@ def _fast_fold_eligible[F: Data, C: _ClauseSet, R: Value, rewrite: Bool]() -> Bo
     """
     comptime if rewrite or _any_continuation[C]() or _any_guard[C]():
         return False
-    comptime S = F.Layer[Node[F]]
-    comptime for i in range(S.count):
-        comptime Stored = S.Case[i]
-        comptime In = reflect[Stored].field_types()
-        comptime fields = reflect[Stored].field_count()
-        var folded = 0
-        comptime for f in range(fields):
-            comptime if _folds[F, C, R, False, i, 0, f]():
-                comptime if _shape[F, In[f]]() != _ONE:
-                    return False
-                folded += 1
-        if folded > 255:
-            return False
-    return True
-
-
-def _leaf_mask[F: Data, C: _ClauseSet, R: Value]() -> UInt64:
-    """Bitmask of constructors with zero folded fields (for `S.count <= 64`)."""
-    comptime S = F.Layer[Node[F]]
-    var mask = UInt64(0)
-    comptime for i in range(S.count):
-        comptime if i < 64 and _folded_arity[F, C, R, i]() == 0:
-            mask |= UInt64(1) << UInt64(i)
-    return mask
-
-
-@always_inline
-def _is_leaf_tag[F: Data, C: _ClauseSet, R: Value](tag: Int) -> Bool:
-    comptime S = F.Layer[Node[F]]
-    comptime if S.count <= 64:
-        comptime mask = _leaf_mask[F, C, R]()
-        return ((mask >> UInt64(tag)) & UInt64(1)) != 0
-    comptime for i in range(S.count):
-        if tag == i:
-            return _folded_arity[F, C, R, i]() == 0
-    return False
+    return _MatchedFields[F, C, R].fixed()
 
 
 comptime _PACKED_SECOND_BIT = 8
@@ -637,7 +589,7 @@ def _max_folded_arity[F: Data, C: _ClauseSet, R: Value]() -> Int:
     comptime S = F.Layer[Node[F]]
     var best = 0
     comptime for i in range(S.count):
-        comptime a = _folded_arity[F, C, R, i]()
+        comptime a = _MatchedFields[F, C, R].arity[i]()
         if a > best:
             best = a
     return best
@@ -710,30 +662,10 @@ def _eval_leaf_dispatch[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType](
 ) raises E -> R:
     comptime S = F.Layer[Node[F]]
     comptime for i in range(S.count):
-        comptime if _folded_arity[F, C, R, i]() == 0:
+        comptime if _MatchedFields[F, C, R].arity[i]() == 0:
             if tag == i:
                 return _eval_leaf_case[F, C, R, E, X, i](node, clauses, context)
     abort("fp.match: invalid leaf tag")
-
-
-def _suspending_count[F: Data, C: _ClauseSet, R: Value]() -> Int:
-    """Count of constructors with at least one folded field."""
-    comptime S = F.Layer[Node[F]]
-    var count = 0
-    comptime for i in range(S.count):
-        comptime if _folded_arity[F, C, R, i]() > 0:
-            count += 1
-    return count
-
-
-def _last_suspending_case[F: Data, C: _ClauseSet, R: Value]() -> Int:
-    """Highest-index constructor with `_folded_arity > 0` (the unconditional `else` arm on unwind)."""
-    comptime S = F.Layer[Node[F]]
-    var last = -1
-    comptime for i in range(S.count):
-        comptime if _folded_arity[F, C, R, i]() > 0:
-            last = i
-    return last
 
 
 @always_inline
@@ -746,7 +678,7 @@ def _invoke_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int,
     comptime Stored = F.Layer[Node[F]].Case[i]
     comptime Want = reflect[A].field_types()
     comptime fields = reflect[Stored].field_count()
-    comptime last_f = _folded_field_at[F, C, R, i, _folded_arity[F, C, R, i]() - 1]()
+    comptime last_f = _MatchedFields[F, C, R].field_at[i, _MatchedFields[F, C, R].arity[i]() - 1]()
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
@@ -773,8 +705,8 @@ def _invoke_fast_pair[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i:
     comptime j = _candidate[F, C, False, i, 0]()
     comptime A = C.Sig[j].First
     comptime Want = reflect[A].field_types()
-    comptime first_f = _folded_field_at[F, C, R, i, 0]()
-    comptime last_f = _folded_field_at[F, C, R, i, 1]()
+    comptime first_f = _MatchedFields[F, C, R].field_at[i, 0]()
+    comptime last_f = _MatchedFields[F, C, R].field_at[i, 1]()
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
@@ -819,7 +751,7 @@ def _descend_fast[
             comptime if i + 1 < S.count:
                 hit = (tag == i)
             if hit:
-                comptime arity = _folded_arity[F, C, R, i]()
+                comptime arity = _MatchedFields[F, C, R].arity[i]()
                 comptime if arity == 0:
                     var res = _eval_leaf_case[F, C, R, E, X, i](node, clauses, context)
                     comptime if memoize:
@@ -827,7 +759,7 @@ def _descend_fast[
                             memo.store(node._address(), res)
                     return res^
                 else:
-                    comptime f0 = _folded_field_at[F, C, R, i, 0]()
+                    comptime f0 = _MatchedFields[F, C, R].field_at[i, 0]()
                     var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f0](node._get[i]()))._raw_bits()
                     _push_fast_frame[packed, frame_cap](frames, cur_raw, is_shared)
                     cur_raw = next_raw
@@ -886,8 +818,9 @@ def _unwind_fast[
 ) raises E -> Optional[R]:
     """Unwind completed ancestor frames in-place without `Optional` per step; returns `None` on descent."""
     comptime S = F.Layer[Node[F]]
-    comptime susp_count = _suspending_count[F, C, R]()
-    comptime last_susp = _last_suspending_case[F, C, R]()
+    comptime suspended = _MatchedFields[F, C, R].suspending()
+    comptime susp_count = suspended[0]
+    comptime last_susp = suspended[1]
     while frames:
         comptime if packed and susp_count > 1:
             var word = rebind[Int](frames.top())
@@ -895,7 +828,7 @@ def _unwind_fast[
             var p_raw = word & ~_PACKED_SECOND_BIT
             ref pnode = Node[F]._borrow_raw(p_raw)
             comptime for i in range(S.count):
-                comptime arity = _folded_arity[F, C, R, i]()
+                comptime arity = _MatchedFields[F, C, R].arity[i]()
                 comptime if arity == 1:
                     var hit = True
                     comptime if i != last_susp:
@@ -907,11 +840,11 @@ def _unwind_fast[
                         break
                 elif arity == 2:
                     if state == i:
-                        comptime f1 = _folded_field_at[F, C, R, i, 1]()
+                        comptime f1 = _MatchedFields[F, C, R].field_at[i, 1]()
                         var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f1](pnode._get[i]()))._raw_bits()
                         ref rnode = Node[F]._borrow_raw(next_raw)
                         var rtag = rnode._tag()
-                        if _is_leaf_tag[F, C, R](rtag):
+                        if _MatchedFields[F, C, R].is_leaf(rtag):
                             var r_val = _eval_leaf_dispatch[F, C, R, E, X](rnode, rtag, clauses, context)
                             var res = _invoke_fast_pair[F, C, R, E, X, i](pnode, acc^, r_val^, clauses, context)
                             frames.drop()
@@ -945,22 +878,22 @@ def _unwind_fast[
                 is_first_binary = top.field == 1
             ref pnode = Node[F]._borrow_raw(p_raw)
             comptime for i in range(S.count):
-                comptime if _folded_arity[F, C, R, i]() > 0:
+                comptime if _MatchedFields[F, C, R].arity[i]() > 0:
                     var hit = True
                     comptime if i != last_susp:
                         hit = (tag == i)
                     if hit:
-                        comptime arity = _folded_arity[F, C, R, i]()
+                        comptime arity = _MatchedFields[F, C, R].arity[i]()
                         comptime if arity == 1:
                             var res = _invoke_fast[F, C, R, E, X, i, val_cap](pnode, values, acc^, clauses, context)
                             acc = _complete_fast_frame[F, R, Memo, memoize, packed, frame_cap](frames, memo, res^)
                         elif arity == 2:
                             if is_first_binary:
-                                comptime f1 = _folded_field_at[F, C, R, i, 1]()
+                                comptime f1 = _MatchedFields[F, C, R].field_at[i, 1]()
                                 var next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[f1](pnode._get[i]()))._raw_bits()
                                 ref rnode = Node[F]._borrow_raw(next_raw)
                                 var rtag = rnode._tag()
-                                if _is_leaf_tag[F, C, R](rtag):
+                                if _MatchedFields[F, C, R].is_leaf(rtag):
                                     var r_val = _eval_leaf_memoized[F, C, R, E, X, Memo, memoize](
                                         rnode, rtag, memo, clauses, context
                                     )
@@ -983,11 +916,11 @@ def _unwind_fast[
                                 var next_raw = 0
                                 comptime for ord in range(1, arity):
                                     if next_ord == ord:
-                                        comptime fk = _folded_field_at[F, C, R, i, ord]()
+                                        comptime fk = _MatchedFields[F, C, R].field_at[i, ord]()
                                         next_raw = rebind[Node[F]](reflect[S.Case[i]].field_ref[fk](pnode._get[i]()))._raw_bits()
                                 ref rnode = Node[F]._borrow_raw(next_raw)
                                 var rtag = rnode._tag()
-                                if next_ord == arity - 1 and _is_leaf_tag[F, C, R](rtag):
+                                if next_ord == arity - 1 and _MatchedFields[F, C, R].is_leaf(rtag):
                                     var r_val = _eval_leaf_memoized[F, C, R, E, X, Memo, memoize](
                                         rnode, rtag, memo, clauses, context
                                     )

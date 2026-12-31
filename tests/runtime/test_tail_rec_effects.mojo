@@ -22,15 +22,18 @@ def reader_step(var value: Int) -> Reader[Int].Pure[LoopControl]:
 def state_step(var value: Int) -> State[Int].Pure[LoopControl]:
     return State[Int].pure(deep_step(value))
 
-def branching_step(var value: Int) -> List[LoopControl]:
+comptime BranchControl = ControlFlow[String, Int]
+
+def branching_step(var value: Int) -> List[BranchControl]:
     if value == 0:
-        return [LoopControl(Continue(1)), LoopControl(Break(3))]
-    return [LoopControl(Break(value)), LoopControl(Break(value + 1))]
+        return [BranchControl(Continue(1)), BranchControl(Break(String("settled")))]
+    return [BranchControl(Break(String(value))), BranchControl(Break(String(value + 1)))]
 
 def main() raises:
     assert_equal(tail_rec_m[IdentityFamily](0, deep_step), 100000)
     assert_false(tail_rec_m[OptionalFamily](0, optional_step))
-    assert_equal(tail_rec_m[ListFamily](0, branching_step), [1, 2, 3])
+    assert_equal(tail_rec_m[ListFamily](3, branching_step), ["3", "4"])
+    assert_equal(tail_rec_m[ListFamily](0, branching_step), ["1", "2", "settled"])
     var program = tail_rec_m[Reader[Int]](0, reader_step)
     var env = 4
     assert_equal(run[Reader[Int]](program^, env), 100000)

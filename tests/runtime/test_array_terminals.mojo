@@ -65,7 +65,32 @@ def rows[reverse: Bool, exclusive: Bool](n: Int) raises:
     assert_equal(rejected, n == 0)
 
 
+@fieldwise_init
+struct Emitted(Movable):
+    var value: Int
+
+
+def emit(var carry: Int, var x: Int32) -> Tuple[Int, Emitted]:
+    return (carry + Int(x), Emitted(carry))
+
+
+def owned_emissions() raises:
+    var xs: List[Int32] = [1, 2, 3, 4]
+    var starts: List[Int] = [10, 20]
+    var ends: List[Int] = [-1, -1, -1]
+    var outputs = List[Emitted]()
+    for _ in range(5):
+        outputs.append(Emitted(-1))
+    run(Expression(indexed(xs)), scan[emit, reverse=True](2),
+        Expression(indexed(starts)), ends, outputs)
+    assert_equal(ends, [13, 27, -1])
+    var expected: List[Int] = [12, 10, 24, 20, -1]
+    for i in range(len(expected)):
+        assert_equal(outputs[i].value, expected[i])
+
+
 def main() raises:
+    owned_emissions()
     for n in [0, 1, 3]:
         rows[False, False](n)
         rows[False, True](n)

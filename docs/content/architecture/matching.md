@@ -353,6 +353,16 @@ one of two flat iterative loops:
   folded fields, and `rewrite`, hoisting `Next` continuation dispatch out of
   `_start` and pruning non-suspending constructors from `_advance`.
 
+Structural folds and fixed-arity matches use `adt._fields._FoldFields` to
+count selected children, find each child's stored field, and identify
+constructors that suspend. A structural fold selects every recursive field.
+A match selects only the fields that its clause evaluates. For example,
+a raw `List[Node[F]]` is data for the clause, while folding that list
+requires the general loop. Fixed frames admit up to 255 direct children.
+The leaf test uses a 64-bit mask for up to 64 constructors and dispatches
+by tag for larger sets. The structural fold validates the tag before
+testing it. Each engine keeps its own frames and stack allocation policy.
+
 Memoization uses two complementary mechanisms shared with `fp.adt.algorithms`
 via `fp.adt._memo`:
 
@@ -367,6 +377,13 @@ via `fp.adt._memo`:
   holds only an 8-byte null pointer until the first shared node is stored,
   calling `@no_inline` helpers backed by an append-only Fibonacci-hashed
   open-addressed pointer table rather than inlining `std.collections.Dict`.
+
+The ordinary memo table shares one linear probe between lookup and
+insertion. Key zero has a separate optional value. Nonzero keys grow the
+table at its load threshold before probing, including on replacement.
+`GraphScratch` keeps its own two-word probe because a vacant slot in the
+current generation can still own a value from an earlier generation.
+Reusing the slot, growing the table or destroying it releases that value.
 
 Constructor dispatch, field movement and argument construction are generated
 from the clause types, and `@always_inline` on the forwarding match wrappers

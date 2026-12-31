@@ -1,7 +1,8 @@
 """Accumulating Result validation using the existing Applicative machinery."""
 from std.builtin.rebind import downcast, rebind_var
 from .protocols import Semigroup, ApplicativeError, ErrorMapping, _Accumulate, _LinearProducerCompatible
-from .instances import ResultFamily, _ListElement
+from .instances import ResultFamily
+from fp.iteration._advance import _OwnedElement
 from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _AccumulatingErrors, _result_loop, _ResultLoopCompatible
 from fp.data._result import Result, _ResultType
@@ -12,7 +13,7 @@ from fp._internal.errors import _CommonError
 # Inference is deliberately restricted to native list-valued stored errors.
 # Signature admission also checks the exact carrier; downcast alone does not
 # distinguish nested origins in Mojo 1.1.
-comptime _ListErrors[V: Movable & Deinitable] = ListMonoid[_ListElement[downcast[V, _ResultType].Error]]
+comptime _ListErrors[V: Movable & Deinitable] = ListMonoid[_OwnedElement[downcast[V, _ResultType].Error]]
 
 
 trait _ValidationPolicy:
@@ -31,6 +32,7 @@ struct ValidationFamily[S: Semigroup](ApplicativeError, ErrorMapping, _Validatio
         S: The associative error combiner; its Value is the exact stored error
             type. ListMonoid concatenates list errors in input order.
     """
+    comptime _LinearCollection = ResultFamily[Self.S.Value]._LinearCollection
     comptime _ErrorSemigroup = Self.S
     comptime DefaultErrorTarget[A: Movable & Deinitable, E: Movable & Deinitable] = Self
     comptime ErrorCarrierCompatible[V: Movable & Deinitable] = ResultFamily[Self.S.Value].ErrorCarrierCompatible[V]

@@ -6,7 +6,7 @@ from std.time import sleep, monotonic
 from fp.effects import Ref, Deferred, Semaphore, Queue
 from fp.effects import unsafe_start
 from fp.effects import IO, IOContext, IOContract, Outcome, ReaderAction, run_io, delay, canceled, guarantee
-from fp.effects.io import _run_io
+from fp.effects.io import CancellationToken, _run_io
 from fp.callables import OnceThunk
 from fp._internal.os import threads_supported
 
@@ -119,6 +119,26 @@ struct CoordCritical(ReaderAction, Copyable):
             sleep(0.001)
         _ = self.active[].fetch_sub(1)
         return _run_io(delay[Error](coord_answer), context)
+
+
+def coord_acquisition() raises:
+    var state = Ref(1)
+    var write = state.modify[Error, Int](coord_swap)
+    var changes = write._changes()
+    var revision = changes.revision()
+    var token = CancellationToken()
+    token.cancel()
+    var context = IOContext[Error](_token=token^, _masked=False)
+    # Call run directly so cancellation is observed inside acquisition.
+    assert_true(not write^.run(context))
+    assert_true(not state.get[Error]().run(context))
+    assert_equal(coord_value(state.get[Error]()), 1)
+    assert_equal(changes.revision(), revision)
+    assert_equal(coord_value(state.modify[Error, Int](coord_swap)), 1)
+    assert_true(changes.revision() != revision)
+    revision = changes.revision()
+    assert_equal(coord_value(state.get[Error]()), 2)
+    assert_equal(changes.revision(), revision)
 
 
 def coord_serial() raises:
@@ -266,6 +286,7 @@ def coord_parallel() raises:
 
 
 def main() raises:
+    coord_acquisition()
     coord_serial()
     comptime if threads_supported:
         coord_parallel()
