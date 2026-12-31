@@ -7,7 +7,7 @@ iterators and owned collections (`List`, `Array`, `Deque`, `range`, and custom
 
 ```text
 from fp.iteration import (
-    iterated, Iter, Fold, fold, fold_left, fold_until, reduce, reduce_optional,
+    iterated, Iter, Fold, fold, accumulating, fold_left, fold_until, reduce, reduce_optional,
     sum, sum_by, find, find_map, any, all, collect_list, run_lengths,
     Unbounded, BoundedFail,
 )

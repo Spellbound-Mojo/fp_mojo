@@ -26,6 +26,7 @@ for when to pass a function, closure, `partial`, `flow`, or `kleisli`.
 | Bind leading positional arguments of a plain function | [`partial`](#partial) |
 | Compose functions that return effects (`Result`, `Optional`, `List`, `Reader`, …) | [`kleisli`](#kleisli) |
 | Transform pair elements or adapt tuple/binary signatures | [Adapting & combining functions](#api-adapting-combining-functions) |
+| Run an [ordered fold](../tutorial/iteration.md#get-several-answers-from-one-stream) over a collection | [`Pipeline.fold(consumer)`](#Pipeline.fold) followed by `.get()` |
 | Finish a `Result` or `Optional` pipeline into a plain value | [`Pipeline.fold`](#Pipeline.fold), [`Pipeline.get_or`](#Pipeline.get_or), [`Pipeline.get_or_else`](#Pipeline.get_or_else), [`Pipeline.value_or`](#Pipeline.value_or), [`Pipeline.raise_on_err`](#Pipeline.raise_on_err) |
 
 ## Select family and native errors before callbacks { #select-family-and-native-errors-before-callbacks }
@@ -116,7 +117,9 @@ All error-handling methods on `Pipeline` honor the selected family—including
   successes with `ensure`, or fold both outcomes back into the family with
   `redeem` / `redeem_with`.
 - **Value terminals (`fold`, `fold_owned`, `value_or`, `get_or`, `get_or_else`, `raise_on_err`, `to_optional`):**
-  Extract a `Result` or `Optional` pipeline directly without `.get()`. See
+  The two-callback `Result` fold extracts a value directly. The
+  single-consumer fold over a collection returns a pipeline.
+  Other value terminals also extract a value directly. See
   [Finish with a value](../tutorial/results.md#finish-with-a-value),
   [Optional input to Result](../tutorial/results.md#turn-optional-input-into-a-result),
   and [Optional defaults](../tutorial/pipelines.md#choose-a-constant-or-lazy-default).

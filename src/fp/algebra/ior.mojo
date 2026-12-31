@@ -198,7 +198,7 @@ trait _IorApplicative(Applicative):
         comptime A = _IorAccumulator[K, Self._Policy, Self.Accumulate]
         comptime X = Self._IorLoopError[V, F, K]
         comptime assert _ErrorCompatible[X, A.Error]
-        return _map_accumulate[V, F, A, X](f^, source^, _start_as[X, A]())
+        return _map_accumulate[V, F, A, X](f^, source^)
 
 
 struct IorFamily[S: Semigroup](Monad, _IorApplicative):

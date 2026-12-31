@@ -421,7 +421,7 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
         # The same policy handles absence for OptionalT and native Optional.
         var iterator = _iterator(source^)
         comptime A = _OptionalAcc[K]
-        return _map_accumulate[type_of(iterator), F, A, E](f^, iterator^, _start_as[E, A]())
+        return _map_accumulate[type_of(iterator), F, A, E](f^, iterator^)
 
     @staticmethod
     def lift[V: Movable & Deinitable](var value: V) -> Self.Lifted[V]:
@@ -754,7 +754,7 @@ def _gather[F: UnaryContract & Movable & Deinitable, K: _Accumulate, E: Movable 
     else:
         step = rebind_var[Step](f^)
     return _map_accumulate[List[F.Arg], Step, K, E](
-        step^, value^, _start_as[E, K]())
+        step^, value^)
 
 
 def _expand[E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](
@@ -834,7 +834,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert Self.MapCompatible[V, F], "filter_map: List carrier and repeatable callback required"
-        return _map_accumulate[V, F, _Keep[_Append[U]], F.Error](f^, value^, List[U]())
+        return _map_accumulate[V, F, _Keep[_Append[U]], F.Error](f^, value^)
 
     @staticmethod
     def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V

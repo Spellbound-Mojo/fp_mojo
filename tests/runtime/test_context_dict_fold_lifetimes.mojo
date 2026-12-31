@@ -6,6 +6,7 @@ from std.testing import assert_equal, assert_false
 
 from fp.effects import Reader, run
 from fp.functions import pipeline_values
+from fp.iteration import any, count
 from test_container_map import ContainerMapItem, ContainerMapKey
 
 
@@ -74,7 +75,27 @@ def failure() raises:
     assert_equal(drops[], 3)
 
 
+def composed() raises:
+    var keys = ArcPointer(0)
+    var drops = ArcPointer(0)
+    var seen = ArcPointer(List[Int]())
+    def is_second(item: ContainerMapItem) raises Int {keys, seen} -> Bool:
+        if keys[] != 3:
+            raise keys[]
+        seen[].append(item.value)
+        return item.value == 2
+
+    var answers = pipeline_values(entries(keys, drops)).raising[Int]().fold(
+        any(is_second) & count[ContainerMapItem]()
+    ).get()
+    assert_equal(answers[0], True)
+    assert_equal(answers[1], 3)
+    assert_equal(seen[], [1, 2])
+    assert_equal(drops[], 3)
+
+
 def main() raises:
+    composed()
     first_match()
     deferred()
     failure()

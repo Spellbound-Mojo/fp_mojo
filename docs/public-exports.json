@@ -12368,6 +12368,10 @@
     ],
     "fold": [
      {
+      "sha256": "bb59e89594061b9210787ed6fd0f3f4eede806541228394212a63eb3fea12828",
+      "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> Pipeline[_NativeFamily[C.Out], C.Out, Self.E] where C.Input == _FoldElement[_FoldSource[Self.I, Self.V]]:"
+     },
+     {
       "sha256": "eadb1dded0bdea8330b5661ac473f078c5d91f7954dc6bd060953a8832a72736",
       "signature": "def fold[C: BorrowCallContract & Movable & Deinitable, G: BorrowCallContract & Movable & Deinitable](deinit self, var on_ok: C, var on_err: G) raises _CommonError[C.Failure, G.Failure] -> C.Result where conforms_to(Self.V, _ResultType) and Self.V == Result[_Success[Self.V], _Failure[Self.V]] and C.Payload == _Success[Self.V] and G.Payload == _Failure[Self.V] and C.Result == G.Result and (C.Failure == Never or G.Failure == Never or C.Failure == G.Failure):"
      },
@@ -20985,6 +20989,34 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "contramap": [
+     {
+      "sha256": "77fcf06ea511544ebf26f2d249d2499e7e416d644ae80c3d73a9cab71c0dc8b7",
+      "signature": "def contramap[FoldProjection: BorrowCallContract & Movable & Deinitable]( deinit self, var function: FoldProjection ) -> _Projected[Self, FoldProjection]:"
+     },
+     {
+      "sha256": "0aeceebba0a7d1a64005084c6bc14cc55305d4b7f6ea40f328a978d9119eb35b",
+      "signature": "def contramap[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn]( deinit self, var function: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]:"
+     },
+     {
+      "sha256": "ef90316280b4aaec35c440d16315eca3d92a9da168c2d6264f0bd3a6d8667693",
+      "signature": "def contramap[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn]( deinit self, var function: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]:"
+     }
+    ],
+    "filter": [
+     {
+      "sha256": "efdc31a34d25b6dc3c769c276eab8c13fef7c83344159720f12caaba2d1c476f",
+      "signature": "def filter[FoldPredicate: BorrowCallContract & Movable & Deinitable]( deinit self, var predicate: FoldPredicate ) -> _Projected[Self, FoldPredicate, True]:"
+     },
+     {
+      "sha256": "d0f8d64be8f589736e0e88b4368449f1e2726182099fb85606b077fd5fbc58af",
+      "signature": "def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn]( deinit self, var predicate: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn], True]:"
+     },
+     {
+      "sha256": "7f1560316cafd7f6bfb5d7a6036779badb60cb01b1e8b411f055003562d2939c",
+      "signature": "def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn]( deinit self, var predicate: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True], True]:"
+     }
+    ],
     "finish": [
      {
       "sha256": "c67c09b64a72e18228124b47fa48d9e71a30823a31eca1e65d7fa0916041da86",
@@ -20995,6 +21027,20 @@
      {
       "sha256": "004824528bbe0ae695788fe0fe413c858a904b29c43d58b082eef86b4ee40ab1",
       "signature": "def live(ref acc: Self.Acc) -> Bool:"
+     }
+    ],
+    "map": [
+     {
+      "sha256": "aaa282c4534779ccf90b19be85dabb3506f31bab95e9817e5b0a64a2c675a586",
+      "signature": "def map[FoldMapper: UnaryContract & Movable & Deinitable]( deinit self, var function: FoldMapper ) -> _Mapped[Self, FoldMapper]:"
+     },
+     {
+      "sha256": "9d32a3d695990c01a105fc97672a9892097e879c667af45e784a4f95518ff34f",
+      "signature": "def map[FoldAnswer: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(var FoldAnswer) -> FoldReturn]( deinit self, var function: FoldFn ) -> _Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, Never, FoldFn, False]]:"
+     },
+     {
+      "sha256": "1de44ddab3e89eedd5a2bba01ecc8b6ef7ca1b44217ad0805571825508ee14d0",
+      "signature": "def map[FoldAnswer: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(var FoldAnswer) raises FoldFailure -> FoldReturn]( deinit self, var function: FoldFn ) -> _Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, FoldFailure, FoldFn, True]]:"
      }
     ],
     "start": [
@@ -22327,6 +22373,16 @@
    ],
    "kind": "type or alias",
    "provider": "iteration/indexed"
+  },
+  "iteration.accumulating": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "bf5f70082a6be1b93983bd9d4aac125655076a2cb003fafa7cdcd3d680305c9f",
+     "signature": "def accumulating[A: Movable & Deinitable, T: Movable & Deinitable, //, E: Movable & Deinitable, F: def(var A, T) raises E -> A]( var seed: A, var step: F ) -> _Seeded[A, T, E, F]:"
+    }
+   ],
+   "provider": "iteration/consumers"
   },
   "iteration.align": {
    "kind": "function",

@@ -30,9 +30,18 @@ class GeneratedOverloadTests(unittest.TestCase):
                 self.assertIn("return _find[", methods[0].split("def ")[0])
             else:
                 self.assertEqual(len(methods), 4)
-                self.assertIn(f"return _quantify[{op.all_values},", methods[0].split("def ")[0])
+                self.assertIn(f"return _fold_consumer(source^, _Test[C, {op.all_values}](predicate^))", methods[0].split("def ")[0])
                 for factory in methods[1:]:
                     self.assertIn(f", {op.all_values}] where", factory.split("def ")[0])
+
+    def test_fold_transforms_only_adapt_native_callbacks(self):
+        from generate_iterator_syntax import fold_transformations
+        methods = fold_transformations()
+        for name in ('map', 'contramap', 'filter'):
+            self.assertEqual(methods.count(f'def {name}['), 2)
+            self.assertEqual(methods.count(f'return self^.{name}('), 2)
+        self.assertNotIn('where ', methods)
+        self.assertNotIn('_consume(', methods)
 
     def test_selected_context_matches_the_generator(self):
         self.assertEqual(context.OUTPUT.read_text(), context.source())

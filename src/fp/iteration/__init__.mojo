@@ -105,7 +105,7 @@ from .adapters import (
     map,
     scan_left,
 )
-from .consumers import Fold, fold
+from .consumers import Fold, accumulating, fold
 from .folds import (
     EmptyReductionError,
     ReductionError,

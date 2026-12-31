@@ -158,12 +158,49 @@ the stream never pulls 8. At each step, the left consumer runs first.
 An error skips all later work, including the other consumer's unfinished
 steps. `fold(source, consumer)` is the equivalent free function.
 
+The orders example computes two answers from move-only records.
+`count[Order]()` sees every order. Its sibling sees only paid orders.
+Read the input transformations from the outside in.
+
+1. [`filter(is_paid)`](../reference/iteration.md#Fold.filter) tests the borrowed order.
+2. [`contramap(amount)`](../reference/iteration.md#Fold.contramap) projects an accepted order to an integer.
+   Both `sum()` and `count()` see that same amount.
+3. [`map(summarize)`](../reference/iteration.md#Fold.map) converts the finished pair to a string once.
+   If no orders qualify it receives `(0, 0)`.
+
+For a standalone consumer, give a lambda its parameter and return
+types. For example, `sum().filter(lambda (x: Int) -> Bool: x > 1)`
+borrows each value. A final mapper such as
+`.map(lambda (var n: Int) -> Int: 2 * n)` takes the owned answer.
+Mojo 1.3 needs these annotations here even when it can infer a
+predicate in an iterator chain.
+
+A filter on the iterator would restrict **both** branches. Put it on
+the consumer to restrict just one. Keep a shared projection outside
+the pair to run it once. Putting it on each side requests two calls
+while both are live. A failed test, projection or finish propagates its
+native error and stops the fold. Combined errors must be identical or
+`Never` on one side.
+
+Use `pipeline(xs^).fold(consumer^).get()` inside a pipeline.
+`pipeline_values(table^).fold(consumer^)` applies the same consumer
+to dictionary values in insertion order. Dictionary preparation moves
+out all values before the first callback, even for a short search.
+
 On an empty stream, both extrema are absent. Each copies only a new
 winner and keeps the earlier value on ties. The zero-argument forms
 above default to `Int`. Use `count[String]()` to count strings or
 `sum[DType.float32, 1]()` for an ordered Float32 sum. A custom monoid
 can participate as `combine_all[M]()` when its value is copyable.
 It consumes a copy for the right operand of each combination.
+
+For a custom step, start with
+[`accumulating(seed, step)`](../reference/iteration.md#accumulating).
+The last example appends one decimal digit at a time. The step takes
+the previous number with `var` and borrows the digit. The fold returns
+the seed unchanged on empty input and propagates a step error immediately.
+A seed can be move-only. Move a named consumer with `^` when composing
+or running it.
 
 Implement [`Fold`](../reference/iteration.md#Fold) to supply your own
 consumer. Choose the input and accumulator types, initialize once in

@@ -1,12 +1,11 @@
 """Accumulation policies shared by pure and effectful terminals."""
 from ._primitive_contracts import MapContract
-from .protocols import Semigroup, Monoid, Monad, _Accumulate, _SemigroupBinary, _BindFirst, _map_as, _LiveAccumulator
+from .protocols import Semigroup, Monoid, Monad, _Accumulate, _SemigroupBinary, _BindFirst, _map_as
 from fp.callables.protocols import UnaryContract, MutableBinary, Binary, BorrowCallable
 from fp.callables.invoke import RepeatableUnary, invoke_borrowed
 from std.builtin.rebind import downcast
 from fp.callables._receiver import _unary_repeated_as
 from fp.iteration._callbacks import _binary_fixed
-from fp.iteration._accumulation import _FirstPresent, _BoolLive
 from fp.iteration._terminal import _seed_or_combine
 from fp._internal.errors import _CommonError, _ErrorCompatible
 
@@ -46,21 +45,24 @@ struct _OptionalAcc[K: _Accumulate](_Accumulate):
         return Optional(Self.K.combine(acc.unsafe_take(), item.unsafe_take()))
 
 
+def _prefers_right[smallest: Bool, K: Comparable & Movable & Deinitable](
+    ref left: K, ref right: K
+) -> Bool:
+    """Replace a winner only on strict improvement, including under partial orders."""
+    comptime if smallest:
+        return right < left
+    else:
+        return left < right
+
+
 struct _KeyedExtremum[T: Movable & Deinitable, K: Comparable & Movable & Deinitable,
                       smallest: Bool](Semigroup):
     """Keep the earlier payload on ties. Regroup only with totally ordered keys."""
     comptime Value = Tuple[Self.T, Self.K]
 
     @staticmethod
-    def prefers_right(ref left: Self.K, ref right: Self.K) -> Bool:
-        comptime if Self.smallest:
-            return right < left
-        else:
-            return left < right
-
-    @staticmethod
     def combine(var left: Self.Value, var right: Self.Value) -> Self.Value:
-        if Self.prefers_right(left[1], right[1]):
+        if _prefers_right[Self.smallest](left[1], right[1]):
             return right^
         return left^
 

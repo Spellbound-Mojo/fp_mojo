@@ -66,10 +66,12 @@ struct Pulls(Iterator):
         return self.index
 
 
-def check_failure(phase: String, expected: String) raises:
+def check_failure(phase: String, expected: String, *, right: Bool = False) raises:
     var events = ArcPointer(String())
     try:
-        _ = fold(Pulls(events, 0), Trace("a", 1, events, phase) & Trace("b", 2, events, ""))
+        var first = Trace("a", 1, events, "" if right else phase)
+        var second = Trace("b", 2, events, phase if right else "")
+        _ = fold(Pulls(events, 0), first^ & second^)
     except error:
         comptime assert type_of(error) == StopIteration
         _ = error
@@ -94,6 +96,9 @@ def check_product() raises:
     check_failure("+", "a+!")
     check_failure("1", "a+b+pa1!")
     check_failure("-", "a+b+pa1b1pb2a-!")
+    check_failure("+", "a+b+!", right=True)
+    check_failure("1", "a+b+pa1b1!", right=True)
+    check_failure("-", "a+b+pa1b1pb2a-b-!", right=True)
 
 
 def main() raises:

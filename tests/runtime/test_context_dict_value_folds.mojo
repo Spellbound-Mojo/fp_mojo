@@ -1,5 +1,6 @@
 """Folds over pipeline_values read the dictionary's values in insertion order."""
-from fp.functions import pipeline_values
+from fp.functions import pipeline, pipeline_values
+from fp.iteration import count, sum
 from fp.algebra import IntSumMonoid
 from std.collections import StringDict
 from std.testing import assert_equal
@@ -11,10 +12,13 @@ def checked(var acc: Int, var value: Int) -> Optional[Int]:
     if value < 0: return None
     return acc + value
 def main() raises:
+    var data: List[Int] = [1, 2, 3]
+    assert_equal(pipeline(data^).fold(sum() & count()).get(), (6, 3))
     var prices = Dict[String, Int]()
     prices["a"] = 10
     prices["b"] = 20
     prices["c"] = 5
+    assert_equal(pipeline_values(prices.copy()).fold(sum() & count()).get(), (35, 3))
     assert_equal(pipeline_values(prices.copy()).sum().get(), 35)
     assert_equal(pipeline_values(prices.copy()).sum_by(twice).get(), 70)
     assert_equal(pipeline_values(prices.copy()).fold_map(show).get(), "10205")
@@ -27,4 +31,5 @@ def main() raises:
     var named = StringDict[Int]()
     named["x"] = 3
     named["y"] = 4
+    assert_equal(pipeline_values(named.copy()).fold(sum() & count()).get(), (7, 2))
     assert_equal(pipeline_values(named^).sum_by(twice).get(), 14)

@@ -6,6 +6,7 @@ from fp.iteration import (
     all, any, combine_all, count, fold, iterated, maximum, minimum, sum,
 )
 from std.testing import assert_equal
+from std.utils.numerics import nan
 
 
 def stop(x: Int) raises StopIteration -> Bool:
@@ -47,7 +48,20 @@ def checks() raises:
     assert_equal(caught, True)
 
 
+def check_extrema() raises:
+    var zeros: List[Float32] = [-0.0, 0.0]
+    var (lo, hi) = fold(zeros^, minimum[Float32]() & maximum[Float32]())
+    assert_equal(Float32(1) / lo.value() < 0, True)
+    assert_equal(Float32(1) / hi.value() < 0, True)
+
+    var unordered: List[Float32] = [nan[DType.float32](), -1, 1]
+    var (a, b) = fold(unordered^, minimum[Float32]() & maximum[Float32]())
+    assert_equal(a.value() != a.value(), True)
+    assert_equal(b.value() != b.value(), True)
+
+
 def main() raises:
+    check_extrema()
     checks()
     var empty = fold(range(0), (sum() & count()) & (minimum() & maximum()))
     assert_equal(empty[0][0], 0)

@@ -164,14 +164,14 @@ struct _LinkedListFamily(_CollectionFilter):
         comptime U = _OwnedElement[F.Out]
         comptime assert F.Out == Optional[U], "filter_map: Optional result required"
         comptime assert V == LinkedList[F.Arg]
-        return _map_accumulate[V, F, _Keep[_LinkedAppend[U]], F.Error](f^, value^, LinkedList[U]())
+        return _map_accumulate[V, F, _Keep[_LinkedAppend[U]], F.Error](f^, value^)
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.Mapped[V, F]:
         comptime assert V == LinkedList[F.Arg], "map: LinkedList carrier required"
         return _map_accumulate[LinkedList[F.Arg], F, _LinkedAppend[F.Out], F.Error](
-            f^, rebind_var[LinkedList[F.Arg]](value^), LinkedList[F.Out]())
+            f^, rebind_var[LinkedList[F.Arg]](value^))
 
 
 @fieldwise_init

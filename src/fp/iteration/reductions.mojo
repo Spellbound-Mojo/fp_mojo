@@ -1,13 +1,14 @@
 """Derived terminal rules over the canonical accumulation driver."""
+from fp.iteration._accumulation import _FirstPresent
 from fp.callables._identity import Identity as _Same
 from fp.callables._views import _UnaryViewable, _BorrowViewable
-from fp.callables.native import _Unary, _RaisingUnary, _NativeUnaryRef, _Borrowing, _RaisingBorrowing, _NativeBorrowRef
+from fp.callables.native import _NativeUnaryRef, _NativeBorrowRef
 from .consumers import Fold
 from ._advance import _Source
 
 from std.builtin.rebind import downcast, rebind_var
-from fp.algebra._accumulation import _Combine, _FirstPresent, _KeyedExtremum, _OptionalCombine
-from fp.algebra.protocols import Monoid, _map_accumulate, _start_as
+from fp.algebra._accumulation import _Combine, _KeyedExtremum, _OptionalCombine, _prefers_right
+from fp.algebra.protocols import Monoid, _map_accumulate
 from fp.algebra.instances import _OptionalElement
 from fp.callables.protocols import UnaryContract, BorrowCallContract
 from fp.callables.invoke import RepeatableBorrow
@@ -21,7 +22,7 @@ def _fold_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, 
     var function: F, var source: V
 ) raises E -> M.Value:
     comptime assert _ErrorCompatible[E, M.Error] and _ErrorCompatible[E, F.Error], "fold_map: callback and monoid error types must match"
-    return _map_accumulate[V, F, _Combine[M], E](function^, source^, _start_as[E, _Combine[M]]())
+    return _map_accumulate[V, F, _Combine[M], E](function^, source^)
 
 
 def _find_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
@@ -30,7 +31,7 @@ def _find_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
     # Guarded Optional projection is shared with lazy filter_map admission.
     comptime U = _OptionalElement[F.Out]
     comptime assert F.Out == Optional[U], "find_map: Optional result required"
-    return rebind_var[F.Out](_map_accumulate[V, F, _FirstPresent[U], F.Error](function^, source^, _FirstPresent[U].start()))
+    return rebind_var[F.Out](_map_accumulate[V, F, _FirstPresent[U], F.Error](function^, source^))
 
 
 def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable, smallest: Bool](
@@ -42,9 +43,8 @@ def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallCon
     # This remains a left fold even for partial orders. _ObserveOnce computes
     # and retains exactly one key per visited element.
     comptime Order = _KeyedExtremum[T, K, smallest]
-    comptime Choice = _OptionalCombine[Order]
-    return Order.finish(_map_accumulate[V, F, Choice, C.Failure](
-        F(function^), source^, Optional[Order.Value]()))
+    return Order.finish(_map_accumulate[V, F, _OptionalCombine[Order], C.Failure](
+        F(function^), source^))
 
 
 # Numeric accumulation has one owner shared with public monoid composition.
@@ -292,12 +292,12 @@ struct _Monoidal[M: Monoid](Fold):
     comptime Error = Self.M.Error
 
     def start(mut self) raises Self.Error -> Self.Acc:
-        return Self.M.empty()
+        return _Combine[Self.M].start()
 
     def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
         # A monoid consumes both operands. Only this leaf needs its own copy.
         comptime T = downcast[Self.Input, Copyable & Deinitable]
-        return Self.M.combine(acc^, rebind_var[Self.Input](rebind[T](item).copy()))
+        return _Combine[Self.M].combine(acc^, rebind_var[Self.Input](rebind[T](item).copy()))
 
 
 def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable):
@@ -343,8 +343,7 @@ struct _Extreme[T: Comparable & Copyable & Deinitable, smallest: Bool](Fold):
         return None
 
     def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
-        comptime Order = _KeyedExtremum[Self.T, Self.T, Self.smallest]
-        if not acc or Order.prefers_right(acc.value(), item):
+        if not acc or _prefers_right[Self.smallest](acc.value(), item):
             return Optional(item.copy())
         return acc^
 

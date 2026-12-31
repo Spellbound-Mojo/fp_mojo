@@ -68,7 +68,7 @@ def _result_loop[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
 ) raises X -> Result[K.Acc, P.Value]:
     comptime A = _ResultAccumulator[K, P]
     comptime assert _ErrorCompatible[X, A.Error]
-    return _map_accumulate[V, F, A, X](f^, source^, _start_as[X, A]())
+    return _map_accumulate[V, F, A, X](f^, source^)
 
 
 @fieldwise_init

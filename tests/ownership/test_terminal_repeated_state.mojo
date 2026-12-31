@@ -1,5 +1,5 @@
 """Terminals borrow move-only callbacks and retain their state between calls."""
-from fp.iteration import find, any, all, count, iterated
+from fp.iteration import accumulating, find, any, all, count, iterated
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
@@ -85,6 +85,50 @@ def failed_pair(destroyed: ArcPointer[Int]) raises:
     assert_true(caught)
 
 
+def transformed(destroyed: ArcPointer[Int], fail: Bool) raises:
+    var state = State(0, destroyed)
+    def project(x: Int) {var state^} -> Int:
+        state.calls += 1
+        return state.calls
+
+    var gate = State(0, destroyed)
+    def accept(x: Int) raises Int {var gate^, fail} -> Bool:
+        gate.calls += 1
+        if fail and gate.calls == 3:
+            raise x
+        return x > 0
+
+    def third(x: Int) -> Bool:
+        return x == 3
+
+    var result = False
+    var code = 0
+    try:
+        result = iterated(range(5)).fold(any(third).contramap(project^).filter(accept^))
+    except error:
+        comptime assert type_of(error) == Int
+        code = error
+    assert_equal(result, not fail)
+    assert_equal(code, 2 if fail else 0)
+
+
+def seeded(destroyed: ArcPointer[Int], fail: Bool) raises:
+    var state = State(0, destroyed)
+    def tally(var acc: Int, item: Int) raises Int {var state^, fail} -> Int:
+        state.calls += 1
+        if fail and state.calls == 3:
+            raise acc
+        return acc + state.calls * item
+
+    var answer: Int
+    try:
+        answer = iterated(range(1, 4)).fold(accumulating(1, tally^))
+    except error:
+        comptime assert type_of(error) == Int
+        answer = error
+    assert_equal(answer, 6 if fail else 15)
+
+
 def main() raises:
     var destroyed = ArcPointer(0)
     exercise(destroyed)
@@ -97,3 +141,11 @@ def main() raises:
     assert_equal(destroyed[], 4)
     failed_pair(destroyed)
     assert_equal(destroyed[], 5)
+    transformed(destroyed, False)
+    assert_equal(destroyed[], 7)
+    transformed(destroyed, True)
+    assert_equal(destroyed[], 9)
+    seeded(destroyed, False)
+    assert_equal(destroyed[], 10)
+    seeded(destroyed, True)
+    assert_equal(destroyed[], 11)

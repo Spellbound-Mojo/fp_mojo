@@ -151,10 +151,10 @@ else:
         elif name=='contains':body='return _any(source^, _EqualTo[T, o](Pointer(to=value)))'
         elif name=='to_non_empty_list':body=f'return NonEmptyList[{t}].from_list(collect_list[T={t}](source^))'
         elif name == 'count':
-            body = f'return _map_accumulate[V, _Fill[{t}, Bool], _CountAccepted, Never](_Fill[{t}, Bool](True), source^, _CountAccepted.start())'
+            body = f'return _fold_consumer(source^, count[{t}]())'
         else:
             policy = f'_Last[{t}]' if name == 'last' else '_OptionalCombine[S]'
-            body = f'return _map_accumulate[V, Identity[{t}], {policy}, {error or "Never"}](Identity[{t}](), source^, {policy}.start())'
+            body = f'return _map_accumulate[V, Identity[{t}], {policy}, {error or "Never"}](Identity[{t}](), source^)'
         if mode=='iter' and name=='count':
             # Match Iterator.count's receiver and consume the complete owner.
             args=['var self'];cond=''
@@ -450,16 +450,63 @@ def predicate_searches(mode):
         args = ['var predicate: C', 'var source: I'] if free else ['deinit self', 'var predicate: C']
         result = f'Optional[{t}]' if operation.searching else 'Bool'
         condition = f'conforms_to({t}, {MD}) and C.Payload == {t} and C.Result == Bool and RepeatableBorrow[C]'
-        if free:
-            driver = '_find' if operation.searching else '_quantify'
-            prefix = '' if operation.searching else f"{operation.all_values}, "
-            body = f'return {driver}[{prefix}{t}, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[{t}, C, origin_of(predicate)]](Pointer(to=predicate), source^)'
-        else:
+        if not free:
             body = f'return _{name}[C=C](self._iterator^, predicate^)'
+        elif operation.searching:
+            # Only find transfers the input into its result.
+            body = f'return _find[{t}, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[{t}, C, origin_of(predicate)]](Pointer(to=predicate), source^)'
+        else:
+            body = f'return _fold_consumer(source^, _Test[C, {operation.all_values}](predicate^))'
         out += emit(name, params, args, result, condition, body,
                     'Search with an owned repeatable borrowing predicate, preferring its mutable receiver.',
                     error='C.Failure', indent='' if free else '    ', docs=False)
     return out + (predicate_consumers() if free else "")
+
+
+def stored_callback(mode, raising, *, item='T', result='R', function='F', error='E'):
+    """Bind a native signature once, retaining its concrete closure type.
+
+    Owned payloads use NativeUnary. A borrowed payload needs the mutable
+    receiver so repeated calls preserve native capture writes at O3.
+    """
+    form = closure(mode, raising, names={'C': function, 'X': error, 'in0': item, 'R': result})
+    params = [f'{item}: {MD}', f'{result}: {MD}', '//', *form.explicit]
+    if mode == 'borrow':
+        args = [item, result, function]
+        if raising:
+            args.extend(['False', form.error, 'True'])
+        adapter = f"_NativeBorrowMut[{', '.join(args)}]"
+    else:
+        adapter = native_adapter(mode, form.inputs, result, form.error, function, raising,
+                                 owner='NativeUnary')
+    return ', '.join(params), adapter
+
+
+def fold_transformations():
+    """Native entry points call the corresponding library method on Fold."""
+    out = []
+    for name, mode, argument, summary in (
+        ('map', 'owned', 'function', 'Transform the owned answer'),
+        ('contramap', 'borrow', 'function', 'Project each borrowed input'),
+        ('filter', 'borrow', 'predicate', 'Test each borrowed input'),
+    ):
+        # Mojo rejects a trait method parameter shadowing a conformer's
+        # parameter. Avoid short names like T, F or R in default methods.
+        item = 'FoldAnswer' if mode == 'owned' else 'FoldItem'
+        for raising in (False, True):
+            params, adapter = stored_callback(mode, raising, item=item, result='FoldReturn',
+                                               function='FoldFn', error='FoldFailure')
+            result = (f'_Mapped[Self, {adapter}]' if mode == 'owned' else
+                      f'_Projected[Self, {adapter}{", True" if name == "filter" else ""}]')
+            effect = ', preserving the native error' if raising else ' with a native function'
+            out.append(f'''
+    def {name}[{params}](
+        deinit self, var {argument}: FoldFn
+    ) -> {result}:
+        """{summary}{effect}."""
+        return self^.{name}({adapter}({argument}^))
+''')
+    return ''.join(out)
 
 
 def predicate_consumers():
@@ -474,13 +521,7 @@ def predicate_consumers():
             continue
         empty = operation.all_values
         for raising in (False, True):
-            form = closure(operation.mode, raising, arg='predicate',
-                           names={'C': 'F', 'X': 'E', 'in0': 'T'})
-            params = ', '.join([f'T: {MD}', f'R: {MD}', '//', *form.explicit])
-            args = ['T', 'R', 'F']
-            if raising:
-                args.extend(['False', form.error, 'True'])
-            callback_type = f"_NativeBorrowMut[{', '.join(args)}]"
+            params, callback_type = stored_callback(operation.mode, raising)
             result = f'_Test[{callback_type}, {empty}]'
             error_doc = '        E: The exact predicate error.\n' if raising else ''
             out.append(f'''

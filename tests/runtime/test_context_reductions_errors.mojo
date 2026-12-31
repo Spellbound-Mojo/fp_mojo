@@ -1,7 +1,7 @@
 """Monoid identity, combination and callback failures retain their exact types."""
 from fp.functions import pipeline
 from fp.algebra import Monoid
-from fp.algebra._accumulation import _FirstPresent
+from fp.iteration._accumulation import _FirstPresent
 from fp.algebra.protocols import _map_accumulate, _Present
 from std.testing import assert_equal
 from algebra_support.iterators import Counted

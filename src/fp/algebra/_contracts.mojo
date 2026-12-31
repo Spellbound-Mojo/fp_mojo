@@ -7,13 +7,14 @@ opaque until the operation is specialized. These descriptors store no values,
 adapt no callbacks and introduce no additional invocation boundary.
 """
 from std.builtin.rebind import downcast
+from fp.iteration._accumulation import _FirstPresent, _BoolLive
 from ._primitive_contracts import MapContract, BindContract, CombineContract, FilterMapContract, FilterContract
 from .protocols import Functor, Monad, Traversable, Applicative
 from fp.iteration._advance import _OwnedElement
 from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, BorrowCallContract, BorrowCallable, _ErrorProbe
 from fp.callables._transforms import _ValueThunk, _Pair, _KeepOperand, _Apply, _Fill, _TupleWith
 from .protocols import Monoid, _AllLive, _LiveAccumulator
-from ._accumulation import _FoldMappedStep, _SearchStep, _FirstPresent, _BoolLive, _PredicateStep
+from ._accumulation import _FoldMappedStep, _SearchStep, _PredicateStep
 from ._sequencing import _EffectRetain, _IfEffect
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable
 from fp._internal.errors import _CommonError, _ErrorCompatible

@@ -214,3 +214,256 @@ strict site build.
 | `mac-restricted.log` | `c53e5cc574296fc2389376e0774af33dbcd69bb6ce7551034e0d7fac5ac641dd` |
 | `final/run-result.log` | `1d55b2db954e0158151648b8f0aaa4b871aa07cfb7d3d4913b0071f9300a12a0` |
 | `final/native-result.log` | `c20996e2181a3624c000a831bfc2fb0030aadbbb076277b2df09e57643157cdb` |
+
+## Transforming consumers
+
+### Contract and owners
+
+Passes 201–216 start at `d61d903`. The public `Fold` describes one ordered
+host computation. Its transformations consume their descriptions and
+callbacks at construction, without starting a fold or running user code.
+A transformation wraps a consumer at one of three points.
+
+| Expression | When the callback runs | Ownership |
+|---|---|---|
+| `c.map(f)` | Once after successful finishing, even on an empty stream | Pass the owned answer to a once-capable function. |
+| `c.contramap(f)` | Once per live step, before the child sees the item | Borrow the input and lend the projected value to the child. |
+| `c.filter(p)` | Once per live step, skipping the child on rejection | Borrow the original input for both the test and any accepted step. |
+
+`(a & b).contramap(f).filter(p)` tests first. It computes one projection
+per accepted item and shares it between the live children. Putting an
+operation on each child requests independent calls. No rewrite may
+duplicate, reorder or remove callbacks on an assumption of purity.
+A filter affects only its own subtree. A live consumer can therefore
+keep requesting input indefinitely even when every item is rejected.
+
+Use the existing `_consume` cursor and `_Component` error boundary.
+The wrapper preserves child demand, accumulator and initialization.
+Failure immediately skips remaining work. Native errors must agree
+unless one side raises `Never`. Origins, owned captures and pending
+outputs follow native lifetimes. The existing callable contracts own
+receiver selection. `Pipeline.fold` must prepare its source once via
+`_fold_source`, including key destruction before dictionary callbacks.
+
+The borrowing contract cannot replace a step that consumes its input.
+In particular `fold_map` may move a projected value into a monoid and
+`min_by` can return an owned candidate. Share the underlying operations
+without copying these values or weakening the callback's signature.
+The project keeps a single public consumer trait. Grouping, scans,
+parallel regrouping and device dispatch are separate design questions.
+
+### Plan
+
+| Pass | Change | Acceptance |
+|---|---|---|
+| 201 | Audit traversal, receiver, accumulation and family boundaries. | Identify owners and native differences before changing code. |
+| 202 | Characterize composition, ownership and costs. | Freeze release clients, exact callback traces, package size and fresh builds. |
+| 203 | Map the final answer. | Run once after successful finish, support different output types and once-only captures. |
+| 204 | Project borrowed input. | Share one projection across a pair and preserve move-only projected lifetimes. |
+| 205 | Filter a consumer subtree. | Test before projection, skip rejected items and respect sibling demand. |
+| 206 | Exercise arbitrary nesting and errors. | Check early stops, cleanup, captured mutations and invalid signatures, origins and errors. |
+| 207 | Add a pipeline terminal. | Reuse family source selection and ordinary fold execution. |
+| 208 | Evaluate a seed and step constructor. | Require inference, move-only seed, borrowed item and exact errors. |
+| 209 | Consolidate counting and conditional accumulation. | Preserve single evaluation and scalar rank behavior. |
+| 210 | Share monoidal and mapped reduction policies. | Retain consuming paths for noncopyable projections. |
+| 211 | Consolidate extremum decisions. | Preserve strict earlier ties, unordered comparisons and one key per candidate. |
+| 212 | Review predicate boundaries. | Check first-match timing and shared and mutable captures. |
+| 213 | Share native signature descriptions. | Regenerate deterministically and audit the public inventory. |
+| 214 | Remove obsolete forwarding code and reconcile documentation. | Check all usages and native boundaries, including external clients. |
+| 215 | Compare optimized code and costs. | Check results, callback multiplicity, allocations, timing and package growth. |
+| 216 | Qualify the integrated commit. | Package, rejections, tooling, examples, async checks, Apple and NVIDIA execution. |
+
+### Evidence for transformations
+
+Pass 202 froze the existing ordered search, branching and four-result
+comparison clients on Linux with Mojo 1.3.0. A precompiled package
+occupied 8,359,846 bytes. Single fresh-cache O3 builds of those three
+clients took 1.51, 2.17 and 1.70 seconds respectively. Six external
+programs passed all 24 combinations of source and package imports at
+O0 and O3, then passed again with Python denied. The product trace
+now records both left and right failures at all three lifecycle stages.
+
+Passes 203–206 moved final answers through the existing once-only
+receiver. Both input transformations invoke the same mutable borrowing
+receiver. Only a product consults child demand separately. Wrapping an
+already live fold requires no extra demand check. Mojo 1.3 reserves a
+default method's type parameter names in implementing structs, so
+these methods use fold-specific names to avoid common collisions.
+
+Tests verify one projection per accepted input, no callbacks after a
+child settles, move-only temporary destruction, and errors in all
+phases. Five clients passed 20 source and package runs and 20
+Python-denied reruns. Four invalid programs cover aliased mutable
+captures, mismatched input and result types and incompatible errors.
+An initial test invocation lacked the compiler's standard library path.
+With the pinned environment restored, all 16 rejections matched the
+expected diagnostics at O0 and O3.
+
+Pass 207 adds `Pipeline.fold`. List, Dict and StringDict clients
+verified the shared terminal. A dictionary with tracked keys and
+move-only values released every key before the first predicate and
+destroyed all three values even though one consumer stopped at two.
+
+Pass 208 evaluates a lightweight constructor. A private client stored
+the moved seed in an Optional and the native step in the existing
+callable cell. The step signature `def(var A, T) raises E -> A`
+inferred the borrowed item and preserved `Never` for pure functions.
+Tests at O0 and O3 covered a move-only seed and items, a stateful
+capture, a projection from String to Int, and a step throwing Int.
+This representation needs no extra public callable trait. A consuming
+binary step has different ownership and remains with `fold_left`.
+
+Pass 208b makes [`accumulating`](../reference/iteration.md#accumulating)
+public. The step's native signature is a bound on the stored function
+itself. Direct storage passed the same ownership checks, so the consumer
+needs an Optional only for the seed that moves out during `start`.
+
+Passes 209–214 derived the consuming count from its consumer and
+`count_where` from a filtered count. Both still use the same integer
+update as the scalar lane of mask ranking. Owned repeatable predicates
+for `any` and `all` run through the corresponding consumer. A shared
+native predicate keeps its original borrowed receiver and the existing
+capture-write boundary. `find` still moves the selected item.
+
+Mapped accumulation now asks the policy for its initial state unless
+the caller supplies prepared storage. For instance, a dictionary can
+retain its hash builder and a List can reserve exact space. Monoidal
+consumers share `_Combine` with ordinary projections. Only the borrowing
+consumer copies its right operand. Both extrema use a strict comparison
+of borrowed keys. A plain winner needs no second stored copy as a key.
+Signed zero, unordered inputs and move-only projected keys exercise
+the distinct storage paths.
+
+Native fold methods and predicate consumers draw their signatures from
+one description of a stored callback. The generated methods only
+adapt signatures. The operation owners handle validation and invocation.
+Stopping policies now come directly from the iteration layer. This
+removes their previous forwarding through algebra and effect helpers.
+
+### Pass 215 measurements
+
+Linux, Mojo 1.3.0, O3, comparing `d61d903` with `1c1675e`. The two
+binaries alternated on one pinned core for 12 pairs with no active
+Mojo compiler. Each run dropped one warmup and took the median of
+five samples. The table reports the median of those runs.
+
+| Existing client | Before | After |
+|---|---:|---:|
+| Conditional count of a million integers | 0.741 ms | 0.739 ms |
+| Largest projected key over a million integers | 0.902 ms | 0.902 ms |
+| Four active List branches, 100,000 inputs | 9.163 ms | 9.154 ms |
+| Two settled List branches, 100,000 inputs | 6.630 ms | 6.598 ms |
+| Plain any, all and find up to a match | 0.1903 ms | 0.1903 ms |
+
+All checksums matched. Optimized text size was unchanged for each
+existing client. The combined List workloads still requested 9,699,984
+bytes in 1,199,994 allocations with matching frees. These differences
+in timing are small enough to treat as unchanged.
+
+Two further comparisons used 40 pairs in alternating order after
+warmup. The previous four-result fold took 1.869 ms against a manual
+loop at 1.828 ms. A new client counted a million inputs and combined
+a filtered, projected sum and count with a final answer transformation.
+It accepted `(x * 37 + 5) % 997 < 519` and projected
+`(x * 17 + 13) % 10007`. The fold took 1.265 ms against 1.209 ms
+for a single manual loop, about 4.6% longer. Both versions returned
+the same checksum. Neither comparison showed heap allocations.
+
+The precompiled package grew by 21,589 bytes to 8,381,435 bytes
+(0.26%). Single fresh-cache builds took 1.49 s for plain search,
+2.09 s for List branching, 1.71 s for the original comparison and
+1.65 s for the new one. Single samples cannot establish a trend.
+
+### Pass 216 verification
+
+All 4,773 tracked build and test inputs in the Linux snapshot matched
+the working tree at `ade1d93`. This run includes the public seed
+constructor and a diagnostic fix from Pass 210b.
+
+The first full rejection run exposed two regressions. The new
+accumulation overload hid the callback and monoid error mismatch in
+`fold_map` and `collect_fold` behind an assertion. Constraining that overload with
+`where _ErrorCompatible[E, K.Error]` restored both diagnostics.
+The two original cases and five new invalid fold programs matched
+all 28 expectations across source and package imports at O0 and O3.
+
+The Linux precompiled package passed the native smoke test, all
+1,169 suite checks and all 2,956 O3 rejection checks. Both audits
+were clean. The 121 tooling tests, API and generation checks, and
+36 focused async checks with their independent audit passed. Each
+of the default and current-thread documentation profiles passed
+592 checks covering 148 examples with both import modes at O0 and O3.
+
+With Python denied, 24 focused Linux package clients passed at O3.
+Two extra clients passed all eight source and package checks at O0
+and O3. One used typed lambdas. The other tracked move-only errors,
+outputs and captures through successful finishing and failures on
+either side of a pair. Each owner was released exactly once.
+
+The device checks exercise existing MAX and NuMax integrations.
+Ordered folds still execute on the host. Python orchestrated the
+checks and documentation builds. The library runs natively.
+
+* Linux emitted M2 GPU IR for nine programs and 36 SM 75 executables.
+  All four NuMax host runs passed with Python denied.
+* On an M2 Max running macOS 26.6.2, 17 host and nine Metal programs
+  passed with both import modes at O0 and O3. The same 104 runs
+  passed with Python reads denied. The control failed as expected
+  and the temporary build directory was removed.
+* The first Colab connection dropped during setup. After reconnecting
+  to the same High-RAM Tesla T4 and verifying checksums, all 36 CUDA
+  executables passed. The same 36 passed in an isolated filesystem
+  without Python. The control failed on `PyRun_SimpleString`. The
+  session was released and its absence verified.
+
+#### Final measurements
+
+The same direct precompilation of `src/fp` produced 8,388,059 bytes,
+up 28,213 bytes (0.34%) from `d61d903`. The five clients measured
+in Pass 215 retained their optimized text sizes after the constructor
+and diagnostic changes.
+
+Repeating the Pass 215 protocol, all five existing workloads had
+median paired time ratios within 0.4% of the starting revision.
+These million-input comparisons used 40 alternating pairs after
+warmup on one core.
+
+| Workload | Manual loop | Fold |
+|---|---:|---:|
+| Four standard answers | 1.861 ms | 1.905 ms |
+| Filtered sum and count with a final transformation, plus total count | 1.226 ms | 1.281 ms |
+| Filtered custom accumulator plus total count | 1.805 ms | 1.884 ms |
+
+The custom step used the same filter and projection as the previous
+row. It started at 7 and updated the state with
+`(state * 10 + projected) % 10007`. Its fold took about 4.4% longer
+than the manual loop. All checksums matched. No heap allocations
+were recorded for these three comparisons. These timings describe
+the tested clients on one Linux host.
+
+#### Retained reports
+
+The SHA-256 digests below identify the final reports for `ade1d93`.
+The local prefixes `linux/` and `hardware/` refer to
+`.cache/p201/withseed/.cache/final216/` and `.cache/p216c/`.
+Directory entries refer to their `report.json` files. Superseded
+runs are excluded. The strict site build was repeated after recording
+these results.
+
+| Evidence | SHA-256 |
+|---|---|
+| `linux/build` | `cf31045a623fbe83af38068ca831ed3ba6fb70ba5fe02e63c36dd140255757dc` |
+| `linux/suite` | `863a8dce9f9878555c2ed21b556a23f045320bd8987bf9358ea7e5f61e1c116c` |
+| `linux/reject` | `ec7accbd662d9fc7dda4f2cf8598e91eeb48e23f5cee9980783a79e02fb45abf` |
+| `linux/example` | `64bc92d87c2aafc703fbbb09f97fcd469e1a3ebee59e52aeba6d72745000d795` |
+| `linux/example-ct` | `196587fae45532b0678b70321ae9eaba5e349403b4e4f85d6f538a5d8ec8e00d` |
+| `linux/async` | `df506f57fdf0f41dadbe87f637b5566c771d1e7f3b1a19fe3c40589a6ed8c997` |
+| `linux/tooling.log` | `baac337f30dd535a3d48ba526c92cd268fe1b95117b791dd45d6b4b687d9b8ed` |
+| `linux/site.log` | `1c7fa10951bb124e3ba1a0485f7c04058c6d5718b216743792026773f103f369` |
+| `linux/native.log` | `39a1bc99918639864265992b1cf64a9ad06f8b0eff6096788633ae8506ea2e76` |
+| `linux/extra.log` | `3355ee97a2014b273a0aa4ccd93b7cdf16170511a9ee4d4f5d6e4d278cff0953` |
+| `hardware/mac.log` | `add375652f24860b1c69ce462dbc5ef5fd130ab5aae728d49b24d12ce377de87` |
+| `hardware/mac-restricted.log` | `3526480a059c648bf5c08185c995906b66913246e4517e61a62c788bba6bd3b0` |
+| `hardware/final/run-result.log` | `d9ffbce6e182490f687b3a86ce194bc0f7eca691e66cf769e158834adcd7e45f` |
+| `hardware/final/native-result.log` | `6a050e14e3045cfbbb3dde10f9ac0a32096ed7addf77f6df7248d5363cd253e7` |
+| `hardware/final-times.log` | `284276a2db867048d87a45ef0a068e3b40838a268c43819c999adad0a1f295bf` |

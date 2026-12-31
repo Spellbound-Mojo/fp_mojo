@@ -851,6 +851,15 @@ def _accumulate_step[F: UnaryContract & Movable & Deinitable, K: _Accumulate,
 @inline(.always)
 def _map_accumulate[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate,
                     E: Movable & Deinitable = _CommonError[F.Error, K.Error]](
+    var f: F, var source: V
+) raises E -> K.Acc where _ErrorCompatible[E, K.Error]:
+    """Start from the policy identity when the caller has no prepared storage."""
+    return _map_accumulate[V, F, K, E](f^, source^, _start_as[E, K]())
+
+
+@inline(.always)
+def _map_accumulate[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate,
+                    E: Movable & Deinitable = _CommonError[F.Error, K.Error]](
     var f: F, var source: V, var acc: K.Acc
 ) raises E -> K.Acc:
     """The Identity traversal loop, with a caller-supplied native accumulator.

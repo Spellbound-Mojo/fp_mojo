@@ -98635,6 +98635,36 @@
       "args": [
        {
         "convention": "var",
+        "description": "The consumer, moved into the fold once.",
+        "name": "consumer",
+        "type": "C",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "C.Error",
+      "parameters": [
+       {
+        "description": "A fold of the source's elements, including its capture origins.",
+        "inferred": false,
+        "name": "C",
+        "type": "Fold",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "The fold's exact native error during initialization, stepping or finishing.",
+      "returns": {
+       "doc": "A pipeline over the answer with the selected callback error retained.",
+       "type": "Pipeline[_NativeFamily[C.Out], C.Out, Self.E]"
+      },
+      "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> Pipeline[_NativeFamily[C.Out], C.Out, Self.E] where C.Input == _FoldElement[_FoldSource[Self.I, Self.V]]",
+      "summary": "Run an ordered consumer on this family's selected source."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
         "description": "The selected branch handler, borrowing its payload for the call.",
         "name": "on_ok",
         "type": "C",
@@ -220964,6 +220994,260 @@
    "fields": [],
    "kind": "trait",
    "methods": {
+    "contramap": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The stored projection, consumed without invocation.",
+        "name": "function",
+        "type": "FoldProjection",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A repeatable borrowing function producing the child input.",
+        "inferred": false,
+        "name": "FoldProjection",
+        "type": "BorrowCallContract & Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A fold over the projection's input with the same final answer.",
+       "type": "_Projected[Self, FoldProjection]"
+      },
+      "signature": "def contramap[FoldProjection: BorrowCallContract & Movable & Deinitable](deinit self, var function: FoldProjection) -> _Projected[Self, FoldProjection]",
+      "summary": "Borrow each input and project it once for this entire fold."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]"
+      },
+      "signature": "def contramap[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn](deinit self, var function: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]",
+      "summary": "Project each borrowed input with a native function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFailure",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) raises FoldFailure -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]"
+      },
+      "signature": "def contramap[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn](deinit self, var function: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]",
+      "summary": "Project each borrowed input, preserving the native error."
+     }
+    ],
+    "filter": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The stored predicate, consumed without invocation.",
+        "name": "predicate",
+        "type": "FoldPredicate",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A repeatable test of this fold's borrowed input.",
+        "inferred": false,
+        "name": "FoldPredicate",
+        "type": "BorrowCallContract & Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A fold with the same input and answer types.",
+       "type": "_Projected[Self, FoldPredicate, True]"
+      },
+      "signature": "def filter[FoldPredicate: BorrowCallContract & Movable & Deinitable](deinit self, var predicate: FoldPredicate) -> _Projected[Self, FoldPredicate, True]",
+      "summary": "Run this fold only on accepted inputs, leaving siblings unaffected."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "predicate",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn], True]"
+      },
+      "signature": "def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn](deinit self, var predicate: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn], True]",
+      "summary": "Test each borrowed input with a native function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "predicate",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFailure",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) raises FoldFailure -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True], True]"
+      },
+      "signature": "def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn](deinit self, var predicate: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True], True]",
+      "summary": "Test each borrowed input, preserving the native error."
+     }
+    ],
     "finish": [
      {
       "args": [
@@ -221010,6 +221294,133 @@
       },
       "signature": "def live(ref acc: Self.Acc) -> Bool",
       "summary": "Test demand without effects. Once false it must stay false."
+     }
+    ],
+    "map": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Transform the owned result after successful finishing.",
+        "name": "function",
+        "type": "FoldMapper",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A callable that can consume the result once.",
+        "inferred": false,
+        "name": "FoldMapper",
+        "type": "UnaryContract & Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A fold with unchanged input and stopping behavior.",
+       "type": "_Mapped[Self, FoldMapper]"
+      },
+      "signature": "def map[FoldMapper: UnaryContract & Movable & Deinitable](deinit self, var function: FoldMapper) -> _Mapped[Self, FoldMapper]",
+      "summary": "Transform the final answer once, including on empty input."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldAnswer",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(var FoldAnswer) -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, Never, FoldFn, False]]"
+      },
+      "signature": "def map[FoldAnswer: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(var FoldAnswer) -> FoldReturn](deinit self, var function: FoldFn) -> _Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, Never, FoldFn, False]]",
+      "summary": "Transform the owned answer with a native function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldAnswer",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFailure",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(var FoldAnswer) raises FoldFailure -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, FoldFailure, FoldFn, True]]"
+      },
+      "signature": "def map[FoldAnswer: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(var FoldAnswer) raises FoldFailure -> FoldReturn](deinit self, var function: FoldFn) -> _Mapped[Self, NativeUnary[FoldAnswer, FoldReturn, FoldFailure, FoldFn, True]]",
+      "summary": "Transform the owned answer, preserving the native error."
      }
     ],
     "start": [
@@ -233615,6 +234026,72 @@
    "signature": "comptime ZipWithIterator[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, J: Iterator, F: Movable & Deinitable = def(var A, var B) thin -> R] = _Map[Tuple[A, B], R, _Pairs[I, J], F, _apply_lazy_pair[A, B, R, F, False]]",
    "summary": "A lazy map over left-to-right pairs, retaining callback and source origins.",
    "traits": []
+  },
+  "iteration.accumulating": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "Initial accumulator, returned unchanged on empty input.",
+       "name": "seed",
+       "type": "A",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "Consume the accumulator and borrow the item, returning the next accumulator.",
+       "name": "step",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "Type of the accumulator and final answer.",
+       "inferred": true,
+       "name": "A",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The input type, inferred from the step's borrowed argument.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The exact step error, including Never for a pure step.",
+       "inferred": false,
+       "name": "E",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Native step function with its stored captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def(var A, T) raises E -> A",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A consumer that stays live until exhaustion. Any step error ends the fold.",
+      "type": "_Seeded[A, T, E, F]"
+     },
+     "signature": "def accumulating[A: Movable & Deinitable, T: Movable & Deinitable, //, E: Movable & Deinitable, F: def(var A, T) raises E -> A](var seed: A, var step: F) -> _Seeded[A, T, E, F]",
+     "summary": "Build a fold from an owned seed and a step that borrows each item."
+    }
+   ],
+   "provider": "iteration/consumers",
+   "summary": ""
   },
   "iteration.align": {
    "description": "",

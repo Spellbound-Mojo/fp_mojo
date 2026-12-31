@@ -15,12 +15,12 @@ from ._callbacks import _snapshot_step
 from fp.callables._predicates import _filter_decision
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
-from fp.iteration.consumers import Fold
+from fp.iteration.consumers import Fold, fold as _fold_consumer
 from fp.iteration._accumulation import _BoolLive
 from fp.callables.native import _NativeBorrowMut
 from fp.iteration._advance import _next_fused, _Source, _source, _Remaining, _remaining_count, _selected_count
 from fp.iteration._terminal import _drive as _drive_source, _Push, _Resumable, _resume_next, _find, _quantify, _collect_list
-from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _apply_lazy_predicate
+from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _apply_lazy_unary, _LazyPredicate, _apply_lazy_predicate
 from fp.callables.protocols import UnaryContract, BinaryContract
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, RepeatableBorrow
 from fp.callables.protocols import BorrowCallable, BorrowCallContract
@@ -860,12 +860,12 @@ def find[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](
 def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[False, _Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^)
+    return _fold_consumer(source^, _Test[C, False](predicate^))
 
 def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[True, _Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^)
+    return _fold_consumer(source^, _Test[C, True](predicate^))
 
 def any[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R](
     var predicate: F,

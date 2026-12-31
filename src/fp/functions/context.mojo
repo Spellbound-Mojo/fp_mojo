@@ -1,4 +1,5 @@
 """Select family and native errors before callback inference; reuse algebra execution."""
+from fp.iteration._accumulation import _FirstPresent, _BoolLive
 from fp.algebra._contracts import ApContract, ProductContract, ProductLeftContract, ProductRightContract, Map2Contract, IfContract
 from std.builtin.rebind import downcast, rebind_var
 from std.collections import Array, Deque, LinkedList, StringDict, KeyElement
@@ -28,8 +29,8 @@ from fp.algebra.operations import _ErrorProbe
 from fp.algebra._nary import _ProductRun, _ProductTypes, _MapNTypes, _map_n_as
 from fp.algebra.filtering import _filter_with, compact as _context_compact
 from fp.algebra._traversal import FilterEffectContract, TraverseFilterContract, FlatTraverseContract, _FlattenAfter, _Discard, _EffectVoid, _traverse_void, _TraverseTap, _CompactAfter, _traverse_as, _traverse_then
-from fp.algebra._effect_combinators import _IfEffect, _if_effect, _AllLive, _BoolLive, _PredicateStep, _SearchStep, _EffectFold, _fold_effect, _fold_map_effect
-from fp.algebra._accumulation import _FirstPresent
+from fp.algebra._accumulation import _PredicateStep, _SearchStep
+from fp.algebra._effect_combinators import _IfEffect, _if_effect, _AllLive, _fold_effect, _fold_map_effect
 from fp.callables.native import _NativeOwnedArg, _NativeUnaryRef, _NativeBorrowRef, _NativeBorrow, _NativeThunkRef, _NativeThunk, NativeUnary, _NativeBinaryRef, _NativeBinary
 from fp.callables.invoke import RepeatableBorrow, RepeatableBinary
 from fp.callables._receiver import _SharedThunkRef, _OnceBorrowAvailable
@@ -45,6 +46,7 @@ from fp.callables._identity import Identity
 from fp.functions.composition import Composition
 from fp.iteration._advance import _Source, _OwnedElement as _ListElement
 from fp.iteration.reductions import _find_map, _fold_map, _extremum, _IntSum, _SIMDSum, _CanonicalMonoid
+from fp.iteration.consumers import Fold, fold as _context_fold
 from fp.iteration.folds import fold_left as _context_fold_left, reduce_optional as _context_reduce_optional, fold_until as _context_fold_until
 from fp.data.control import ControlFlow
 from fp.data._result import Result
@@ -302,6 +304,24 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
             The same carrier and family with the selected native error.
         """
         return Pipeline[Self.I, Self.V, X](self.value^)
+
+    def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> Pipeline[_NativeFamily[C.Out], C.Out, Self.E] where C.Input == _FoldElement[_FoldSource[Self.I, Self.V]]:
+        """Run an ordered consumer on this family's selected source.
+
+        Parameters:
+            C: A fold of the source's elements, including its capture origins.
+
+        Args:
+            consumer: The consumer, moved into the fold once.
+
+        Returns:
+            A pipeline over the answer with the selected callback error retained.
+
+        Raises:
+            The fold's exact native error during initialization, stepping or finishing.
+        """
+        return Pipeline[_NativeFamily[C.Out], C.Out, Self.E](
+            _context_fold(_fold_source[Self.I](self.value^), consumer^))
 
     def get(deinit self) -> Self.V:
         """Consume the pipeline and extract its carrier without evaluating it.

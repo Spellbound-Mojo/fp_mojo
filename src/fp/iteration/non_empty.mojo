@@ -68,7 +68,7 @@ def reduce_map[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable,
     """
     comptime E = _CommonError[F.Error, S.Error]
     var result = _map_accumulate[NonEmptyList[T], F, _OptionalCombine[S], E](
-        function^, source^, Optional[S.Value]())
+        function^, source^)
     return result.unsafe_take()
 
 
