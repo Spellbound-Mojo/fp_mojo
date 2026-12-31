@@ -28,6 +28,117 @@ failed submission on another backend. The optional numerical package
 delegates array traversal to NuMax. MAX owns device execution. Tooling can
 measure completed jobs independently of the library.
 
+### Minimize the numerical traits, passes 165–172
+
+At `b0de2ce`, the optional package uses three private traits. `_Branch`
+identifies an input and applies its unary maps. `_Numerical` declares
+the methods on the ordinary FP plan. `_Host` specializes a numerical
+job for lists and spans. The first two overlap in how they build a
+binary operation. The last one repeats some host storage adaptation.
+
+Use a trait only where a caller needs to work with different concrete
+types through the same contract. Keep numerical operations open over
+NuMax `FloatLike`. Use `TensorLike` for storage wherever the public
+NuMax operation accepts it. Keep the optional dependency in `fp_numax`.
+
+| Capability | Consumers and constraints |
+|---|---|
+| Transform one operand | A bare input and a mapped input can participate in a zip. Each retains its original position. Only the first can run alone. |
+| Specialize a job | A unary map, a zip and a scalar binding must produce ordinary FP plans on host data. A zip consumes two inputs. A bound scalar retains its exact type. |
+| Traverse tensors | NuMax owns width, traversal and reduction. Allocating a unary result can queue GPU work. Writes into existing static tensors complete before returning. |
+
+Keep existing calls, ownership, diagnostics and execution contracts.
+Reject changes that require a dummy operand, an erased origin, a new
+transfer or wait, a named dtype case or a second implementation of
+an upstream primitive. Count a deletion only if the remaining
+implementation is simpler across both packages.
+
+| Pass | Work and acceptance condition |
+|---|---|
+| 165 | Record owners and invariants. Compare against the verified source and package clients at `b0de2ce`. |
+| 166 | Express composition through generic numerical functions. Check noncommuting maps and specialization at different widths. |
+| 167 | Consolidate input branches and remove redundant construction paths. Reject the wrong input position and any discarded prior FP operation. |
+| 168 | Share host input and destination handling with ordinary FP jobs. Preserve short zips, independent borrows, capacity errors and untouched suffixes. |
+| 169 | Share tensor layout and residency checks across terminals. Fail before writing on mixed devices and preserve synchronous and queued results. |
+| 170 | Compare remaining numerical operations against the pinned public primitives. Delegate exact matches and document essential differences. |
+| 171 | Remove superseded code, review the final trait boundaries and check the public inventory and guides. |
+| 172 | Verify compilation, generated traversals, diagnostics and Python-free execution on Linux, Metal and CUDA. |
+
+#### Two independent numerical traits
+
+The optional integration now has two private traits. Neither inherits
+from the other. Each has two implementations.
+
+| Representation | `_Branch` | `_Specializable` |
+|---|---|---|
+| Ordinary `Plan` | Check for a bare input at the expected position. Leave its value unchanged. | Already a concrete FP plan |
+| Unary map | Keep the original position. Apply the preceding transforms and then the current function. | Specialize the entire chain as one ordinary map. |
+| Binary map | A completed combination cannot serve as a single input. | Specialize as an FP zip or a scalar-bound map according to the stored operand. |
+
+The generic function stays open over `FloatLike` until the host selects
+a type or NuMax selects a lane width. Composing a unary map records
+its source in its type. Calling it directly or as one side of a zip
+uses the same function. The source carries no storage or callback
+pointer. A binary job retains only the optional right scalar at runtime.
+
+Mojo 1.3 requires the methods on a `Plan` extension to be defined
+there for method lookup. They can delegate to the same constructor
+as mapped operands without repeating their declarations in a trait.
+Host jobs specialize before invoking the standard plan, so all list
+and span writes share its validation and destination handling.
+
+#### Which numerical operations belong upstream?
+
+The shared client in `experiments/numax/jobs.mojo` passes NuMax 0.5.0’s
+[generic operations](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/functional.mojo#L205-L237)
+directly to FP. It uses `add_op` in a zip and `max_op` in a scalar-bound map.
+Both use exactly the same composition as a user function. There is
+no FP wrapper or list of recognized function names.
+
+| Operation | Implementation and reason |
+|---|---|
+| Allocate a unary result | [`map_kernel`](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/functional.mojo#L2740-L2775) accepts the complete generic function over a contiguous floating tensor or view. The result follows the input context. |
+| Write an existing tensor | The [`functional.map` overloads](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/functional.mojo#L2435-L2630) select unary, pair or scalar arguments and synchronize GPU writes. FP preserves these three signatures, including a width-one scalar for the broadcast form. |
+| Sum mapped values | [`rowwise.reduce_all`](https://github.com/ehsanmok/numax/blob/v0.5.0/numax/core/rowwise.mojo#L195-L238) accepts the transform in the reduction. Calling `stats.sum` on an already mapped result would require storing the intermediate. |
+
+FP checks input positions, matching residency and eligibility before
+dispatch. It also checks the runtime stride for a mapped sum because
+the reduction takes a flat tile. NuMax's internal launch and fallback
+helpers stay private. Neither `fp` nor `fp_gpu` acquires a NuMax dependency.
+
+#### Pass 172 verification
+
+These targeted checks used `4efb2a3`, Mojo 1.3.0 (`421b1046`),
+MAX 26.8.0 and NuMax 0.5.0. The runtime clients covered source and
+precompiled imports at O0 and O3.
+
+| Check | Result |
+|---|---|
+| Linux CPU | 32 array runs and four NuMax runs passed with Python unavailable. |
+| Compile-time diagnostics | 48 array checks and 24 additional numerical probes rejected invalid calls. The probes covered input order, discarded operations, arity, scalar precision, dtype, rank, shape and view restrictions at O0. |
+| Apple M2 | Four NuMax cross-compiles passed. All 28 ARM and Metal clients passed both normally and with Python access denied. |
+| High-RAM Tesla T4 | All 12 CUDA clients passed both normally and in a filesystem without Python. |
+| Tooling | All 118 tests passed. The public API inventory was unchanged. |
+
+Both remote environments rejected a Python-dependent control under
+isolation. The device clients checked that mixed residency raises a
+context error and leaves the destination intact.
+
+For a 65,537-element Float32 zip with maps on both inputs and the
+result, optimized host IR showed one NuMax map call. The 16-lane
+loop and scalar tail each contained the complete expression. The
+generated T4 kernels also combined the input transforms, zip and final
+map before storing. This inspection establishes what the compiler
+emitted. It does not measure runtime launches or throughput.
+
+Four fresh-cache builds per revision on Linux at `-O3 -j2` gave the
+following median wall times. Both clients ran after every build.
+
+| Client | Before (`b0de2ce`) | After (`4efb2a3`) | Executable bytes in both revisions |
+|---|---:|---:|---:|
+| Mapped zip | 4.43 s | 4.38 s | 107,424 |
+| 24 consecutive list maps | 3.16 s | 3.13 s | 66,632 |
+
 ### Compose custom operations, passes 157–164
 
 Starting at `787baa3`, keep the sequence of operations independent of where
@@ -102,9 +213,9 @@ precompiled imports at O0 and O3.
 | Apple M2 GPU target | 108 cross-compiles to Apple IR passed on Linux, including four NuMax builds |
 | High-RAM Tesla T4 | All 108 CUDA clients passed, including four NuMax builds |
 
-The MacBook reported 54 successful runs on this revision before it
-went offline again. The complete ARM and Metal results and the Apple
-checks with Python access denied remain unverified.
+After the MacBook reconnected, both logs confirmed all 164 ARM and
+Metal runs passed, including eight NuMax clients. The second run
+denied Python access and rejected the Python-dependent control.
 
 All 108 CUDA binaries also passed on the T4 in a filesystem without
 Python. Each had a fresh home directory and cache. The isolated runtime

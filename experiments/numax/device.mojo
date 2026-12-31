@@ -4,7 +4,7 @@ from layout import TileTensor, row_major
 from numax.special import ndtr, softmax, xlogy
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from numax.core.tensor import zeros
+from numax.core.tensor import full, zeros
 from numax.fft import rfft
 from fp.arrays import multiply
 from fp_numax import indexed
@@ -66,24 +66,25 @@ def probabilities(ctx: DeviceContext[]) raises:
 def check_residency(ctx: DeviceContext[]) raises:
     var host = zeros[DType.float32, 17]()
     var device = zeros[DType.float32, 17](ctx)
-    var output = zeros[DType.float32, 17](ctx)
+    var output = full[DType.float32, 17](-1, ctx)
+    var untouched = List[Float32](length=17, fill=-1)
     var job = indexed().map[ndtr]()
     var on_cpu = job.run(host)
     assert_true(on_cpu.on_host())
     var failed = False
     try:
         job.run_into(host, device)
-    except:
-        failed = True
+    except error:
+        failed = "context" in String(error)
     assert_true(failed)
     assert_equal(host[0], Float32(0))
     failed = False
     try:
         indexed().zip_with[xlogy](indexed[1]()).run_into(output, device, host)
-    except:
-        failed = True
+    except error:
+        failed = "context" in String(error)
     assert_true(failed)
-    assert_equal(output[0], Float32(0))
+    assert_equal(output.to_host(), untouched)
     # Neither the order of the inputs nor the destination can authorize
     # a transfer. Check the other direction with a host source.
     failed = False
@@ -92,7 +93,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     except error:
         failed = "context" in String(error)
     assert_true(failed)
-    assert_equal(output[0], Float32(0))
+    assert_equal(output.to_host(), untouched)
 
 
 def main() raises:

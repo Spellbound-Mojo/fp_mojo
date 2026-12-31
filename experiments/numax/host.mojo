@@ -1,7 +1,9 @@
 """Run the same numerical jobs on the two host backends."""
 
 from fp.arrays import Backend, Executor
-from jobs import host_binary, statistics, tensors
+from numax.core import Dual, FloatLike
+from fp_numax import indexed
+from jobs import combine, host_binary, statistics, tensors, twice
 
 
 def main() raises:
@@ -15,12 +17,40 @@ def main() raises:
     packed_cdf[.float32, 4]()
     packed_cdf[.float32, 8]()
     packed_cdf[.float64, 2]()
+    transformed[.float64, 1]()
+    transformed[.float32, 4]()
+
+
+def increment[T: FloatLike](x: T) -> T:
+    return x + T.one()
+
+
+def transformed[d: DType, w: SIMDLength]() raises:
+    """Keep the same noncommuting transforms over scalars and packs with tangents."""
+    from std.testing import assert_equal
+
+    comptime T = SIMD[d, w]
+    comptime D = Dual[T]
+    var xs = [D(T.constant(2), T.one())]
+    var ys = [D.constant(3)]
+    var left = indexed().map[twice]().map[increment]()
+    var right = indexed[1]().map[increment]().map[twice]()
+    var job = left.zip_with[combine](right).map[twice]().map[increment]()
+    var unary = left.specialize[D]().bind(indexed(xs)).into_binding()
+    var binary = job.specialize[D]().bind(indexed(xs), indexed(ys)).into_binding()
+    guard case .some(a) = unary.at(0) else:
+        raise Error("missing unary result")
+    guard case .some(b) = binary.at(0) else:
+        raise Error("missing zip result")
+    assert_equal(a.value, T.constant(5))
+    assert_equal(a.deriv, T.constant(2))
+    assert_equal(b.value, T.constant(67))
+    assert_equal(b.deriv, T.constant(40))
 
 
 def packed_cdf[d: DType, width: SIMDLength]() raises:
     """Use the existing indexed API when each position is already a SIMD value."""
     from fp.arrays import Dense, run
-    from fp_numax import indexed
     from numax.special import ndtr
     from std.testing import assert_true
 

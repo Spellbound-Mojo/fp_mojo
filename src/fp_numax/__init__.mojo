@@ -1,8 +1,9 @@
 """Optional numerical jobs over native NuMax storage.
 
 Import indexed here to extend the ordinary FP plan with FloatLike maps.
-A mapped result is an owned tensor on the input's context. Keep
-inputs alive and unchanged through completion of asynchronous device work.
+Host inputs specialize to ordinary FP plans. A unary tensor map returns
+an owner on the input context. Keep inputs alive and unchanged until
+asynchronous device work completes.
 """
 
 from std.sys.compile import optimization_level
@@ -20,11 +21,11 @@ from numax.core.tensor import Static
 from numax.core import FloatLike, Tensor, TensorLike, is_row_major, map_kernel
 
 
-comptime _Kernel = def[T: FloatLike](T) thin -> T
+comptime _Unary = def[T: FloatLike](T) thin -> T
 comptime _Binary = def[T: FloatLike](T, T) thin -> T
-comptime _Writable[d: DType, L: TensorLayout] = (
-    d.is_floating_point() and L.all_dims_known and is_row_major[Tensor[d, L]]
-)
+comptime _Dense[X: TensorLike] = X.dtype.is_floating_point() and is_row_major[X]
+# NuMax's completing map takes static Tensor owners of one exact layout.
+comptime _Writable[d: DType, L: TensorLayout] = L.all_dims_known and _Dense[Tensor[d, L]]
 
 
 def _execute[R: Movable & Deinitable, F: def[gpu: Bool]() raises -> R, //](
@@ -53,40 +54,29 @@ def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises 
 # flow composes stages with fixed argument types. Here the same thin
 # function must still accept every T, including a width chosen by NuMax.
 @inline(.always)
-def _then[first: _Kernel, second: _Kernel, T: FloatLike](x: T) -> T:
-    return second[T](first[T](x))
-
-
-@inline(.always)
-def _then_binary[first: _Binary, second: _Kernel, T: FloatLike](x: T, y: T) -> T:
+def _then_binary[first: _Binary, second: _Unary, T: FloatLike](x: T, y: T) -> T:
     return second[T](first[T](x, y))
 
 
 # Keep specialization at the FP boundary. A generic producer has no
 # concrete result dtype until Mojo binds the actual host input pack.
-trait _Host:
+trait _Specializable:
     comptime _Producer[T: FloatLike]: _Node
     comptime _Arity: Int
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]: ...
 
-    @staticmethod
-    def _check[d: DType, inputs: Int]():
-        comptime assert d.is_floating_point(), "numerical inputs must be floating point"
-        comptime assert inputs == Self._Arity, "wrong number of numerical inputs"
-
     def run_into[d: DType, *Xs: Sized & Movable & Deinitable](
         self, mut output: List[Scalar[d]], *inputs: *Xs,
     ) raises:
         """Write a numerical job into existing disjoint host storage."""
-        self.run_into(Span(output), *inputs)
+        _host_plan[d, Xs.length](self).run_into(output, *inputs)
 
     def run_into[d: DType, o: MutOrigin, *Xs: Sized & Movable & Deinitable](
         self, output: Span[Scalar[d], o], *inputs: *Xs,
     ) raises:
         """Use the ordinary FP plan for host writes, preserving all origins."""
-        Self._check[d, Xs.length]()
-        self.specialize[Scalar[d]]().run_into(output, *inputs)
+        _host_plan[d, Xs.length](self).run_into(output, *inputs)
 
     def run[d: DType, *Xs: Sized & Movable & Deinitable](
         self, x: List[Scalar[d]], *others: *Xs,
@@ -98,14 +88,22 @@ trait _Host:
         self, x: Span[Scalar[d], _], *others: *Xs,
     ) raises -> List[Scalar[d]]:
         """Borrow each input through the FP plan with the actual scalar type."""
-        Self._check[d, Xs.length + 1]()
-        var result = self.specialize[Scalar[d]]().run(x, *others)
+        var result = _host_plan[d, Xs.length + 1](self).run(x, *others)
         comptime assert type_of(result) == List[Scalar[d]]
         return rebind_var[List[Scalar[d]]](result^)
 
 
+# Only element type and arity belong here. Pass storage straight to
+# Plan so it owns destination adaptation, validation and all borrows.
+def _host_plan[J: _Specializable, //, d: DType, inputs: Int](job: J) -> Plan[J._Producer[Scalar[d]]]:
+    comptime assert d.is_floating_point(), "numerical inputs must be floating point"
+    comptime assert inputs == J._Arity, "wrong number of numerical inputs"
+    return job.specialize[Scalar[d]]()
+
+
 comptime _First = type_of(indexed())
 comptime _Second = type_of(indexed[1]())
+comptime _Bare[P: AnyType] = P == _First or P == _Second
 
 
 # An input stays identified by its original position through unary maps.
@@ -131,21 +129,10 @@ def _pair[L: _Branch, R: _Branch, f: _Binary, T: FloatLike](x: T, y: T) -> T:
     return f[T](L._apply[T](x), R._apply[T](y))
 
 
-# Mojo 1.3 only exposes methods explicitly defined on the Plan extension.
-# Both receivers forward to _binary for input checks and composition.
-trait _Numerical(_Branch):
-    def zip_with[R: _Branch, //, combine: _Binary](
-        self, right: R,
-    ) -> _BinaryMap[_pair[Self, R, combine, ...], NoneType]: ...
-
-    def map[d: DType, //, combine: _Binary](
-        self, value: Scalar[d],
-    ) -> _BinaryMap[_pair[Self, _Second, combine, ...], Scalar[d]]: ...
-
-    def map[f: _Kernel](self) -> _Mapped[f, Self]: ...
-
-
-__extension Plan(_Numerical):
+# Mojo 1.3 looks up these overloads on the Plan extension itself. Keep
+# the same thin entry points on mapped operands. _binary owns both
+# operand checks and constructs the only binary representation.
+__extension Plan(_Branch):
     @staticmethod
     def _require[Root: AnyType]():
         comptime assert Self == Root, "unexpected numerical input"
@@ -164,14 +151,14 @@ __extension Plan(_Numerical):
     ) -> _BinaryMap[_pair[Self, _Second, combine, ...], Scalar[d]]:
         return _binary[Self, _Second, combine, Scalar[d]](value)
 
-    def map[f: _Kernel](self) -> _Mapped[f, Self]:
+    def map[f: _Unary](self) -> _Mapped[f, Self]:
         """Keep a generic operation open until the input type is known."""
-        comptime assert Self == _First or Self == _Second, "expected an unmodified numerical input"
+        comptime assert _Bare[Self], "expected an unmodified numerical input"
         return _Mapped[f, Self]()
 
 
 @fieldwise_init
-struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
+struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
     """A numerical function whose element type and lane width are still open."""
 
     @staticmethod
@@ -189,24 +176,28 @@ struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
         return _binary[Self, _Second, combine, Scalar[d]](value)
 
     @staticmethod
+    @inline(.always)
     def _apply[T: FloatLike](x: T) -> T:
-        return Self.f[T](x)
+        # Keep the original input as a borrow, even for a conformer whose
+        # copy is observable. Intermediate values live only inside this call.
+        comptime if _Bare[Self.Source]:
+            return Self.f[T](x)
+        else:
+            return Self.f[T](Self.Source._apply[T](x))
 
-    def map[g: _Kernel](self) -> _Mapped[_then[Self.f, g, ...], Self.Source]:
+    def map[g: _Unary](self) -> _Mapped[g, Self]:
         """Compose pure, total, lane-independent functions without allocating."""
-        return _Mapped[_then[Self.f, g, ...], Self.Source]()
+        return _Mapped[g, Self]()
 
     comptime _Arity = 1
-    comptime _Producer[T: FloatLike] = type_of(indexed().map[Self.f[T]]()).N
+    comptime _Producer[T: FloatLike] = type_of(indexed().map[Self._apply[T]]()).N
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]:
         """Bind a concrete element type for standard FP inputs and terminals."""
         Self._require[_First]()
-        return indexed().map[Self.f[T]]()
+        return indexed().map[Self._apply[T]]()
 
-    def run[X: TensorLike](self, x: X) raises -> Tensor[X.dtype, X.LayoutType] where (
-        is_row_major[X] and X.dtype.is_floating_point()
-    ):
+    def run[X: TensorLike](self, x: X) raises -> Tensor[X.dtype, X.LayoutType] where _Dense[X]:
         """Map a contiguous tensor or view into a fresh tensor on its context.
 
         A GPU launch is queued. Read the result or synchronize the context
@@ -215,13 +206,11 @@ struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
         Self._require[_First]()
 
         def launch[gpu: Bool]() raises {imm x} -> Tensor[X.dtype, X.LayoutType]:
-            return map_kernel[Self.f, gpu=gpu](x)
+            return map_kernel[Self._apply, gpu=gpu](x)
 
         return _execute(_on_host(x), launch)
 
-    def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where (
-        X.rank == 1 and is_row_major[X] and X.dtype.is_floating_point()
-    ):
+    def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
         """Sum a mapped vector with reassociation. Return one host scalar.
 
         NuMax applies the transform inside the reduction. No mapped vector
@@ -233,7 +222,7 @@ struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
         def contribute[w: Int](
             v: SIMD[X.dtype, w], index: RowCoord[1],
         ) {} -> SIMD[X.dtype, w]:
-            return Self.f(v)
+            return Self._apply(v)
 
         def launch[gpu: Bool]() raises {imm x} -> Scalar[X.dtype]:
             if x.size() == 0:
@@ -264,7 +253,7 @@ struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
         var host = _on_host(x, output)
 
         def step[w: Int](v: SIMD[d, w]) -> SIMD[d, w]:
-            return Self.f(v)
+            return Self._apply(v)
 
         def launch[gpu: Bool]() raises {imm x, mut output}:
             _write[step, width=simd_width_of[d](), gpu=gpu](x, output)
@@ -276,23 +265,25 @@ struct _Mapped[f: _Kernel, Source: _Branch](_Host, _Branch, Copyable):
 # one scalar. Both forms compose the same binary function until NuMax
 # chooses its width. Its native steps take a full vector or one scalar.
 @fieldwise_init
-struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Host, Copyable):
+struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Copyable):
     var value: Self.Capture
 
-    def map[g: _Kernel](self) -> _BinaryMap[_then_binary[Self.f, g, ...], Self.Capture]:
+    def map[g: _Unary](self) -> _BinaryMap[_then_binary[Self.f, g, ...], Self.Capture]:
         """Compose inside the binary traversal and retain any right scalar."""
         return _BinaryMap[_then_binary[Self.f, g, ...], Self.Capture](self.value.copy())
 
-    comptime _Arity = 2 if Self.Capture == NoneType else 1
+    comptime _Zip = Self.Capture == NoneType
+    comptime _Arity = 2 if Self._Zip else 1
     comptime _Scalar[T: FloatLike] = Scalar[_ScalarDType[T]]
     comptime _Producer[T: FloatLike] = (
         type_of(indexed().zip_with[Self.f[T]](indexed[1]())).N
-        if Self.Capture == NoneType else type_of(indexed().map[Self.f[Self._Scalar[T]]](Self._Scalar[T](0))).N
+        if Self._Zip
+        else type_of(indexed().map[Self.f[Self._Scalar[T]]](Self._Scalar[T](0))).N
     )
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]:
         """Use a normal FP zip or the existing scalar stage for this type."""
-        comptime if Self.Capture == NoneType:
+        comptime if Self._Zip:
             return rebind_var[Plan[Self._Producer[T]]](indexed().zip_with[Self.f[T]](indexed[1]()))
         else:
             comptime assert Self.Capture == T, "scalar and input must have the same type"
@@ -302,7 +293,7 @@ struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Host, Copyable):
 
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], left: Tensor[d, L], right: Tensor[d, L],
-    ) raises where Self.Capture == NoneType and _Writable[d, L]:
+    ) raises where Self._Zip and _Writable[d, L]:
         """Write an equal-shape zip into a disjoint destination and complete."""
         var host = _on_host(left, right, output)
 

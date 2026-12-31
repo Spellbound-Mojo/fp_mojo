@@ -6,6 +6,7 @@ from std.testing import assert_equal, assert_true
 from numax.special import log_expit, ndtr, xlogy
 from max.gpu.host import DeviceContext
 from numax.core import FloatLike, TensorView
+from numax.core.functional import add_op, max_op
 from numax.core.tensor import Static, asarray, zeros
 from fp.arrays import Above, AtLeast, Count, Executor
 from fp_numax import indexed
@@ -61,6 +62,13 @@ def host_binary[d: DType]() raises:
     assert_equal(len(zipped.run(first, Span(second)[:0])), 0)
     assert_equal(len(bound.run(Span(first)[:0])), 0)
     var out = List[T](length=4, fill=-1)
+    var rejected = False
+    try:
+        zipped.run_into(Span(out)[1:2], first, second)
+    except error:
+        rejected = String(error) == "array terminal output is too short"
+    assert_true(rejected)
+    assert_equal(out, [T(-1), -1, -1, -1])
     zipped.run_into(out, Span(first), second)
     assert_equal(out, [T(12), 20, -1, -1])
     bound.run_into(Span(out)[1:], second)
@@ -177,6 +185,13 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     # Use the same stored inputs so device math rounding is immaterial.
     var a_values = left.to_host()
     var b_values = right.to_host()
+    # NuMax's own generic operations use the same path as user functions.
+    var added = indexed().zip_with[add_op](indexed[1]())
+    var clamped = indexed().map[max_op](Float32(0.5))
+    added.run_into(result, left, right)
+    assert_equal(result.to_host(), added.run(a_values, b_values))
+    clamped.run_into(result, right)
+    assert_equal(result.to_host(), clamped.run(b_values))
     var zip_reference = indexed().zip_with[combine[Float32]](indexed[1]()).map[twice[Float32]]()
     var scalar_reference = indexed().map[combine[Float32]](Float32(0.5)).map[twice[Float32]]()
     var expected_zip = zip_reference.run(a_values, b_values)

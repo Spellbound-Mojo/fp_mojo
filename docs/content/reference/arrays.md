@@ -197,6 +197,17 @@ maps, call `both.specialize[Float32]()` first. This produces a standard
 FP plan that accepts two inputs. The same specialization works for
 unary and scalar-bound jobs. A bound scalar keeps its original precision.
 
+You can also pass NuMax functions directly. Import `add_op` and `max_op`
+from `numax.core.functional`. Use `indexed().zip_with[add_op](indexed[1]())`
+to add two inputs or `indexed().map[max_op](Float32(0.5))` to clamp a
+single input from below.
+
+For a non-scalar element such as `Dual[Float64]`, specialize a unary
+map or zip at that element type and use `bind` with indexed host views.
+The `transformed` example in `experiments/numax/host.mojo` checks both
+values and derivatives. Direct tensor execution requires a floating
+element dtype.
+
 See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
 for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
 for build instructions.
