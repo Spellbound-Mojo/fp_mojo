@@ -580,8 +580,9 @@ accumulator needs input before the first pull and after each accepted item.
 
 - `fold_left`, `reduce`, `reduce_optional` and `collect_list` stay live until
   exhaustion or failure.
-- `fold_until`, `find`, `any` and `all` use `ControlFlow`. A `Break` keeps the
-  result and prevents the next pull.
+- `fold_until` uses `ControlFlow` to distinguish a break from a continuation.
+  Predicate search shares the first-present and Boolean demand policies
+  of effectful search. A decisive result prevents the next pull.
 - Algebra's `_map_accumulate` supplies its own liveness test and a single
   mapping and combining step. For example, `find_map` stops at the first
   present result.

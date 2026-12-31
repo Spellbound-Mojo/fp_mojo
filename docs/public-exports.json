@@ -20979,6 +20979,39 @@
    "kind": "type or alias",
    "provider": "iteration/adapters"
   },
+  "iteration.Fold": {
+   "declarations": [
+    "trait Fold(_LiveAccumulator, Movable, Deinitable):"
+   ],
+   "kind": "type or alias",
+   "methods": {
+    "finish": [
+     {
+      "sha256": "c67c09b64a72e18228124b47fa48d9e71a30823a31eca1e65d7fa0916041da86",
+      "signature": "def finish(var self, var acc: Self.Acc) raises Self.Error -> Self.Out:"
+     }
+    ],
+    "live": [
+     {
+      "sha256": "004824528bbe0ae695788fe0fe413c858a904b29c43d58b082eef86b4ee40ab1",
+      "signature": "def live(ref acc: Self.Acc) -> Bool:"
+     }
+    ],
+    "start": [
+     {
+      "sha256": "729806f02768d9485cd540be6cfb88fa85bda57a42c1c98198a0e7d8c5f73fd0",
+      "signature": "def start(mut self) raises Self.Error -> Self.Acc:"
+     }
+    ],
+    "step": [
+     {
+      "sha256": "44a2bbe4ced7145376583c938e5b146b2e50c2124a696cb6b9aac018bfbb79bf",
+      "signature": "def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:"
+     }
+    ]
+   },
+   "provider": "iteration/consumers"
+  },
   "iteration.IndexedMapIterator": {
    "declarations": [
     "comptime IndexedMapIterator[T: Movable & Deinitable, R: Movable & Deinitable, I: Iterator, F: Movable & Deinitable = def(var Int, var T) thin -> R] = _Map[Tuple[Int, T], R, _Enumerate[I], F, _apply_lazy_pair[Int, T, R, F, True]]"
@@ -21436,6 +21469,12 @@
      {
       "sha256": "20e129fe1eefdf051e3b00a99b33691c2900d48f9985f50a7583615355407b49",
       "signature": "def flatten[S: Movable & Deinitable](deinit self ) -> Iter[_Flatten[Self.I, S]] where Self.I.Element == S:"
+     }
+    ],
+    "fold": [
+     {
+      "sha256": "c85b3e1ed5bee78acd529bd440e5cd2cccaa686cf5b99d25c9867a53e5f45316",
+      "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> C.Out where Self.Element == C.Input:"
      }
     ],
     "fold_effect": [
@@ -22343,6 +22382,18 @@
     {
      "sha256": "c6078b1c09a8707cf5d444b7960cf5953452d45309cc104132a6c9fddf2084cb",
      "signature": "def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:"
+    },
+    {
+     "sha256": "206cac7977a7233b7f251248f78b54a35ccda51eae1b251f5aecfc2c4bcf6cef",
+     "signature": "def all[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R]( var predicate: F, ) -> _Test[_NativeBorrowMut[T, R, F], True] where R == Bool:"
+    },
+    {
+     "sha256": "eb4a509dd17dbe1d101b957a803292162be04f74c08393597201cb0eb26a276b",
+     "signature": "def all[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R]( var predicate: F, ) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], True] where R == Bool:"
+    },
+    {
+     "sha256": "4620709151bad7c269ff6ffa05f98222772532c5de5dddbf27e92ba81fb29748",
+     "signature": "def all[C: BorrowCallContract & Movable & Deinitable]( var predicate: C, ) -> _Test[C, True] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable):"
     }
    ],
    "provider": "iteration/adapters"
@@ -22411,6 +22462,18 @@
     {
      "sha256": "00252eb9710ba60f3835587ffbba8c9e1064cad9f8d9e7efdb85080be9ce0999",
      "signature": "def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:"
+    },
+    {
+     "sha256": "a94aa37dfdd2985eae4eea1ea1987e1eb51a5912dedddec45fecfd762a7186f7",
+     "signature": "def any[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R]( var predicate: F, ) -> _Test[_NativeBorrowMut[T, R, F], False] where R == Bool:"
+    },
+    {
+     "sha256": "dcff6c9afd6c2b9ed6a41b25dd03dc526ee0f86449aa0d35ac4c012910ac6a93",
+     "signature": "def any[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R]( var predicate: F, ) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], False] where R == Bool:"
+    },
+    {
+     "sha256": "676692184a5a0106bc132cf3ab3131289a0eff4922e306f2c1e2359ed11f5788",
+     "signature": "def any[C: BorrowCallContract & Movable & Deinitable]( var predicate: C, ) -> _Test[C, False] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable):"
     }
    ],
    "provider": "iteration/adapters"
@@ -22495,6 +22558,10 @@
     {
      "sha256": "ce7979f22df9260eac1142edd9495547f29a0cdfe8a230f5d63aa52627405ada",
      "signature": "def combine_all[V: Movable & Deinitable, //, M: Monoid = _CanonicalMonoid[downcast[_Source[V].Element, Movable & Deinitable]]](var source: V) raises _CommonError[Never, M.Error] -> M.Value where _Source[V].Element == M.Value:"
+    },
+    {
+     "sha256": "bdaee0e1b8f7cda7d7d2a86e4b7568bbd61c7127d9ce23d9db83ba59809c3b1c",
+     "signature": "def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable):"
     }
    ],
    "provider": "iteration/reductions"
@@ -22545,6 +22612,10 @@
     {
      "sha256": "1b46fc705f5ef156167dc86ad3bf086ae70d00909cf8c4036d8105a0646beb26",
      "signature": "def count[V: Movable & Deinitable](var source: V) -> Int where conforms_to(_Source[V].Element, Deinitable):"
+    },
+    {
+     "sha256": "de79c9911e03f2363b9e8baf7f04a22b96bfd41d17f3ef1e52cf96f2b704d7e8",
+     "signature": "def count[T: Movable & Deinitable = Int]() -> _CountAll[T]:"
     }
    ],
    "provider": "iteration/terminals"
@@ -22917,6 +22988,16 @@
    ],
    "provider": "iteration/adapters"
   },
+  "iteration.fold": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "b8701eedeaf1c73efe8865f970fb32a79805a57b5c9324b9eee438b3c5371067",
+     "signature": "def fold[V: Movable & Deinitable, C: Fold]( var source: V, var consumer: C ) raises C.Error -> C.Out where _Source[V].Element == C.Input:"
+    }
+   ],
+   "provider": "iteration/consumers"
+  },
   "iteration.fold_effect": {
    "kind": "function",
    "overloads": [
@@ -23255,6 +23336,16 @@
    ],
    "provider": "iteration/reductions"
   },
+  "iteration.maximum": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "639b458c493029721ebf1502efdde1dfac5632eea0a83291c73affc1de287a51",
+     "signature": "def maximum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, False]:"
+    }
+   ],
+   "provider": "iteration/reductions"
+  },
   "iteration.maximum_by_non_empty": {
    "kind": "function",
    "overloads": [
@@ -23291,6 +23382,16 @@
     {
      "sha256": "5f2ce174ded2811041f8a70be816ff1e62076f3eb4e4521076ba7e712aab8a17",
      "signature": "def min_by[C: _BorrowViewable, o: ImmOrigin, V: Movable & Deinitable, //](var source: V, ref[o] function: C) raises C._BorrowView[o].Failure -> Optional[downcast[C._BorrowView[o].Payload, Movable & Deinitable]] where _Source[V].Element == downcast[C._BorrowView[o].Payload, Movable & Deinitable] and conforms_to(C._BorrowView[o].Result, Comparable & Movable & Deinitable):"
+    }
+   ],
+   "provider": "iteration/reductions"
+  },
+  "iteration.minimum": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "ac3f3f086ed38eaaf932576c1264165ae579811d8d562784f4b790e66fbdb810",
+     "signature": "def minimum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, True]:"
     }
    ],
    "provider": "iteration/reductions"
@@ -23655,6 +23756,14 @@
     {
      "sha256": "8b8a2dffa737cd1d0613a9d579e7107b23a8cef562c98a0d676863233569761f",
      "signature": "def sum[dtype: DType, size: SIMDLength, V: Movable & Deinitable, //](var source: V) raises Never -> SIMD[dtype, size] where _Source[V].Element == SIMD[dtype, size]:"
+    },
+    {
+     "sha256": "987140981d3db05790b4cafc58327c48d4109d47a6f2e64d185fcf10e6d630ab",
+     "signature": "def sum() -> _Monoidal[_IntSum]:"
+    },
+    {
+     "sha256": "1d8a87a7be398abf0731c04fabc6b4c6d58806fc18d81844b8689ff36de1c9f8",
+     "signature": "def sum[dtype: DType, size: SIMDLength]() -> _Monoidal[_SIMDSum[dtype, size]]:"
     }
    ],
    "provider": "iteration/reductions"

@@ -220945,6 +220945,129 @@
    "summary": "The type `flat_map` returns, for a generic function's return annotation.",
    "traits": []
   },
+  "iteration.Fold": {
+   "aliases": [
+    {
+     "description": "The exact input type, including any origins.",
+     "name": "Input"
+    },
+    {
+     "description": "The final result, defaulting to the accumulator.",
+     "name": "Out"
+    },
+    {
+     "description": "The exact native error shared by initialization, steps and finishing.",
+     "name": "Error"
+    }
+   ],
+   "description": "Define `Input`, `Acc`, `start` and `step`. Override `live` to stop\nearly and `finish` to turn the accumulator into a different `Out`.\nA consumer may hold mutable state, including native borrowed captures.\nPair consumers with `left & right` to get a native pair of results.\nEach side stops independently. Both must accept the same input, and\ntheir errors must match unless one is `Never`.",
+   "fields": [],
+   "kind": "trait",
+   "methods": {
+    "finish": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The final accumulator, consumed.",
+        "name": "acc",
+        "type": "Self.Acc",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "The consumer's native error during finalization.",
+      "returns": {
+       "doc": "The owned answer. By default this moves the accumulator through.",
+       "type": "Self.Out"
+      },
+      "signature": "def finish(var self, var acc: Self.Acc) raises Self.Error -> Self.Out",
+      "summary": "Produce the answer once after successful traversal."
+     }
+    ],
+    "live": [
+     {
+      "args": [
+       {
+        "convention": "ref",
+        "description": "Current state, borrowed for inspection.",
+        "name": "acc",
+        "type": "Self.Acc",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "True if another input can still change the answer.",
+       "type": "Bool"
+      },
+      "signature": "def live(ref acc: Self.Acc) -> Bool",
+      "summary": "Test demand without effects. Once false it must stay false."
+     }
+    ],
+    "start": [
+     {
+      "args": [],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "The consumer's native error before any input is pulled.",
+      "returns": {
+       "doc": "The initial accumulator.",
+       "type": "Self.Acc"
+      },
+      "signature": "def start(mut self) raises Self.Error -> Self.Acc",
+      "summary": "Initialize once before the first pull, even for an empty source."
+     }
+    ],
+    "step": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Current accumulator, consumed.",
+        "name": "acc",
+        "type": "Self.Acc",
+        "variadic": false
+       },
+       {
+        "convention": "ref",
+        "description": "The input, borrowed only for this step.",
+        "name": "item",
+        "type": "Self.Input",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "Self.Error",
+      "parameters": [],
+      "raises": true,
+      "raises_doc": "The consumer's native error, ending traversal immediately.",
+      "returns": {
+       "doc": "The next accumulator.",
+       "type": "Self.Acc"
+      },
+      "signature": "def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc",
+      "summary": "Process a borrowed item while this consumer still needs input."
+     }
+    ]
+   },
+   "parameters": [],
+   "provider": "iteration/consumers",
+   "signature": "trait Fold(_LiveAccumulator, Movable, Deinitable)",
+   "summary": "An ordered consumer that borrows inputs and owns its accumulator.",
+   "traits": [
+    "_LiveAccumulator"
+   ]
+  },
   "iteration.IndexedMapIterator": {
    "aliases": [],
    "description": "",
@@ -224938,6 +225061,38 @@
       },
       "signature": "def flatten[S: Movable & Deinitable](deinit self) -> Iter[_Flatten[Self.I, S]] where Self.I.Element == S",
       "summary": "Lazily concatenate inner sources, skipping empty ones."
+     }
+    ],
+    "fold": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The fold, consumed with its captures.",
+        "name": "consumer",
+        "type": "C",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "C.Error",
+      "parameters": [
+       {
+        "description": "A fold borrowing this iterator's element type.",
+        "inferred": false,
+        "name": "C",
+        "type": "Fold",
+        "variadic": false
+       }
+      ],
+      "raises": true,
+      "raises_doc": "The consumer's exact native error.",
+      "returns": {
+       "doc": "The final answer after exhaustion or early termination.",
+       "type": "C.Out"
+      },
+      "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> C.Out where Self.Element == C.Input",
+      "summary": "Run a consumer or a pair of consumers over the remaining elements."
      }
     ],
     "fold_effect": [
@@ -234123,6 +234278,131 @@
      },
      "signature": "def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]",
      "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The predicate, consumed without invocation.",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The borrowed input type.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The predicate result, required to be Bool.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The native predicate with its captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A short-circuiting fold returning True on empty input.",
+      "type": "_Test[_NativeBorrowMut[T, R, F], True]"
+     },
+     "signature": "def all[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R](var predicate: F,) -> _Test[_NativeBorrowMut[T, R, F], True] where R == Bool",
+     "summary": "Build a consumer that stops at the first False predicate result."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The predicate, consumed without invocation.",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The borrowed input type.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The predicate result, required to be Bool.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The exact predicate error.",
+       "inferred": false,
+       "name": "E",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The native predicate with its captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) raises E -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A short-circuiting fold returning True on empty input.",
+      "type": "_Test[_NativeBorrowMut[T, R, F, False, E, True], True]"
+     },
+     "signature": "def all[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R](var predicate: F,) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], True] where R == Bool",
+     "summary": "Build a consumer that stops at the first False predicate result."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The callback, moved into the consumer.",
+       "name": "predicate",
+       "type": "C",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The callable type, preserving receiver mode and origins.",
+       "inferred": false,
+       "name": "C",
+       "type": "BorrowCallContract & Movable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A consumer that stops at the first False answer.",
+      "type": "_Test[C, True]"
+     },
+     "signature": "def all[C: BorrowCallContract & Movable & Deinitable](var predicate: C,) -> _Test[C, True] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable)",
+     "summary": "Build a short-circuiting fold from a repeatable borrowing predicate."
     }
    ],
    "provider": "iteration/adapters",
@@ -235014,6 +235294,131 @@
      },
      "signature": "def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]",
      "summary": "Search with an owned repeatable borrowing predicate, preferring its mutable receiver."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The predicate, consumed without invocation.",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The borrowed input type.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The predicate result, required to be Bool.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The native predicate with its captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A short-circuiting fold returning False on empty input.",
+      "type": "_Test[_NativeBorrowMut[T, R, F], False]"
+     },
+     "signature": "def any[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R](var predicate: F,) -> _Test[_NativeBorrowMut[T, R, F], False] where R == Bool",
+     "summary": "Build a consumer that stops at the first True predicate result."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The predicate, consumed without invocation.",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The borrowed input type.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The predicate result, required to be Bool.",
+       "inferred": true,
+       "name": "R",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The exact predicate error.",
+       "inferred": false,
+       "name": "E",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The native predicate with its captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) raises E -> R",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A short-circuiting fold returning False on empty input.",
+      "type": "_Test[_NativeBorrowMut[T, R, F, False, E, True], False]"
+     },
+     "signature": "def any[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R](var predicate: F,) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], False] where R == Bool",
+     "summary": "Build a consumer that stops at the first True predicate result."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The callback, moved into the consumer.",
+       "name": "predicate",
+       "type": "C",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The callable type, preserving receiver mode and origins.",
+       "inferred": false,
+       "name": "C",
+       "type": "BorrowCallContract & Movable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A consumer that stops at the first True answer.",
+      "type": "_Test[C, False]"
+     },
+     "signature": "def any[C: BorrowCallContract & Movable & Deinitable](var predicate: C,) -> _Test[C, False] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable)",
+     "summary": "Build a short-circuiting fold from a repeatable borrowing predicate."
     }
    ],
    "provider": "iteration/adapters",
@@ -235986,6 +236391,28 @@
      },
      "signature": "def combine_all[V: Movable & Deinitable, //, M: Monoid = _CanonicalMonoid[downcast[_Source[V].Element, Movable & Deinitable]]](var source: V) raises _CommonError[Never, M.Error] -> M.Value where _Source[V].Element == M.Value",
      "summary": "Combine in order with a monoid; empty input returns its identity."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "A monoid whose values can be copied for the owned right operand.",
+       "inferred": false,
+       "name": "M",
+       "type": "Monoid",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A consumer that copies each borrowed item once and preserves native errors.",
+      "type": "_Monoidal[M]"
+     },
+     "signature": "def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable)",
+     "summary": "Build an ordered fold using a monoid's identity and combination."
     }
    ],
    "provider": "iteration/reductions",
@@ -236211,6 +236638,28 @@
      },
      "signature": "def count[V: Movable & Deinitable](var source: V) -> Int where conforms_to(_Source[V].Element, Deinitable)",
      "summary": "Consume and count every remaining element; empty input returns zero."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The input type, defaulting to Int.",
+       "inferred": false,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold starting at zero and counting each borrowed input once.",
+      "type": "_CountAll[T]"
+     },
+     "signature": "def count[T: Movable & Deinitable = Int]() -> _CountAll[T]",
+     "summary": "Build a consumer that counts inputs without retaining them."
     }
    ],
    "provider": "iteration/terminals",
@@ -240307,6 +240756,58 @@
     }
    ],
    "provider": "iteration/adapters",
+   "summary": ""
+  },
+  "iteration.fold": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The remaining source, consumed at its current position.",
+       "name": "source",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "The fold description, consumed once.",
+       "name": "consumer",
+       "type": "C",
+       "variadic": false
+      }
+     ],
+     "description": "Stops before another pull once the answer is settled. An error skips\nall later steps and finishing. Only source exhaustion ends a pull.",
+     "error": "C.Error",
+     "parameters": [
+      {
+       "description": "A native iterator or owned iterable.",
+       "inferred": false,
+       "name": "V",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "The consumer, including its captured origins.",
+       "inferred": false,
+       "name": "C",
+       "type": "Fold",
+       "variadic": false
+      }
+     ],
+     "raises": true,
+     "raises_doc": "The exact error from initialization, a step or finishing.",
+     "returns": {
+      "doc": "The consumer's final result, including on empty input.",
+      "type": "C.Out"
+     },
+     "signature": "def fold[V: Movable & Deinitable, C: Fold](var source: V, var consumer: C) raises C.Error -> C.Out where _Source[V].Element == C.Input",
+     "summary": "Consume a source once, borrowing each item for the live consumer."
+    }
+   ],
+   "provider": "iteration/consumers",
    "summary": ""
   },
   "iteration.fold_effect": {
@@ -245058,6 +245559,36 @@
    "provider": "iteration/reductions",
    "summary": ""
   },
+  "iteration.maximum": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The ordered input type, defaulting to Int.",
+       "inferred": false,
+       "name": "T",
+       "type": "Comparable & Copyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold that copies each new maximum and returns None for empty input.",
+      "type": "_Extreme[T, False]"
+     },
+     "signature": "def maximum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, False]",
+     "summary": "Build a maximum consumer retaining the earlier value on ties."
+    }
+   ],
+   "provider": "iteration/reductions",
+   "summary": ""
+  },
   "iteration.maximum_by_non_empty": {
    "description": "",
    "kind": "function",
@@ -245468,6 +245999,36 @@
      },
      "signature": "def min_by[C: _BorrowViewable, o: ImmOrigin, V: Movable & Deinitable, //](var source: V, ref[o] function: C) raises C._BorrowView[o].Failure -> Optional[downcast[C._BorrowView[o].Payload, Movable & Deinitable]] where _Source[V].Element == downcast[C._BorrowView[o].Payload, Movable & Deinitable] and conforms_to(C._BorrowView[o].Result, Comparable & Movable & Deinitable)",
      "summary": "Return the element with the smallest key; empty input is absent and ties keep the first."
+    }
+   ],
+   "provider": "iteration/reductions",
+   "summary": ""
+  },
+  "iteration.minimum": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The ordered input type, defaulting to Int.",
+       "inferred": false,
+       "name": "T",
+       "type": "Comparable & Copyable & Deinitable",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold that copies each new minimum and returns None for empty input.",
+      "type": "_Extreme[T, True]"
+     },
+     "signature": "def minimum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, True]",
+     "summary": "Build a minimum consumer retaining the earlier value on ties."
     }
    ],
    "provider": "iteration/reductions",
@@ -249334,6 +249895,49 @@
      },
      "signature": "def sum[dtype: DType, size: SIMDLength, V: Movable & Deinitable, //](var source: V) raises Never -> SIMD[dtype, size] where _Source[V].Element == SIMD[dtype, size]",
      "summary": "Add in order from zero, preserving the numeric type and SIMD lanes."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold that adds from zero using native Int arithmetic.",
+      "type": "_Monoidal[_IntSum]"
+     },
+     "signature": "def sum() -> _Monoidal[_IntSum]",
+     "summary": "Build an ordered Int sum consumer."
+    },
+    {
+     "args": [],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "The numeric element type.",
+       "inferred": false,
+       "name": "dtype",
+       "type": "DType",
+       "variadic": false
+      },
+      {
+       "description": "The input vector width, including one for a scalar.",
+       "inferred": false,
+       "name": "size",
+       "type": "SIMDLength",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold that preserves lane order and width.",
+      "type": "_Monoidal[_SIMDSum[dtype, size]]"
+     },
+     "signature": "def sum[dtype: DType, size: SIMDLength]() -> _Monoidal[_SIMDSum[dtype, size]]",
+     "summary": "Build a lane-wise sum consumer."
     }
    ],
    "provider": "iteration/reductions",

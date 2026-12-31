@@ -33,6 +33,7 @@ SOURCE_MODULES = (
     ('functions', 'functions/products'),
     ('functions', 'functions/partial'),
     ('iteration', 'iteration/folds'),
+    ('iteration', 'iteration/consumers'),
     ('iteration', 'iteration/non_empty'),
     ('iteration', 'iteration/adapters'),
     ('iteration', 'iteration/chaining'),

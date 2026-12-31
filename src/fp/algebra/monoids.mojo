@@ -1,6 +1,7 @@
 """Canonical concatenation monoids; user monoids implement the same protocol."""
 from .protocols import Monoid, Semigroup, _start_as, _combine_as
 from ._accumulation import _Combine, _OptionalCombine
+from ._selection import _Keep
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from std.collections import KeyElement
 from std.collections.dict import DictEntry
@@ -323,9 +324,7 @@ struct OptionalMonoid[S: Semigroup](Monoid):
         Raises:
             The Semigroup's exact error, only when both are present.
         """
-        if not right:
-            return left^
-        return _OptionalCombine[Self.S].combine(left^, right.unsafe_take())
+        return _Keep[_OptionalCombine[Self.S]].combine(left^, right^)
 
 
 struct DictMonoid[K: KeyElement & Deinitable, S: Semigroup](Monoid):

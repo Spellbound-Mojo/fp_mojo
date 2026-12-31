@@ -302,6 +302,14 @@ EFFECT_REDUCTIONS = {
 }
 
 
+# Keep the existing free and fluent declaration order. Borrowing searches
+# share selection and polarity with their effectful counterparts.
+PREDICATE_SEARCHES = {
+    name: EFFECT_REDUCTIONS[name + "_effect"]
+    for name in ("find", "any", "all")
+}
+
+
 @dataclass(frozen=True)
 class EffectChoice:
     """Existing conditional continuation and its exact branch-error probe."""

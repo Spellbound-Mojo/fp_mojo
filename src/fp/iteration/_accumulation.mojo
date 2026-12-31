@@ -34,3 +34,26 @@ struct _CountAccepted(_Accumulate):
     def live(ref acc: Int) -> Bool: return True
     @staticmethod
     def combine(var acc: Int, var item: Bool) -> Int: return acc + Int(item)
+
+
+struct _BoolLive[all_values: Bool](_LiveAccumulator):
+    """Keep testing while every answer equals the empty result."""
+    comptime Acc = Bool
+    @staticmethod
+    def start() -> Bool: return Self.all_values
+    @staticmethod
+    def live(ref acc: Bool) -> Bool: return acc == Self.all_values
+
+
+struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
+    comptime Acc = Optional[Self.T]
+    comptime Item = Self.Acc
+    @staticmethod
+    def start() -> Self.Acc:
+        return None
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return not acc
+    @staticmethod
+    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
+        return item^

@@ -15,6 +15,9 @@ from ._callbacks import _snapshot_step
 from fp.callables._predicates import _filter_decision
 from std.iter import Iterator, IterableOwned, iter
 from std.builtin.rebind import downcast, rebind_var
+from fp.iteration.consumers import Fold
+from fp.iteration._accumulation import _BoolLive
+from fp.callables.native import _NativeBorrowMut
 from fp.iteration._advance import _next_fused, _Source, _source, _Remaining, _remaining_count, _selected_count
 from fp.iteration._terminal import _drive as _drive_source, _Push, _Resumable, _resume_next, _find, _quantify, _collect_list
 from fp.iteration._callbacks import _predicate_plain, _predicate_raising, _predicate_thin, _LazyUnary, _LazyStep, _apply_lazy_unary, _apply_lazy_step, _LazyPredicate, _apply_lazy_predicate
@@ -606,7 +609,7 @@ def any[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool,
     Returns:
         `True` at the first accepted element; `False` for an empty source.
     """
-    return _quantify[P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^, True)
+    return _quantify[False, P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool, T: Movable & Deinitable = P](
@@ -628,7 +631,7 @@ def all[P: Movable & Deinitable, I: Movable & Deinitable, //, F: def(P) -> Bool,
     Returns:
         `False` at the first rejected element; `True` for an empty source.
     """
-    return _quantify[P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^, False)
+    return _quantify[True, P, I, Never, F, _predicate_plain[P, Bool, F]](predicate, source^)
 
 
 def find[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
@@ -643,7 +646,7 @@ def any[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitabl
     var source: I, predicate: F
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Whether a raising predicate accepts some element; its error stops the search."""
-    return _quantify[P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^, True)
+    return _quantify[False, P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
@@ -651,7 +654,7 @@ def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitabl
     var source: I, predicate: F
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Whether a raising predicate accepts every element; its error stops the search."""
-    return _quantify[P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^, False)
+    return _quantify[True, P, I, E, F, _predicate_raising[P, E, Bool, F]](predicate, source^)
 
 
 def find[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, T: Movable & Deinitable = P](
@@ -665,14 +668,14 @@ def any[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitabl
     var source: I, predicate: def(P) raises E thin -> Bool
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Preserve a plain raising predicate's thin representation, including Never."""
-    return _quantify[P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^, True)
+    return _quantify[False, P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^)
 
 
 def all[P: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, T: Movable & Deinitable = P](
     var source: I, predicate: def(P) raises E thin -> Bool
 ) raises E -> Bool where _Source[I].Element == T and P == T:
     """Preserve a plain raising predicate's thin representation, including Never."""
-    return _quantify[P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^, False)
+    return _quantify[True, P, I, E, def(P) raises E thin -> Bool, _predicate_thin[P, E]](predicate, source^)
 
 
 # Stable return-annotation names for values constructed by the lazy factories.
@@ -817,13 +820,33 @@ def find[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 def any[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 ) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool:
     """Whether a `BorrowCallable` predicate accepts some element."""
-    return _quantify[_Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^, True)
+    return _quantify[False, _Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^)
 
 
 def all[I: Movable & Deinitable, C: BorrowCallable](var source: I, predicate: C
 ) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool:
     """Whether a `BorrowCallable` predicate accepts every element."""
-    return _quantify[_Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^, False)
+    return _quantify[True, _Source[I].Element, I, C.Failure, C, _predicate_callable[_Source[I].Element, C]](predicate, source^)
+
+
+@fieldwise_init
+struct _Test[C: BorrowCallContract & Movable & Deinitable, all_values: Bool](Fold):
+    var predicate: Self.C
+    comptime Input = downcast[Self.C.Payload, Movable & Deinitable]
+    comptime Acc = Bool
+    comptime Error = Self.C.Failure
+    comptime Policy = _BoolLive[Self.all_values]
+
+    def start(mut self) -> Bool:
+        return Self.Policy.start()
+
+    @staticmethod
+    def live(ref acc: Bool) -> Bool:
+        return Self.Policy.live(acc)
+
+    def step(mut self, var acc: Bool, ref item: Self.Input) raises Self.Error -> Bool:
+        comptime assert Self.Input == Self.C.Payload and Self.C.Result == Bool and RepeatableBorrow[Self.C]
+        return _predicate_repeated[Self.Input, Self.C, origin_of(self.predicate)](item, Pointer(to=self.predicate))
 
 
 # --- iterator expansion syntax (generated) ---
@@ -837,10 +860,121 @@ def find[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](
 def any[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[_Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^, True)
+    return _quantify[False, _Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^)
 
 def all[I: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable](var source: I, var predicate: C) raises C.Failure -> Bool where conforms_to(_Source[I].Element, Movable & Deinitable) and C.Payload == _Source[I].Element and C.Result == Bool and RepeatableBorrow[C]:
     """Search with an owned repeatable borrowing predicate, preferring its mutable receiver.
     """
-    return _quantify[_Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^, False)
+    return _quantify[True, _Source[I].Element, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[_Source[I].Element, C, origin_of(predicate)]](Pointer(to=predicate), source^)
+
+def any[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R](
+    var predicate: F,
+) -> _Test[_NativeBorrowMut[T, R, F], False] where R == Bool:
+    """Build a consumer that stops at the first True predicate result.
+
+    Parameters:
+        T: The borrowed input type.
+        R: The predicate result, required to be Bool.
+        F: The native predicate with its captures.
+
+    Args:
+        predicate: The predicate, consumed without invocation.
+
+    Returns:
+        A short-circuiting fold returning False on empty input.
+    """
+    return _Test[_NativeBorrowMut[T, R, F], False](_NativeBorrowMut[T, R, F](predicate^))
+
+
+def any[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R](
+    var predicate: F,
+) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], False] where R == Bool:
+    """Build a consumer that stops at the first True predicate result.
+
+    Parameters:
+        T: The borrowed input type.
+        R: The predicate result, required to be Bool.
+        E: The exact predicate error.
+        F: The native predicate with its captures.
+
+    Args:
+        predicate: The predicate, consumed without invocation.
+
+    Returns:
+        A short-circuiting fold returning False on empty input.
+    """
+    return _Test[_NativeBorrowMut[T, R, F, False, E, True], False](_NativeBorrowMut[T, R, F, False, E, True](predicate^))
+
+
+def any[C: BorrowCallContract & Movable & Deinitable](
+    var predicate: C,
+) -> _Test[C, False] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable):
+    """Build a short-circuiting fold from a repeatable borrowing predicate.
+
+    Parameters:
+        C: The callable type, preserving receiver mode and origins.
+
+    Args:
+        predicate: The callback, moved into the consumer.
+
+    Returns:
+        A consumer that stops at the first True answer.
+    """
+    return _Test[C, False](predicate^)
+
+
+def all[T: Movable & Deinitable, R: Movable & Deinitable, //, F: def(T) -> R](
+    var predicate: F,
+) -> _Test[_NativeBorrowMut[T, R, F], True] where R == Bool:
+    """Build a consumer that stops at the first False predicate result.
+
+    Parameters:
+        T: The borrowed input type.
+        R: The predicate result, required to be Bool.
+        F: The native predicate with its captures.
+
+    Args:
+        predicate: The predicate, consumed without invocation.
+
+    Returns:
+        A short-circuiting fold returning True on empty input.
+    """
+    return _Test[_NativeBorrowMut[T, R, F], True](_NativeBorrowMut[T, R, F](predicate^))
+
+
+def all[T: Movable & Deinitable, R: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> R](
+    var predicate: F,
+) -> _Test[_NativeBorrowMut[T, R, F, False, E, True], True] where R == Bool:
+    """Build a consumer that stops at the first False predicate result.
+
+    Parameters:
+        T: The borrowed input type.
+        R: The predicate result, required to be Bool.
+        E: The exact predicate error.
+        F: The native predicate with its captures.
+
+    Args:
+        predicate: The predicate, consumed without invocation.
+
+    Returns:
+        A short-circuiting fold returning True on empty input.
+    """
+    return _Test[_NativeBorrowMut[T, R, F, False, E, True], True](_NativeBorrowMut[T, R, F, False, E, True](predicate^))
+
+
+def all[C: BorrowCallContract & Movable & Deinitable](
+    var predicate: C,
+) -> _Test[C, True] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, Movable & Deinitable):
+    """Build a short-circuiting fold from a repeatable borrowing predicate.
+
+    Parameters:
+        C: The callable type, preserving receiver mode and origins.
+
+    Args:
+        predicate: The callback, moved into the consumer.
+
+    Returns:
+        A consumer that stops at the first False answer.
+    """
+    return _Test[C, True](predicate^)
 # --- end iterator expansion syntax ---

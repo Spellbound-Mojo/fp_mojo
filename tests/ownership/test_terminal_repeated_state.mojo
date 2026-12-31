@@ -1,5 +1,5 @@
 """Terminals borrow move-only callbacks and retain their state between calls."""
-from fp.iteration import find, any, all, iterated
+from fp.iteration import find, any, all, count, iterated
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
@@ -56,6 +56,35 @@ def projections(destroyed: ArcPointer[Int]) raises:
     assert_equal(advance(1), 5)
 
 
+def paired(destroyed: ArcPointer[Int]) raises:
+    var state = State(0, destroyed)
+    def next_number(value: Int) {var state^} -> Bool:
+        state.calls += 1
+        return value == state.calls
+
+    var (ok, n) = iterated(range(1, 6)).fold(all(next_number^) & count())
+    assert_true(ok)
+    assert_equal(n, 5)
+
+
+def failed_pair(destroyed: ArcPointer[Int]) raises:
+    var state = State(0, destroyed)
+    def reject(value: Int) raises StopIteration {var state^} -> Bool:
+        state.calls += 1
+        if state.calls == 3:
+            raise StopIteration()
+        return False
+
+    var caught = False
+    try:
+        _ = iterated(range(8)).fold(count() & any(reject^))
+    except error:
+        comptime assert type_of(error) == StopIteration
+        _ = error
+        caught = True
+    assert_true(caught)
+
+
 def main() raises:
     var destroyed = ArcPointer(0)
     exercise(destroyed)
@@ -64,3 +93,7 @@ def main() raises:
     assert_equal(destroyed[], 2)
     projections(destroyed)
     assert_equal(destroyed[], 3)
+    paired(destroyed)
+    assert_equal(destroyed[], 4)
+    failed_pair(destroyed)
+    assert_equal(destroyed[], 5)

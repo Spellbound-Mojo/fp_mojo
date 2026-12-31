@@ -105,6 +105,7 @@ from .adapters import (
     map,
     scan_left,
 )
+from .consumers import Fold, fold
 from .folds import (
     EmptyReductionError,
     ReductionError,
@@ -116,7 +117,7 @@ from .folds import (
 )
 from .chaining import Iter, iterated
 from .derived import fill, replace, void, tuple_left, tuple_right, pair_with, tap_each, compact, traverse, sequence, traverse_void, traverse_tap, sequence_void, flat_traverse, flat_sequence, traverse_filter, filter_effect, sequence_filter, par_traverse, par_sequence, par_traverse_void
-from .reductions import find_map, fold_map, combine_all, sum, sum_by, min_by, max_by
+from .reductions import find_map, fold_map, combine_all, sum, sum_by, min_by, max_by, minimum, maximum
 
 from fp.iteration.effectful import fold_effect, any_effect, all_effect, find_effect, find_map_effect, fold_map_effect
 

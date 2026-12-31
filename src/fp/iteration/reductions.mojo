@@ -2,6 +2,7 @@
 from fp.callables._identity import Identity as _Same
 from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.callables.native import _Unary, _RaisingUnary, _NativeUnaryRef, _Borrowing, _RaisingBorrowing, _NativeBorrowRef
+from .consumers import Fold
 from ._advance import _Source
 
 from std.builtin.rebind import downcast, rebind_var
@@ -29,7 +30,7 @@ def _find_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](
     # Guarded Optional projection is shared with lazy filter_map admission.
     comptime U = _OptionalElement[F.Out]
     comptime assert F.Out == Optional[U], "find_map: Optional result required"
-    return rebind_var[F.Out](_map_accumulate[V, F, _FirstPresent[U], F.Error](function^, source^, Optional[U]()))
+    return rebind_var[F.Out](_map_accumulate[V, F, _FirstPresent[U], F.Error](function^, source^, _FirstPresent[U].start()))
 
 
 def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallContract & Movable & Deinitable, smallest: Bool](
@@ -40,14 +41,10 @@ def _extremum[V: Movable & Deinitable, T: Movable & Deinitable, C: BorrowCallCon
     comptime F = _ObserveOnce[T, C, True]
     # This remains a left fold even for partial orders. _ObserveOnce computes
     # and retains exactly one key per visited element.
-    comptime Choice = _OptionalCombine[_KeyedExtremum[T, K, smallest]]
-    var result = _map_accumulate[V, F, Choice, C.Failure](
-        F(function^), source^, Optional[Tuple[T, K]]())
-    if not result:
-        return None
-    var (value, key) = result.unsafe_take()
-    _ = key^
-    return Optional(value^)
+    comptime Order = _KeyedExtremum[T, K, smallest]
+    comptime Choice = _OptionalCombine[Order]
+    return Order.finish(_map_accumulate[V, F, Choice, C.Failure](
+        F(function^), source^, Optional[Order.Value]()))
 
 
 # Numeric accumulation has one owner shared with public monoid composition.
@@ -286,3 +283,91 @@ def sum_by[dtype: DType, size: SIMDLength, F: _UnaryViewable, o: ImmOrigin, V: M
     return _fold_map[M=_SIMDSum[dtype, size], E=F._View[o].Error](function._unary_view(), source^)
 
 # --- end terminal syntax ---
+
+
+@fieldwise_init
+struct _Monoidal[M: Monoid](Fold):
+    comptime Input = Self.M.Value
+    comptime Acc = Self.Input
+    comptime Error = Self.M.Error
+
+    def start(mut self) raises Self.Error -> Self.Acc:
+        return Self.M.empty()
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
+        # A monoid consumes both operands. Only this leaf needs its own copy.
+        comptime T = downcast[Self.Input, Copyable & Deinitable]
+        return Self.M.combine(acc^, rebind_var[Self.Input](rebind[T](item).copy()))
+
+
+def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable):
+    """Build an ordered fold using a monoid's identity and combination.
+
+    Parameters:
+        M: A monoid whose values can be copied for the owned right operand.
+
+    Returns:
+        A consumer that copies each borrowed item once and preserves native errors.
+    """
+    return _Monoidal[M]()
+
+
+def sum() -> _Monoidal[_IntSum]:
+    """Build an ordered Int sum consumer.
+
+    Returns:
+        A fold that adds from zero using native Int arithmetic.
+    """
+    return combine_all[_IntSum]()
+
+
+def sum[dtype: DType, size: SIMDLength]() -> _Monoidal[_SIMDSum[dtype, size]]:
+    """Build a lane-wise sum consumer.
+
+    Parameters:
+        dtype: The numeric element type.
+        size: The input vector width, including one for a scalar.
+
+    Returns:
+        A fold that preserves lane order and width.
+    """
+    return combine_all[_SIMDSum[dtype, size]]()
+
+
+@fieldwise_init
+struct _Extreme[T: Comparable & Copyable & Deinitable, smallest: Bool](Fold):
+    comptime Input = Self.T
+    comptime Acc = Optional[Self.T]
+
+    def start(mut self) -> Self.Acc:
+        return None
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) -> Self.Acc:
+        comptime Order = _KeyedExtremum[Self.T, Self.T, Self.smallest]
+        if not acc or Order.prefers_right(acc.value(), item):
+            return Optional(item.copy())
+        return acc^
+
+
+def minimum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, True]:
+    """Build a minimum consumer retaining the earlier value on ties.
+
+    Parameters:
+        T: The ordered input type, defaulting to Int.
+
+    Returns:
+        A fold that copies each new minimum and returns None for empty input.
+    """
+    return _Extreme[T, True]()
+
+
+def maximum[T: Comparable & Copyable & Deinitable = Int]() -> _Extreme[T, False]:
+    """Build a maximum consumer retaining the earlier value on ties.
+
+    Parameters:
+        T: The ordered input type, defaulting to Int.
+
+    Returns:
+        A fold that copies each new maximum and returns None for empty input.
+    """
+    return _Extreme[T, False]()

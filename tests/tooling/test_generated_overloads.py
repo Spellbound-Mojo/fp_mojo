@@ -18,6 +18,22 @@ import generate_effect_syntax as effects
 
 
 class GeneratedOverloadTests(unittest.TestCase):
+    def test_search_polarity_is_shared_across_surfaces(self):
+        from generate_iterator_syntax import predicate_searches
+        from operation_specs import PREDICATE_SEARCHES
+        generated = predicate_searches("free")
+        for name, op in PREDICATE_SEARCHES.items():
+            self.assertTrue(op.borrowing)
+            methods = generated.split(f"def {name}[")[1:]
+            if op.searching:
+                self.assertEqual(len(methods), 1)
+                self.assertIn("return _find[", methods[0].split("def ")[0])
+            else:
+                self.assertEqual(len(methods), 4)
+                self.assertIn(f"return _quantify[{op.all_values},", methods[0].split("def ")[0])
+                for factory in methods[1:]:
+                    self.assertIn(f", {op.all_values}] where", factory.split("def ")[0])
+
     def test_selected_context_matches_the_generator(self):
         self.assertEqual(context.OUTPUT.read_text(), context.source())
 

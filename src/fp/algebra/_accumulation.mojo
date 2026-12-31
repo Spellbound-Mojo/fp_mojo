@@ -6,6 +6,7 @@ from fp.callables.invoke import RepeatableUnary, invoke_borrowed
 from std.builtin.rebind import downcast
 from fp.callables._receiver import _unary_repeated_as
 from fp.iteration._callbacks import _binary_fixed
+from fp.iteration._accumulation import _FirstPresent, _BoolLive
 from fp.iteration._terminal import _seed_or_combine
 from fp._internal.errors import _CommonError, _ErrorCompatible
 
@@ -45,35 +46,31 @@ struct _OptionalAcc[K: _Accumulate](_Accumulate):
         return Optional(Self.K.combine(acc.unsafe_take(), item.unsafe_take()))
 
 
-struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
-    comptime Acc = Optional[Self.T]
-    comptime Item = Self.Acc
-    @staticmethod
-    def start() -> Self.Acc:
-        return None
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return not acc
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
-        return item^
-
-
 struct _KeyedExtremum[T: Movable & Deinitable, K: Comparable & Movable & Deinitable,
                       smallest: Bool](Semigroup):
     """Keep the earlier payload on ties. Regroup only with totally ordered keys."""
     comptime Value = Tuple[Self.T, Self.K]
 
     @staticmethod
-    def combine(var left: Self.Value, var right: Self.Value) -> Self.Value:
-        # Compare cached keys strictly, without copying either payload.
+    def prefers_right(ref left: Self.K, ref right: Self.K) -> Bool:
         comptime if Self.smallest:
-            if right[1] < left[1]:
-                return right^
+            return right < left
         else:
-            if left[1] < right[1]:
-                return right^
+            return left < right
+
+    @staticmethod
+    def combine(var left: Self.Value, var right: Self.Value) -> Self.Value:
+        if Self.prefers_right(left[1], right[1]):
+            return right^
         return left^
+
+    @staticmethod
+    def finish(var result: Optional[Self.Value]) -> Optional[Self.T]:
+        if not result:
+            return None
+        var (value, key) = result.unsafe_take()
+        _ = key^
+        return Optional(value^)
 
 
 struct _OptionalCombine[S: Semigroup](_Accumulate):
@@ -124,12 +121,6 @@ struct _SearchStep[A: Movable & Deinitable, F: UnaryContract & Movable & Deinita
         # branches are retained by that driver without evaluating this step.
         comptime assert RepeatableUnary[Self.F]
         return _unary_repeated_as[Self.Error](self.function, item^)
-
-
-struct _BoolLive[all_values: Bool](_LiveAccumulator):
-    comptime Acc = Bool
-    @staticmethod
-    def live(ref acc: Bool) -> Bool: return acc == Self.all_values
 
 
 @fieldwise_init

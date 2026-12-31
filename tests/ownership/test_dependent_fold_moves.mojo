@@ -1,7 +1,7 @@
 """Eager folds preserve callback and cleanup order across native moves."""
 from fp.algebra import IdentityFamily, ListFamily
 from fp.callables import Binary, Unary
-from fp.iteration import fold_effect
+from fp.iteration import any_effect, fold_effect
 from fp.iteration._terminal import _AllLive
 from std.iter import Iterator
 from std.memory import ArcPointer
@@ -91,8 +91,41 @@ def test_prepare_error() raises:
     assert_equal(events[], "pull raise step prepare d1 cursor caught")
 
 
+def decide(item: FoldMove) raises StopIteration -> List[Bool]:
+    item.events[] += String("p", item.value)
+    if item.value == 1:
+        return [True, False, True]
+    if item.value < 0:
+        raise StopIteration()
+    return [True]
+
+
+def test_settled(failure: Bool) raises:
+    var events = ArcPointer(String())
+    var items = List[FoldMove]()
+    items.append(FoldMove(1, events))
+    items.append(FoldMove(-2 if failure else 2, events))
+    items.append(FoldMove(3, events))
+    var answers = List[Bool]()
+    try:
+        answers = any_effect[ListFamily](items^, decide)
+    except error:
+        comptime assert type_of(error) == StopIteration
+        _ = error
+        events[] += "!"
+    if not failure:
+        assert_equal(answers, [True, True, True])
+        assert_equal(answers.capacity(), 3)
+    # The copy for a settled branch drops immediately. A failure in the
+    # middle branch skips the last copy and releases the unread suffix.
+    assert_equal(events[], "c1p1d1d1c-2d-2c-2p-2d-2d-2d3!" if failure else
+                           "c1p1d1d1c2d2c2p2d2c2d2d2d3")
+
+
 def main() raises:
     test_prepare_error()
+    test_settled(False)
+    test_settled(True)
     for branching in [False, True]:
         var events = ArcPointer(String())
         var values = List[FoldMove]()

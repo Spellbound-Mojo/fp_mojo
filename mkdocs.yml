@@ -101,6 +101,7 @@ nav:
       - Array fusion refactoring plan: architecture/array-fusion-refactor.md
       - Architecture consolidation plan: architecture/architecture-consolidation.md
       - Compositional traversal and accumulation: architecture/compositional-traversal.md
+      - Composable folds: architecture/composable-folds.md
       - GPU execution and MAX compatibility plan: architecture/gpu-compatibility.md
       - Shared contracts and execution boundaries: architecture/abstraction-refactors.md
       - GPU programming model and MAX integration plan: architecture/gpu-programming-model.md

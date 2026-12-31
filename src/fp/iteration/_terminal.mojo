@@ -1,7 +1,7 @@
 """Shared consuming and resumable traversal with native step/result adaptations.
 
 Typed callback pointers preserve native owner origins and captured writes through
-ControlFlow at O3. The final native callable bridge keeps its read convention:
+borrowed terminals at O3. The final native callable bridge keeps its read convention:
 changing that bridge to ref corrupts some captured-callable arguments at O0.
 Existing state/error/origin clients cover both boundaries.
 """
@@ -9,7 +9,7 @@ Existing state/error/origin clients cover both boundaries.
 from std.iter import IterableOwned, Iterator, iter
 from std.sys.info import size_of
 from std.builtin.rebind import downcast, rebind_var
-from ._accumulation import _Accumulate, _LiveAccumulator
+from ._accumulation import _Accumulate, _LiveAccumulator, _BoolLive, _FirstPresent
 from fp.data.control import Break, Continue, ControlFlow
 from fp.iteration._advance import _Source, _source, _array_source, _output_list, _next_optional, _range_exhausted
 
@@ -45,12 +45,6 @@ trait _Resumable(_Push):
     ...
 
 
-struct _Running(_LiveAccumulator):
-    comptime Acc = Bool
-    @staticmethod
-    def live(ref acc: Bool) -> Bool: return acc
-
-
 @inline(.always)
 def _emit[T: Movable & Deinitable, E: AnyType, Emit: def(var T) raises E -> Bool, o: MutOrigin](
     var running: Bool, var value: T, context: Pointer[Emit, o]
@@ -78,7 +72,7 @@ def _drive[T: Movable & Deinitable, I: Iterator, E: AnyType,
     else:
         # Selection describes the immediate consumer of this cursor. Each
         # upstream stage makes its own choice. Only resumption propagates.
-        return _pull[_Running, T, I, E, Pointer[Emit, origin_of(emit)],
+        return _pull[_BoolLive[True], T, I, E, Pointer[Emit, origin_of(emit)],
                      _emit[T, E, Emit, origin_of(emit)], resume or selecting](Pointer(to=emit), True, iterator)
 
 
@@ -243,10 +237,12 @@ def _reduce_optional[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyTyp
 
 def _find_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
                apply: def(T, F) raises E thin -> Bool](
-    var state: ControlFlow[T, Tuple[]], var value: T, predicate: Pointer[F, origin=origin]
-) raises E -> ControlFlow[T, Tuple[]]:
+    var state: Optional[T], var value: T, predicate: Pointer[F, origin=origin]
+) raises E -> Optional[T]:
+    # Carry absence through a miss. Rebuilding it from the predicate result
+    # can add a conditional increment to the optimized pull loop.
     if apply(value, predicate[]):
-        return ControlFlow[T, Tuple[]](Break(value^))
+        return Optional(value^)
     return state^
 
 
@@ -254,34 +250,28 @@ def _find[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
           F: AnyType, apply: def(T, F) raises E thin -> Bool](
     predicate: F, var source: I
 ) raises E -> Optional[T]:
-    var result = _consume_borrowed[_Continuing[Tuple[], T], T, I, E, F, origin_of(predicate),
+    comptime K = _FirstPresent[T]
+    return _consume_borrowed[K, T, I, E, F, origin_of(predicate),
         _find_step[T, E, F, origin_of(predicate), apply]](
-        Pointer(to=predicate), ControlFlow[T, Tuple[]](Continue(Tuple())), source^)
-    if result.isa[Break[T]]():
-        return Optional(result^.unwrap[Break[T]]().into_payload())
-    return None
+        Pointer(to=predicate), K.start(), source^)
 
 
 def _quantify_step[T: Movable & Deinitable, E: AnyType, F: AnyType, origin: ImmOrigin,
                    apply: def(T, F) raises E thin -> Bool](
-    var state: ControlFlow[Bool, Bool], var value: T, predicate: Pointer[F, origin=origin]
-) raises E -> ControlFlow[Bool, Bool]:
-    var stop_value = state^.unwrap[Continue[Bool]]().into_payload()
-    if apply(value, predicate[]) == stop_value:
-        return ControlFlow[Bool, Bool](Break(stop_value))
-    return ControlFlow[Bool, Bool](Continue(stop_value))
-
-
-def _quantify[T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
-              F: AnyType, apply: def(T, F) raises E thin -> Bool](
-    predicate: F, var source: I, stop_value: Bool
+    var state: Bool, var value: T, predicate: Pointer[F, origin=origin]
 ) raises E -> Bool:
-    var result = _consume_borrowed[_Continuing[Bool, Bool], T, I, E, F, origin_of(predicate),
+    # The driver invokes a step only while the previous answer is undecided.
+    return apply(value, predicate[])
+
+
+def _quantify[all_values: Bool, T: Movable & Deinitable, I: Movable & Deinitable, E: AnyType,
+              F: AnyType, apply: def(T, F) raises E thin -> Bool](
+    predicate: F, var source: I
+) raises E -> Bool:
+    comptime K = _BoolLive[all_values]
+    return _consume_borrowed[K, T, I, E, F, origin_of(predicate),
         _quantify_step[T, E, F, origin_of(predicate), apply]](
-        Pointer(to=predicate), ControlFlow[Bool, Bool](Continue(stop_value)), source^)
-    if result.isa[Break[Bool]]():
-        return result^.unwrap[Break[Bool]]().into_payload()
-    return not result^.unwrap[Continue[Bool]]().into_payload()
+        Pointer(to=predicate), K.start(), source^)
 
 
 comptime _Append[B: Movable & Deinitable] = _AppendTo[

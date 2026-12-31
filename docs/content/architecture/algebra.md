@@ -359,9 +359,12 @@ borrowing predicate. Their live policy stops each branch at its decisive Bool.
 carrier or raise even on an empty source. The first probe sets the initial
 demand flag for `iteration._terminal._pull`. Each successful pull prepares
 the item once, binds across the accumulators and probes the new carrier
-before another pull. An inactive accumulator is lifted unchanged, so a
-finished List branch appears once without expansion by later predicate
-results.
+before another pull. By default, the bind lifts each inactive accumulator
+unchanged through the family's own `pure`. The built-in `ListFamily`
+moves a settled answer straight into the output and combines live
+chunks in branch order. Each finished branch appears exactly once.
+This avoids allocating a singleton List for every settled branch on
+every later input. See the [composable fold measurements](composable-folds.md#pass-200-measurements).
 
 The callbacks and an Optional holding the carrier share a scope inside
 the cursor's lifetime. If preparation raises, the step and preparation

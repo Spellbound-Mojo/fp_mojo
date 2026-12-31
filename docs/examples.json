@@ -1,5 +1,8 @@
 {
   "examples": {
+    "docs/examples/composable_folds.mojo": {
+      "stdout": "10 4 1 4\nTrue False\n"
+    },
     "docs/examples/array_counts.mojo": {
       "stdout": "2\n"
     },

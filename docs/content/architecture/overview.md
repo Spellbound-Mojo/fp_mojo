@@ -32,6 +32,8 @@ the [Python-free execution requirement](principles.md#python-free-execution).
 The Python MAX Graph clients in earlier plans are experiments.
 The [traversal and accumulation plan](compositional-traversal.md) traces
 how shared execution mechanisms serve collections, effects and arrays.
+The [composable folds plan](composable-folds.md) extends the same
+traversal to consumers with independent stopping conditions.
 
 ## Packages
 

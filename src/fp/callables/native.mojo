@@ -1364,23 +1364,27 @@ def _call_lazy_thunk[R: Movable & Deinitable, F: _Thunk[R]](mut function: F) -> 
 
 
 @fieldwise_init
-struct _NativeBorrowMut[P: AnyType, R: Movable & Deinitable, F: Movable & Deinitable, factory: Bool = False](
+struct _NativeBorrowMut[P: AnyType, R: Movable & Deinitable, F: Movable & Deinitable, factory: Bool = False,
+                        E: Movable & Deinitable = Never, raising: Bool = False](
     _MutableBorrow, Copyable where conforms_to(F, Copyable)
 ):
-    # Lazy pipelines own native captures and invoke them with mutable access.
-    # The shared retention adapter still owns borrowing and payload disposal.
+    # Lazy pipelines and composable folds own native captures. Both need
+    # mutable invocation to preserve writes at O3. Folds also admit errors.
     var _function: _OptionalCell[Self.F]
 
     def __init__(out self, var function: Self.F):
         self._function = Optional(function^)
     comptime Payload = Self.P
     comptime Result = Self.R
-    comptime Failure = Never
+    comptime Failure = Self.E
     def invoke_mut(mut self, ref payload: Self.P) raises Self.Failure -> Self.R:
         comptime if Self.factory:
             comptime Fn = downcast[Self.F, _Thunk[Self.R]]
             comptime assert conforms_to(Fn, _Thunk[Self.R])
             return _call_lazy_thunk[Self.R, Fn](rebind[Fn](self._function.value()))
+        elif Self.raising:
+            comptime Fn = downcast[Self.F, _RaisingBorrowing[Self.P, Self.R, Self.E]]
+            return rebind[Fn](self._function.value())(payload)
         else:
             comptime Fn = downcast[Self.F, _Borrowing[Self.P, Self.R]]
             comptime assert conforms_to(Fn, _Borrowing[Self.P, Self.R])

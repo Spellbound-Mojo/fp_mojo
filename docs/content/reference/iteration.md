@@ -7,7 +7,7 @@ iterators and owned collections (`List`, `Array`, `Deque`, `range`, and custom
 
 ```text
 from fp.iteration import (
-    iterated, Iter, fold_left, fold_until, reduce, reduce_optional,
+    iterated, Iter, Fold, fold, fold_left, fold_until, reduce, reduce_optional,
     sum, sum_by, find, find_map, any, all, collect_list, run_lengths,
     Unbounded, BoundedFail,
 )
@@ -26,6 +26,7 @@ for borrowing vs. moving callbacks.
 | Filter or slice lazily (`filter`, `filter_map`, `take_while`, `drop_while`) | [Filtering & slicing](#api-filtering-slicing) |
 | Split, zip, or align multiple streams (`partition`, `unzip`, `zip_with`, `align`, `pad_zip`) | [Splitting, zipping & aligning](#api-splitting-zipping-aligning) |
 | Count consecutive equal values | [Count consecutive runs](#count-consecutive-runs) with [`run_lengths`](#run_lengths) |
+| Combine consumers in one pass, each with its own stopping condition | [`fold`](#fold), [`Iter.fold`](#Iter.fold) and [`Fold`](#Fold) with [`&`](../tutorial/iteration.md#get-several-answers-from-one-stream) |
 | Fold, reduce, scan, or sum (`fold_left`, `fold_until`, `reduce`, `scan_map`, `map_accumulate`, `sum_by`) | [Folding, scanning & reducing](#api-folding-scanning-reducing) |
 | Search, count, or find extrema (`find`, `find_map`, `any`, `all`, `min_by`, `max_by`, `first`, `last`) | [Searching & querying](#api-searching-querying) |
 | Traverse or query into `Optional`, `Result`, `List`, `Reader`, `State`, or `IO` | [Effectful traversals & queries](#api-effectful-traversals-queries) |

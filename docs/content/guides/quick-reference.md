@@ -53,6 +53,7 @@ See [`fp.functions`](../reference/functions.md).
 | Collect a lazy chain into a `List` | `iterated(xs^).map(fn).to_list()` |
 | Sum integers, returning zero for an empty list | `iterated(xs^).fold_left(lambda acc, x: acc + x, 0)` |
 | Sum a nonempty list of integers | `iterated(xs^).reduce(lambda a, b: a + b)` |
+| Compute an Int sum and count together | `iterated(xs^).fold(sum() & count())` |
 | Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(step, init)` |
 | First match or first mapped `Optional` | `iterated(xs^).find(pred)` / `.find_map(parse)` |
 | Slice a prefix lazily | `iterated(xs^).drop_while(pred).take(5)` |

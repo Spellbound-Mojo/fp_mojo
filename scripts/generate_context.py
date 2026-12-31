@@ -717,7 +717,7 @@ def methods():
             # Borrowing search uses the predicate's exact payload as its
             # retention type, matching the free entry and public contract.
             # Source equality remains admission, not another plan projection.
-            plan_element = f"downcast[{c}.Payload, {MD}]" if name == "find_effect" else element
+            plan_element = f"downcast[{c}.Payload, {MD}]" if borrowing and operation.searching else element
             target = "Self.J" if folding else "J"
             plan = operation.bind(target, source.type, plan_element, c, cb["build"], result,
                                   accumulator=f"{c}.First" if folding else "Self.A",

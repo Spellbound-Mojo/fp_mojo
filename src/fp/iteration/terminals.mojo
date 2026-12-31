@@ -4,7 +4,7 @@ from fp.callables.protocols import UnaryContract, BorrowCallContract, BorrowCall
 from fp.callables.invoke import RepeatableBorrow
 from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.callables.native import _Unary, _RaisingUnary, _NativeUnaryRef, _Borrowing, _RaisingBorrowing, _NativeBorrowRef
-from fp.callables._transforms import _BorrowedUnary
+from fp.callables._transforms import _BorrowedUnary, _Fill
 from fp.callables._identity import Identity
 from fp.data.non_empty_list import NonEmptyList
 from fp.algebra.protocols import Semigroup, Monoid, _Accumulate, _map_accumulate, _start_as, _Present
@@ -12,21 +12,11 @@ from fp.algebra._selection import _Keep
 from fp.algebra._traversal import _Discard
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from ._accumulation import _CountAccepted
+from .consumers import Fold
 from ._advance import _Source, _source, _array_source
 from .reductions import _find_map
 from .adapters import collect_list, any as _any
 from fp.algebra._accumulation import _Combine, _OptionalCombine
-
-
-struct _Count[T: Movable & Deinitable](_Accumulate):
-    comptime Acc = Int
-    comptime Item = Self.T
-    @staticmethod
-    def start() -> Int: return 0
-    @staticmethod
-    def live(ref acc: Int) -> Bool: return True
-    @staticmethod
-    def combine(var acc: Int, var item: Self.T) -> Int: return acc + 1
 
 
 struct _Last[T: Movable & Deinitable](_Accumulate):
@@ -53,7 +43,7 @@ def _count_where[C: BorrowCallContract & Movable & Deinitable, V: Movable & Dein
     comptime T = downcast[C.Payload, Movable & Deinitable]
     comptime assert C.Result == Bool and _Source[V].Element == T
     return _map_accumulate[V, _BorrowedUnary[T, C], _CountAccepted, C.Failure](
-        _BorrowedUnary[T, C](predicate^), source^, 0)
+        _BorrowedUnary[T, C](predicate^), source^, _CountAccepted.start())
 
 
 def _for_each[F: UnaryContract & Movable & Deinitable, V: Movable & Deinitable](var function: F, var source: V) raises F.Error -> NoneType:
@@ -110,7 +100,7 @@ def last[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V]
     Returns:
         An `Optional` element with the ownership, timing and empty-input behavior described above.
     """
-    return _map_accumulate[V, Identity[downcast[_Source[V].Element, Movable & Deinitable]], _Last[downcast[_Source[V].Element, Movable & Deinitable]], Never](Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^, Optional[downcast[_Source[V].Element, Movable & Deinitable]]())
+    return _map_accumulate[V, Identity[downcast[_Source[V].Element, Movable & Deinitable]], _Last[downcast[_Source[V].Element, Movable & Deinitable]], Never](Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^, _Last[downcast[_Source[V].Element, Movable & Deinitable]].start())
 
 def is_empty[V: Movable & Deinitable](var source: V) -> Bool where conforms_to(_Source[V].Element, Deinitable):
     """Consume at most one element and report whether none was present.
@@ -148,7 +138,7 @@ def count[V: Movable & Deinitable](var source: V) -> Int where conforms_to(_Sour
     Returns:
         Int with the ownership, timing and empty-input behavior described above.
     """
-    return _map_accumulate[V, Identity[downcast[_Source[V].Element, Movable & Deinitable]], _Count[downcast[_Source[V].Element, Movable & Deinitable]], Never](Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^, 0)
+    return _map_accumulate[V, _Fill[downcast[_Source[V].Element, Movable & Deinitable], Bool], _CountAccepted, Never](_Fill[downcast[_Source[V].Element, Movable & Deinitable], Bool](True), source^, _CountAccepted.start())
 
 def contains[T: Equatable & Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable](var source: V, ref[o] value: T) -> Bool where _Source[V].Element == T and conforms_to(_Source[V].Element, Movable & Deinitable):
     """Borrow candidates for native equality and stop at the first match.
@@ -212,7 +202,7 @@ def combine_all_optional[S: Semigroup, V: Movable & Deinitable](var source: V) r
     Raises:
         The exact admitted callback or combination error; Never when non-raising.
     """
-    return _map_accumulate[V, Identity[S.Value], _OptionalCombine[S], S.Error](Identity[S.Value](), source^, Optional[S.Value]())
+    return _map_accumulate[V, Identity[S.Value], _OptionalCombine[S], S.Error](Identity[S.Value](), source^, _OptionalCombine[S].start())
 
 def count_where[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deinitable, //, F: def(P) -> R](var source: V, ref[o] predicate: F) raises Never -> Int where _Source[V].Element == downcast[P, Movable & Deinitable] and R == Bool:
     """Count accepted candidates, borrowing each once; empty input returns zero.
@@ -344,3 +334,27 @@ def collect_fold[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, M
     """
     return _collect_fold[M=M, E=_CommonError[F._View[o].Error, M.Error]](function._unary_view(), source^)
 # --- end iterator expansion syntax ---
+
+
+@fieldwise_init
+struct _CountAll[T: Movable & Deinitable](Fold):
+    comptime Input = Self.T
+    comptime Acc = _CountAccepted.Acc
+
+    def start(mut self) -> Int:
+        return _CountAccepted.start()
+
+    def step(mut self, var acc: Int, ref item: Self.Input) -> Int:
+        return _CountAccepted.combine(acc, True)
+
+
+def count[T: Movable & Deinitable = Int]() -> _CountAll[T]:
+    """Build a consumer that counts inputs without retaining them.
+
+    Parameters:
+        T: The input type, defaulting to Int.
+
+    Returns:
+        A fold starting at zero and counting each borrowed input once.
+    """
+    return _CountAll[T]()

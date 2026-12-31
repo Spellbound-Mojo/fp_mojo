@@ -143,6 +143,37 @@ The same ownership choice works with `reduce_optional`, `reduce`, and
 `flatten` handles empty inner iterators, and exhausts an inner source before it
 pulls the next outer value.
 
+## Get several answers from one stream
+
+Write `sum()` to describe a consumer and `fold` to run it. Join two
+consumers with `&` to get a pair. Parentheses control how the answers
+are grouped. The first example reads four integers once and returns
+their sum, count and bounds.
+
+<!-- example: docs/examples/composable_folds.mojo -->
+
+The second example stops testing for negative numbers at -4. The even
+test continues until 5, where it fails. Both consumers are done, so
+the stream never pulls 8. At each step, the left consumer runs first.
+An error skips all later work, including the other consumer's unfinished
+steps. `fold(source, consumer)` is the equivalent free function.
+
+On an empty stream, both extrema are absent. Each copies only a new
+winner and keeps the earlier value on ties. The zero-argument forms
+above default to `Int`. Use `count[String]()` to count strings or
+`sum[DType.float32, 1]()` for an ordered Float32 sum. A custom monoid
+can participate as `combine_all[M]()` when its value is copyable.
+It consumes a copy for the right operand of each combination.
+
+Implement [`Fold`](../reference/iteration.md#Fold) to supply your own
+consumer. Choose the input and accumulator types, initialize once in
+`start` and return the next accumulator from `step`. Each step borrows
+the item, even for move-only inputs. Use `fold_left` or `fold_until`
+when a step needs to take ownership of the input itself. For independent
+stopping, define a pure `live` test on the accumulator. Override `Out`
+and `finish` to produce a different answer type. Finishing runs once
+on success, including empty input.
+
 ## Know what snapshots and errors cost
 
 For `n` input values, a fully consumed scan yields `n + 1` snapshots. Each one

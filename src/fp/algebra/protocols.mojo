@@ -18,10 +18,11 @@ from fp.callables.protocols import (BorrowCallContract, _ErrorProbe, UnaryContra
 from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _binary_repeated_as, _unary_repeated_as, _thunk_once_as, _unary_once_as
 from fp.iteration._advance import _next_optional, _Source, _source
-from fp.iteration._terminal import _Append, _AllLive, _consume, _pull, _Running
-from fp.iteration._accumulation import _LiveAccumulator, _Accumulate
+from fp.iteration._terminal import _Append, _AllLive, _consume, _pull
+from fp.iteration._accumulation import _LiveAccumulator, _Accumulate, _BoolLive
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables._identity import Identity
+from fp.data.control import ControlFlow, Break, Continue
 from fp.data._result import _ResultType
 from fp.callables._binding import _BindFirst
 
@@ -544,6 +545,21 @@ trait Monad(Applicative):
     def _finish_fold[K: _LiveAccumulator](var carrier: Self.Pure[K.Acc]) -> Self.Pure[K.Acc]:
         return carrier^
 
+    # Preserve the family's own lift, join and bind by default. A family
+    # that gathers single answers directly can delay the lift until insertion.
+    @staticmethod
+    def _bind_fold[K: _LiveAccumulator, FoldFn: BinaryContract & Movable & Deinitable,
+                   FoldError: Movable & Deinitable, site: MutOrigin](
+        function: Pointer[FoldFn, site], var item: FoldFn.Second, var carrier: Self.Pure[K.Acc]
+    ) raises FoldError -> Self.Pure[K.Acc]:
+        comptime Step = _Step[Self, FoldFn, K, site]
+        comptime Carrier = Self.Pure[K.Acc]
+        comptime assert Self.Bound[Carrier, Step] == Carrier, "fold_effect: eager carrier must keep one type across steps"
+        comptime assert Self.BindError[Carrier, Step] == Self.BindError[Carrier, _StepShape[Self, FoldFn, K]]
+        comptime assert _ErrorCompatible[FoldError, Self.BindError[Carrier, Step]]
+        return rebind_var[Self.Pure[K.Acc]](
+            _flat_map_as[FoldError, Self](Step(function, item^), carrier^))
+
     # One dependent accumulation boundary. Eager families inherit the loop;
     # deferred families store its inputs and delegate when run.
     # Custom fold implementations retain their existing contract by default.
@@ -954,13 +970,15 @@ comptime _StepShape[M: Monad, F: BinaryContract & Movable & Deinitable, K: _Live
 
 
 @fieldwise_init
-struct _Step[M: Monad, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator, o: MutOrigin](
+struct _Step[M: Monad, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator, o: MutOrigin,
+             defer_lift: Bool = False](
     OnceUnary, MutableUnary where conforms_to(F.Second, Copyable)
 ):
     var function: Pointer[Self.F, Self.o]
     var item: Self.F.Second
     comptime Arg = _StepShape[Self.M, Self.F, Self.K].Arg
-    comptime Out = _StepShape[Self.M, Self.F, Self.K].Out
+    comptime Out = (ControlFlow[Self.Arg, Self.F.Out] if Self.defer_lift else
+                    _StepShape[Self.M, Self.F, Self.K].Out)
     comptime Error = _StepShape[Self.M, Self.F, Self.K].Error
 
     @staticmethod
@@ -968,9 +986,15 @@ struct _Step[M: Monad, F: BinaryContract & Movable & Deinitable, K: _LiveAccumul
         comptime assert Self.F.First == Self.Arg
         comptime assert RepeatableBinary[Self.F], "fold_effect: step must be repeatable"
         if not Self.K.live(arg):
-            return Self.M._join_left[Self.M.Pure[Self.K.Acc], Self.F.Out](_pure[Self.M](arg^))
+            comptime if Self.defer_lift:
+                return Self.Out(Break(arg^))
+            else:
+                return Self.M._join_left[Self.M.Pure[Self.K.Acc], Self.F.Out](_pure[Self.M](arg^))
         var produced = _binary_repeated_as[Self.Error](function, rebind_var[Self.F.First](arg^), item^)
-        return Self.M._join_right[Self.M.Pure[Self.K.Acc], Self.F.Out](produced^)
+        comptime if Self.defer_lift:
+            return Self.Out(Continue(produced^))
+        else:
+            return Self.M._join_right[Self.M.Pure[Self.K.Acc], Self.F.Out](produced^)
 
     def call_once(deinit self, var arg: Self.Arg) raises Self.Error -> Self.Out:
         return Self._apply(self.function[], arg^, self.item^)
@@ -1011,18 +1035,14 @@ struct _BindLoop[M: Monad, P: UnaryContract & Movable & Deinitable,
         comptime assert Self.P.Out == Self.F.Second and Self.F.First == Self.K.Acc, "fold_effect: incompatible step arguments"
         comptime assert Self.M.Element[Self.F.Out] == Self.K.Acc, "fold_effect: step must preserve the accumulator type"
         comptime assert _ErrorCompatible[Self.Error, Self.P.Error] and _ErrorCompatible[Self.Error, Self.F.Error], "fold_effect: incompatible native errors"
-        comptime Step = _Step[Self.M, Self.F, Self.K, fo]
-        comptime assert Self.M.Bound[Self.Carrier, Step] == Self.Carrier, "fold_effect: eager carrier must keep one type across steps"
-        comptime assert Self.M.BindError[Self.Carrier, Step] == Self.M.BindError[Self.Carrier, _StepShape[Self.M, Self.F, Self.K]]
-        comptime assert _ErrorCompatible[Self.Error, Self.M.BindError[Self.Carrier, Step]]
         # Preparation can fail with the carrier still owned by the caller.
         # Only bind consumes it. A bind or probe error leaves the cell empty.
         var prepared = _unary_repeated_as[Self.Error](context[0][], item^)
         ref result = context[2][]
-        var bound = _flat_map_as[Self.Error, Self.M](
-            Step(context[1], rebind_var[Self.F.Second](prepared^)), result.unsafe_take())
+        var bound = Self.M._bind_fold[Self.K, Self.F, Self.Error, fo](
+            context[1], rebind_var[Self.F.Second](prepared^), result.unsafe_take())
         active = False
-        result = Optional(Self.M._probe_fold[Self.K, Self.Error](rebind_var[Self.Carrier](bound^), active))
+        result = Optional(Self.M._probe_fold[Self.K, Self.Error](bound^, active))
         return active
 
 
@@ -1037,6 +1057,6 @@ def _bind_loop[M: Monad, I: Iterator, P: UnaryContract & Movable & Deinitable,
     # the callbacks first. Only the demand flag moves through the pull loop.
     var result = Optional(M._probe_fold[K, Loop.Error](_pure[M](initial^), active))
     var context = (Pointer(to=prepare), Pointer(to=step), Pointer(to=result))
-    _ = _pull[_Running, P.Arg, I, Loop.Error, type_of(context),
+    _ = _pull[_BoolLive[True], P.Arg, I, Loop.Error, type_of(context),
         Loop.apply[origin_of(prepare), origin_of(step), origin_of(result)]](context, active, iterator)
     return M._finish_fold[K](result.unsafe_take())

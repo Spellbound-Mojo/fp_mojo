@@ -1,4 +1,5 @@
 """Admission and forwarding for native iterator conveniences; no execution loops."""
+from operation_specs import PREDICATE_SEARCHES
 from native_signatures import MD, callable_protocol, callable_metadata, native_adapter, callback, native_factories, closure
 START = '# --- iterator expansion syntax (generated) ---\n'
 END = '# --- end iterator expansion syntax ---\n'
@@ -149,10 +150,11 @@ else:
         elif name=='is_empty':body='return not first(source^)'
         elif name=='contains':body='return _any(source^, _EqualTo[T, o](Pointer(to=value)))'
         elif name=='to_non_empty_list':body=f'return NonEmptyList[{t}].from_list(collect_list[T={t}](source^))'
-        elif name=='combine_all_optional':body=f'return _map_accumulate[V, Identity[S.Value], _OptionalCombine[S], S.Error](Identity[S.Value](), source^, Optional[S.Value]())'
+        elif name == 'count':
+            body = f'return _map_accumulate[V, _Fill[{t}, Bool], _CountAccepted, Never](_Fill[{t}, Bool](True), source^, _CountAccepted.start())'
         else:
-            policy=f'_Last[{t}]' if name=='last' else f'_Count[{t}]';acc=f'Optional[{t}]()' if name=='last' else '0'
-            body=f'return _map_accumulate[V, Identity[{t}], {policy}, Never](Identity[{t}](), source^, {acc})'
+            policy = f'_Last[{t}]' if name == 'last' else '_OptionalCombine[S]'
+            body = f'return _map_accumulate[V, Identity[{t}], {policy}, {error or "Never"}](Identity[{t}](), source^, {policy}.start())'
         if mode=='iter' and name=='count':
             # Match Iterator.count's receiver and consume the complete owner.
             args=['var self'];cond=''
@@ -443,17 +445,78 @@ def predicate_searches(mode):
     it = '_Source[I]' if free else 'Self.I'
     t = it + '.Element'
     out = ''
-    for name in ('find', 'any', 'all'):
+    for name, operation in PREDICATE_SEARCHES.items():
         params = ([f'I: {MD}'] if free else []) + [f'C: BorrowCallContract & {MD}']
         args = ['var predicate: C', 'var source: I'] if free else ['deinit self', 'var predicate: C']
-        result = f'Optional[{t}]' if name == 'find' else 'Bool'
+        result = f'Optional[{t}]' if operation.searching else 'Bool'
         condition = f'conforms_to({t}, {MD}) and C.Payload == {t} and C.Result == Bool and RepeatableBorrow[C]'
         if free:
-            driver = '_find' if name == 'find' else '_quantify'
-            body = f'return {driver}[{t}, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[{t}, C, origin_of(predicate)]](Pointer(to=predicate), source^' + (')' if name == 'find' else ', ' + str(name == 'any') + ')')
+            driver = '_find' if operation.searching else '_quantify'
+            prefix = '' if operation.searching else f"{operation.all_values}, "
+            body = f'return {driver}[{prefix}{t}, I, C.Failure, Pointer[C, origin_of(predicate)], _predicate_repeated[{t}, C, origin_of(predicate)]](Pointer(to=predicate), source^)'
         else:
             body = f'return _{name}[C=C](self._iterator^, predicate^)'
         out += emit(name, params, args, result, condition, body,
                     'Search with an owned repeatable borrowing predicate, preferring its mutable receiver.',
                     error='C.Failure', indent='' if free else '    ', docs=False)
-    return out
+    return out + (predicate_consumers() if free else "")
+
+
+def predicate_consumers():
+    """Store native predicates by value. Reuse the catalog's native signature.
+
+    Infer R before constraining it to Bool. A fixed result can lose the
+    stored plain function's native witness on Mojo 1.3.
+    """
+    out = []
+    for name, operation in PREDICATE_SEARCHES.items():
+        if operation.searching:
+            continue
+        empty = operation.all_values
+        for raising in (False, True):
+            form = closure(operation.mode, raising, arg='predicate',
+                           names={'C': 'F', 'X': 'E', 'in0': 'T'})
+            params = ', '.join([f'T: {MD}', f'R: {MD}', '//', *form.explicit])
+            args = ['T', 'R', 'F']
+            if raising:
+                args.extend(['False', form.error, 'True'])
+            callback_type = f"_NativeBorrowMut[{', '.join(args)}]"
+            result = f'_Test[{callback_type}, {empty}]'
+            error_doc = '        E: The exact predicate error.\n' if raising else ''
+            out.append(f'''
+def {name}[{params}](
+    var predicate: F,
+) -> {result} where R == Bool:
+    """Build a consumer that stops at the first {not empty} predicate result.
+
+    Parameters:
+        T: The borrowed input type.
+        R: The predicate result, required to be Bool.
+{error_doc}        F: The native predicate with its captures.
+
+    Args:
+        predicate: The predicate, consumed without invocation.
+
+    Returns:
+        A short-circuiting fold returning {empty} on empty input.
+    """
+    return {result}({callback_type}(predicate^))
+''')
+        out.append(f'''
+def {name}[C: {callable_protocol(operation.mode)} & {MD}](
+    var predicate: C,
+) -> _Test[C, {empty}] where RepeatableBorrow[C] and C.Result == Bool and conforms_to(C.Payload, {MD}):
+    """Build a short-circuiting fold from a repeatable borrowing predicate.
+
+    Parameters:
+        C: The callable type, preserving receiver mode and origins.
+
+    Args:
+        predicate: The callback, moved into the consumer.
+
+    Returns:
+        A consumer that stops at the first {not empty} answer.
+    """
+    return _Test[C, {empty}](predicate^)
+''')
+    return '\n'.join(out)

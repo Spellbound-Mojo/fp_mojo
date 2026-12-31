@@ -11,6 +11,7 @@ from fp.callables._identity import Identity
 from fp.callables.protocols import BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, Unary, MutableUnary, BorrowCallable
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
+from fp.data.control import ControlFlow, Break, Continue
 from fp.data._result import Result, Ok, Err, _ResultType, _transform_result_owned
 from fp.iteration._advance import _OwnedElement, _next_optional, _output_list
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
@@ -20,10 +21,10 @@ from ._accumulation import _Combine, _OptionalAcc
 from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
 from ._selection import _Select, _Keep
-from .protocols import _FamilyCallable
+from .protocols import _FamilyCallable, _Step
 from fp.callables._views import _UnaryViewable
 from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, Filterable, FunctorFilter, _Lifting, _Accumulate, _Present, _Item, _iterator,
-                        _next_item, _start_as, _combine_as, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
+                        _next_item, _start_as, _AccumulatePair, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
 
 
 # Carrier recognition has one owner. Effects declare their family through
@@ -725,6 +726,51 @@ struct _ListProducer[F: UnaryContract & Movable & Deinitable](MutableUnary):
             raise error^
 
 
+struct _Branches[T: Movable & Deinitable](_Accumulate):
+    """Move settled answers directly, retaining the order of every live chunk."""
+    comptime Acc = List[Self.T]
+    comptime Item = ControlFlow[Self.T, Self.Acc]
+
+    @staticmethod
+    def start() -> Self.Acc: return ListMonoid[Self.T].empty()
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool: return True
+    @staticmethod
+    def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
+        if item.isa[Break[Self.T]]():
+            return _Append[Self.T].combine(acc^, item^.unwrap[Break[Self.T]]().into_payload())
+        return ListMonoid[Self.T].combine(acc^, item^.unwrap[Continue[Self.Acc]]().into_payload())
+
+
+def _gather[F: UnaryContract & Movable & Deinitable, K: _Accumulate, E: Movable & Deinitable](
+    var f: F, var value: List[F.Arg]
+) raises E -> K.Acc:
+    comptime assert K.Error == Never and _ErrorCompatible[E, F.Error]
+    comptime preserve_drops = F.Error != Never and not is_trivially_deinitable[F]
+    comptime Step = _ListProducer[F] if preserve_drops else F
+    var step: Step
+    comptime if preserve_drops:
+        step = rebind_var[Step](_ListProducer[F](Optional(f^)))
+    else:
+        step = rebind_var[Step](f^)
+    return _map_accumulate[List[F.Arg], Step, K, E](
+        step^, value^, _start_as[E, K]())
+
+
+def _expand[E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](
+    ref left: F.First, ref choices: List[F.Second], mut combine: F, mut output: List[F.Out]
+) raises E:
+    """Append a single Cartesian row, copying left before each right operand."""
+    comptime assert RepeatableBinary[F] and _ErrorCompatible[E, F.Error]
+    comptime assert conforms_to(F.First, Copyable) and conforms_to(F.Second, Copyable)
+    comptime L = downcast[F.First, Copyable & Deinitable]
+    comptime R = downcast[F.Second, Copyable & Deinitable]
+    for i in range(len(choices)):
+        var a = rebind_var[F.First](rebind[L](left).copy())
+        var b = rebind_var[F.Second](rebind[R](choices[i]).copy())
+        output.append(_binary_repeated_as[E](combine, a^, b^))
+
+
 struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
     """The standard `List` as a carrier: operations run left to right, and combination is Cartesian.
 
@@ -885,18 +931,13 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, R.Error], "map2: incompatible native errors"
         # Primitive callers retain specific diagnostics before aggregate admission.
         comptime assert Self.CombineCompatible[V, F, R], "map2: same family required"
-        comptime L = downcast[F.First, Copyable & Deinitable]
-        comptime S = downcast[F.Second, Copyable & Deinitable]
         var firsts = rebind_var[List[F.First]](left^)
         var result = List[F.Out]()
         if len(firsts) == 0:
             return result^
         var seconds = rebind_var[List[F.Second]](_thunk_once_as[E](right^))
         for i in range(len(firsts)):
-            for j in range(len(seconds)):
-                var first = rebind_var[F.First](rebind[L](firsts[i]).copy())
-                var second = rebind_var[F.Second](rebind[S](seconds[j]).copy())
-                result.append(_binary_repeated_as[E](f, first^, second^))
+            _expand[E, F](firsts[i], seconds, f, result)
         return result^
 
     @staticmethod
@@ -922,16 +963,17 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         comptime assert RepeatableUnary[F], "List callbacks must be repeatable"
         comptime assert Self.MapCompatible[V, F], "algebra: List carrier required"
         comptime assert Self.CarrierCompatible[F.Out], "flat_map: List callback required"
-        comptime K = _Combine[ListMonoid[U]]
-        comptime preserve_drops = F.Error != Never and not is_trivially_deinitable[F]
-        comptime Step = _ListProducer[F] if preserve_drops else F
-        var step: Step
-        comptime if preserve_drops:
-            step = rebind_var[Step](_ListProducer[F](Optional(f^)))
-        else:
-            step = rebind_var[Step](f^)
-        return rebind_var[F.Out](_map_accumulate[List[F.Arg], Step, K, F.Error](
-            step^, rebind_var[List[F.Arg]](value^), K.start()))
+        return rebind_var[F.Out](_gather[F, _Combine[ListMonoid[U]], F.Error](
+            f^, rebind_var[List[F.Arg]](value^)))
+
+    @staticmethod
+    def _bind_fold[K: _LiveAccumulator, FoldFn: BinaryContract & Movable & Deinitable,
+                   FoldError: Movable & Deinitable, site: MutOrigin](
+        function: Pointer[FoldFn, site], var item: FoldFn.Second, var carrier: Self.Pure[K.Acc]
+    ) raises FoldError -> Self.Pure[K.Acc]:
+        comptime assert FoldFn.Out == List[K.Acc]
+        comptime Step = _Step[Self, FoldFn, K, site, True]
+        return _gather[Step, _Branches[K.Acc], FoldError](Step(function, item^), carrier^)
 
     @staticmethod
     def traverse[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var source: V
@@ -995,8 +1037,7 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
         comptime assert F.Out == List[X], "traverse: callback must return a List of the accumulated payload"
         comptime assert conforms_to(K.Acc, Copyable) and conforms_to(X, Copyable), "List traversal copies accumulators and elements into every branch"
         comptime assert _ErrorCompatible[E, F.Error] and _ErrorCompatible[E, K.Error]
-        comptime A = downcast[K.Acc, Copyable & Deinitable]
-        comptime C = downcast[X, Copyable & Deinitable]
+        var combine = _AccumulatePair[K]()
         var iterator = _iterator(source^)
         var branches = List[K.Acc]()
         branches.append(_start_as[E, K]())
@@ -1017,7 +1058,4 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
                 if not K.live(acc):
                     branches.append(acc^)
                     continue
-                for index in range(len(produced)):
-                    var copy = rebind_var[K.Acc](rebind[A](acc).copy())
-                    var element = rebind_var[X](rebind[C](produced[index]).copy())
-                    branches.append(_combine_as[E, K](copy^, element^))
+                _expand[E, _AccumulatePair[K]](acc, produced, combine, branches)
