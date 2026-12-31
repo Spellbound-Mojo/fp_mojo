@@ -78,6 +78,8 @@ def check_partition() raises:
 
 
 def main() raises:
+    var flags: List[Bool] = [False, True, False]
+    assert_equal(fold(flags^, count[Bool]()), 3)
     check_partition()
     check_extrema()
     checks()

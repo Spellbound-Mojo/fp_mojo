@@ -524,10 +524,10 @@ trait Monad(Applicative):
     """
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Bool = True
     """Additional admission for bind, including callback-result and native-error origins."""
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable
-    """The carrier `flat_map` returns: the callback's own carrier type."""
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable
-    """The error `flat_map` raises."""
+    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = F.Out
+    """Eager bind returns the callback carrier. Deferred families can supply their own computation type."""
+    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Movable & Deinitable = F.Error
+    """Eager bind propagates the callback error. Override for construction errors or deferred execution."""
     # A family may observe demand by borrow. The default must retain any
     # effects and replacement carrier of a custom map, even for empty input.
     @staticmethod

@@ -1087,16 +1087,10 @@ trait _Hoisting(_CapabilityLifting):
     def _hoist[A: Movable & Deinitable, V: Movable & Deinitable, H: _CarrierOp](var op: H, var value: V
     ) raises Self._HoistError[A, V, H] -> Self._Hoisted[A, V, H]: ...
 
-
-trait _LocalLifting(_Hoisting):
-    """Representation-specific transport of a base scope; no interpretation."""
+    # A scope selects the base carrier before its callback is known.
+    # Each representation supplies its original admission test. Once the
+    # callback is known, _LocalOp uses the ordinary transport above.
     comptime _ScopeCompatible[C: Local, V: Movable & Deinitable]: Bool
-    comptime _Scoped[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable]: Movable & Deinitable
-    comptime _ScopeError[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable]: Movable & Deinitable
-    @staticmethod
-    def _scope[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable](var f: F, var value: V
-    ) raises Self._ScopeError[C, V, F] -> Self._Scoped[C, V, F]:
-        ...
 
 
 comptime _FAMILY_MISMATCH = "run: computation belongs to a different effect family or has an incompatible native carrier"
@@ -1104,12 +1098,7 @@ comptime _CHOICE_FAMILY = "choice: branches belong to different effect families"
 comptime _CHOICE_VALUE = "choice: branch payload types must agree"
 
 
-trait _Computation(_FamilyCarrier):
-    """A value that records the effect family it belongs to and its payload."""
-    pass
-
-
-trait ReaderAction(_Computation):
+trait ReaderAction(_FamilyCarrier):
     """A computation that reads a borrowed environment when run: a value of a `ReaderT` family.
 
     `Family` is the `ReaderT` instance the computation belongs to and `Value`
@@ -1144,7 +1133,7 @@ trait ReaderAction(_Computation):
         ...
 
 
-trait StateAction(_Computation):
+trait StateAction(_FamilyCarrier):
     """A computation that consumes a state when run and returns the base carrier of `(Value, State)`: a value of a `StateT` family."""
     comptime State: Movable & Deinitable
     """The state's type."""
@@ -1229,7 +1218,7 @@ trait WriterFamily(Monad):
         ...
 
 
-trait _WriterType(_Computation):
+trait _WriterType(_FamilyCarrier):
     """A Writer value: Storage is the base carrier of (log, Value)."""
     comptime Storage: Movable & Deinitable
     def into_base(deinit self) -> Self.Storage:

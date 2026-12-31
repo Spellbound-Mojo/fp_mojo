@@ -1,11 +1,11 @@
 """Shared external Box traversal checks; this entry runs Reader and State."""
-from fp.algebra import traverse, ListFamily, StringMonoid
+from fp.algebra import flat_map, traverse, ListFamily, StringMonoid
 from fp.effects import ReaderT, StateT, OptionalT, ResultT, WriterT, action, run, writer
 from fp.callables import OnceUnary, BorrowOnceCallable, as_unary
 from fp.data import Result, Ok, Err
 from std.builtin.rebind import rebind_var
 from std.testing import assert_equal
-from algebra_support.box import Box, BoxMonad
+from algebra_support.box import Box, BoxMonad, box_next
 from algebra_support.iterators import Counted
 
 comptime R=ReaderT[BoxMonad,Int]
@@ -105,7 +105,30 @@ def check[kind:Int]() raises:
             assert_equal(pulls,count+1)
 
 
+def label(var item: Int) raises Int -> Box[String]:
+    if item < 0:
+        raise item
+    return Box(String(item))
+
+
+def check_bind_defaults() raises:
+    comptime Next = type_of(as_unary(box_next))
+    comptime assert BoxMonad.BindError[Box[Int], Next] == Never
+    var next_value = flat_map[BoxMonad](Box(3), as_unary(box_next))
+    var labeled = flat_map[BoxMonad](next_value^, as_unary(label))
+    comptime assert type_of(labeled) == Box[String]
+    assert_equal(labeled.value, "4")
+    var code = 0
+    try:
+        _ = flat_map[BoxMonad](Box(-7), as_unary(label))
+    except error:
+        comptime assert type_of(error) == Int
+        code = error
+    assert_equal(code, -7)
+
+
 def main() raises:
+    check_bind_defaults()
     check[0]()
     check[1]()
     print("external base traversal: Reader and State")

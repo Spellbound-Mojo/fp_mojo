@@ -27,8 +27,6 @@ struct _Discard[T: Movable & Deinitable](_Accumulate):
     @staticmethod
     def start() -> NoneType: return None
     @staticmethod
-    def live(ref acc: NoneType) -> Bool: return True
-    @staticmethod
     def combine(var acc: NoneType, var item: Self.T) -> NoneType: return None
 
 

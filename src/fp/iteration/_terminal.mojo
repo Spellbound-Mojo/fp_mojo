@@ -16,8 +16,6 @@ from fp.iteration._advance import _Source, _source, _array_source, _output_list,
 
 struct _AllLive[A: Movable & Deinitable](_LiveAccumulator):
     comptime Acc = Self.A
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool: return True
 
 
 struct _Continuing[A: Movable & Deinitable, B: Movable & Deinitable](_LiveAccumulator):
@@ -290,9 +288,6 @@ struct _AppendTo[
     @staticmethod
     def start() -> Self.Acc:
         return Self.create()
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
         return Self.step(acc^, item^, Tuple())

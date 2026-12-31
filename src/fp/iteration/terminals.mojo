@@ -11,7 +11,7 @@ from fp.algebra._selection import _Keep
 from fp.algebra._traversal import _Discard
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from ._accumulation import _CountAccepted, _RetainOptional
-from .consumers import Fold, fold as _fold_consumer
+from .consumers import _Accumulated, fold as _fold_consumer
 from ._advance import _Source, _source, _array_source
 from .reductions import _find_map
 from .adapters import collect_list, any as _any
@@ -324,16 +324,11 @@ def collect_fold[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, M
 # --- end iterator expansion syntax ---
 
 
-@fieldwise_init
-struct _CountAll[T: Movable & Deinitable](Fold):
-    comptime Input = Self.T
-    comptime Acc = _CountAccepted.Acc
+def _count_item[T: Movable & Deinitable](ref item: T) -> Bool:
+    return True
 
-    def start(mut self) -> Int:
-        return _CountAccepted.start()
 
-    def step(mut self, var acc: Int, ref item: Self.Input) -> Int:
-        return _CountAccepted.combine(acc, True)
+comptime _CountAll[T: Movable & Deinitable] = _Accumulated[T, _CountAccepted, _count_item[T]]
 
 
 def count[T: Movable & Deinitable = Int]() -> _CountAll[T]:

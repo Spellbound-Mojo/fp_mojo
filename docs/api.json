@@ -3766,14 +3766,6 @@
     },
     {
      "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
-     "name": "BindError"
-    },
-    {
-     "description": "",
      "name": "TargetCompatible"
     },
     {
@@ -3807,6 +3799,14 @@
     {
      "description": "Additional admission for bind, including callback-result and native-error origins.",
      "name": "BindCompatible"
+    },
+    {
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
+     "name": "Bound"
+    },
+    {
+     "description": "Eager bind propagates the callback error. Override for construction errors or deferred execution.",
+     "name": "BindError"
     },
     {
      "description": "Source admission for traversal; may accept more than materialized carriers.",
@@ -4234,10 +4234,6 @@
     },
     {
      "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
      "name": "BindError"
     },
     {
@@ -4275,6 +4271,10 @@
     {
      "description": "The error `collect` raises.",
      "name": "CollectError"
+    },
+    {
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
+     "name": "Bound"
     }
    ],
    "description": "Select this family explicitly in checked algebra or Pipeline operations.\nDictionary primitives assume their documented carrier/callback types;\nentry-point signature admission checks embedded origins before delegation. The\n`map` transforms a Right or Both value once, preserving its diagnostics;\nLeft skips the callback. `pure` creates Right. `map2_lazy` skips its right\nthunk on Left, otherwise forces it once and calls the combiner only when\nboth values exist. `flat_map` follows the same sequencing rule. Diagnostics\ncombine left to right with S, after the value callback, only when both\noperands have diagnostics. `collect` uses the shared pull loop, stopping\nafter the first Left and retaining all preceding warnings. Empty input is\nRight of an empty native List.\n\nCarriers and library callbacks are consumed, including skipped owners.\nValues and diagnostics need not be copyable. Native callback or policy\nerrors propagate immediately with their exact types and clean up all owned\nvalues. Raising components must share one error type or raise Never.\nOperations add constant tag work and no heap storage; collect adds its\noutput List and uses constant native stack space. Functor, Applicative and\nMonad laws assume associative S and pure, terminating callbacks.",
@@ -4468,19 +4468,7 @@
     },
     {
      "description": "",
-     "name": "Filtered"
-    },
-    {
-     "description": "",
-     "name": "FilterError"
-    },
-    {
-     "description": "",
      "name": "Mapped"
-    },
-    {
-     "description": "",
-     "name": "MapError"
     },
     {
      "description": "",
@@ -4496,14 +4484,6 @@
     },
     {
      "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
-     "name": "BindError"
-    },
-    {
-     "description": "",
      "name": "Traversed"
     },
     {
@@ -4512,11 +4492,23 @@
     },
     {
      "description": "",
-     "name": "MapFiltered"
+     "name": "Filtered"
+    },
+    {
+     "description": "",
+     "name": "FilterError"
+    },
+    {
+     "description": "",
+     "name": "MapError"
     },
     {
      "description": "",
      "name": "MapFilterError"
+    },
+    {
+     "description": "",
+     "name": "MapFiltered"
     },
     {
      "description": "The carrier `collect` returns: this family's carrier of a `List`.",
@@ -4535,6 +4527,14 @@
      "name": "MapFilteredFamily"
     },
     {
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
+     "name": "Bound"
+    },
+    {
+     "description": "Eager bind propagates the callback error. Override for construction errors or deferred execution.",
+     "name": "BindError"
+    },
+    {
      "description": "Target operations used by this source traversal; collection by default.",
      "name": "TargetCompatible"
     }
@@ -4543,52 +4543,6 @@
    "fields": [],
    "kind": "struct",
    "methods": {
-    "filter": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The predicate, consumed; it borrows each payload.",
-        "name": "predicate",
-        "type": "P",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The List, consumed; empty input skips the predicate.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "P.Failure",
-      "parameters": [
-       {
-        "description": "The List carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The borrowing Bool predicate type.",
-        "inferred": false,
-        "name": "P",
-        "type": "BorrowCallContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The predicate's exact error; failure destroys all owned values.",
-      "returns": {
-       "doc": "The same carrier type containing accepted original payloads.",
-       "type": "V"
-      },
-      "signature": "def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V) raises P.Failure -> V",
-      "summary": "Retain accepted List payloads, moving them unchanged."
-     }
-    ],
     "filter_map": [
      {
       "args": [
@@ -4875,7 +4829,7 @@
    },
    "parameters": [],
    "provider": "algebra/instances",
-   "signature": "struct ListFamily(Monad, Traversable, Filterable, FunctorFilter)",
+   "signature": "struct ListFamily(Monad, Traversable, _CollectionFilter)",
    "summary": "The standard `List` as a carrier: operations run left to right, and combination is Cartesian.",
    "traits": [
     "Applicative",
@@ -4883,7 +4837,8 @@
     "Functor",
     "FunctorFilter",
     "Monad",
-    "Traversable"
+    "Traversable",
+    "_CollectionFilter"
    ]
   },
   "algebra.ListMonoid": {
@@ -4973,11 +4928,11 @@
      "name": "BindCompatible"
     },
     {
-     "description": "The carrier `flat_map` returns: the callback's own carrier type.",
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
      "name": "Bound"
     },
     {
-     "description": "The error `flat_map` raises.",
+     "description": "Eager bind propagates the callback error. Override for construction errors or deferred execution.",
      "name": "BindError"
     }
    ],
@@ -5433,19 +5388,7 @@
     },
     {
      "description": "",
-     "name": "Filtered"
-    },
-    {
-     "description": "",
-     "name": "FilterError"
-    },
-    {
-     "description": "",
      "name": "Mapped"
-    },
-    {
-     "description": "",
-     "name": "MapError"
     },
     {
      "description": "",
@@ -5458,14 +5401,6 @@
     {
      "description": "",
      "name": "CombineError"
-    },
-    {
-     "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
-     "name": "BindError"
     },
     {
      "description": "",
@@ -5489,11 +5424,23 @@
     },
     {
      "description": "",
-     "name": "MapFiltered"
+     "name": "Filtered"
+    },
+    {
+     "description": "",
+     "name": "FilterError"
+    },
+    {
+     "description": "",
+     "name": "MapError"
     },
     {
      "description": "",
      "name": "MapFilterError"
+    },
+    {
+     "description": "",
+     "name": "MapFiltered"
     },
     {
      "description": "The carrier `collect` returns: this family's carrier of a `List`.",
@@ -5512,6 +5459,14 @@
      "name": "MapFilteredFamily"
     },
     {
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
+     "name": "Bound"
+    },
+    {
+     "description": "Eager bind propagates the callback error. Override for construction errors or deferred execution.",
+     "name": "BindError"
+    },
+    {
      "description": "Source admission for traversal; may accept more than materialized carriers.",
      "name": "TraverseCompatible"
     }
@@ -5520,52 +5475,6 @@
    "fields": [],
    "kind": "struct",
    "methods": {
-    "filter": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The predicate, consumed; it borrows each payload.",
-        "name": "predicate",
-        "type": "P",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The Optional, consumed; empty input skips the predicate.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "P.Failure",
-      "parameters": [
-       {
-        "description": "The Optional carrier type.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The borrowing Bool predicate type.",
-        "inferred": false,
-        "name": "P",
-        "type": "BorrowCallContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The predicate's exact error; failure destroys all owned values.",
-      "returns": {
-       "doc": "The same carrier type containing accepted original payloads.",
-       "type": "V"
-      },
-      "signature": "def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V) raises P.Failure -> V",
-      "summary": "Retain accepted Optional payloads, moving them unchanged."
-     }
-    ],
     "filter_map": [
      {
       "args": [
@@ -5884,7 +5793,7 @@
    },
    "parameters": [],
    "provider": "algebra/instances",
-   "signature": "struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting)",
+   "signature": "struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting)",
    "summary": "The standard `Optional` as a carrier: an absent value skips callbacks and right operands.",
    "traits": [
     "Applicative",
@@ -5893,6 +5802,7 @@
     "FunctorFilter",
     "Monad",
     "Traversable",
+    "_CollectionFilter",
     "_Lifting"
    ]
   },
@@ -6191,14 +6101,6 @@
     },
     {
      "description": "",
-     "name": "Bound"
-    },
-    {
-     "description": "",
-     "name": "BindError"
-    },
-    {
-     "description": "",
      "name": "TargetCompatible"
     },
     {
@@ -6224,6 +6126,14 @@
     {
      "description": "The error `collect` raises.",
      "name": "CollectError"
+    },
+    {
+     "description": "Eager bind returns the callback carrier. Deferred families can supply their own computation type.",
+     "name": "Bound"
+    },
+    {
+     "description": "Eager bind propagates the callback error. Override for construction errors or deferred execution.",
+     "name": "BindError"
     },
     {
      "description": "Source admission for traversal; may accept more than materialized carriers.",
@@ -48587,6 +48497,18 @@
     },
     {
      "description": "",
+     "name": "CensorCompatible"
+    },
+    {
+     "description": "",
+     "name": "Censored"
+    },
+    {
+     "description": "",
+     "name": "CensorError"
+    },
+    {
+     "description": "",
      "name": "TellAvailable"
     },
     {
@@ -48608,18 +48530,6 @@
     {
      "description": "",
      "name": "ListenError"
-    },
-    {
-     "description": "",
-     "name": "CensorCompatible"
-    },
-    {
-     "description": "",
-     "name": "Censored"
-    },
-    {
-     "description": "",
-     "name": "CensorError"
     }
    ],
    "description": "The selected base log stays in place. Observed logs are paired inside the\nlayer's payload, retaining states, other logs, absence and stored errors.",
@@ -48671,62 +48581,6 @@
       "signature": "def censor[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V) raises Self.CensorError[V, F] -> Self.Censored[V, F]",
       "summary": "Transform the selected base log through the shared carrier transport."
      }
-    ],
-    "listen": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The computation, consumed.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.ListenError[V]",
-      "parameters": [
-       {
-        "description": "A destination carrier admitted by ListenCompatible.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The native observation-construction error.",
-      "returns": {
-       "doc": "A destination carrier of (original payload, selected log).",
-       "type": "Self.Listened[V]"
-      },
-      "signature": "def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]",
-      "summary": "Observe the selected log, preserving the layer's representation."
-     }
-    ],
-    "tell": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The output, consumed.",
-        "name": "log",
-        "type": "Self.Log.Value",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.TellError",
-      "parameters": [],
-      "raises": true,
-      "raises_doc": "The common native construction error of tell and lift.",
-      "returns": {
-       "doc": "A destination carrier of NoneType.",
-       "type": "Self.Told"
-      },
-      "signature": "def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told",
-      "summary": "Delegate the selected write to LiftTell."
-     }
     ]
    },
    "parameters": [
@@ -48746,12 +48600,13 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor)",
+   "signature": "struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor, _LiftListen)",
    "summary": "Lift an explicitly selected Censor capability through one transformer.",
    "traits": [
     "Censor",
     "Listen",
-    "Tell"
+    "Tell",
+    "_LiftListen"
    ]
   },
   "effects.LiftConcurrent": {
@@ -48763,54 +48618,6 @@
     {
      "description": "",
      "name": "Error"
-    },
-    {
-     "description": "",
-     "name": "RefHandle"
-    },
-    {
-     "description": "",
-     "name": "DeferredHandle"
-    },
-    {
-     "description": "",
-     "name": "RefMade"
-    },
-    {
-     "description": "",
-     "name": "DeferredMade"
-    },
-    {
-     "description": "",
-     "name": "RefRead"
-    },
-    {
-     "description": "",
-     "name": "RefWritten"
-    },
-    {
-     "description": "",
-     "name": "UpdateCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefUpdated"
-    },
-    {
-     "description": "",
-     "name": "ModifyCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefModified"
-    },
-    {
-     "description": "",
-     "name": "DeferredCompleted"
-    },
-    {
-     "description": "",
-     "name": "DeferredRead"
     },
     {
      "description": "",
@@ -48887,310 +48694,60 @@
     {
      "description": "",
      "name": "Forever"
+    },
+    {
+     "description": "",
+     "name": "RefHandle"
+    },
+    {
+     "description": "",
+     "name": "DeferredHandle"
+    },
+    {
+     "description": "",
+     "name": "RefMade"
+    },
+    {
+     "description": "",
+     "name": "DeferredMade"
+    },
+    {
+     "description": "",
+     "name": "RefRead"
+    },
+    {
+     "description": "",
+     "name": "RefWritten"
+    },
+    {
+     "description": "",
+     "name": "UpdateCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefUpdated"
+    },
+    {
+     "description": "",
+     "name": "ModifyCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefModified"
+    },
+    {
+     "description": "",
+     "name": "DeferredCompleted"
+    },
+    {
+     "description": "",
+     "name": "DeferredRead"
     }
    ],
    "description": "The handles are the base's: a cell made through the layer is the base's\ncell, shared with base programs. Creation, reads, writes, and updates lift\nthe base's carriers, so each produces the layer's success. Spawn and Cancel\nmembers delegate to LiftSpawn, which admits only layers whose programs are\nbase programs.",
    "fields": [],
    "kind": "struct",
-   "methods": {
-    "complete_deferred": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The deferred value, borrowed.",
-        "name": "deferred",
-        "type": "Self.DeferredHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The value, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of whether this completion won.",
-       "type": "Self.DeferredCompleted"
-      },
-      "signature": "def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted",
-      "summary": "Lift the base's carrier that completes a deferred value."
-     }
-    ],
-    "get_deferred": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The deferred value, borrowed.",
-        "name": "deferred",
-        "type": "Self.DeferredHandle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the value.",
-       "type": "Self.DeferredRead[T]"
-      },
-      "signature": "def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]",
-      "summary": "Lift the base's carrier that waits for a deferred value."
-     }
-    ],
-    "get_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the copy.",
-       "type": "Self.RefRead[T]"
-      },
-      "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]",
-      "summary": "Lift the base's carrier that copies a cell's state."
-     }
-    ],
-    "make_deferred": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the new deferred value.",
-       "type": "Self.DeferredMade[T]"
-      },
-      "signature": "def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]",
-      "summary": "Lift the base's carrier that creates a deferred value."
-     }
-    ],
-    "make_ref": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The initial state, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the new cell.",
-       "type": "Self.RefMade[T]"
-      },
-      "signature": "def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]",
-      "summary": "Lift the base's carrier that creates a cell."
-     }
-    ],
-    "modify_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The transformation, consumed.",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The result type.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "A non-raising transformation from T to (T, A).",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of A.",
-       "type": "Self.RefModified[T, A, F]"
-      },
-      "signature": "def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]",
-      "summary": "Lift the base's carrier that replaces a cell's state and produces a result."
-     }
-    ],
-    "set_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The replacement, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.RefWritten"
-      },
-      "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten",
-      "summary": "Lift the base's carrier that replaces a cell's state."
-     }
-    ],
-    "update_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The transformation, consumed.",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "A non-raising transformation from T to T.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.RefUpdated[T, F]"
-      },
-      "signature": "def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]",
-      "summary": "Lift the base's carrier that transforms a cell's state."
-     }
-    ]
-   },
+   "methods": {},
    "parameters": [
     {
      "description": "OptionalT or ResultT over C.Family.",
@@ -49208,13 +48765,14 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable)",
+   "signature": "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](_LiftCells, not Deinitable)",
    "summary": "Lift a selected Concurrent capability through OptionalT or ResultT.",
    "traits": [
     "Cancel",
     "Concurrent",
     "Spawn",
-    "_ForwardSpawn"
+    "_ForwardSpawn",
+    "_LiftCells"
    ]
   },
   "effects.LiftDefer": {
@@ -49645,64 +49203,7 @@
    "description": "The selected base log stays in place. Observed logs are paired inside the\nlayer's payload, retaining states, other logs, absence and stored errors.",
    "fields": [],
    "kind": "struct",
-   "methods": {
-    "listen": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The computation, consumed.",
-        "name": "value",
-        "type": "V",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.ListenError[V]",
-      "parameters": [
-       {
-        "description": "A destination carrier admitted by ListenCompatible.",
-        "inferred": false,
-        "name": "V",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "The native observation-construction error.",
-      "returns": {
-       "doc": "A destination carrier of (original payload, selected log).",
-       "type": "Self.Listened[V]"
-      },
-      "signature": "def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]",
-      "summary": "Observe the selected log, preserving the layer's representation."
-     }
-    ],
-    "tell": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The output, consumed.",
-        "name": "log",
-        "type": "Self.Log.Value",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "Self.TellError",
-      "parameters": [],
-      "raises": true,
-      "raises_doc": "The common native construction error of tell and lift.",
-      "returns": {
-       "doc": "A destination carrier of NoneType.",
-       "type": "Self.Told"
-      },
-      "signature": "def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told",
-      "summary": "Delegate the selected write to LiftTell."
-     }
-    ]
-   },
+   "methods": {},
    "parameters": [
     {
      "description": "The destination transformer family.",
@@ -49720,11 +49221,12 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftListen[I: Monad & _Lifting, C: Listen](Listen)",
+   "signature": "struct LiftListen[I: Monad & _Lifting, C: Listen](_LiftListen)",
    "summary": "Lift an explicitly selected Listen capability through one transformer.",
    "traits": [
     "Listen",
-    "Tell"
+    "Tell",
+    "_LiftListen"
    ]
   },
   "effects.LiftLocal": {
@@ -50722,54 +50224,6 @@
     },
     {
      "description": "",
-     "name": "RefWritten"
-    },
-    {
-     "description": "",
-     "name": "DeferredCompleted"
-    },
-    {
-     "description": "",
-     "name": "RefHandle"
-    },
-    {
-     "description": "",
-     "name": "DeferredHandle"
-    },
-    {
-     "description": "",
-     "name": "RefMade"
-    },
-    {
-     "description": "",
-     "name": "DeferredMade"
-    },
-    {
-     "description": "",
-     "name": "RefRead"
-    },
-    {
-     "description": "",
-     "name": "UpdateCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefUpdated"
-    },
-    {
-     "description": "",
-     "name": "ModifyCompatible"
-    },
-    {
-     "description": "",
-     "name": "RefModified"
-    },
-    {
-     "description": "",
-     "name": "DeferredRead"
-    },
-    {
-     "description": "",
      "name": "Monotonic"
     },
     {
@@ -50879,6 +50333,54 @@
     {
      "description": "",
      "name": "Forever"
+    },
+    {
+     "description": "",
+     "name": "RefHandle"
+    },
+    {
+     "description": "",
+     "name": "DeferredHandle"
+    },
+    {
+     "description": "",
+     "name": "RefMade"
+    },
+    {
+     "description": "",
+     "name": "DeferredMade"
+    },
+    {
+     "description": "",
+     "name": "RefRead"
+    },
+    {
+     "description": "",
+     "name": "RefWritten"
+    },
+    {
+     "description": "",
+     "name": "UpdateCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefUpdated"
+    },
+    {
+     "description": "",
+     "name": "ModifyCompatible"
+    },
+    {
+     "description": "",
+     "name": "RefModified"
+    },
+    {
+     "description": "",
+     "name": "DeferredCompleted"
+    },
+    {
+     "description": "",
+     "name": "DeferredRead"
     }
    ],
    "description": "`sleep` lifts the base's. Timeouts forward the layer's programs, which are\nbase programs, so a layer's absence or stored error is a base success that\nbeats the deadline; `timeout` raises the base's domain error. `delay_by`\nand `and_wait` bind through the destination family, as Cats Effect derives\nthem, so a layer's absence skips the sleep after it. Concurrent members\ndelegate to LiftConcurrent; Timing members read the same lifted clock as\nLiftTiming.",
@@ -50924,45 +50426,6 @@
       "summary": "Run the program, then sleep through the layer, keeping its value."
      }
     ],
-    "complete_deferred": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The deferred value, borrowed.",
-        "name": "deferred",
-        "type": "Self.DeferredHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The value, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of whether this completion won.",
-       "type": "Self.DeferredCompleted"
-      },
-      "signature": "def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
     "delay_by": [
      {
       "args": [
@@ -51002,179 +50465,6 @@
       "summary": "Sleep through the layer, then run the program."
      }
     ],
-    "get_deferred": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The deferred value, borrowed.",
-        "name": "deferred",
-        "type": "Self.DeferredHandle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the value.",
-       "type": "Self.DeferredRead[T]"
-      },
-      "signature": "def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "get_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the copy.",
-       "type": "Self.RefRead[T]"
-      },
-      "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "make_deferred": [
-     {
-      "args": [],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The value type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Copyable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the new deferred value.",
-       "type": "Self.DeferredMade[T]"
-      },
-      "signature": "def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "make_ref": [
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "The initial state, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of the new cell.",
-       "type": "Self.RefMade[T]"
-      },
-      "signature": "def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
-    "modify_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The transformation, consumed.",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "The result type.",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "A non-raising transformation from T to (T, A).",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's carrier of A.",
-       "type": "Self.RefModified[T, A, F]"
-      },
-      "signature": "def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]",
-      "summary": "Delegate to LiftConcurrent."
-     }
-    ],
     "monotonic": [
      {
       "args": [],
@@ -51205,45 +50495,6 @@
       },
       "signature": "def real_time() -> Self.RealTime",
       "summary": "Lift the base's wall-clock reading, as LiftTiming does."
-     }
-    ],
-    "set_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The replacement, consumed.",
-        "name": "value",
-        "type": "T",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.RefWritten"
-      },
-      "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten",
-      "summary": "Delegate to LiftConcurrent."
      }
     ],
     "sleep": [
@@ -51439,52 +50690,6 @@
       "signature": "def timeout_to[V: Movable & Deinitable](var program: V, duration: Duration, var fallback: V) -> Self.TimedOut[V]",
       "summary": "Forward a layer program and fallback to the base's timeout_to."
      }
-    ],
-    "update_ref": [
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "The cell, borrowed.",
-        "name": "cell",
-        "type": "Self.RefHandle[T]",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "The transformation, consumed.",
-        "name": "function",
-        "type": "F",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "The state type.",
-        "inferred": false,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "A non-raising transformation from T to T.",
-        "inferred": false,
-        "name": "F",
-        "type": "UnaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "The destination family's unit carrier.",
-       "type": "Self.RefUpdated[T, F]"
-      },
-      "signature": "def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]",
-      "summary": "Delegate to LiftConcurrent."
-     }
     ]
    },
    "parameters": [
@@ -51504,7 +50709,7 @@
     }
    ],
    "provider": "effects/capabilities",
-   "signature": "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable)",
+   "signature": "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _LiftCells, not Deinitable)",
    "summary": "Lift a selected Temporal capability through OptionalT or ResultT.",
    "traits": [
     "Cancel",
@@ -51512,7 +50717,8 @@
     "Spawn",
     "Temporal",
     "Timing",
-    "_ForwardSpawn"
+    "_ForwardSpawn",
+    "_LiftCells"
    ]
   },
   "effects.LiftTiming": {
@@ -52243,10 +51449,9 @@
    },
    "parameters": [],
    "provider": "effects/protocols",
-   "signature": "trait ReaderAction(_Computation)",
+   "signature": "trait ReaderAction(_FamilyCarrier)",
    "summary": "A computation that reads a borrowed environment when run: a value of a `ReaderT` family.",
    "traits": [
-    "_Computation",
     "_FamilyCarrier"
    ]
   },
@@ -52967,7 +52172,7 @@
     }
    ],
    "provider": "effects/reader",
-   "signature": "struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping))",
+   "signature": "struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping))",
    "summary": "Reader over the base Monad `M`: a computation borrows an environment `R` when run and returns an `M` carrier.",
    "traits": [
     "Applicative",
@@ -52983,8 +52188,7 @@
     "_Acting",
     "_CapabilityLifting",
     "_Hoisting",
-    "_Lifting",
-    "_LocalLifting"
+    "_Lifting"
    ]
   },
   "effects.Ref": {
@@ -54654,10 +53858,9 @@
    },
    "parameters": [],
    "provider": "effects/protocols",
-   "signature": "trait StateAction(_Computation)",
+   "signature": "trait StateAction(_FamilyCarrier)",
    "summary": "A computation that consumes a state when run and returns the base carrier of `(Value, State)`: a value of a `StateT` family.",
    "traits": [
-    "_Computation",
     "_FamilyCarrier"
    ]
   },
@@ -55364,7 +54567,7 @@
     }
    ],
    "provider": "effects/state",
-   "signature": "struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping))",
+   "signature": "struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping))",
    "summary": "State over the base Monad `M`: a computation consumes a state `S` when run and returns an `M` carrier of `(value, state)`.",
    "traits": [
     "Applicative",
@@ -55379,8 +54582,7 @@
     "_Acting",
     "_CapabilityLifting",
     "_Hoisting",
-    "_Lifting",
-    "_LocalLifting"
+    "_Lifting"
    ]
   },
   "effects.Stateful": {
@@ -57338,7 +56540,7 @@
     }
    ],
    "provider": "effects/writer",
-   "signature": "struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping))",
+   "signature": "struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping))",
    "summary": "Writer over the base Monad `M`: a value is `M`'s carrier of `(log, payload)`, and the monoid `W` accumulates the log.",
    "traits": [
     "Applicative",
@@ -57353,8 +56555,7 @@
     "WriterFamily",
     "_CapabilityLifting",
     "_Hoisting",
-    "_Lifting",
-    "_LocalLifting"
+    "_Lifting"
    ]
   },
   "effects.WriterValue": {
@@ -57427,7 +56628,6 @@
    "summary": "A Writer value of family `I`: the base carrier `C` of `(log, T)`.",
    "traits": [
     "Copyable",
-    "_Computation",
     "_FamilyCarrier",
     "_WriterType"
    ]
@@ -221397,30 +220597,6 @@
       },
       "signature": "def finish(var self, var acc: Self.Acc) raises Self.Error -> Self.Out",
       "summary": "Produce the answer once after successful traversal."
-     }
-    ],
-    "live": [
-     {
-      "args": [
-       {
-        "convention": "ref",
-        "description": "Current state, borrowed for inspection.",
-        "name": "acc",
-        "type": "Self.Acc",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "True if another input can still change the answer.",
-       "type": "Bool"
-      },
-      "signature": "def live(ref acc: Self.Acc) -> Bool",
-      "summary": "Test demand without effects. Once false it must stay false."
      }
     ],
     "map": [

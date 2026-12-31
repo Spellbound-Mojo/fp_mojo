@@ -12,6 +12,7 @@ Dictionaries name a private source rather than themselves: a Timing member
 defined through the dictionary's own Timing conformance is a recursive
 declaration in Mojo 1.2.
 """
+from std.builtin.rebind import downcast
 from fp.algebra.protocols import Monad, _Lifting, _map_as, _flat_map_as
 from fp.algebra._primitive_contracts import MapContract, BindContract
 from fp.callables.protocols import OnceUnary
@@ -46,7 +47,9 @@ trait _SleepSource(_ClockSource):
         ...
 
 
-struct _LiftedClock[I: Monad & _Lifting, C: Timing](_ClockSource, not Deinitable):
+struct _LiftedClock[I: Monad & _Lifting, C: Timing](
+    _ClockSource, _SleepSource where conforms_to(C, Temporal), not Deinitable
+):
     """The base's clock readings, lifted through one layer."""
     comptime Family = Self.I
     comptime Reading = Self.I.Lifted[Self.C.Monotonic]
@@ -62,26 +65,13 @@ struct _LiftedClock[I: Monad & _Lifting, C: Timing](_ClockSource, not Deinitable
         comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RealTime]], "real_time: lifting into the layer must not fail"
         return _lift_as[Never, Self.I](Self.C.real_time())
 
-
-struct _LiftedSleep[I: Monad & _Lifting, C: Temporal](_SleepSource, not Deinitable):
-    """The base's clock reading and sleep, lifted through one layer."""
-    comptime Family = Self.I
-    comptime Reading = _LiftedClock[Self.I, Self.C].Reading
-    comptime RealReading = _LiftedClock[Self.I, Self.C].RealReading
-    comptime Slept = Self.I.Lifted[Self.C.Slept]
-
-    @staticmethod
-    def read() -> Self.Reading:
-        return _LiftedClock[Self.I, Self.C].read()
-
-    @staticmethod
-    def read_real() -> Self.RealReading:
-        return _LiftedClock[Self.I, Self.C].read_real()
+    comptime _Timer = downcast[Self.C, Temporal]
+    comptime Slept = Self.I.Lifted[Self._Timer.Slept]
 
     @staticmethod
     def sleep(duration: Duration) -> Self.Slept:
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.Slept]], "sleep: lifting into the layer must not fail"
-        return _lift_as[Never, Self.I](Self.C.sleep(duration))
+        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self._Timer.Slept]], "sleep: lifting into the layer must not fail"
+        return _lift_as[Never, Self.I](Self._Timer.sleep(duration))
 
 
 @fieldwise_init

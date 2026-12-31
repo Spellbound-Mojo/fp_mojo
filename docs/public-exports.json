@@ -927,16 +927,10 @@
   },
   "algebra.ListFamily": {
    "declarations": [
-    "struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):"
+    "struct ListFamily(Monad, Traversable, _CollectionFilter):"
    ],
    "kind": "type or alias",
    "methods": {
-    "filter": [
-     {
-      "sha256": "6e9895f33ca1df41079d1fb5424c4ed65d32db69af4f1ad3114d45b67c3741f4",
-      "signature": "def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V ) raises P.Failure -> V:"
-     }
-    ],
     "filter_map": [
      {
       "sha256": "2975358c46476e18e84e4837a2694fd7390356c64880566c44c2e22acadb92ba",
@@ -1077,16 +1071,10 @@
   },
   "algebra.OptionalFamily": {
    "declarations": [
-    "struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):"
+    "struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):"
    ],
    "kind": "type or alias",
    "methods": {
-    "filter": [
-     {
-      "sha256": "6e9895f33ca1df41079d1fb5424c4ed65d32db69af4f1ad3114d45b67c3741f4",
-      "signature": "def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V ) raises P.Failure -> V:"
-     }
-    ],
     "filter_map": [
      {
       "sha256": "2975358c46476e18e84e4837a2694fd7390356c64880566c44c2e22acadb92ba",
@@ -5957,7 +5945,7 @@
   },
   "effects.LiftCensor": {
    "declarations": [
-    "struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor):"
+    "struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor, _LiftListen):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -5966,77 +5954,15 @@
       "sha256": "1961519ad5340aab7429412f4b99d6ce8f80ebe05f4e686632ed731920d98b16",
       "signature": "def censor[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V) raises Self.CensorError[V, F] -> Self.Censored[V, F]:"
      }
-    ],
-    "listen": [
-     {
-      "sha256": "13b5a4c91f379aeb50414af88a04a5b93fe3940980ea99b8d1b6b39d6b13e1dd",
-      "signature": "def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]:"
-     }
-    ],
-    "tell": [
-     {
-      "sha256": "376c2fe2820efe34030c9fb62d36c419e2e379c4663b42ed37054737fbbce660",
-      "signature": "def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told:"
-     }
     ]
    },
    "provider": "effects/capabilities"
   },
   "effects.LiftConcurrent": {
    "declarations": [
-    "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable):"
+    "struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](_LiftCells, not Deinitable):"
    ],
    "kind": "type or alias",
-   "methods": {
-    "complete_deferred": [
-     {
-      "sha256": "542a6479d49a50fed031138220f669829c9001fcc1e493b4b1c4c20aabb76d67",
-      "signature": "def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted:"
-     }
-    ],
-    "get_deferred": [
-     {
-      "sha256": "b25b0eac165845f7690ddb245f41caca5efa2c28cdff968521ac48ccba9cd24d",
-      "signature": "def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]:"
-     }
-    ],
-    "get_ref": [
-     {
-      "sha256": "bd88450f6987acfbb6cf32c254cb7e5e6e73bfb20116379961bd33af0d11778b",
-      "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:"
-     }
-    ],
-    "make_deferred": [
-     {
-      "sha256": "3566bdb7d5bc653f09a42298e2593600ef3bb86c91fe1fe52f5ba94a32fd6fea",
-      "signature": "def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]:"
-     }
-    ],
-    "make_ref": [
-     {
-      "sha256": "abb131bd2972aaac7d9fc75ae4b1ca5a533838d7647d8ddbbfebf253a4ed0422",
-      "signature": "def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:"
-     }
-    ],
-    "modify_ref": [
-     {
-      "sha256": "2e1b9a8a7681318b999a3b495971c2693d78aededa29b358d5980becb39fef80",
-      "signature": "def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]:"
-     }
-    ],
-    "set_ref": [
-     {
-      "sha256": "f7f6d78c0fffa01426c08b71b20bd1d3b72143f0ecfb4ffea8acf53d0e64cee9",
-      "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten:"
-     }
-    ],
-    "update_ref": [
-     {
-      "sha256": "58e7bcc9e49d66bef2a1c809426ef4c66e703e63f7bfcf2ed4251e2ae2f82304",
-      "signature": "def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]:"
-     }
-    ]
-   },
    "provider": "effects/capabilities"
   },
   "effects.LiftDefer": {
@@ -6095,23 +6021,9 @@
   },
   "effects.LiftListen": {
    "declarations": [
-    "struct LiftListen[I: Monad & _Lifting, C: Listen](Listen):"
+    "struct LiftListen[I: Monad & _Lifting, C: Listen](_LiftListen):"
    ],
    "kind": "type or alias",
-   "methods": {
-    "listen": [
-     {
-      "sha256": "13b5a4c91f379aeb50414af88a04a5b93fe3940980ea99b8d1b6b39d6b13e1dd",
-      "signature": "def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]:"
-     }
-    ],
-    "tell": [
-     {
-      "sha256": "376c2fe2820efe34030c9fb62d36c419e2e379c4663b42ed37054737fbbce660",
-      "signature": "def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told:"
-     }
-    ]
-   },
    "provider": "effects/capabilities"
   },
   "effects.LiftLocal": {
@@ -6284,7 +6196,7 @@
   },
   "effects.LiftTemporal": {
    "declarations": [
-    "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable):"
+    "struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _LiftCells, not Deinitable):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -6294,46 +6206,10 @@
       "signature": "def and_wait[V: Movable & Deinitable](var program: V, duration: Duration) -> Self.Waited[V]:"
      }
     ],
-    "complete_deferred": [
-     {
-      "sha256": "542a6479d49a50fed031138220f669829c9001fcc1e493b4b1c4c20aabb76d67",
-      "signature": "def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted:"
-     }
-    ],
     "delay_by": [
      {
       "sha256": "74e39b25295e076d7f606bed9c00d252d184f7c8b3fd404abba60e61c5efb1e6",
       "signature": "def delay_by[V: Movable & Deinitable](var program: V, duration: Duration) -> Self.DelayedBy[V]:"
-     }
-    ],
-    "get_deferred": [
-     {
-      "sha256": "b25b0eac165845f7690ddb245f41caca5efa2c28cdff968521ac48ccba9cd24d",
-      "signature": "def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]:"
-     }
-    ],
-    "get_ref": [
-     {
-      "sha256": "bd88450f6987acfbb6cf32c254cb7e5e6e73bfb20116379961bd33af0d11778b",
-      "signature": "def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:"
-     }
-    ],
-    "make_deferred": [
-     {
-      "sha256": "3566bdb7d5bc653f09a42298e2593600ef3bb86c91fe1fe52f5ba94a32fd6fea",
-      "signature": "def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]:"
-     }
-    ],
-    "make_ref": [
-     {
-      "sha256": "abb131bd2972aaac7d9fc75ae4b1ca5a533838d7647d8ddbbfebf253a4ed0422",
-      "signature": "def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:"
-     }
-    ],
-    "modify_ref": [
-     {
-      "sha256": "2e1b9a8a7681318b999a3b495971c2693d78aededa29b358d5980becb39fef80",
-      "signature": "def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]:"
      }
     ],
     "monotonic": [
@@ -6346,12 +6222,6 @@
      {
       "sha256": "dd5644f879bffbe145d1fc9582367d13b145634203ff491dd17322b88d7eaa9e",
       "signature": "def real_time() -> Self.RealTime:"
-     }
-    ],
-    "set_ref": [
-     {
-      "sha256": "f7f6d78c0fffa01426c08b71b20bd1d3b72143f0ecfb4ffea8acf53d0e64cee9",
-      "signature": "def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten:"
      }
     ],
     "sleep": [
@@ -6382,12 +6252,6 @@
      {
       "sha256": "b2bd61a077474b371a839d66ea940494b9747a47f856734caed67db387ba1283",
       "signature": "def timeout_to[V: Movable & Deinitable](var program: V, duration: Duration, var fallback: V) -> Self.TimedOut[V]:"
-     }
-    ],
-    "update_ref": [
-     {
-      "sha256": "58e7bcc9e49d66bef2a1c809426ef4c66e703e63f7bfcf2ed4251e2ae2f82304",
-      "signature": "def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]:"
      }
     ]
    },
@@ -6564,7 +6428,7 @@
   },
   "effects.ReaderAction": {
    "declarations": [
-    "trait ReaderAction(_Computation):"
+    "trait ReaderAction(_FamilyCarrier):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -6586,7 +6450,7 @@
   },
   "effects.ReaderT": {
    "declarations": [
-    "struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):"
+    "struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -6933,7 +6797,7 @@
   },
   "effects.StateAction": {
    "declarations": [
-    "trait StateAction(_Computation):"
+    "trait StateAction(_FamilyCarrier):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -6955,7 +6819,7 @@
   },
   "effects.StateT": {
    "declarations": [
-    "struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping)):"
+    "struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -7280,7 +7144,7 @@
   },
   "effects.WriterT": {
    "declarations": [
-    "struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):"
+    "struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):"
    ],
    "kind": "type or alias",
    "methods": {
@@ -21035,12 +20899,6 @@
      {
       "sha256": "c67c09b64a72e18228124b47fa48d9e71a30823a31eca1e65d7fa0916041da86",
       "signature": "def finish(var self, var acc: Self.Acc) raises Self.Error -> Self.Out:"
-     }
-    ],
-    "live": [
-     {
-      "sha256": "004824528bbe0ae695788fe0fe413c858a904b29c43d58b082eef86b4ee40ab1",
-      "signature": "def live(ref acc: Self.Acc) -> Bool:"
      }
     ],
     "map": [

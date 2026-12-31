@@ -8,7 +8,7 @@ from std.builtin.rebind import rebind_var, rebind, downcast
 from std.iter import IterableOwned, Iterator
 from std.traits.deinitable import is_trivially_deinitable
 from fp.callables._identity import Identity
-from fp.callables.protocols import BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, Unary, MutableUnary, BorrowCallable
+from fp.callables.protocols import UnaryContract, BinaryContract, ThunkContract, Unary, MutableUnary, BorrowCallable
 from fp.callables.invoke import RepeatableUnary, RepeatableBinary, _OnceUnaryAvailable, _OnceThunkAvailable, call_once, call_repeated
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _binary_repeated_as, _thunk_once_as
 from fp.data.control import ControlFlow, Break, Continue
@@ -20,10 +20,10 @@ from ._branches import _OptionalGuard, _ResultGuard, _TraverseBranch
 from ._accumulation import _Combine, _OptionalAcc
 from .monoids import ListMonoid
 from ._result_accumulation import _result_map2, _result_loop, _ResultLoopCompatible, _FirstError
-from ._selection import _Select, _Keep
+from ._selection import _CollectionFilter, _Keep
 from .protocols import _FamilyCallable, _Step
 from fp.callables._views import _UnaryViewable
-from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, Filterable, FunctorFilter, _Lifting, _Accumulate, _Present, _Item, _iterator,
+from .protocols import (_FamilyCarrier, _NativeFoldCompatible, _LiveAccumulator, _pure, Functor, Applicative, ApplicativeError, ErrorMapping, Monad, Traversable, _Lifting, _Accumulate, _Present, _Item, _iterator,
                         _next_item, _start_as, _AccumulatePair, _map_accumulate, _Append, _LinearLoopCompatible, _LinearProducerCompatible)
 
 
@@ -76,8 +76,6 @@ struct IdentityFamily(Monad, Traversable):
     comptime Pure[A: Movable & Deinitable] = A
     comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = F.Out
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[F.Error, R.Error]
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _OnceUnaryAvailable[F] and G.CarrierCompatible[F.Out]
     comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
     comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
@@ -208,7 +206,7 @@ struct IdentityFamily(Monad, Traversable):
         return _map_accumulate[V, F, K](f^, source^, initial^)
 
 
-struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
+struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
     """The standard `Optional` as a carrier: an absent value skips callbacks and right operands."""
     comptime _FoldCompatible[V: Movable & Deinitable, P: UnaryContract & Movable & Deinitable, F: BinaryContract & Movable & Deinitable, K: _LiveAccumulator] = _NativeFoldCompatible[V, P, F, K, Optional[K.Acc], False]
     comptime _LinearCollection = True
@@ -219,15 +217,10 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
     comptime _LoopCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _LinearLoopCompatible[V, F, Optional[K.Item], K.Error]
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.CarrierCompatible[F.Out] & _LinearProducerCompatible[V, F, Never]
     comptime Element[V: Movable & Deinitable] = _OwnedElement[V]
-    comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
-    comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime Pure[A: Movable & Deinitable] = Optional[A]
     comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = Optional[F.Out]
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[F.Error, R.Error]
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, _Present[G.Element[F.Out]]].Compatible
     comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _OptionalGuard[G, _TraverseBranch[G, F, _Present[G.Element[F.Out]]]].Out
     comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, _Present[G.Element[F.Out]]]]
@@ -236,8 +229,6 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
     comptime Lifted[V: Movable & Deinitable] = Optional[V]
     comptime LiftError[V: Movable & Deinitable] = Never
 
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Optional[_OwnedElement[F.Out]]
-    comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
@@ -257,32 +248,8 @@ struct OptionalFamily(Monad, Traversable, Filterable, FunctorFilter, _Lifting):
         Raises:
             The exact callback, monoid or family error; Never for a non-raising operation.
         """
-        comptime U = _OwnedElement[F.Out]
-        comptime assert F.Out == Optional[U], "filter_map: Optional result required"
+        comptime assert OptionalFamily.CarrierCompatible[F.Out], Self._OPTIONAL_RESULT
         return rebind_var[Self.MapFiltered[V, F]](Self.flat_map(f^, value^))
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Retain accepted Optional payloads, moving them unchanged.
-
-        Parameters:
-            V: The Optional carrier type.
-            P: The borrowing Bool predicate type.
-
-        Args:
-            predicate: The predicate, consumed; it borrows each payload.
-            value: The Optional, consumed; empty input skips the predicate.
-
-        Returns:
-            The same carrier type containing accepted original payloads.
-
-        Raises:
-            The predicate's exact error; failure destroys all owned values.
-        """
-        comptime T = Self.Element[V]
-        comptime assert Self.CarrierCompatible[V] and P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
@@ -501,8 +468,6 @@ struct ResultFamily[E: Movable & Deinitable](Monad, ApplicativeError, ErrorMappi
         if conforms_to(F.Out, _ResultType) else False
     )
     """Require the callback to return a Result with the same stored error and origins."""
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime TargetCompatible[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _TraverseBranch[G, F, _OkOf[G.Element[F.Out], Self.E]].Compatible
     comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _ResultGuard[G, Self.E, _TraverseBranch[G, F, _OkOf[G.Element[F.Out], Self.E]]].Out
     comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[F.Error, G.MapError[F.Out, _OkOf[G.Element[F.Out], Self.E]]]
@@ -734,8 +699,6 @@ struct _Branches[T: Movable & Deinitable](_Accumulate):
     @staticmethod
     def start() -> Self.Acc: return ListMonoid[Self.T].empty()
     @staticmethod
-    def live(ref acc: Self.Acc) -> Bool: return True
-    @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
         if item.isa[Break[Self.T]]():
             return _Append[Self.T].combine(acc^, item^.unwrap[Break[Self.T]]().into_payload())
@@ -771,7 +734,7 @@ def _expand[E: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](
         output.append(_binary_repeated_as[E](combine, a^, b^))
 
 
-struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
+struct ListFamily(Monad, Traversable, _CollectionFilter):
     """The standard `List` as a carrier: operations run left to right, and combination is Cartesian.
 
     Callbacks run once per element, so they must be repeatable: a shared or
@@ -796,22 +759,15 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
     comptime CollectCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._LoopCompatible[V, F, _Append[Self.Element[F.Out]]] if Self.CarrierCompatible[F.Out] else False
     comptime TraverseCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.Element[V] == F.Arg if conforms_to(V, Iterator) or conforms_to(V, IterableOwned) else False
     comptime Element[V: Movable & Deinitable] = _Item[V]
-    comptime Filtered[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = V
-    comptime FilterError[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable] = P.Failure
     comptime Mapped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[F.Out]
-    comptime MapError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime Pure[A: Movable & Deinitable] = List[A]
     comptime Combined[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = List[F.Out]
     comptime CombineError[V: Movable & Deinitable, F: BinaryContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable] = _CommonError[F.Error, R.Error]
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
-    comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     comptime Traversed[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = G.Collected[V, F]
     comptime TraverseError[G: Applicative, V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = G.CollectError[V, F]
     comptime _Looped[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = List[K.Acc]
     comptime _LoopError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, K: _Accumulate] = _CommonError[F.Error, K.Error]
 
-    comptime MapFiltered[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = List[_OwnedElement[F.Out]]
-    comptime MapFilterError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
     def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V
     ) raises F.Error -> Self.MapFiltered[V, F]:
@@ -832,32 +788,9 @@ struct ListFamily(Monad, Traversable, Filterable, FunctorFilter):
             The exact callback, monoid or family error; Never for a non-raising operation.
         """
         comptime U = _OwnedElement[F.Out]
-        comptime assert F.Out == Optional[U], "filter_map: Optional result required"
+        comptime assert OptionalFamily.CarrierCompatible[F.Out], Self._OPTIONAL_RESULT
         comptime assert Self.MapCompatible[V, F], "filter_map: List carrier and repeatable callback required"
         return _map_accumulate[V, F, _Keep[_Append[U]], F.Error](f^, value^)
-
-    @staticmethod
-    def filter[V: Movable & Deinitable, P: BorrowCallContract & Movable & Deinitable](var predicate: P, var value: V
-    ) raises P.Failure -> V:
-        """Retain accepted List payloads, moving them unchanged.
-
-        Parameters:
-            V: The List carrier type.
-            P: The borrowing Bool predicate type.
-
-        Args:
-            predicate: The predicate, consumed; it borrows each payload.
-            value: The List, consumed; empty input skips the predicate.
-
-        Returns:
-            The same carrier type containing accepted original payloads.
-
-        Raises:
-            The predicate's exact error; failure destroys all owned values.
-        """
-        comptime T = Self.Element[V]
-        comptime assert Self.CarrierCompatible[V] and P.Payload == T and P.Result == Bool
-        return rebind_var[V](Self.filter_map(_Select[T, P](predicate^), value^))
 
     @staticmethod
     def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](var f: F, var value: V

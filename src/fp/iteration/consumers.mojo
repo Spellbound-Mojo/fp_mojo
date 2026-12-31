@@ -6,7 +6,7 @@ from fp.callables.invoke import _OnceUnaryAvailable, RepeatableBorrow, invoke_bo
 from fp.callables.native import NativeUnary, _NativeBorrowMut
 from fp.callables.protocols import UnaryContract, BorrowCallContract
 from fp.callables._receiver import _unary_once_as
-from ._accumulation import _LiveAccumulator
+from ._accumulation import _Accumulate, _LiveAccumulator
 from ._advance import _Source
 from ._callbacks import _predicate_repeated
 from ._terminal import _consume
@@ -47,18 +47,6 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
             The consumer's native error before any input is pulled.
         """
         ...
-
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        """Test demand without effects. Once false it must stay false.
-
-        Args:
-            acc: Current state, borrowed for inspection.
-
-        Returns:
-            True if another input can still change the answer.
-        """
-        return True
 
     def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
         """Process a borrowed item while this consumer still needs input.
@@ -241,6 +229,26 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
             A fold yielding a pair of answers in operand order.
         """
         return _Pair[Self, OtherFold](self^, right^, None)
+
+
+@fieldwise_init
+struct _Accumulated[T: Movable & Deinitable, K: _Accumulate,
+                    project: def(ref T) thin -> K.Item](Fold):
+    # The policy consumes its operand. Only the projection knows whether
+    # it needs to copy the borrowed input or can produce an independent value.
+    comptime Input = Self.T
+    comptime Acc = Self.K.Acc
+    comptime Error = Self.K.Error
+
+    def start(mut self) raises Self.Error -> Self.Acc:
+        return Self.K.start()
+
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return Self.K.live(acc)
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
+        return Self.K.combine(acc^, Self.project(item))
 
 
 @fieldwise_init

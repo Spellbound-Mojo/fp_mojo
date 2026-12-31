@@ -16,10 +16,10 @@ from fp.callables.invoke import call_once, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _OnceBorrowAvailable, _borrow_once_as, _binary_repeated_as, _unary_once_as
 from fp.callables.products import _MapPair, _WithSecond as _WithState
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible
-from .protocols import Project, Stateful, Local, Listen, _CarrierOp, _LocalLifting, StateAction, StateFamily, _EndpointCompatible, _FAMILY_MISMATCH, _CHOICE_FAMILY, _CHOICE_VALUE
+from .protocols import Project, Stateful, Local, Listen, _CarrierOp, _Hoisting, StateAction, StateFamily, _EndpointCompatible, _FAMILY_MISMATCH, _CHOICE_FAMILY, _CHOICE_VALUE
 from ._adapt import _op_as, _state_run_as, _map_as, _flat_map_as
 
-from ._transport import _BimapOp, _LocalOp, _ListenOp, _ListenMapped, _ListenPair
+from ._transport import _BimapOp, _ListenOp, _ListenMapped, _ListenPair
 
 
 # Recipe admission supplies child execution requirements. Common-error
@@ -482,7 +482,7 @@ struct _StateHoist[A: Movable & Deinitable, S: StateAction, H: _CarrierOp, Targe
         return _op_as[E](self.operation^, base^)
 
 
-struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping)):
+struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError) and conforms_to(S, Copyable), ErrorMapping where conforms_to(M, ErrorMapping)):
     """State over the base Monad `M`: a computation consumes a state `S` when run and returns an `M` carrier of `(value, state)`.
 
     Computations are built as for `ReaderT` and run with `run`. Traversal is one
@@ -569,27 +569,6 @@ struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful,
         return Self._HoistedAs[A,V,H,Target](rebind_var[_Action[V]](value^),op^)
 
     comptime _ScopeCompatible[C: Local, V: Movable & Deinitable] = Self.CarrierCompatible[V] and C.LocalCompatible[_Action[V].Out]
-    comptime _Scoped[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Hoisted[Self.Element[V], V, _LocalOp[C, F]]
-    comptime _ScopeError[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Never
-
-    @staticmethod
-    def _scope[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable](var f: F, var value: V) -> Self._Scoped[C, V, F]:
-        """Transport a selected base scope through State.
-
-        Parameters:
-            C: The selected base Local capability.
-            V: This State family's computation type.
-            F: The selected environment transformation type.
-
-        Args:
-            f: The transformation, consumed.
-            value: The computation, consumed.
-
-        Returns:
-            A State action that scopes its produced base carrier when run.
-        """
-        comptime assert C.Family == Self.Base and Self._ScopeCompatible[C, V]
-        return Self._hoist[Self.Element[V]](_LocalOp[C, F](f^), value^)
 
     comptime _Errors = downcast[Self.M, ApplicativeError]
     comptime _Mapping = downcast[Self.M, ErrorMapping]

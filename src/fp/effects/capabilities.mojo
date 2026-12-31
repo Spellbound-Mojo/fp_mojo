@@ -7,11 +7,11 @@ from fp.callables._transforms import _Fill, _IgnoreInput
 from fp.callables.protocols import BorrowCallContract, UnaryContract, OnceUnary, ThunkContract
 from fp.callables.native import _NativeThunk, _NativeBorrow, _Borrowing, _RaisingBorrowing, NativeUnary, as_unary, _Unary, _RaisingUnary, _NativeOwnedArg
 from fp._internal.errors import _CommonError, _ErrorCompatible, _propagate_error
-from .protocols import Ask, Local, Stateful, Tell, Listen, Censor, Defer, Raise, Cancel, Spawn, Concurrent, Timing, Temporal, Blocking, EvalOn, _Hoisting, _CapabilityLifting, _CarrierLifting, _LocalLifting
+from .protocols import Ask, Local, Stateful, Tell, Listen, Censor, Defer, Raise, Cancel, Spawn, Concurrent, Timing, Temporal, Blocking, EvalOn, _Hoisting, _CapabilityLifting, _CarrierLifting
 from ._adapt import _lift_as
-from ._timing import _LiftedClock, _LiftedSleep, _timed, _TimedOf, _TimesCompatible, _delay_by, _DelayedOf, _DelaysCompatible, _and_wait, _WaitedOf, _WaitsCompatible
+from ._timing import _LiftedClock, _timed, _TimedOf, _TimesCompatible, _delay_by, _DelayedOf, _DelaysCompatible, _and_wait, _WaitedOf, _WaitsCompatible
 from fp._internal.time import Duration
-from ._transport import _CensorOp
+from ._transport import _CensorOp, _LocalOp
 
 
 struct LiftAsk[I: Monad & _Lifting, C: Ask](Ask):
@@ -65,7 +65,7 @@ struct LiftLocal[I: Monad & _Lifting, C: Local](Local):
         I: The destination transformer family.
         C: The Local capability of its immediate base.
     """
-    comptime _Layer = downcast[Self.I, _LocalLifting]
+    comptime _Layer = downcast[Self.I, _Hoisting]
     comptime Family = Self.I
     comptime Environment = Self.C.Environment
     comptime _Asking = LiftAsk[Self.I, Self.C]
@@ -73,8 +73,8 @@ struct LiftLocal[I: Monad & _Lifting, C: Local](Local):
     comptime Asked = Self._Asking.Asked
     comptime AskError = Self._Asking.AskError
     comptime LocalCompatible[V: Movable & Deinitable] = Self._Layer.Base == Self.C.Family and Self._Layer._ScopeCompatible[Self.C, V]
-    comptime Localized[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Layer._Scoped[Self.C, V, F]
-    comptime LocalError[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Layer._ScopeError[Self.C, V, F]
+    comptime Localized[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Layer._Hoisted[Self.I.Element[V], V, _LocalOp[Self.C, F]]
+    comptime LocalError[V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Layer._HoistError[Self.I.Element[V], V, _LocalOp[Self.C, F]]
     @staticmethod
     def ask() raises Self.AskError -> Self.Asked:
         """Delegate the selected read to LiftAsk.
@@ -107,7 +107,7 @@ struct LiftLocal[I: Monad & _Lifting, C: Local](Local):
             The exact native scope-construction error.
         """
         comptime assert Self.LocalCompatible[V], "local: mismatched capability or carrier family"
-        return Self._Layer._scope[Self.C](f^, value^)
+        return Self._Layer._hoist[Self.I.Element[V]](_LocalOp[Self.C, F](f^), value^)
 
 
 def ask[I: Ask]() raises I.AskError -> I.Asked where I.AskAvailable:
@@ -357,25 +357,16 @@ struct LiftTell[I: Monad & _Lifting, C: Tell](Tell):
         return _lift_as[E, Self.I](base^)
 
 
-struct LiftListen[I: Monad & _Lifting, C: Listen](Listen):
-    """Lift an explicitly selected Listen capability through one transformer.
-
-    The selected base log stays in place. Observed logs are paired inside the
-    layer's payload, retaining states, other logs, absence and stored errors.
-
-    Parameters:
-        I: The destination transformer family.
-        C: The Listen capability of its immediate base.
-    """
-    comptime _Layer = downcast[Self.I, _Hoisting]
-    comptime Family = Self.I
-    comptime Log = Self.C.Log
-    comptime _Telling = LiftTell[Self.I, Self.C]
+trait _LiftListen(Listen):
+    """Preserve the selected writer while transporting its observations."""
+    comptime _Layer: _Hoisting
+    comptime _Telling: Tell
+    comptime _Observer: Listen
     comptime TellAvailable = Self._Telling.TellAvailable
     comptime Told = Self._Telling.Told
     comptime TellError = Self._Telling.TellError
     @staticmethod
-    def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told:
+    def tell(var log: Self._Telling.Log.Value) raises Self._Telling.TellError -> Self._Telling.Told:
         """Delegate the selected write to LiftTell.
 
         Args:
@@ -388,12 +379,16 @@ struct LiftListen[I: Monad & _Lifting, C: Listen](Listen):
             The common native construction error of tell and lift.
         """
         return Self._Telling.tell(log^)
-    comptime _Operation[V: Movable & Deinitable] = Self._Layer._Listening[Self.C, Self.I.Element[V]]
-    comptime ListenCompatible[V: Movable & Deinitable] = Self._Layer.Base == Self.C.Family and Self._Layer._HoistCompatible[V, Self._Operation[V]]
-    comptime Listened[V: Movable & Deinitable] = Self._Layer._Hoisted[Tuple[Self.I.Element[V], Self.Log.Value], V, Self._Operation[V]]
-    comptime ListenError[V: Movable & Deinitable] = Self._Layer._HoistError[Tuple[Self.I.Element[V], Self.Log.Value], V, Self._Operation[V]]
+
+    comptime _Observed[V: Movable & Deinitable] = Tuple[Self.Family.Element[V], Self.Log.Value]
+    comptime _Operation[V: Movable & Deinitable] = Self._Layer._Listening[Self._Observer, Self.Family.Element[V]]
+    comptime ListenCompatible[V: Movable & Deinitable] = Self._Layer.Base == Self._Observer.Family and Self._Layer._HoistCompatible[V, Self._Operation[V]]
+    comptime Listened[V: Movable & Deinitable] = Self._Layer._Hoisted[Self._Observed[V], V, Self._Operation[V]]
+    comptime ListenError[V: Movable & Deinitable] = Self._Layer._HoistError[Self._Observed[V], V, Self._Operation[V]]
     @staticmethod
-    def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]:
+    def listen[V: Movable & Deinitable](var value: V) raises Self._Layer._HoistError[
+        Self._Observed[V], V, Self._Operation[V]
+    ] -> Self._Layer._Hoisted[Self._Observed[V], V, Self._Operation[V]]:
         """Observe the selected log, preserving the layer's representation.
 
         Parameters:
@@ -409,10 +404,27 @@ struct LiftListen[I: Monad & _Lifting, C: Listen](Listen):
             The native observation-construction error.
         """
         comptime assert Self.ListenCompatible[V], "listen: incompatible capability or carrier"
-        return Self._Layer._hoist[Tuple[Self.I.Element[V], Self.Log.Value]](Self._Operation[V](), value^)
+        return Self._Layer._hoist[Self._Observed[V]](Self._Operation[V](), value^)
 
 
-struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor):
+struct LiftListen[I: Monad & _Lifting, C: Listen](_LiftListen):
+    """Lift an explicitly selected Listen capability through one transformer.
+
+    The selected base log stays in place. Observed logs are paired inside the
+    layer's payload, retaining states, other logs, absence and stored errors.
+
+    Parameters:
+        I: The destination transformer family.
+        C: The Listen capability of its immediate base.
+    """
+    comptime _Layer = downcast[Self.I, _Hoisting]
+    comptime Family = Self.I
+    comptime Log = Self.C.Log
+    comptime _Telling = LiftTell[Self.I, Self.C]
+    comptime _Observer = Self.C
+
+
+struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor, _LiftListen):
     """Lift an explicitly selected Censor capability through one transformer.
 
     The selected base log stays in place. Observed logs are paired inside the
@@ -426,44 +438,7 @@ struct LiftCensor[I: Monad & _Lifting, C: Censor](Censor):
     comptime Family = Self.I
     comptime Log = Self.C.Log
     comptime _Telling = LiftTell[Self.I, Self.C]
-    comptime TellAvailable = Self._Telling.TellAvailable
-    comptime Told = Self._Telling.Told
-    comptime TellError = Self._Telling.TellError
-    @staticmethod
-    def tell(var log: Self.Log.Value) raises Self.TellError -> Self.Told:
-        """Delegate the selected write to LiftTell.
-
-        Args:
-            log: The output, consumed.
-
-        Returns:
-            A destination carrier of NoneType.
-
-        Raises:
-            The common native construction error of tell and lift.
-        """
-        return Self._Telling.tell(log^)
-    comptime _Hearing = LiftListen[Self.I, Self.C]
-    comptime ListenCompatible[V: Movable & Deinitable] = Self._Hearing.ListenCompatible[V]
-    comptime Listened[V: Movable & Deinitable] = Self._Hearing.Listened[V]
-    comptime ListenError[V: Movable & Deinitable] = Self._Hearing.ListenError[V]
-    @staticmethod
-    def listen[V: Movable & Deinitable](var value: V) raises Self.ListenError[V] -> Self.Listened[V]:
-        """Observe the selected log, preserving the layer's representation.
-
-        Parameters:
-            V: A destination carrier admitted by ListenCompatible.
-
-        Args:
-            value: The computation, consumed.
-
-        Returns:
-            A destination carrier of (original payload, selected log).
-
-        Raises:
-            The native observation-construction error.
-        """
-        return Self._Hearing.listen(value^)
+    comptime _Observer = Self.C
 
     comptime CensorCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Layer.Base == Self.C.Family and Self._Layer._HoistCompatible[V, _CensorOp[Self.C, F]]
     comptime Censored[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Layer._Hoisted[Self.I.Element[V], V, _CensorOp[Self.C, F]]
@@ -1283,38 +1258,26 @@ trait _ForwardSpawn(Spawn):
         return Self._Spawning.background(program^)
 
 
-struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSpawn, not Deinitable):
-    """Lift a selected Concurrent capability through OptionalT or ResultT.
-
-    The handles are the base's: a cell made through the layer is the base's
-    cell, shared with base programs. Creation, reads, writes, and updates lift
-    the base's carriers, so each produces the layer's success. Spawn and Cancel
-    members delegate to LiftSpawn, which admits only layers whose programs are
-    base programs.
-
-    Parameters:
-        I: OptionalT or ResultT over C.Family.
-        C: The Concurrent capability of its immediate base.
-    """
-    comptime _Spawning = LiftSpawn[Self.I, Self.C]
-    comptime _Selected = Self._Spawning._Selected
-    comptime _Lifts[V: Movable & Deinitable] = _ErrorCompatible[Never, Self.I.LiftError[V]]
-    comptime Family = Self.I
-    comptime Error = Self.C.Error
-    comptime RefHandle[T: Movable & Deinitable] = Self.C.RefHandle[T]
-    comptime DeferredHandle[T: Copyable & Deinitable] = Self.C.DeferredHandle[T]
-    comptime RefMade[T: Movable & Deinitable] = Self.I.Lifted[Self.C.RefMade[T]]
-    comptime DeferredMade[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredMade[T]]
-    comptime RefRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.RefRead[T]]
-    comptime RefWritten = Self.I.Lifted[Self.C.RefWritten]
-    comptime UpdateCompatible[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.UpdateCompatible[T, F] and Self._Lifts[Self.C.RefUpdated[T, F]]
-    comptime RefUpdated[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefUpdated[T, F]]
-    comptime ModifyCompatible[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self.C.ModifyCompatible[T, A, F] and Self._Lifts[Self.C.RefModified[T, A, F]]
-    comptime RefModified[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.I.Lifted[Self.C.RefModified[T, A, F]]
-    comptime DeferredCompleted = Self.I.Lifted[Self.C.DeferredCompleted]
-    comptime DeferredRead[T: Copyable & Deinitable] = Self.I.Lifted[Self.C.DeferredRead[T]]
+trait _LiftCells(Concurrent, _ForwardSpawn):
+    """Use the base handles directly and lift only the operations on them."""
+    comptime _Programs: Monad & _Lifting
+    comptime _Cells: Concurrent
+    comptime _Selected: Bool
+    comptime _Lifts[V: Movable & Deinitable] = _ErrorCompatible[Never, Self._Programs.LiftError[V]]
+    comptime RefHandle[T: Movable & Deinitable] = Self._Cells.RefHandle[T]
+    comptime DeferredHandle[T: Copyable & Deinitable] = Self._Cells.DeferredHandle[T]
+    comptime RefMade[T: Movable & Deinitable] = Self._Programs.Lifted[Self._Cells.RefMade[T]]
+    comptime DeferredMade[T: Copyable & Deinitable] = Self._Programs.Lifted[Self._Cells.DeferredMade[T]]
+    comptime RefRead[T: Copyable & Deinitable] = Self._Programs.Lifted[Self._Cells.RefRead[T]]
+    comptime RefWritten = Self._Programs.Lifted[Self._Cells.RefWritten]
+    comptime UpdateCompatible[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self._Cells.UpdateCompatible[T, F] and Self._Lifts[Self._Cells.RefUpdated[T, F]]
+    comptime RefUpdated[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Programs.Lifted[Self._Cells.RefUpdated[T, F]]
+    comptime ModifyCompatible[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Selected and Self._Cells.ModifyCompatible[T, A, F] and Self._Lifts[Self._Cells.RefModified[T, A, F]]
+    comptime RefModified[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Programs.Lifted[Self._Cells.RefModified[T, A, F]]
+    comptime DeferredCompleted = Self._Programs.Lifted[Self._Cells.DeferredCompleted]
+    comptime DeferredRead[T: Copyable & Deinitable] = Self._Programs.Lifted[Self._Cells.DeferredRead[T]]
     @staticmethod
-    def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:
+    def make_ref[T: Movable & Deinitable](var value: T) -> Self._Programs.Lifted[Self._Cells.RefMade[T]]:
         """Lift the base's carrier that creates a cell.
 
         Parameters:
@@ -1327,11 +1290,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of the new cell.
         """
         comptime assert Self._Selected, "make_ref: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RefMade[T]]]
-        return _lift_as[Never, Self.I](Self.C.make_ref(value^))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.RefMade[T]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.make_ref(value^))
 
     @staticmethod
-    def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]:
+    def make_deferred[T: Copyable & Deinitable]() -> Self._Programs.Lifted[Self._Cells.DeferredMade[T]]:
         """Lift the base's carrier that creates a deferred value.
 
         Parameters:
@@ -1341,11 +1304,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of the new deferred value.
         """
         comptime assert Self._Selected, "make_deferred: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.DeferredMade[T]]]
-        return _lift_as[Never, Self.I](Self.C.make_deferred[T]())
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.DeferredMade[T]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.make_deferred[T]())
 
     @staticmethod
-    def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:
+    def get_ref[T: Copyable & Deinitable](cell: Self._Cells.RefHandle[T]) -> Self._Programs.Lifted[Self._Cells.RefRead[T]]:
         """Lift the base's carrier that copies a cell's state.
 
         Parameters:
@@ -1358,11 +1321,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of the copy.
         """
         comptime assert Self._Selected, "get_ref: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RefRead[T]]]
-        return _lift_as[Never, Self.I](Self.C.get_ref[T](cell))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.RefRead[T]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.get_ref[T](cell))
 
     @staticmethod
-    def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten:
+    def set_ref[T: Movable & Deinitable](cell: Self._Cells.RefHandle[T], var value: T) -> Self._Programs.Lifted[Self._Cells.RefWritten]:
         """Lift the base's carrier that replaces a cell's state.
 
         Parameters:
@@ -1376,11 +1339,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's unit carrier.
         """
         comptime assert Self._Selected, "set_ref: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RefWritten]]
-        return _lift_as[Never, Self.I](Self.C.set_ref[T](cell, value^))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.RefWritten]]
+        return _lift_as[Never, Self._Programs](Self._Cells.set_ref[T](cell, value^))
 
     @staticmethod
-    def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]:
+    def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self._Cells.RefHandle[T], var function: F) -> Self._Programs.Lifted[Self._Cells.RefUpdated[T, F]]:
         """Lift the base's carrier that transforms a cell's state.
 
         Parameters:
@@ -1395,11 +1358,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's unit carrier.
         """
         comptime assert Self.UpdateCompatible[T, F], "update_ref: unsupported layer, mismatched base family or transformation"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RefUpdated[T, F]]]
-        return _lift_as[Never, Self.I](Self.C.update_ref[T, F](cell, function^))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.RefUpdated[T, F]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.update_ref[T, F](cell, function^))
 
     @staticmethod
-    def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]:
+    def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self._Cells.RefHandle[T], var function: F) -> Self._Programs.Lifted[Self._Cells.RefModified[T, A, F]]:
         """Lift the base's carrier that replaces a cell's state and produces a result.
 
         Parameters:
@@ -1415,11 +1378,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of A.
         """
         comptime assert Self.ModifyCompatible[T, A, F], "modify_ref: unsupported layer, mismatched base family or transformation"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.RefModified[T, A, F]]]
-        return _lift_as[Never, Self.I](Self.C.modify_ref[T, A, F](cell, function^))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.RefModified[T, A, F]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.modify_ref[T, A, F](cell, function^))
 
     @staticmethod
-    def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted:
+    def complete_deferred[T: Copyable & Deinitable](deferred: Self._Cells.DeferredHandle[T], var value: T) -> Self._Programs.Lifted[Self._Cells.DeferredCompleted]:
         """Lift the base's carrier that completes a deferred value.
 
         Parameters:
@@ -1433,11 +1396,11 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of whether this completion won.
         """
         comptime assert Self._Selected, "complete_deferred: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.DeferredCompleted]]
-        return _lift_as[Never, Self.I](Self.C.complete_deferred[T](deferred, value^))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.DeferredCompleted]]
+        return _lift_as[Never, Self._Programs](Self._Cells.complete_deferred[T](deferred, value^))
 
     @staticmethod
-    def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]:
+    def get_deferred[T: Copyable & Deinitable](deferred: Self._Cells.DeferredHandle[T]) -> Self._Programs.Lifted[Self._Cells.DeferredRead[T]]:
         """Lift the base's carrier that waits for a deferred value.
 
         Parameters:
@@ -1450,8 +1413,29 @@ struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](Concurrent, _ForwardSp
             The destination family's carrier of the value.
         """
         comptime assert Self._Selected, "get_deferred: mismatched base family, or a layer whose programs are not base programs"
-        comptime assert _ErrorCompatible[Never, Self.I.LiftError[Self.C.DeferredRead[T]]]
-        return _lift_as[Never, Self.I](Self.C.get_deferred[T](deferred))
+        comptime assert _ErrorCompatible[Never, Self._Programs.LiftError[Self._Cells.DeferredRead[T]]]
+        return _lift_as[Never, Self._Programs](Self._Cells.get_deferred[T](deferred))
+
+
+struct LiftConcurrent[I: Monad & _Lifting, C: Concurrent](_LiftCells, not Deinitable):
+    """Lift a selected Concurrent capability through OptionalT or ResultT.
+
+    The handles are the base's: a cell made through the layer is the base's
+    cell, shared with base programs. Creation, reads, writes, and updates lift
+    the base's carriers, so each produces the layer's success. Spawn and Cancel
+    members delegate to LiftSpawn, which admits only layers whose programs are
+    base programs.
+
+    Parameters:
+        I: OptionalT or ResultT over C.Family.
+        C: The Concurrent capability of its immediate base.
+    """
+    comptime _Spawning = LiftSpawn[Self.I, Self.C]
+    comptime _Selected = Self._Spawning._Selected
+    comptime Family = Self.I
+    comptime Error = Self.C.Error
+    comptime _Programs = Self.I
+    comptime _Cells = Self.C
 
 
 struct LiftEvalOn[I: Monad & _Lifting, C: EvalOn](EvalOn, _ForwardSpawn, not Deinitable):
@@ -1603,7 +1587,7 @@ struct LiftTiming[I: Monad & _Lifting, C: Timing](Timing, not Deinitable):
         return _timed[Self._Source, V](program^)
 
 
-struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, not Deinitable):
+struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _LiftCells, not Deinitable):
     """Lift a selected Temporal capability through OptionalT or ResultT.
 
     `sleep` lifts the base's. Timeouts forward the layer's programs, which are
@@ -1618,24 +1602,13 @@ struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, n
         I: OptionalT or ResultT over C.Family.
         C: The Temporal capability of its immediate base.
     """
-    comptime _Concurrent = LiftConcurrent[Self.I, Self.C]
-    comptime _Selected = Self._Concurrent._Selected
+    comptime _Spawning = LiftSpawn[Self.I, Self.C]
+    comptime _Selected = Self._Spawning._Selected
     comptime Family = Self.I
     comptime Error = Self.C.Error
-    comptime _Spawning = Self._Concurrent._Spawning
-    comptime RefWritten = Self._Concurrent.RefWritten
-    comptime DeferredCompleted = Self._Concurrent.DeferredCompleted
-    comptime RefHandle[T: Movable & Deinitable] = Self._Concurrent.RefHandle[T]
-    comptime DeferredHandle[T: Copyable & Deinitable] = Self._Concurrent.DeferredHandle[T]
-    comptime RefMade[T: Movable & Deinitable] = Self._Concurrent.RefMade[T]
-    comptime DeferredMade[T: Copyable & Deinitable] = Self._Concurrent.DeferredMade[T]
-    comptime RefRead[T: Copyable & Deinitable] = Self._Concurrent.RefRead[T]
-    comptime UpdateCompatible[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Concurrent.UpdateCompatible[T, F]
-    comptime RefUpdated[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Concurrent.RefUpdated[T, F]
-    comptime ModifyCompatible[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Concurrent.ModifyCompatible[T, A, F]
-    comptime RefModified[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self._Concurrent.RefModified[T, A, F]
-    comptime DeferredRead[T: Copyable & Deinitable] = Self._Concurrent.DeferredRead[T]
-    comptime _Source = _LiftedSleep[Self.I, Self.C]
+    comptime _Programs = Self.I
+    comptime _Cells = Self.C
+    comptime _Source = _LiftedClock[Self.I, Self.C]
     comptime Monotonic = Self._Source.Reading
     comptime RealTime = Self._Source.RealReading
     comptime TimedCompatible[V: Movable & Deinitable] = Self._Selected and _TimesCompatible[Self._Source, V]
@@ -1648,130 +1621,6 @@ struct LiftTemporal[I: Monad & _Lifting, C: Temporal](Temporal, _ForwardSpawn, n
     comptime TimedOut[V: Movable & Deinitable] = Self.C.TimedOut[V]
     comptime DelayedBy[V: Movable & Deinitable] = _DelayedOf[Self._Source, V]
     comptime Waited[V: Movable & Deinitable] = _WaitedOf[Self._Source, V]
-
-    @staticmethod
-    def make_ref[T: Movable & Deinitable](var value: T) -> Self.RefMade[T]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The state type.
-
-        Args:
-            value: The initial state, consumed.
-
-        Returns:
-            The destination family's carrier of the new cell.
-        """
-        return Self._Concurrent.make_ref(value^)
-
-    @staticmethod
-    def make_deferred[T: Copyable & Deinitable]() -> Self.DeferredMade[T]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The value type.
-
-        Returns:
-            The destination family's carrier of the new deferred value.
-        """
-        return Self._Concurrent.make_deferred[T]()
-
-    @staticmethod
-    def get_ref[T: Copyable & Deinitable](cell: Self.RefHandle[T]) -> Self.RefRead[T]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The state type.
-
-        Args:
-            cell: The cell, borrowed.
-
-        Returns:
-            The destination family's carrier of the copy.
-        """
-        return Self._Concurrent.get_ref[T](cell)
-
-    @staticmethod
-    def set_ref[T: Movable & Deinitable](cell: Self.RefHandle[T], var value: T) -> Self.RefWritten:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The state type.
-
-        Args:
-            cell: The cell, borrowed.
-            value: The replacement, consumed.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Concurrent.set_ref[T](cell, value^)
-
-    @staticmethod
-    def update_ref[T: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefUpdated[T, F]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The state type.
-            F: A non-raising transformation from T to T.
-
-        Args:
-            cell: The cell, borrowed.
-            function: The transformation, consumed.
-
-        Returns:
-            The destination family's unit carrier.
-        """
-        return Self._Concurrent.update_ref[T, F](cell, function^)
-
-    @staticmethod
-    def modify_ref[T: Movable & Deinitable, A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable](cell: Self.RefHandle[T], var function: F) -> Self.RefModified[T, A, F]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The state type.
-            A: The result type.
-            F: A non-raising transformation from T to (T, A).
-
-        Args:
-            cell: The cell, borrowed.
-            function: The transformation, consumed.
-
-        Returns:
-            The destination family's carrier of A.
-        """
-        return Self._Concurrent.modify_ref[T, A, F](cell, function^)
-
-    @staticmethod
-    def complete_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T], var value: T) -> Self.DeferredCompleted:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The value type.
-
-        Args:
-            deferred: The deferred value, borrowed.
-            value: The value, consumed.
-
-        Returns:
-            The destination family's carrier of whether this completion won.
-        """
-        return Self._Concurrent.complete_deferred[T](deferred, value^)
-
-    @staticmethod
-    def get_deferred[T: Copyable & Deinitable](deferred: Self.DeferredHandle[T]) -> Self.DeferredRead[T]:
-        """Delegate to LiftConcurrent.
-
-        Parameters:
-            T: The value type.
-
-        Args:
-            deferred: The deferred value, borrowed.
-
-        Returns:
-            The destination family's carrier of the value.
-        """
-        return Self._Concurrent.get_deferred[T](deferred)
 
     @staticmethod
     def monotonic() -> Self.Monotonic:

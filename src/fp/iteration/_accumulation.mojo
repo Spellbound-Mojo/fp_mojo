@@ -5,7 +5,15 @@ trait _LiveAccumulator:
     comptime Acc: Movable & Deinitable
     @staticmethod
     def live(ref acc: Self.Acc) -> Bool:
-        ...
+        """Test demand without effects. Once false it must stay false.
+
+        Args:
+            acc: Current state, borrowed for inspection.
+
+        Returns:
+            True if another input can still change the answer.
+        """
+        return True
 
 
 trait _Accumulate(_LiveAccumulator):
@@ -30,8 +38,6 @@ struct _CountAccepted(_Accumulate):
     comptime Item = Bool
     @staticmethod
     def start() -> Int: return 0
-    @staticmethod
-    def live(ref acc: Int) -> Bool: return True
     @staticmethod
     def combine(var acc: Int, var item: Bool) -> Int: return acc + Int(item)
 

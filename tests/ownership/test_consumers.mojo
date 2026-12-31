@@ -1,6 +1,7 @@
 """Consumers can keep their own move-only state and borrow the same input."""
 
-from fp.iteration import Fold, accumulating, count, fold, group_by, partition
+from fp.algebra import Monoid
+from fp.iteration import Fold, combine_all, accumulating, count, fold, group_by, partition
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from support.consumers import Observed
@@ -136,7 +137,54 @@ def fail_group(drops: ArcPointer[String]) raises:
     assert_equal(seen, 2)
 
 
+@fieldwise_init
+struct Operand(Copyable):
+    var n: Int
+    var copies: ArcPointer[Int]
+
+    def __init__(out self, *, copy: Self):
+        self.n = copy.n
+        self.copies = copy.copies
+        self.copies[] += 1
+
+
+struct CheckedTotal(Monoid):
+    comptime Value = Operand
+    comptime Error = Int
+
+    @staticmethod
+    def empty() -> Operand:
+        return Operand(0, ArcPointer(0))
+
+    @staticmethod
+    def combine(var left: Operand, var right: Operand) raises Int -> Operand:
+        if right.n < 0:
+            raise right.n
+        left.n += right.n
+        return left^
+
+
+def check_operands() raises:
+    var copies = ArcPointer(0)
+    var values: List[Operand] = [Operand(1, copies), Operand(2, copies), Operand(-3, copies)]
+    var (n, total) = fold(values^, count[Operand]() & combine_all[CheckedTotal]().take(2))
+    assert_equal(n, 3)
+    assert_equal(total.n, 3)
+    assert_equal(copies[], 2)
+
+    var invalid: List[Operand] = [Operand(-1, copies), Operand(2, copies)]
+    var code = 0
+    try:
+        _ = fold(invalid^, combine_all[CheckedTotal]())
+    except error:
+        comptime assert type_of(error) == Int
+        code = error
+    assert_equal(code, -1)
+    assert_equal(copies[], 3)
+
+
 def main() raises:
+    check_operands()
     var failed = ArcPointer(String())
     fail_group(failed)
     # The dictionary map releases partial results, then unread entries, then the caught error.

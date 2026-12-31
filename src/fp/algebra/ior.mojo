@@ -240,7 +240,6 @@ struct IorFamily[S: Semigroup](Monad, _IorApplicative):
 
     comptime Accumulate = False
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = Self.MapCompatible[V, F] and Self.CollectCompatible[V, F]
-    comptime Bound[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = F.Out
     comptime BindError[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable] = _CommonError[Self.S.Error, F.Error]
 
     @staticmethod

@@ -10,15 +10,15 @@ from std.builtin.rebind import rebind_var, rebind, downcast
 from fp.algebra.protocols import ApplicativeError, ErrorMapping, Monad, Monoid, _Accumulate, _AccumulatePair, _Append, _BindFirst, _pure, _start_as, _combine_as
 from fp.algebra.instances import IdentityFamily
 from fp.algebra._accumulation import _Combine
-from fp.callables.protocols import (BorrowCallContract, UnaryContract, BinaryContract, ThunkContract, Unary, OnceUnary, MutableUnary,
+from fp.callables.protocols import (UnaryContract, BinaryContract, ThunkContract, Unary, OnceUnary, MutableUnary,
                                     OnceBinary, MutableBinary, OnceThunk)
 from fp.callables.invoke import call_once, call_repeated, RepeatableUnary, RepeatableBinary
 from fp.callables._receiver import _unary_once_as, _binary_once_as, _MutableUnaryRef, _MutableBinaryRef
 from fp.callables.products import _MapPair
 from fp._internal.errors import _CommonErrorCompatible, _CommonError, _ErrorCompatible, _propagate_error
-from .protocols import Local, Listen, Censor, _CarrierOp, _LocalLifting, WriterFamily, _WriterType
+from .protocols import Local, Listen, Censor, _CarrierOp, _Hoisting, WriterFamily, _WriterType
 from ._adapt import _map_as
-from ._transport import _BimapOp, _LocalOp, _ListenMapped, _ListenPair
+from ._transport import _BimapOp, _ListenMapped, _ListenPair
 
 
 comptime _Value[V: Movable & Deinitable] = downcast[V, _WriterType]
@@ -233,7 +233,7 @@ struct _WriterPure[M: Monad, W: Monoid, A: Movable & Deinitable](Unary, Copyable
         return Self.Out(_pure[Self.M](Tuple(log^, value^)))
 
 
-struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _LocalLifting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):
+struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _Hoisting, ApplicativeError where conforms_to(M, ApplicativeError), ErrorMapping where conforms_to(M, ErrorMapping)):
     """Writer over the base Monad `M`: a value is `M`'s carrier of `(log, payload)`, and the monoid `W` accumulates the log.
 
     Operations use the base's own `map`, `flat_map` and `map2_lazy`, so over a
@@ -324,30 +324,6 @@ struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _LocalLifting, Applica
         return Self._HoistedAs[A,V,H,Target](op^.apply(base^))
 
     comptime _ScopeCompatible[C: Local, V: Movable & Deinitable] = Self.CarrierCompatible[V] and C.LocalCompatible[_Value[V].Storage]
-    comptime _Scoped[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = Self._Hoisted[Self.Element[V], V, _LocalOp[C, F]]
-    comptime _ScopeError[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable] = C.LocalError[_Value[V].Storage, F]
-
-    @staticmethod
-    def _scope[C: Local, V: Movable & Deinitable, F: BorrowCallContract & Movable & Deinitable](var f: F, var value: V) raises Self._ScopeError[C, V, F] -> Self._Scoped[C, V, F]:
-        """Scope the existing base storage, preserving its log and payload.
-
-        Parameters:
-            C: The selected base Local capability.
-            V: This Writer family's value type.
-            F: The selected environment transformation type.
-
-        Args:
-            f: The transformation, consumed.
-            value: The Writer value, consumed.
-
-        Returns:
-            The rewrapped, scoped base carrier.
-
-        Raises:
-            The selected base capability's construction error.
-        """
-        comptime assert C.Family == Self.Base and Self._ScopeCompatible[C, V]
-        return Self._hoist[Self.Element[V]](_LocalOp[C, F](f^), value^)
 
     comptime _Errors = downcast[Self.M, ApplicativeError]
     comptime _Mapping = downcast[Self.M, ErrorMapping]

@@ -18,9 +18,6 @@ struct _Combine[M: Monoid](_Accumulate):
     def start() raises Self.Error -> Self.Acc:
         return Self.M.empty()
     @staticmethod
-    def live(ref acc: Self.Acc) -> Bool:
-        return True
-    @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
         return _SemigroupBinary[Self.M]().call(acc^, item^)
 
@@ -81,8 +78,6 @@ struct _OptionalCombine[S: Semigroup](_Accumulate):
     comptime Error = Self.S.Error
     @staticmethod
     def start() -> Self.Acc: return None
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool: return True
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) raises Self.Error -> Self.Acc:
         comptime Step = _SemigroupBinary[Self.S]

@@ -68,8 +68,6 @@ struct BoxMonad(Monad):
     comptime Pure[A:Movable & Deinitable] = BoxApplicative.Pure[A]
     comptime Combined[V:Movable & Deinitable,F:BinaryContract & Movable & Deinitable,R:ThunkContract & Movable & Deinitable] = BoxApplicative.Combined[V,F,R]
     comptime CombineError[V:Movable & Deinitable,F:BinaryContract & Movable & Deinitable,R:ThunkContract & Movable & Deinitable] = BoxApplicative.CombineError[V,F,R]
-    comptime Bound[V:Movable & Deinitable,F:UnaryContract & Movable & Deinitable] = F.Out
-    comptime BindError[V:Movable & Deinitable,F:UnaryContract & Movable & Deinitable] = F.Error
     @staticmethod
     def map[V:Movable & Deinitable,F:UnaryContract & Movable & Deinitable](var f:F,var value:V) raises Self.MapError[V,F] -> Self.Mapped[V,F]:
         return BoxFunctor.map(f^,value^)

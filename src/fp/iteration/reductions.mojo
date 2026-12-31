@@ -3,7 +3,7 @@ from fp.iteration._accumulation import _FirstPresent
 from fp.callables._identity import Identity as _Same
 from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.callables.native import _NativeUnaryRef, _NativeBorrowRef
-from .consumers import Fold
+from .consumers import Fold, _Accumulated
 from ._advance import _Source
 
 from std.builtin.rebind import downcast, rebind_var
@@ -285,19 +285,12 @@ def sum_by[dtype: DType, size: SIMDLength, F: _UnaryViewable, o: ImmOrigin, V: M
 # --- end terminal syntax ---
 
 
-@fieldwise_init
-struct _Monoidal[M: Monoid](Fold):
-    comptime Input = Self.M.Value
-    comptime Acc = Self.Input
-    comptime Error = Self.M.Error
+def _operand[T: Movable & Deinitable](ref item: T) -> T:
+    comptime C = downcast[T, Copyable & Deinitable]
+    return rebind_var[T](rebind[C](item).copy())
 
-    def start(mut self) raises Self.Error -> Self.Acc:
-        return _Combine[Self.M].start()
 
-    def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
-        # A monoid consumes both operands. Only this leaf needs its own copy.
-        comptime T = downcast[Self.Input, Copyable & Deinitable]
-        return _Combine[Self.M].combine(acc^, rebind_var[Self.Input](rebind[T](item).copy()))
+comptime _Monoidal[M: Monoid] = _Accumulated[M.Value, _Combine[M], _operand[M.Value]]
 
 
 def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable):
