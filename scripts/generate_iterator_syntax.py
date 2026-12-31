@@ -152,9 +152,10 @@ else:
         elif name=='to_non_empty_list':body=f'return NonEmptyList[{t}].from_list(collect_list[T={t}](source^))'
         elif name == 'count':
             body = f'return _fold_consumer(source^, count[{t}]())'
+        elif name == 'last':
+            body = f"comptime T = {t}\nreturn _map_accumulate[V, _Present[T], _RetainOptional[T, False], Never](_Present[T](), source^)"
         else:
-            policy = f'_Last[{t}]' if name == 'last' else '_OptionalCombine[S]'
-            body = f'return _map_accumulate[V, Identity[{t}], {policy}, {error or "Never"}](Identity[{t}](), source^)'
+            body = 'return _map_accumulate[V, Identity[S.Value], _OptionalCombine[S], S.Error](Identity[S.Value](), source^)'
         if mode=='iter' and name=='count':
             # Match Iterator.count's receiver and consume the complete owner.
             args=['var self'];cond=''
@@ -257,6 +258,16 @@ def branching(mode):
     args=(['var source: V'] if mode=='free' else ['deinit self'])+['*','var buffer: P']
     body=f'return _branches[A, B](_source({src}), _Unzip[A, B](), buffer^)' if mode=='free' else f'return _unzip[A, B]({src}, buffer=buffer^)'
     out+=emit('unzip',params,args,f'UnzipBranches[A, B, {it}, P]',f'{it}.Element == Tuple[A, B]',body,'Lazily split native tuple fields, checking both queues before publishing either field.',detail,indent=ind)
+    if mode == 'free':
+        for raising in (False, True):
+            params, adapter = stored_callback('borrow', result='B', raising=raising)
+            out += f'''
+def partition[{params}, L: Fold, R: Fold](
+    var predicate: F, var on_true: L, var on_false: R
+) -> _Pair[L, R, {adapter}] where B == Bool:
+    """Build a conditional pair from a native predicate and two consumers."""
+    return partition({adapter}(predicate^), on_true^, on_false^)
+'''
     return out
 
 
@@ -488,6 +499,7 @@ def fold_transformations():
     for name, mode, argument, summary in (
         ('map', 'owned', 'function', 'Transform the owned answer'),
         ('contramap', 'borrow', 'function', 'Project each borrowed input'),
+        ('filter_map', 'borrow', 'function', 'Project each input and skip absent values'),
         ('filter', 'borrow', 'predicate', 'Test each borrowed input'),
     ):
         # Mojo rejects a trait method parameter shadowing a conformer's

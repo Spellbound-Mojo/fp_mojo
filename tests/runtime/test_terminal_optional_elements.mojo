@@ -1,5 +1,5 @@
 """Optional absence is an ordinary element; only source exhaustion stops a terminal."""
-from fp.iteration import collect_list, find, any, all, fold_left, reduce_optional, fold_until
+from fp.iteration import collect_list, last, find, any, all, fold_left, reduce_optional, fold_until
 from fp.data import ControlFlow, Break, Continue
 from std.iter import Iterator
 from std.memory import ArcPointer
@@ -49,6 +49,14 @@ def stop_at_absence(var total: Int, var value: Optional[Int]) -> ControlFlow[Opt
 
 def main() raises:
     var pulls = ArcPointer(0)
+    var only = last(Source(0, 1, pulls))
+    assert_true(Bool(only))
+    assert_false(Bool(only.value()))
+    assert_equal(pulls[], 2)
+    pulls[] = 0
+    assert_equal(last(Source(0, 2, pulls)).value().value(), 10)
+    assert_equal(pulls[], 3)
+    pulls[] = 0
     var found = find(Source(0, 2, pulls), absent)
     assert_true(Bool(found))
     assert_false(Bool(found.value()))

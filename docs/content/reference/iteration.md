@@ -7,7 +7,7 @@ iterators and owned collections (`List`, `Array`, `Deque`, `range`, and custom
 
 ```text
 from fp.iteration import (
-    iterated, Iter, Fold, fold, accumulating, fold_left, fold_until, reduce, reduce_optional,
+    iterated, Iter, Fold, fold, accumulating, group_by, fold_left, fold_until, reduce, reduce_optional,
     sum, sum_by, find, find_map, any, all, collect_list, run_lengths,
     Unbounded, BoundedFail,
 )
@@ -25,6 +25,7 @@ for borrowing vs. moving callbacks.
 | Transform or flatten lazily (`map`, `flat_map`, `map_with_index`, `pair_with`) | [Transforming & mapping](#api-transforming-mapping) |
 | Filter or slice lazily (`filter`, `filter_map`, `take_while`, `drop_while`) | [Filtering & slicing](#api-filtering-slicing) |
 | Split, zip, or align multiple streams (`partition`, `unzip`, `zip_with`, `align`, `pad_zip`) | [Splitting, zipping & aligning](#api-splitting-zipping-aligning) |
+| Summarize all inputs with the same key | [`group_by`](#group_by) with a [consumer factory](../tutorial/iteration.md#compute-a-result-per-key) |
 | Count consecutive equal values | [Count consecutive runs](#count-consecutive-runs) with [`run_lengths`](#run_lengths) |
 | Combine consumers in one pass, each with its own stopping condition | [`fold`](#fold), [`Iter.fold`](#Iter.fold) and [`Fold`](#Fold) with [`&`](../tutorial/iteration.md#get-several-answers-from-one-stream) |
 | Fold, reduce, scan, or sum (`fold_left`, `fold_until`, `reduce`, `scan_map`, `map_accumulate`, `sum_by`) | [Folding, scanning & reducing](#api-folding-scanning-reducing) |

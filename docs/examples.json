@@ -1,7 +1,7 @@
 {
   "examples": {
     "docs/examples/composable_folds.mojo": {
-      "stdout": "10 4 1 4\nTrue False\n3 orders, 2 paid, total 40\n1234 4\n"
+      "stdout": "10 4 1 4\nTrue False\n3 orders, 2 paid, total 40\n6 4\n6 3\n12 3\n1234 4\n"
     },
     "docs/examples/array_counts.mojo": {
       "stdout": "2\n"

@@ -1,5 +1,5 @@
 """Native-reference terminal pulls, closure state, move-only errors and cleanup."""
-from fp.iteration import find, any, all, collect_list
+from fp.iteration import find, any, all, collect_list, last
 from std.iter import Iterator, iter
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -62,7 +62,19 @@ def exercise(library: Bool, mode: Int, length: Int, target: Int, fail_at: Int,
 def stop(item: Int) raises StopIteration -> Bool:
     raise StopIteration()
 
+def check_last(drops: ArcPointer[Int]) raises:
+    var items = List[IterationTerminalsToken]()
+    for i in range(4):
+        items.append(IterationTerminalsToken(i, drops))
+    var result = last(items^)
+    assert_equal(drops[], 3)
+    assert_equal(result.value().value, 3)
+
+
 def main() raises:
+    var released = ArcPointer(0)
+    check_last(released)
+    assert_equal(released[], 4)
     for mode in range(3):
         for length in range(5):
             for target in range(6):

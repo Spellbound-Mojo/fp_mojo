@@ -1299,8 +1299,10 @@ type. Overlapping windows additionally need a copying or lending contract.
 Stable `distinct_by` can retain owned keys in a native Set and yield the original
 values, using O(number of distinct keys) storage. A key must not borrow from a
 candidate that is about to move or be destroyed. Adjacent deduplication needs
-only one retained key and is a different operation. Global `group_by` needs
-finite materialization; consecutive grouping may encounter an unbounded run.
+only one retained key and is a different operation. [Keyed folds](composable-folds.md#bounding-and-routing-consumers)
+keep one consumer and accumulator per distinct key until exhaustion.
+Collecting entire groups would additionally retain every item.
+Consecutive grouping may encounter an unbounded run.
 These operations should state storage growth explicitly before entering the API.
 
 The private [adjacent projections and general run reductions](array-fusion.md#adjacent-pairs-and-consecutive-runs)

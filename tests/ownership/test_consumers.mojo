@@ -1,6 +1,6 @@
 """Consumers can keep their own move-only state and borrow the same input."""
 
-from fp.iteration import Fold, accumulating, count, fold
+from fp.iteration import Fold, accumulating, count, fold, group_by, partition
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from support.consumers import Observed
@@ -36,12 +36,18 @@ struct Collect(Fold):
         return acc.pop()
 
 
-def evaluate[projected: Bool](drops: ArcPointer[String]) raises:
+def evaluate[projection: Int](drops: ArcPointer[String]) raises:
     var left = Collect(Optional(Token(10, drops)), False)
     var right = Collect(Optional(Token(20, drops)), True)
     var pair = left^ & right^
     var answer: Tuple[Token, Token]
-    comptime if projected:
+    comptime if projection == 2:
+        def maybe(x: Int) {drops} -> Optional[Token]:
+            if x == 0:
+                return None
+            return Token(x, drops)
+        answer = fold(range(3), pair^.filter_map(maybe))
+    elif projection == 1:
         def token(x: Int) {drops} -> Token:
             return Token(x, drops)
         answer = fold(range(1, 3), pair^.contramap(token))
@@ -73,10 +79,77 @@ def accumulate_tokens(drops: ArcPointer[String], empty: Bool) raises:
     assert_equal(answer.value, 10 if empty else 13)
 
 
+def route_tokens(drops: ArcPointer[String]) raises:
+    def choose(x: Token) -> Bool:
+        return x.value == 1
+
+    var items = List[Token]()
+    items.append(Token(1, drops))
+    items.append(Token(2, drops))
+    var yes = Collect(Optional(Token(10, drops)), False)
+    var no = Collect(Optional(Token(20, drops)), True)
+    var (a, b) = fold(items^, partition(choose, yes^, no^))
+    assert_equal(a.value, 11)
+    assert_equal(b.value, 24)
+
+
+def group_tokens(drops: ArcPointer[String]) raises:
+    var counter = Token(10, drops)
+    def make() {var counter^} -> Collect:
+        counter.value += 1
+        return Collect(Optional(Token(counter.value, counter.drops)), False)
+
+    def parity(item: Token) -> Int:
+        return item.value % 2
+
+    var items = List[Token]()
+    for i in range(1, 5):
+        items.append(Token(i, drops))
+    var result = fold(items^, group_by(parity, make^))
+    assert_equal(drops[], "1 2 3 4 12 ")
+    assert_equal(result[1].value, 15)
+    assert_equal(result[0].value, 18)
+
+
+def fail_group(drops: ArcPointer[String]) raises:
+    def key(item: Int) -> Int:
+        return item
+
+    def seed(var state: Token, x: Int) -> Token:
+        state.value = x
+        return state^
+
+    def finish(var result: Token) raises Token -> Token:
+        if result.value == 2:
+            raise result^
+        return result^
+
+    def make() {drops} -> type_of(accumulating(Token(0, drops), seed).map(finish)):
+        return accumulating(Token(0, drops), seed).map(finish)
+
+    var seen = 0
+    try:
+        _ = fold(range(1, 4), group_by(key, make))
+    except error:
+        comptime assert type_of(error) == Token
+        seen = error.value
+    assert_equal(seen, 2)
+
+
 def main() raises:
-    comptime for i in range(2):
+    var failed = ArcPointer(String())
+    fail_group(failed)
+    # The dictionary map releases partial results, then unread entries, then the caught error.
+    assert_equal(failed[], "1 3 2 ")
+    var grouped = ArcPointer(String())
+    group_tokens(grouped)
+    assert_equal(grouped[], "1 2 3 4 12 15 18 ")
+    var routed = ArcPointer(String())
+    route_tokens(routed)
+    assert_equal(routed[], "1 2 11 24 ")
+    comptime for i in range(3):
         var drops = ArcPointer(String())
-        evaluate[i == 1](drops)
+        evaluate[i](drops)
         assert_equal(drops[], "1 2 13 26 ")
     var releases = ArcPointer(String())
     accumulate_tokens(releases, True)

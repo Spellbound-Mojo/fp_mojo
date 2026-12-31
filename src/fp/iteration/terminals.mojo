@@ -6,27 +6,16 @@ from fp.callables._views import _UnaryViewable, _BorrowViewable
 from fp.callables.native import _NativeUnaryRef, _NativeBorrowRef
 from fp.callables._identity import Identity
 from fp.data.non_empty_list import NonEmptyList
-from fp.algebra.protocols import Semigroup, Monoid, _Accumulate, _map_accumulate, _Present
+from fp.algebra.protocols import Semigroup, Monoid, _map_accumulate, _Present
 from fp.algebra._selection import _Keep
 from fp.algebra._traversal import _Discard
 from fp._internal.errors import _CommonError, _ErrorCompatible
-from ._accumulation import _CountAccepted
+from ._accumulation import _CountAccepted, _RetainOptional
 from .consumers import Fold, fold as _fold_consumer
 from ._advance import _Source, _source, _array_source
 from .reductions import _find_map
 from .adapters import collect_list, any as _any
 from fp.algebra._accumulation import _Combine, _OptionalCombine
-
-
-struct _Last[T: Movable & Deinitable](_Accumulate):
-    comptime Acc = Optional[Self.T]
-    comptime Item = Self.T
-    @staticmethod
-    def start() -> Self.Acc: return None
-    @staticmethod
-    def live(ref acc: Self.Acc) -> Bool: return True
-    @staticmethod
-    def combine(var acc: Self.Acc, var item: Self.T) -> Self.Acc: return Optional(item^)
 
 
 @fieldwise_init
@@ -98,7 +87,8 @@ def last[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V]
     Returns:
         An `Optional` element with the ownership, timing and empty-input behavior described above.
     """
-    return _map_accumulate[V, Identity[downcast[_Source[V].Element, Movable & Deinitable]], _Last[downcast[_Source[V].Element, Movable & Deinitable]], Never](Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^)
+    comptime T = downcast[_Source[V].Element, Movable & Deinitable]
+    return _map_accumulate[V, _Present[T], _RetainOptional[T, False], Never](_Present[T](), source^)
 
 def is_empty[V: Movable & Deinitable](var source: V) -> Bool where conforms_to(_Source[V].Element, Deinitable):
     """Consume at most one element and report whether none was present.

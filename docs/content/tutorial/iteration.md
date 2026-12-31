@@ -187,6 +187,55 @@ Use `pipeline(xs^).fold(consumer^).get()` inside a pipeline.
 to dictionary values in insertion order. Dictionary preparation moves
 out all values before the first callback, even for a short search.
 
+### Limit one answer or route each item
+
+A limit applies where you put it. On the integers 1 through 7,
+`sum().take(2).filter(even)` sums the first two even numbers, 2 and
+4. Moving the limit outside, `sum().filter(even).take(2)`, tests
+only 1 and 2 and returns 2. A nonpositive limit starts and finishes
+the child with no steps.
+
+Use [`partition(even, sum().take(2), count())`](../reference/iteration.md#partition)
+to compute separate answers for even and odd inputs. Each number
+is classified once. The even sum stops at 6 after seeing 2 and 4,
+while the odd count keeps going and finishes at 4. Neither side
+queues items. To **pull the two streams independently**, use
+`partition(source, predicate, buffer=...)` instead.
+
+When a projection can fail to produce a value, use
+[`filter_map`](../reference/iteration.md#Fold.filter_map).
+The halves example skips odd inputs and shares each present result
+between the sum and count. A missing value skips a step. A raised
+error ends the entire fold.
+
+### Compute a result per key
+
+[`group_by(remainder, totals)`](../reference/iteration.md#group_by)
+calls `totals()` once for each distinct remainder. For key 1, the
+inputs are 1, 4 and 7. The returned dictionary stores their sum
+12 and count 3. Groups start on first use and finish in first-seen
+order. Empty input creates no groups.
+
+Pass a zero-argument factory so each group can own its state.
+For instance, a factory returning `sum().take(2)` would sum the
+first two inputs **of each group**. The key function still runs
+on every input because new keys can appear. To limit the entire
+stream, put `.take(n)` on the grouped fold or its source.
+
+The table holds a consumer and its state for each distinct key.
+Use a finite source or apply a limit when keys can grow without
+bound. A standalone factory lambda needs a return type in Mojo 1.3,
+as in `lambda () -> type_of(count()): count()`.
+
+On Mojo 1.3 at O3, a factory that returns a fold with a native
+result mapper can fail to compile. For a named function `inc`,
+import `as_unary` from `fp.callables` and write
+`sum().map(as_unary(inc)).filter(even)` inside the factory.
+[The verification notes](../architecture/composable-folds.md#group-factories-that-map-a-final-answer)
+cover the affected calls.
+
+### Choose a consumer
+
 On an empty stream, both extrema are absent. Each copies only a new
 winner and keeps the earlier value on ties. The zero-argument forms
 above default to `Int`. Use `count[String]()` to count strings or

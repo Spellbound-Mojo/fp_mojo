@@ -45,7 +45,8 @@ struct _BoolLive[all_values: Bool](_LiveAccumulator):
     def live(ref acc: Bool) -> Bool: return acc == Self.all_values
 
 
-struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
+struct _RetainOptional[T: Movable & Deinitable, stop_on_present: Bool](_Accumulate):
+    """Retain the latest projection. Search stops at the first present value."""
     comptime Acc = Optional[Self.T]
     comptime Item = Self.Acc
     @staticmethod
@@ -53,7 +54,10 @@ struct _FirstPresent[T: Movable & Deinitable](_Accumulate):
         return None
     @staticmethod
     def live(ref acc: Self.Acc) -> Bool:
-        return not acc
+        return not Self.stop_on_present or not acc
     @staticmethod
     def combine(var acc: Self.Acc, var item: Self.Item) -> Self.Acc:
         return item^
+
+
+comptime _FirstPresent[T: Movable & Deinitable] = _RetainOptional[T, True]

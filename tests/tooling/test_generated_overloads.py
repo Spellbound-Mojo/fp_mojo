@@ -37,7 +37,7 @@ class GeneratedOverloadTests(unittest.TestCase):
     def test_fold_transforms_only_adapt_native_callbacks(self):
         from generate_iterator_syntax import fold_transformations
         methods = fold_transformations()
-        for name in ('map', 'contramap', 'filter'):
+        for name in ('map', 'contramap', 'filter_map', 'filter'):
             self.assertEqual(methods.count(f'def {name}['), 2)
             self.assertEqual(methods.count(f'return self^.{name}('), 2)
         self.assertNotIn('where ', methods)

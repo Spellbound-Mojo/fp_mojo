@@ -1,6 +1,6 @@
 """An external ordered fold owns its state while borrowing each input."""
 
-from fp.iteration import Fold, fold
+from fp.iteration import Fold, fold, count, sum, partition
 from std.iter import Iterator
 from std.memory import ArcPointer
 from std.testing import assert_equal
@@ -93,6 +93,12 @@ def check_product() raises:
     assert_equal(result[1][0], True)
     assert_equal(result[1][1], 5)
     assert_equal(events[], "a+a0a-")
+    events[] = String()
+    _ = fold(Pulls(events, 0), Trace("a", 0, events, "") & Trace("b", 2, events, ""))
+    assert_equal(events[], "a+b+pb1pb2a-b-")
+    events[] = String()
+    _ = fold(Pulls(events, 0), Trace("a", 2, events, "") & Trace("b", 0, events, ""))
+    assert_equal(events[], "a+b+pa1pa2a-b-")
     check_failure("+", "a+!")
     check_failure("1", "a+b+pa1!")
     check_failure("-", "a+b+pa1b1pb2a-!")
@@ -101,7 +107,73 @@ def check_product() raises:
     check_failure("-", "a+b+pa1b1pb2a-b-!", right=True)
 
 
+def check_limits() raises:
+    var events = ArcPointer(String())
+    for limit in range(-1, 1):
+        events[] = String()
+        _ = fold(Pulls(events, 0), Trace("a", 2, events, "").take(limit))
+        assert_equal(events[], "a+a-")
+    events[] = String()
+    _ = fold(Pulls(events, 0), Trace("a", 1, events, "").take(3) & Trace("b", 4, events, "").take(2))
+    assert_equal(events[], "a+b+pa1b1pb2a-b-")
+
+    def even(x: Int) -> Bool:
+        return x % 2 == 0
+
+    var first_even = sum().take(2).filter(even)
+    var even_first = sum().filter(even).take(2)
+    var (a, b) = fold(Pulls(events, 0), first_even^ & even_first^)
+    assert_equal(a, 6)
+    assert_equal(b, 2)
+    assert_equal(fold(range(3), count().take(12)), 3)
+    assert_equal(fold(range(10), sum().take(4).take(2)), 1)
+
+
+def check_routes() raises:
+    var events = ArcPointer(String())
+    def odd(x: Int) {events} -> Bool:
+        events[] += "?"
+        return x % 2 == 1
+
+    var split = partition(odd, Trace("a", 1, events, ""), Trace("b", 2, events, ""))
+    var (a, b) = fold(Pulls(events, 0), split^)
+    assert_equal(a and b, True)
+    assert_equal(events[], "a+b+p?a1p?b2p?p?b4a-b-")
+
+
+def check_routing_failures() raises:
+    var events = ArcPointer(String())
+    def check(left: String, right: String, expected: String) raises {events}:
+        def choose(x: Int) raises StopIteration {events} -> Bool:
+            events[] += "?"
+            if x == 3:
+                raise StopIteration()
+            return x == 1
+
+        events[] = String()
+        try:
+            var yes = Trace("a", 2, events, left)
+            var no = Trace("b", 2, events, right)
+            _ = fold(Pulls(events, 0), partition(choose, yes^, no^).take(3 if not left and not right else 2))
+        except error:
+            comptime assert type_of(error) == StopIteration
+            _ = error
+            events[] += "!"
+        assert_equal(events[], expected)
+
+    check("+", "", "a+!")
+    check("", "+", "a+b+!")
+    check("1", "", "a+b+p?a1!")
+    check("", "2", "a+b+p?a1p?b2!")
+    check("", "", "a+b+p?a1p?b2p?!")
+    check("-", "", "a+b+p?a1p?b2a-!")
+    check("", "-", "a+b+p?a1p?b2a-b-!")
+
+
 def main() raises:
+    check_routes()
+    check_routing_failures()
+    check_limits()
     check_product()
     assert_equal(fold(range(0), Total(7)), 7)
     var cursor = iter(range(4))

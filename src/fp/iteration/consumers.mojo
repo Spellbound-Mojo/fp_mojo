@@ -8,7 +8,16 @@ from fp.callables.protocols import UnaryContract, BorrowCallContract
 from fp.callables._receiver import _unary_once_as
 from ._accumulation import _LiveAccumulator
 from ._advance import _Source
+from ._callbacks import _predicate_repeated
 from ._terminal import _consume
+
+
+comptime _Projects[F: BorrowCallContract & Movable & Deinitable, T: Movable & Deinitable] = (
+    RepeatableBorrow[F] and F.Result == T
+)
+comptime _Tests[F: BorrowCallContract & Movable & Deinitable, T: Movable & Deinitable] = (
+    F.Payload == T and _Projects[F, Bool]
+)
 
 
 trait Fold(_LiveAccumulator, Movable, Deinitable):
@@ -83,6 +92,18 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
         comptime assert Self.Out == Self.Acc, "fold: supply finish when Out differs from Acc"
         return rebind_var[Self.Out](acc^)
 
+    def take(deinit self, n: Int) -> _Limited[Self]:
+        """Admit at most n inputs to this consumer, independently of siblings.
+
+        Args:
+            n: Maximum steps. A nonpositive limit still starts and finishes the child.
+
+        Returns:
+            A fold with the same answer type. Put take inside a filter to count
+            accepted items, or outside to count every item tested.
+        """
+        return _Limited(self^, n)
+
     def map[FoldMapper: UnaryContract & Movable & Deinitable](
         deinit self, var function: FoldMapper
     ) -> _Mapped[Self, FoldMapper]:
@@ -115,8 +136,26 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
         Returns:
             A fold over the projection's input with the same final answer.
         """
-        comptime assert RepeatableBorrow[FoldProjection] and FoldProjection.Result == Self.Input, "Fold.contramap: expected a repeatable projection to the child input"
+        comptime assert _Projects[FoldProjection, Self.Input], "Fold.contramap: expected a repeatable projection to the child input"
         comptime assert _CommonErrorCompatible[Self.Error, FoldProjection.Failure], "Fold.contramap: incompatible errors"
+        return _Projected(self^, function^)
+
+    def filter_map[FoldProjection: BorrowCallContract & Movable & Deinitable](
+        deinit self, var function: FoldProjection
+    ) -> _Projected[Self, FoldProjection]:
+        """Lend each present projection to this consumer, skipping absent values.
+
+        Parameters:
+            FoldProjection: A repeatable borrowed projection returning Optional of the child input.
+
+        Args:
+            function: The projection, invoked once per input while the child is live.
+
+        Returns:
+            A fold over the original inputs with the same answer and stopping rule.
+        """
+        comptime assert _Projects[FoldProjection, Optional[Self.Input]], "Fold.filter_map: expected a repeatable projection to Optional of the child input"
+        comptime assert _CommonErrorCompatible[Self.Error, FoldProjection.Failure], "Fold.filter_map: incompatible errors"
         return _Projected(self^, function^)
 
     def filter[FoldPredicate: BorrowCallContract & Movable & Deinitable](
@@ -133,7 +172,7 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
         Returns:
             A fold with the same input and answer types.
         """
-        comptime assert RepeatableBorrow[FoldPredicate] and FoldPredicate.Payload == Self.Input and FoldPredicate.Result == Bool, "Fold.filter: expected a repeatable Bool predicate of the input"
+        comptime assert _Tests[FoldPredicate, Self.Input], "Fold.filter: expected a repeatable Bool predicate of the input"
         comptime assert _CommonErrorCompatible[Self.Error, FoldPredicate.Failure], "Fold.filter: incompatible errors"
         return _Projected[Self, FoldPredicate, True](self^, predicate^)
 
@@ -164,6 +203,18 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
         """Project each borrowed input, preserving the native error."""
         return self^.contramap(_NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True](function^))
 
+    def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn](
+        deinit self, var function: FoldFn
+    ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]:
+        """Project each input and skip absent values with a native function."""
+        return self^.filter_map(_NativeBorrowMut[FoldItem, FoldReturn, FoldFn](function^))
+
+    def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn](
+        deinit self, var function: FoldFn
+    ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]:
+        """Project each input and skip absent values, preserving the native error."""
+        return self^.filter_map(_NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True](function^))
+
     def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn](
         deinit self, var predicate: FoldFn
     ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn], True]:
@@ -189,9 +240,7 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
         Returns:
             A fold yielding a pair of answers in operand order.
         """
-        comptime assert Self.Input == OtherFold.Input, "fold: paired consumers must borrow the same input"
-        comptime assert _CommonErrorCompatible[Self.Error, OtherFold.Error], "fold: incompatible consumer errors"
-        return _Pair(self^, right^)
+        return _Pair[Self, OtherFold](self^, right^, None)
 
 
 @fieldwise_init
@@ -269,6 +318,32 @@ struct _Component[C: Fold, E: Movable & Deinitable]:
 
 
 @fieldwise_init
+struct _Limited[C: Fold](Fold):
+    var child: Self.C
+    var limit: Int
+    comptime Input = Self.C.Input
+    # Demand is a static observation, so keep the remaining budget in Acc.
+    comptime Acc = Tuple[Int, Self.C.Acc]
+    comptime Out = Self.C.Out
+    comptime Error = Self.C.Error
+
+    def start(mut self) raises Self.Error -> Self.Acc:
+        return (self.limit, self.child.start())
+
+    @staticmethod
+    def live(ref acc: Self.Acc) -> Bool:
+        return acc[0] > 0 and Self.C.live(acc[1])
+
+    def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
+        var (remaining, state) = acc^
+        return (remaining - 1, self.child.step(state^, item))
+
+    def finish(deinit self, var acc: Self.Acc) raises Self.Error -> Self.Out:
+        var (_, state) = acc^
+        return self.child^.finish(state^)
+
+
+@fieldwise_init
 struct _Mapped[C: Fold, F: UnaryContract & Movable & Deinitable](Fold):
     var child: Self.C
     var function: Self.F
@@ -321,25 +396,46 @@ struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filteri
             if not rebind[Bool](value):
                 return acc^
             return Self.Child.step(self.child, acc^, rebind[Self.C.Input](item))
-        else:
-            comptime assert Self.F.Result == Self.C.Input
+        elif Self.F.Result == Self.C.Input:
             return Self.Child.step(self.child, acc^, rebind[Self.C.Input](value))
+        else:
+            # The child borrows the present payload. _Keep would consume it.
+            # Compare the full types first so a child's own Optional stays intact.
+            comptime assert Self.F.Result == Optional[Self.C.Input]
+            ref present = rebind[Optional[Self.C.Input]](value)
+            if not present:
+                return acc^
+            return Self.Child.step(self.child, acc^, present.value())
 
     def finish(deinit self, var acc: Self.Acc) raises Self.Error -> Self.Out:
         return Self.Child.finish(self.child^, acc^)
 
 
-@fieldwise_init
-struct _Pair[L: Fold, R: Fold](Fold):
+struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold):
+    # A plain product has no classifier. Both routes share lifecycle and demand.
     var left: Self.L
     var right: Self.R
+    var predicate: Self.P
     comptime Input = Self.L.Input
     comptime Acc = Tuple[Self.L.Acc, Self.R.Acc]
     comptime Out = Tuple[Self.L.Out, Self.R.Out]
-    comptime Error = _CommonError[Self.L.Error, Self.R.Error]
+    comptime _Errors = _CommonError[Self.L.Error, Self.R.Error]
+    comptime Error = Self._Errors if Self.P == NoneType else _CommonError[
+        Self._Errors, downcast[Self.P, BorrowCallContract].Failure]
 
     comptime Left = _Component[Self.L, Self.Error]
     comptime Right = _Component[Self.R, Self.Error]
+
+    def __init__(out self, var left: Self.L, var right: Self.R, var predicate: Self.P):
+        comptime assert Self.L.Input == Self.R.Input, "fold: paired consumers must borrow the same input"
+        comptime assert _CommonErrorCompatible[Self.L.Error, Self.R.Error], "fold: incompatible consumer errors"
+        comptime if Self.P != NoneType:
+            comptime F = downcast[Self.P, BorrowCallContract & Movable & Deinitable]
+            comptime assert _Tests[F, Self.Input], "partition: expected a repeatable Bool predicate of the input"
+            comptime assert _ErrorCompatible[Self.Error, F.Failure], "partition: incompatible predicate error"
+        self.predicate = predicate^
+        self.left = left^
+        self.right = right^
 
     def start(mut self) raises Self.Error -> Self.Acc:
         var a = Self.Left.start(self.left)
@@ -353,8 +449,19 @@ struct _Pair[L: Fold, R: Fold](Fold):
     def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:
         comptime assert Self.R.Input == Self.Input
         var (a, b) = acc^
-        a = Self.Left.advance(self.left, a^, item)
-        b = Self.Right.advance(self.right, b^, rebind[Self.R.Input](item))
+        var send_left = True
+        var send_right = True
+        comptime if Self.P != NoneType:
+            comptime F = downcast[Self.P, BorrowCallContract & Movable & Deinitable]
+            comptime assert _Tests[F, Self.Input]
+            comptime assert _ErrorCompatible[Self.Error, F.Failure]
+            send_left = _predicate_repeated[Self.Input, F, origin_of(self.predicate), Self.Error](
+                item, Pointer(to=rebind[F](self.predicate)))
+            send_right = not send_left
+        if send_left:
+            a = Self.Left.advance(self.left, a^, item)
+        if send_right:
+            b = Self.Right.advance(self.right, b^, rebind[Self.R.Input](item))
         return (a^, b^)
 
     def finish(deinit self, var acc: Self.Acc) raises Self.Error -> Self.Out:

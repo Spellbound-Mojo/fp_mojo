@@ -109,7 +109,49 @@ def check_accumulating() raises:
     assert_equal(visits, 3)
 
 
+def check_filter_map() raises:
+    var calls = 0
+    def positive(x: Int) {ref calls} -> Optional[Int]:
+        calls += 1
+        if x > 0:
+            return x * 2
+        return None
+
+    var some = (sum() & count()).take(2).filter_map(positive)
+    var (answer, n) = fold(range(-1, 6), some^ & count())
+    assert_equal(answer[0], 6)
+    assert_equal(answer[1], 2)
+    assert_equal(n, 7)
+    assert_equal(calls, 4)
+
+    def nested(x: Int) -> Optional[Optional[Int]]:
+        if x == 0:
+            return None
+        return Optional(Optional[Int]())
+
+    var present = count[Optional[Int]]().filter_map(nested)
+    var every = count[Optional[Optional[Int]]]().contramap(nested)
+    var (a, b) = fold(range(3), present^ & every^)
+    assert_equal(a, 2)
+    assert_equal(b, 3)
+
+    def fail(x: Int) raises StopIteration -> Optional[Int]:
+        if x == 1:
+            raise StopIteration()
+        return x
+
+    var failed = False
+    try:
+        _ = fold(range(3), sum().filter_map(fail))
+    except error:
+        comptime assert type_of(error) == StopIteration
+        _ = error
+        failed = True
+    assert_equal(failed, True)
+
+
 def main() raises:
+    check_filter_map()
     check_accumulating()
     check_filter()
     check_projection()

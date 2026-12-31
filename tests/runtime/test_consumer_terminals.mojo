@@ -3,7 +3,7 @@
 from fp.algebra import IntProductMonoid
 from fp.callables import BorrowCallable
 from fp.iteration import (
-    all, any, combine_all, count, fold, iterated, maximum, minimum, sum,
+    all, any, combine_all, count, fold, iterated, maximum, minimum, sum, partition,
 )
 from std.testing import assert_equal
 from std.utils.numerics import nan
@@ -60,7 +60,25 @@ def check_extrema() raises:
     assert_equal(b.value() != b.value(), True)
 
 
+def check_partition() raises:
+    var low = partition(Below(2), sum(), count())
+    var (split, high) = fold(range(6), partition(Below(4), low^, sum()))
+    assert_equal(split[0], 1)
+    assert_equal(split[1], 2)
+    assert_equal(high, 9)
+    var visits = 0
+    def classify(x: Int) {ref visits} -> Bool:
+        visits += 1
+        return x == 1
+
+    var (a, b) = fold(range(6), partition(classify, count().take(1), count().take(2)))
+    assert_equal(a, 1)
+    assert_equal(b, 2)
+    assert_equal(visits, 3)
+
+
 def main() raises:
+    check_partition()
     check_extrema()
     checks()
     var empty = fold(range(0), (sum() & count()) & (minimum() & maximum()))

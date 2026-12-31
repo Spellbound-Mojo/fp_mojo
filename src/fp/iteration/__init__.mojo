@@ -106,6 +106,7 @@ from .adapters import (
     scan_left,
 )
 from .consumers import Fold, accumulating, fold
+from .grouping import group_by
 from .folds import (
     EmptyReductionError,
     ReductionError,

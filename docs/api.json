@@ -221248,6 +221248,133 @@
       "summary": "Test each borrowed input, preserving the native error."
      }
     ],
+    "filter_map": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The projection, invoked once per input while the child is live.",
+        "name": "function",
+        "type": "FoldProjection",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A repeatable borrowed projection returning Optional of the child input.",
+        "inferred": false,
+        "name": "FoldProjection",
+        "type": "BorrowCallContract & Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A fold over the original inputs with the same answer and stopping rule.",
+       "type": "_Projected[Self, FoldProjection]"
+      },
+      "signature": "def filter_map[FoldProjection: BorrowCallContract & Movable & Deinitable](deinit self, var function: FoldProjection) -> _Projected[Self, FoldProjection]",
+      "summary": "Lend each present projection to this consumer, skipping absent values."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]"
+      },
+      "signature": "def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn](deinit self, var function: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]",
+      "summary": "Project each input and skip absent values with a native function."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "",
+        "name": "function",
+        "type": "FoldFn",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldItem",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": true,
+        "name": "FoldReturn",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFailure",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "",
+        "inferred": false,
+        "name": "FoldFn",
+        "type": "def(FoldItem) raises FoldFailure -> FoldReturn",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "_Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]"
+      },
+      "signature": "def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn](deinit self, var function: FoldFn) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]",
+      "summary": "Project each input and skip absent values, preserving the native error."
+     }
+    ],
     "finish": [
      {
       "args": [
@@ -221468,6 +221595,30 @@
       },
       "signature": "def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc",
       "summary": "Process a borrowed item while this consumer still needs input."
+     }
+    ],
+    "take": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "Maximum steps. A nonpositive limit still starts and finishes the child.",
+        "name": "n",
+        "type": "Int",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A fold with the same answer type. Put take inside a filter to count\naccepted items, or outside to count every item tested.",
+       "type": "_Limited[Self]"
+      },
+      "signature": "def take(deinit self, n: Int) -> _Limited[Self]",
+      "summary": "Admit at most n inputs to this consumer, independently of siblings."
      }
     ]
    },
@@ -243407,6 +243558,93 @@
    "provider": "iteration/terminals",
    "summary": ""
   },
+  "iteration.group_by": {
+   "description": "",
+   "kind": "function",
+   "overloads": [
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "Project a key once per input, even for groups that have settled.",
+       "name": "key",
+       "type": "P",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "Build a new consumer only on first seeing a key.",
+       "name": "make_consumer",
+       "type": "F",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "Input type borrowed by both the classifier and each consumer.",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Owned dictionary key type.",
+       "inferred": true,
+       "name": "K",
+       "type": "KeyElement & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Fold built for each distinct key.",
+       "inferred": true,
+       "name": "C",
+       "type": "Fold",
+       "variadic": false
+      },
+      {
+       "description": "Native error of the key function.",
+       "inferred": false,
+       "name": "X",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Concrete key function, including its captures.",
+       "inferred": false,
+       "name": "P",
+       "type": "def(T) raises X -> K",
+       "variadic": false
+      },
+      {
+       "description": "Native error of the factory.",
+       "inferred": false,
+       "name": "E",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Concrete zero-argument factory, including its captures.",
+       "inferred": false,
+       "name": "F",
+       "type": "def() raises E -> C",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold finishing in first-seen key order. Storage grows with distinct\nkeys and their states. An empty input produces an empty dictionary.\nCallback and consumer errors must match unless one is Never.",
+      "type": "_Grouped[_NativeBorrowMut[T, K, P, False, X, True], _NativeBorrowMut[T, C, F, True, E, True]]"
+     },
+     "signature": "def group_by[T: Movable & Deinitable, K: KeyElement & Deinitable, C: Fold, //, X: Movable & Deinitable, P: def(T) raises X -> K, E: Movable & Deinitable, F: def() raises E -> C](var key: P, var make_consumer: F) -> _Grouped[_NativeBorrowMut[T, K, P, False, X, True], _NativeBorrowMut[T, C, F, True, E, True]]",
+     "summary": "Build a fold with one fresh consumer per key, returning a native Dict."
+    }
+   ],
+   "provider": "iteration/grouping",
+   "summary": ""
+  },
   "iteration.is_empty": {
    "description": "",
    "kind": "function",
@@ -247762,6 +248000,64 @@
      "args": [
       {
        "convention": "var",
+       "description": "The classifier, invoked once while either side needs input.",
+       "name": "predicate",
+       "type": "P",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "First consumer, moved into the pair.",
+       "name": "on_true",
+       "type": "L",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "Second consumer, moved into the pair.",
+       "name": "on_false",
+       "type": "R",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "A repeatable borrowing predicate.",
+       "inferred": false,
+       "name": "P",
+       "type": "BorrowCallContract & Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Consumer for accepted inputs.",
+       "inferred": false,
+       "name": "L",
+       "type": "Fold",
+       "variadic": false
+      },
+      {
+       "description": "Consumer for rejected inputs of the same type.",
+       "inferred": false,
+       "name": "R",
+       "type": "Fold",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "A fold yielding both answers in argument order. Both sides start and\nfinish like a paired fold. Only the selected live side steps.",
+      "type": "_Pair[L, R, P]"
+     },
+     "signature": "def partition[P: BorrowCallContract & Movable & Deinitable, L: Fold, R: Fold](var predicate: P, var on_true: L, var on_false: R) -> _Pair[L, R, P]",
+     "summary": "Route each input to one fold without buffering either side."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
        "description": "The source, consumed at its current position.",
        "name": "source",
        "type": "V",
@@ -248003,6 +248299,157 @@
      },
      "signature": "def partition[C: _BorrowViewable, o: ImmOrigin, V: Movable & Deinitable, P: _BufferPolicy](var source: V, ref[o] predicate: C, *, var buffer: P) -> PartitionBranches[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _Source[V], C._BorrowView[o], P] where _Source[V].Element == downcast[C._BorrowView[o].Payload, Movable & Deinitable] and C._BorrowView[o].Result == Bool and C._BorrowView[o].Failure == Never",
      "summary": "Lazily split accepted and rejected elements into independent iterators."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "",
+       "name": "on_true",
+       "type": "L",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "",
+       "name": "on_false",
+       "type": "R",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) -> B",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "L",
+       "type": "Fold",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "R",
+       "type": "Fold",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Pair[L, R, _NativeBorrowMut[T, B, F]]"
+     },
+     "signature": "def partition[T: Movable & Deinitable, B: Movable & Deinitable, //, F: def(T) -> B, L: Fold, R: Fold](var predicate: F, var on_true: L, var on_false: R) -> _Pair[L, R, _NativeBorrowMut[T, B, F]] where B == Bool",
+     "summary": "Build a conditional pair from a native predicate and two consumers."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "",
+       "name": "predicate",
+       "type": "F",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "",
+       "name": "on_true",
+       "type": "L",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "",
+       "name": "on_false",
+       "type": "R",
+       "variadic": false
+      }
+     ],
+     "description": "",
+     "error": "",
+     "parameters": [
+      {
+       "description": "",
+       "inferred": true,
+       "name": "T",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": true,
+       "name": "B",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "E",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "F",
+       "type": "def(T) raises E -> B",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "L",
+       "type": "Fold",
+       "variadic": false
+      },
+      {
+       "description": "",
+       "inferred": false,
+       "name": "R",
+       "type": "Fold",
+       "variadic": false
+      }
+     ],
+     "raises": false,
+     "raises_doc": "",
+     "returns": {
+      "doc": "",
+      "type": "_Pair[L, R, _NativeBorrowMut[T, B, F, False, E, True]]"
+     },
+     "signature": "def partition[T: Movable & Deinitable, B: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> B, L: Fold, R: Fold](var predicate: F, var on_true: L, var on_false: R) -> _Pair[L, R, _NativeBorrowMut[T, B, F, False, E, True]] where B == Bool",
+     "summary": "Build a conditional pair from a native predicate and two consumers."
     }
    ],
    "provider": "iteration/branching",

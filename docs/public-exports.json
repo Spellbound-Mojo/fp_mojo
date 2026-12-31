@@ -21017,6 +21017,20 @@
       "signature": "def filter[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn]( deinit self, var predicate: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True], True]:"
      }
     ],
+    "filter_map": [
+     {
+      "sha256": "04c47e133e683961840a20f63c3be312505340888b74e4ac2def38130d3f24c6",
+      "signature": "def filter_map[FoldProjection: BorrowCallContract & Movable & Deinitable]( deinit self, var function: FoldProjection ) -> _Projected[Self, FoldProjection]:"
+     },
+     {
+      "sha256": "0d36e56fc12fe8f383be6748d7a7d1e0f9c97f68cf627f6ec45839bd0e5b5f9c",
+      "signature": "def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFn: def(FoldItem) -> FoldReturn]( deinit self, var function: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn]]:"
+     },
+     {
+      "sha256": "22654508f312b55ef97e42faffa9c4bde59a2e5e6f7decbd565914e859866c87",
+      "signature": "def filter_map[FoldItem: Movable & Deinitable, FoldReturn: Movable & Deinitable, //, FoldFailure: Movable & Deinitable, FoldFn: def(FoldItem) raises FoldFailure -> FoldReturn]( deinit self, var function: FoldFn ) -> _Projected[Self, _NativeBorrowMut[FoldItem, FoldReturn, FoldFn, False, FoldFailure, True]]:"
+     }
+    ],
     "finish": [
      {
       "sha256": "c67c09b64a72e18228124b47fa48d9e71a30823a31eca1e65d7fa0916041da86",
@@ -21053,6 +21067,12 @@
      {
       "sha256": "44a2bbe4ced7145376583c938e5b146b2e50c2124a696cb6b9aac018bfbb79bf",
       "signature": "def step(mut self, var acc: Self.Acc, ref item: Self.Input) raises Self.Error -> Self.Acc:"
+     }
+    ],
+    "take": [
+     {
+      "sha256": "c5fdc8ed9a58ba196b93124ea61d167fea49d00b945b72578805f00ebb737461",
+      "signature": "def take(deinit self, n: Int) -> _Limited[Self]:"
      }
     ]
    },
@@ -23202,6 +23222,16 @@
    ],
    "provider": "iteration/terminals"
   },
+  "iteration.group_by": {
+   "kind": "function",
+   "overloads": [
+    {
+     "sha256": "c7cb8956d3a5123ccbfecba1867ce6fb37466b49483309b3a37e96dcdf6b3239",
+     "signature": "def group_by[T: Movable & Deinitable, K: KeyElement & Deinitable, C: Fold, //, X: Movable & Deinitable, P: def(T) raises X -> K, E: Movable & Deinitable, F: def() raises E -> C]( var key: P, var make_consumer: F ) -> _Grouped[_NativeBorrowMut[T, K, P, False, X, True], _NativeBorrowMut[T, C, F, True, E, True]]:"
+    }
+   ],
+   "provider": "iteration/grouping"
+  },
   "iteration.is_empty": {
    "kind": "function",
    "overloads": [
@@ -23572,6 +23602,10 @@
    "kind": "function",
    "overloads": [
     {
+     "sha256": "b84ad0be0a3110c5ff0a4c3b91d61f60b81fcfff73247e374f28cc7515e43b3b",
+     "signature": "def partition[P: BorrowCallContract & Movable & Deinitable, L: Fold, R: Fold]( var predicate: P, var on_true: L, var on_false: R ) -> _Pair[L, R, P]:"
+    },
+    {
      "sha256": "21371e32a793bfad9493b1dde0b52ccded2afb6a8fe56cbbe9c7d540006184c1",
      "signature": "def partition[T: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy](var source: V, var predicate: def(T) thin -> Bool, *, var buffer: P) -> PartitionBranches[T, _Source[V], def(T) thin -> Bool, P] where _Source[V].Element == T:"
     },
@@ -23586,6 +23620,14 @@
     {
      "sha256": "0657b68a9e7fb448a49f555353e81d89ad8726a826bfefbf8d8d6056649cc6a1",
      "signature": "def partition[C: _BorrowViewable, o: ImmOrigin, V: Movable & Deinitable, P: _BufferPolicy](var source: V, ref[o] predicate: C, *, var buffer: P) -> PartitionBranches[downcast[C._BorrowView[o].Payload, Movable & Deinitable], _Source[V], C._BorrowView[o], P] where _Source[V].Element == downcast[C._BorrowView[o].Payload, Movable & Deinitable] and C._BorrowView[o].Result == Bool and C._BorrowView[o].Failure == Never:"
+    },
+    {
+     "sha256": "6ef9b3f3dd5a08305c7c1434c83b8feb4a9a71856bbb0157eddefc6d61cefcaa",
+     "signature": "def partition[T: Movable & Deinitable, B: Movable & Deinitable, //, F: def(T) -> B, L: Fold, R: Fold]( var predicate: F, var on_true: L, var on_false: R ) -> _Pair[L, R, _NativeBorrowMut[T, B, F]] where B == Bool:"
+    },
+    {
+     "sha256": "827cc7ae8739ba026f8a00ee1443a211f3906d2086209b6b19a2d77747e3f980",
+     "signature": "def partition[T: Movable & Deinitable, B: Movable & Deinitable, //, E: Movable & Deinitable, F: def(T) raises E -> B, L: Fold, R: Fold]( var predicate: F, var on_true: L, var on_false: R ) -> _Pair[L, R, _NativeBorrowMut[T, B, F, False, E, True]] where B == Bool:"
     }
    ],
    "provider": "iteration/branching"

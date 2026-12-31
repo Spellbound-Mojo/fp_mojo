@@ -6,7 +6,7 @@ from std.testing import assert_equal, assert_false
 
 from fp.effects import Reader, run
 from fp.functions import pipeline_values
-from fp.iteration import any, count
+from fp.iteration import any, count, fold, group_by
 from test_container_map import ContainerMapItem, ContainerMapKey
 
 
@@ -94,7 +94,22 @@ def composed() raises:
     assert_equal(drops[], 3)
 
 
+def grouped_keys(keys: ArcPointer[Int]) raises:
+    def key(item: Int) {keys} -> ContainerMapKey:
+        return ContainerMapKey(item % 3, keys)
+
+    def make() -> type_of(count()):
+        return count()
+
+    var groups = fold(range(10), group_by(key, make))
+    assert_equal(keys[], 7)
+    assert_equal(len(groups), 3)
+
+
 def main() raises:
+    var released = ArcPointer(0)
+    grouped_keys(released)
+    assert_equal(released[], 10)
     composed()
     first_match()
     deferred()
