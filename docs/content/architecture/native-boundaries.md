@@ -13,6 +13,189 @@ the existing design. They are historical evidence, not a claim that every
 defect persists in Mojo 1.3. New native features do not broaden the library's
 supported API without a separate review.
 
+## Capture and native invocation
+
+A `Capture` call binds arguments before it sees a function. An owned
+argument already has a type when `run` admits a thin function pointer.
+An unconstrained pointer factory can still be inferring that same type.
+Keep this distinction at the native boundary.
+
+### Pass 249 inventory and plan
+
+At `7023fdd` the capture generator produces 11,398 lines of argument
+storage and invocation plus 9,439 lines of Result admission. The 85
+layouts cover zero through three independently borrowed, mutable or
+consumed arguments, with or without a keyword pack, and four through
+eight consumed arguments. There are 2,102 `run` declarations. Count
+physical lines per file, including documentation and blank lines.
+
+| Pass | Implementation and decision rule |
+|---|---|
+| 249 | Trace the existing owners. Preserve native types, origins, exact errors, moves and cleanup. Record a fresh package and four optimized clients. |
+| 250 | Reuse the known-operand convention of native tuple application in Capture. Keep generic forwards, concrete pointers, closure calls and stateful calls separate where their evidence differs. |
+| 251 | Test which register choices can be resolved independently. Consolidate the native signature and value rendering for each operand. Reject any encoding that loses read or result evidence. |
+| 252 | Trace storage, argument transitions and invocation back to the same operand descriptions. Remove redundant shape logic where it can be shared without changing field order, aliasing or destruction. |
+| 253 | Exercise mixed three-argument calls, stored pointers, typed errors and keyword packs. Check generated sources against their owners and protect the reduction against a return to unnecessary combinations. |
+| 254 | Verify the integrated revision with source and package imports, O0 and O3, rejection diagnostics, ownership and native execution. Compare generated code size, package size and optimized clients. |
+
+`generate_capture.py` owns the finite layouts and the public method
+signatures. The shared convention catalog in `native_signatures.py`
+also serves `callables.native` and native tuple application. Reuse a
+matching invocation there before generating a new one. Keep the exact
+callback borrowed inside `_BoundThunk`. Its consuming call still
+transfers one bundle through `call_once`. Only `_attempt_once` catches
+the declared error. No new runtime dispatch, copying, allocation or
+unchecked origin conversion is needed.
+
+### Passes 250–251
+
+The existing `_NativeOwnedArg` projection already sets the type of
+each consumed operand in the pointer signature of a bound call.
+Using that projection during invocation as well removed 4,245 lines
+from `_arguments.mojo`. The 173 selected programs passed from source
+at both O0 and O3.
+
+A broader probe on Mojo 1.3.0 lost the native signature of a stored
+pointer in two independent cases. A read of a register argument with
+two mutable arguments and no return failed, as did three mutable
+arguments with a register return. In each case the compiler reached
+a closure conversion for a thin pointer. Both original clients ran
+when the projection was limited to owned operands.
+
+`Operand` now describes which positions need a register witness
+for both admission and invocation. A single renderer handles
+concrete pointers, symbolically typed pointers and closures. It
+preserves the branch order, literal no-value and `raises Never`
+forms and exact field transfers. Rewriting the generator after the
+projection change reproduced its Mojo output byte for byte.
+
+### Pass 252 tuple storage
+
+The earlier builder wrapped a second builder. Each transition
+forwarded the previous fields through another consuming method.
+Removing that method and moving nested fields individually failed
+Mojo's destruction checks. The receiving object still had a partially
+consumed field.
+
+Each builder now stores one native tuple. A borrowed slot is a
+pointer with its original origin. An owned slot is the value itself.
+A keyword pack occupies the last position. Extending a call moves
+the tuple into a local variable before destructuring it. This lets
+Mojo check the transfer of a complete value. The one-shot thunk
+moves that same tuple to the layout's static invocation. Larger
+all-owned calls pass it straight to the existing n-ary adapter.
+
+The layouts retain the distinction between mutable and immutable
+access when spelling a native signature. They have no runtime
+instances. This removes 84 duplicate transition methods, while all
+85 combinations of arguments and all existing `run` declarations
+remain available. The zero-argument case uses the empty tuple.
+
+### Pass 253 regression checks
+
+A stored pointer with two owned register arguments, one borrowed
+register argument and a keyword pack exercises both success and a
+typed failure. Mojo 1.3.0 requires the pointer type's keyword
+parameter name to match `kwargs` at this boundary. The original and
+revised packages both rejected a stored pointer typed with
+`**options` here. The declaration passed directly can use that name.
+
+Abandoning a partially bound call drops its owned fields in order
+and leaves the borrowed value alive. The test checks this before
+releasing the borrowed owner. Both new clients passed at O0 and O3
+against the original package, the new source and the new package.
+The generator test checks that an owned position with known type
+introduces no register branch of its own.
+
+### Pass 254 verification
+
+On Mojo 1.3.0, revisions `7023fdd` and `7cd5805` had identical
+declarations for all 2,215 methods in `_capture.mojo`, in the same
+types and order. Of the 2,102 `run` overloads, 2,101 pass native
+arguments through `_attempt_bound`. Their signatures tell Mojo which
+parameter conventions, effects and return types to admit. The library
+thunk overload calls `_attempt_once` directly. All share that one
+error boundary.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Argument storage and invocation lines | 11,398 | 6,790 |
+| Capture and Result admission lines | 9,439 | 9,683 |
+| Both files, all lines | 20,837 | 16,473 |
+| Both files, excluding documentation, comments and blank lines | 17,870 | 13,590 |
+| Generated lines across `src` | 50,324 (44.1%) | 45,960 (41.8%) |
+| All Mojo lines across `src` | 114,189 | 109,828 |
+| Precompiled `fp.mojoc` in bytes | 8,409,325 | 8,054,243 |
+
+Tuple construction moved into the admission file. Counting both files
+captures its cost. Together the two generator scripts also shrank by
+158 lines.
+
+Four Linux O3 clients used the same test sources before and after the
+change. Their combined `.text` size fell from 138,375 to 133,595 bytes.
+Each client kept the same allocation count and allocated byte total.
+All allocations were freed. These measurements cover code size and
+allocation behavior only.
+
+| Capture client | Before, bytes | After, bytes | Allocations | Allocated bytes |
+|---|---:|---:|---:|---:|
+| Three mixed arguments | 32,709 | 32,325 | 3 | 40 |
+| Three arguments and keywords | 29,685 | 27,845 | 9 | 2,184 |
+| Register arguments | 45,220 | 42,664 | 39 | 9,464 |
+| Three-argument ownership | 30,761 | 30,761 | 17 | 2,112 |
+
+Two independent clients exercised each layout with stored pointers.
+One returned a value and the other raised a typed error. Across the
+original package, revised source and revised package at O0 and O3,
+all 1,020 checks passed. Destructor traces also matched for abandoned
+calls, mixed borrows, keyword values and a failing call.
+
+#### Linux checks
+
+The package build, 1,170 suite checks, 2,961 expected rejections
+and 122 tooling tests passed. The native boundary matrix
+covered 458 valid and 1,060 invalid clients against source and a
+fresh package at O0 and O3. All 6,072 checks passed. These matrices
+overlap. Both async profiles passed all 592 documentation checks.
+The strict site build, generated source checks and public API
+inventory passed. A further 96 async checks passed their independent audit.
+All seven reports matched the same 4,781 inputs.
+
+#### Native execution
+
+Test drivers use Python. Linux ran 45 O3 package clients and
+four NuMax host configurations with Python
+blocked. It also emitted Metal IR for nine programs and built 36
+SM 75 executables. The 317 files sent to the Mac and the T4 environment
+files matched the verified revision.
+
+On Apple silicon, 38 host clients and nine Metal clients passed
+against source and packages at O0 and O3. The host set included 12
+Capture clients. All 188 runs passed again with Python blocked.
+The High-RAM Tesla T4
+passed all 36 executables twice, including an isolated run without
+Python. The Python-dependent control failed as expected on both
+devices. The temporary Mac build was removed and T4 release was
+confirmed.
+
+#### Verification records
+
+These digests identify the local reports and device logs in `.cache/p254`.
+
+| Report | SHA-256 |
+|---|---|
+| `linux/build/report.json` | `26fa4c56b16986df9ad3a31583fbd096e7b17455fe22901200e96f012867b96d` |
+| `linux/suite/report.json` | `b4d45c2d42ffb3313a1c750aae08e26380e9c49c33e93c55ee71582caba91233` |
+| `linux/reject/report.json` | `b12d87cc79ddcb8b8d5a7c6080dbe16032cdd241917f385be61d105aff4632f1` |
+| `linux/example/report.json` | `83d0006f9cf0bcba2e42da58875803cd5bc3c302805117d7a016c99b26a1f869` |
+| `linux/example-ct/report.json` | `d30b1a571419bd0ae7ebfd36409968abb1b793fcdd58c67adab0161e880cf35d` |
+| `linux/boundaries/report.json` | `ce6a8e8447b78e822e02157a048a014e4d36aa0bd4650158dd2c6a604f0f0da8` |
+| `linux/async/report.json` | `d986a4c7871d66714129301e9d702436bd5c616e7e059c04293049a2c2c55aea` |
+| `mac.log` | `65fc315cf2caa6e60f483e11dd61e6432b781aee7f39c8e3edf614ea62c6b031` |
+| `mac-restricted.log` | `2883e7211277ecb28c927124adc49031e0fe94df3a412f410511793ea0739815` |
+| `final/run-result.log` | `3db0190ebdbc55f0565602df06d17efb2018ee8247038236a5d62c9232fc858e` |
+| `final/native-result.log` | `f0e65b9da071c450e529cb45f80cb71cd364d43b946ce4dae8b70cc73c58804d` |
+
 ## Generating selected Pipeline methods
 
 `scripts/generate_context.py` constructs the Pipeline and both effect fold

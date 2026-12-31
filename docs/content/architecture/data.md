@@ -165,8 +165,10 @@ private `_BoundThunk` that the private one-shot engine
 metadata with any receiver mode, so library thunks passed to `run` use the
 same path. Execution delegates to `call_once`, preserving consuming-first
 selection and mutable-before-shared fallback. `_attempt_once` moves the
-thunk into that call and catches its declared error directly. Each builder
-stores one argument bundle using its fieldwise constructor.
+thunk into that call and catches its declared error directly. Each builder stores
+a [native tuple of bound arguments](native-boundaries.md#pass-252-tuple-storage).
+Extending a call moves the owned values and preserves any borrowed
+origins.
 `mut_ref(thunk)`
 consumes only its reference and leaves original state available, and
 generic forwarding retains `Result[F.Out, F.Error]`. Mutations a target made

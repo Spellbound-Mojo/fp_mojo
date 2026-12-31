@@ -2,7 +2,7 @@
 
 Admission fixes ownership and origin-bearing payloads before inferring a native
 callback. Known consumed types use _NativeOwnedArg; read and result positions
-need separate register bounds in Mojo 1.2. Invocation recovers those witnesses
+need separate register bounds in Mojo 1.3. Invocation recovers those witnesses
 only after comparing the complete native function type. No storage, effect
 handling, or Result construction belongs here.
 """
@@ -325,6 +325,15 @@ class Operand:
     known: bool = True
     read_parameter: str = ""
 
+    @property
+    def register_bound(self):
+        """Register proof needed when spelling this operand in a thin ABI."""
+        if self.convention == "r":
+            return "TrivialRegisterPassable"
+        if self.convention == "o" and not self.known:
+            return "RegisterPassable & Deinitable"
+        return None
+
 
 @dataclass(frozen=True)
 class ThinABI:
@@ -357,12 +366,16 @@ def factory_pointer(abi, *, name="function", origin="q"):
     )
 
 
+def _owned_payload(type_, project):
+    return f"_NativeOwnedArg[{type_}]" if project else type_
+
+
 def argument(type_, convention, *, thin=False, known=True):
     if convention == "r":
         return type_
     if convention == "m":
         return "mut " + type_
-    return "var " + (f"_NativeOwnedArg[{type_}]" if thin and known else type_)
+    return "var " + _owned_payload(type_, thin and known)
 
 
 def variants(operands, result="R", *, result_register=None, project_reads=False):
@@ -376,47 +389,26 @@ def variants(operands, result="R", *, result_register=None, project_reads=False)
     """
     choices = []
     for op in operands:
-        if op.convention == "r":
-            if not op.known:
-                # A borrowing factory can infer its input from the pointer.
-                # Memory reads need no Movable/Deinitable payload witness.
-                choices.append((
-                    (op.type, ((op.type, "AnyType"),),
-                     (f"not conforms_to({op.type}, TrivialRegisterPassable)",)),
-                    (op.type, ((op.type, "TrivialRegisterPassable"),), ()),
-                ))
-                continue
-            if project_reads:
-                register = (f"downcast[{op.type}, TrivialRegisterPassable]", (),
-                            (f"conforms_to({op.type}, TrivialRegisterPassable)",))
-            else:
-                p = op.read_parameter
-                if not p:
-                    raise ValueError("Read operands need a fresh inference parameter")
-                register = (p, ((p, "TrivialRegisterPassable"),), (f"{p} == {op.type}",))
-            choices.append(
-                (
-                    (
-                        op.type,
-                        (),
-                        (f"not conforms_to({op.type}, TrivialRegisterPassable)",),
-                    ),
-                    register,
-                )
-            )
-        elif op.convention == "o" and not op.known:
-            choices.append(
-                (
-                    (
-                        op.type,
-                        ((op.type, MD),),
-                        (f"not conforms_to({op.type}, RegisterPassable)",),
-                    ),
-                    (op.type, ((op.type, "RegisterPassable & Deinitable"),), ()),
-                )
-            )
-        else:
+        bound = op.register_bound
+        if not bound:
             choices.append(((op.type, (), ()),))
+            continue
+        # An inferred borrowed operand may be any memory type. An inferred
+        # owned operand must be movable and deinitializable even in memory.
+        proof = bound if op.convention == "r" else "RegisterPassable"
+        test = f"conforms_to({op.type}, {proof})"
+        params = ()
+        if not op.known:
+            params = ((op.type, "AnyType" if op.convention == "r" else MD),)
+            register = (op.type, ((op.type, bound),), ())
+        elif project_reads:
+            register = (f"downcast[{op.type}, {bound}]", (), (test,))
+        else:
+            p = op.read_parameter
+            if not p:
+                raise ValueError("Read operands need a fresh inference parameter")
+            register = (p, ((p, bound),), (f"{p} == {op.type}",))
+        choices.append(((op.type, params, ("not " + test,)), register))
     result_choices = (False, True) if result_register is None else (result_register,)
     if not result:
         result_choices = (False,)
@@ -628,190 +620,58 @@ def admissions(mode, elements=(), *, arg="function", fixed_error=None, known_clo
 # its function type, including register results and borrowed register operands.
 
 
-def _effect_cases(result, error, raising):
-    """Literal no-value and Never signatures are shared by every invocation."""
-    return (
-        (
-            " raises Never",
-            True,
-            f"{result} == type_of(None) and {raising} and {error} == Never",
-        ),
-        (f" raises {error}", True, f"{result} == type_of(None) and {raising}"),
-        ("", True, f"{result} == type_of(None) and not {raising}"),
-        (" raises Never", False, f"{raising} and {error} == Never"),
-        (f" raises {error}", False, raising),
-        ("", False, f"not {raising}"),
-    )
-
-
-def _call_arguments(shape, types, values, keyword, keyword_value, *, known_owned=False):
-    args = [argument(t, m, thin=known_owned) for t, m in zip(types, shape)]
-    passed = [
-        (
-            f"rebind_var[_NativeOwnedArg[{t}]]({v}^)"
-            if known_owned and m == "o"
-            else v + ("^" if m == "o" else "")
-        )
-        for t, v, m in zip(types, values, shape)
-    ]
+def _call_arguments(shape, types, values, keyword, keyword_value, *, known_owned=False, registers=()):
+    """Render a declaration and the matching transfers from the same slots."""
+    args, passed = [], []
+    for i, (mode, typ, value) in enumerate(zip(shape, types, values, strict=True)):
+        if i in registers:
+            typ = f"Arg{i}"
+        args.append(argument(typ, mode, thin=known_owned))
+        if mode == "o":
+            value += "^"
+            if known_owned or i in registers:
+                target = _owned_payload(typ, known_owned)
+                value = f"rebind_var[{target}]({value})"
+        elif i in registers:
+            value = f"rebind[{typ}]({value})"
+        passed.append(value)
     if keyword:
         if args:
-            args += ["/"]
-        args += [f"var **kwargs: {keyword}"]
-        passed += ["**" + keyword_value + "^"]
+            args.append("/")
+        args.append(f"var **kwargs: {keyword}")
+        passed.append("**" + keyword_value + "^")
     return args, passed
 
 
-def thin_dispatch(
-    shape,
-    types,
-    values,
-    *,
-    keyword=None,
-    keyword_value="values",
-    result="Self.R",
-    error="Self.E",
-    function_type="Self.F",
-    function="self.function[]",
-    raising="Self.raising",
-    indent="        ",
-    known_owned=False,
-):
-    """Recover concrete thin ABIs, then accept an exact symbolic signature.
+def _register_cases(operands, result):
+    """Only unprojected positions need an explicit register witness.
 
-    N-ary invocation already knows every consumed input. Project those inputs
-    instead of enumerating 2**arity register combinations. Result and read
-    positions still require explicit register evidence.
+    The exact symbolic signature also covers the all-memory case. It must
+    remain usable in forwards that cannot prove negative conformance.
     """
-    out = []
+    slots = [(i, op) for i, op in enumerate(operands) if op.register_bound]
     for void in (True, False):
-        for regs in product(
-            *[
-                (
-                    (False, True)
-                    if m == "r" or (m == "o" and not known_owned)
-                    else (False,)
-                )
-                for m in shape
-            ]
-        ):
-            for rreg in ((False,) if void else (False, True)):
-                # The exact symbolic signature below also covers the all-memory
-                # case, without requiring negative register evidence.
-                if not any(regs) and not rreg:
+        for flags in product((False, True), repeat=len(slots)):
+            registers = {i for (i, _), flag in zip(slots, flags) if flag}
+            for register_result in ((False,) if void else (False, True)):
+                if not registers and not register_result:
                     continue
-                conditions = []
-                decl = []
-                args = []
-                passed = []
-                for i, (mode, t, value, reg) in enumerate(
-                    zip(shape, types, values, regs)
-                ):
-                    typ = t
-                    projected = mode == "o" and known_owned
-                    if projected:
-                        typ = f"_NativeOwnedArg[{t}]"
-                    elif mode in ("r", "o"):
-                        trait = (
-                            "TrivialRegisterPassable"
-                            if mode == "r"
-                            else "RegisterPassable & Deinitable"
-                        )
-                        condition = f"conforms_to({t}, {trait})"
-                        conditions.append(condition if reg else "not " + condition)
-                        if reg:
-                            typ = f"Arg{i}"
-                            decl.append(f"comptime {typ} = downcast[{t}, {trait}]")
-                    args.append(
-                        ("" if mode == "r" else "mut " if mode == "m" else "var ") + typ
-                    )
-                    passed.append(
-                        f"rebind[{typ}]({value})"
-                        if reg and mode == "r"
-                        else (
-                            f"rebind_var[{typ}]({value}^)"
-                            if reg or projected
-                            else value + ("^" if mode == "o" else "")
-                        )
-                    )
+                guards, declarations = [], []
+                for i, op in slots:
+                    test = f"conforms_to({op.type}, {op.register_bound})"
+                    guards.append(test if i in registers else "not " + test)
+                    if i in registers:
+                        declarations.append(f"comptime Arg{i} = downcast[{op.type}, {op.register_bound}]")
                 output = result
                 if void:
-                    conditions.append(f"{result} == type_of(None)")
+                    guards.append(f"{result} == type_of(None)")
                 else:
-                    condition = f"conforms_to({result}, RegisterPassable)"
-                    conditions.append(condition if rreg else "not " + condition)
-                    if rreg:
+                    test = f"conforms_to({result}, RegisterPassable)"
+                    guards.append(test if register_result else "not " + test)
+                    if register_result:
                         output = "Out"
-                        decl.append(
-                            f"comptime Out = downcast[{result}, RegisterPassable & Deinitable]"
-                        )
-                if keyword:
-                    if args:
-                        args += ["/"]
-                    args += [f"var **kwargs: {keyword}"]
-                    passed += ["**" + keyword_value + "^"]
-                out += [indent + "comptime if " + " and ".join(conditions) + ":\n"]
-                out += [indent + "    " + line + "\n" for line in decl]
-                for i, (effect, guard) in enumerate(
-                    [
-                        (f" raises Never", f"{raising} and {error} == Never"),
-                        (f" raises {error}", raising),
-                        ("", f"not {raising}"),
-                    ]
-                ):
-                    typ = (
-                        "def("
-                        + ", ".join(args)
-                        + ")"
-                        + effect
-                        + " thin"
-                        + ("" if void else " -> " + output)
-                    )
-                    out += [
-                        indent
-                        + f'    {"comptime if" if i==0 else "elif"} {guard} and {function_type} == {typ}:\n'
-                    ]
-                    if i == 2:
-                        out += [indent + f"        comptime assert {error} == Never\n"]
-                    call = f"rebind[{typ}]({function})(" + ", ".join(passed) + ")"
-                    if void:
-                        out += [
-                            indent
-                            + f"        _ = {call}\n"
-                            + indent
-                            + f"        return rebind_var[{result}](None)\n"
-                        ]
-                    else:
-                        out += [
-                            indent + f"        return rebind_var[{result}]({call})\n"
-                        ]
-    # A generic forward may not prove either concrete register condition.
-    # Its original F still proves an exact generic thin signature. Check that
-    # evidence before attempting closure conformance (thin pointers have none).
-    args, passed = _call_arguments(
-        shape, types, values, keyword, keyword_value, known_owned=known_owned
-    )
-    for effect, void, condition in _effect_cases(result, error, raising):
-        typ = (
-            "def("
-            + ", ".join(args)
-            + ")"
-            + effect
-            + " thin"
-            + ("" if void else " -> " + result)
-        )
-        out += [indent + f"comptime if {condition} and {function_type} == {typ}:\n"]
-        if not effect:
-            out += [indent + f"    comptime assert {error} == Never\n"]
-        call = f"rebind[{typ}]({function})(" + ", ".join(passed) + ")"
-        if void:
-            out += [
-                indent + f"    _ = {call}\n",
-                indent + f"    return rebind_var[{result}](None)\n",
-            ]
-        else:
-            out += [indent + f"    return {call}\n"]
-    return "".join(out)
+                        declarations.append(f"comptime Out = downcast[{result}, RegisterPassable & Deinitable]")
+                yield guards, declarations, registers, void, output
 
 
 def native_dispatch(
@@ -829,45 +689,66 @@ def native_dispatch(
     indent="    ",
     known_owned=False,
 ):
-    out = thin_dispatch(
-        shape,
-        types,
-        values,
-        keyword=keyword,
-        keyword_value=keyword_value,
-        result=result,
-        error=error,
-        function_type=function_type,
-        function=function,
-        raising=raising,
-        indent=indent,
-        known_owned=known_owned,
+    """Recover native witnesses before calling the borrowed function once.
+
+    Concrete register and symbolic thin signatures test pointer equality.
+    Closures instead require a callable witness. All three use the same
+    operand transfers, literal Never and no-value return conventions.
+    """
+    operands = [Operand(t, m, known_owned) for t, m in zip(types, shape, strict=True)]
+    effects = (
+        (" raises Never", f"{raising} and {error} == Never"),
+        (f" raises {error}", raising),
+        ("", f"not {raising}"),
     )
-    args, passed = _call_arguments(shape, types, values, keyword, keyword_value)
-    cases = _effect_cases(result, error, raising)
-    for i, (effect, void, cond) in enumerate(cases):
-        # The prior raising branches exhaust that effect; an unconditional
-        # final branch is needed for generic return-path checking on Mojo 1.2.
-        if i == len(cases) - 1:
-            cond = "True"
-        typ = (
-            "def(" + ", ".join(args) + ")" + effect + ("" if void else " -> " + result)
+    out = []
+
+    def emit(*, thin, registers=(), output=result, void_only=None):
+        args, passed = _call_arguments(
+            shape, types, values, keyword, keyword_value,
+            known_owned=thin and known_owned, registers=registers,
         )
-        out += indent + f'{"comptime if" if i==0 else "elif"} {cond}:\n'
-        if not effect:
-            out += indent + f"    comptime assert {error} == Never\n"
-        out += indent + f"    comptime Fn = downcast[{function_type}, {typ}]\n"
-        call = f"rebind[Fn]({function})(" + ", ".join(passed) + ")"
-        if void:
-            out += (
-                indent
-                + f"    _ = {call}\n"
-                + indent
-                + f"    return rebind_var[{result}](None)\n"
-            )
-        else:
-            out += indent + f"    return {call}\n"
-    return out
+        concrete = void_only is not None
+        prefix = indent + ("    " if concrete else "")
+        first = True
+        for void in ((void_only,) if concrete else (True, False)):
+            for effect, condition in effects:
+                typ = "def(" + ", ".join(args) + ")" + effect
+                if thin:
+                    typ += " thin"
+                if not void:
+                    typ += " -> " + output
+                elif not concrete:
+                    condition = f"{result} == type_of(None) and {condition}"
+                if thin:
+                    condition += f" and {function_type} == {typ}"
+                elif not void and not effect:
+                    # Generic return-path checking requires an exhaustive last branch.
+                    condition = "True"
+                branch = "comptime if" if first or (thin and not concrete) else "elif"
+                first = False
+                out.append(f"{prefix}{branch} {condition}:\n")
+                if not effect:
+                    out.append(f"{prefix}    comptime assert {error} == Never\n")
+                if not thin:
+                    out.append(f"{prefix}    comptime Fn = downcast[{function_type}, {typ}]\n")
+                    typ = "Fn"
+                call = f"rebind[{typ}]({function})(" + ", ".join(passed) + ")"
+                if void:
+                    out.append(f"{prefix}    _ = {call}\n")
+                    call = "None"
+                if void or concrete:
+                    call = f"rebind_var[{result}]({call})"
+                out.append(f"{prefix}    return {call}\n")
+
+    for guards, declarations, registers, void, output in _register_cases(operands, result):
+        out.append(indent + "comptime if " + " and ".join(guards) + ":\n")
+        out.extend(indent + "    " + line + "\n" for line in declarations)
+        emit(thin=True, registers=registers, output=output, void_only=void)
+    # A generic pointer has no closure witness. Test its signature first.
+    emit(thin=True)
+    emit(thin=False)
+    return "".join(out)
 
 
 def closure(mode, raising, *, elements=None, names=None, arg="function", fixed_error=None, never=False):

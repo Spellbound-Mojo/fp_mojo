@@ -79,6 +79,14 @@ class GeneratedOverloadTests(unittest.TestCase):
         self.assertEqual(capture.OUTPUT.read_text(), capture.source())
         self.assertEqual(capture.ARGUMENT_OUTPUT.read_text(), capture.arguments_source())
 
+    def test_capture_projects_only_bound_owned_operands(self):
+        body = capture.native(("o", "r", "o"), True)
+        for slot in ("Self.A", "Self.A2"):
+            self.assertIn(f"_NativeOwnedArg[{slot}]", body)
+            self.assertNotIn(f"conforms_to({slot},", body)
+        self.assertIn("conforms_to(Self.B, TrivialRegisterPassable)", body)
+        self.assertIn("conforms_to(R, RegisterPassable)", body)
+
     def test_native_invocation_matches_the_generator(self):
         self.assertEqual(native.OUTPUT.read_text(), native.source())
         self.assertEqual(native.RESOURCE_OUTPUT.read_text(), native.resource_source())

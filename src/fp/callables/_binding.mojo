@@ -1,6 +1,6 @@
 """Argument binding shared by consuming and repeated callable invocation.
 
-Native bundles pair owned arguments with a borrowed callback. Binary binding
+Native thunks pair a tuple of bound arguments with a borrowed callback. Binary binding
 retains one argument and moves it on consumption or copies it per repeat.
 """
 from std.builtin.rebind import downcast, rebind_var, rebind
@@ -9,23 +9,26 @@ from .protocols import OnceThunk, BinaryContract, OnceUnary, MutableUnary, Thunk
 from ._receiver import _borrow_once_as
 from ._views import _BorrowedView
 
-trait _NativeArguments(Movable, Deinitable):
-    # A consuming receiver lets native cleanup destroy the fields that
-    # remain when a callback raises after taking only part of the bundle.
+trait _NativeArguments:
+    # Layouts preserve borrowed origins in pointers and keep owners inline.
+    # Even a fully generic tuple cannot spell a mixed native call. Each
+    # layout supplies the static invocation for its own argument conventions.
+    comptime Values: Movable & Deinitable
+    @staticmethod
     def _invoke[R: Movable & Deinitable, E: Movable & Deinitable, F: Movable & Deinitable, raising: Bool](
-        deinit self, function: F
+        var arguments: Self.Values, function: F
     ) raises E -> R: ...
 
 
 @fieldwise_init
 struct _BoundThunk[B: _NativeArguments, R: Movable & Deinitable, E: Movable & Deinitable,
                    F: Movable & Deinitable, o: ImmOrigin, raising: Bool](OnceThunk, _BorrowedView):
-    var arguments: Self.B
+    var arguments: Self.B.Values
     var function: Pointer[Self.F, Self.o]
     comptime Out = Self.R
     comptime Error = Self.E
     def call_once(deinit self) raises Self.E -> Self.R:
-        return self.arguments^._invoke[Self.R, Self.E, Self.F, Self.raising](self.function[])
+        return Self.B._invoke[Self.R, Self.E, Self.F, Self.raising](self.arguments^, self.function[])
 
 
 

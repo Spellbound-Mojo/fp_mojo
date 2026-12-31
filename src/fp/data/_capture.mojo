@@ -3,12 +3,11 @@
 Select native errors and bind argument conventions before admitting a callback.
 Borrowed slots retain their origins; consumed slots and keyword packs are owned.
 Native run admission inlines to retain closure storage across generic forwards
-at O0 on Mojo 1.2; callers need no annotation. Storage, consuming transitions
-and invocation belong to callables._arguments. The receiver consumes the bundle,
+at O0 on Mojo 1.2; callers need no annotation. Each transition builds a native tuple
+using the layout from callables._arguments. The receiver consumes the tuple,
 so native cleanup handles a partially transferred value if the callback raises.
 No allocation or type erasure is added.
 """
-from std.collections import StringDict
 from fp.callables.protocols import ThunkContract, MutableUnary
 from fp.callables.native import _NativeOwnedArg
 from fp.data._result import Result
@@ -21,8680 +20,8925 @@ from fp.callables._arguments import _ArgumentsZ, _ArgumentsK, _ArgumentsR, _Argu
 
 @fieldwise_init
 struct _ArgsZ[E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsZ
+    comptime _Layout = _ArgumentsZ
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def()](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def() thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def() thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def() thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def() raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def() raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def() raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def() raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def() raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def() raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsK[K, Self.E]:
-        return _ArgsK[K, Self.E](self._arguments^.kwargs(**values^))
+        return _ArgsK[K, Self.E](Tuple(values^))
 
     def borrow[A: Movable & Deinitable, a: ImmOrigin, //](deinit self, ref[a] value: A) -> _ArgsR[A, a, Self.E]:
-        return _ArgsR[A, a, Self.E](self._arguments^.borrow(value))
+        return _ArgsR[A, a, Self.E](Tuple(Pointer(to=value)))
 
     def mutable[A: Movable & Deinitable, a: MutOrigin, //](deinit self, ref[a] value: A) -> _ArgsM[A, a, Self.E]:
-        return _ArgsM[A, a, Self.E](self._arguments^.mutable(value))
+        return _ArgsM[A, a, Self.E](Tuple(Pointer(to=value)))
 
     def take[A: Movable & Deinitable, //](deinit self, var value: A) -> _ArgsO[A, Self.E]:
-        return _ArgsO[A, Self.E](self._arguments^.take(value^))
+        return _ArgsO[A, Self.E](Tuple(value^))
 
 @fieldwise_init
 struct _ArgsK[K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsK[Self.K]
+    comptime _Layout = _ArgumentsK[Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsR[A: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsR[Self.A, Self.a]
+    comptime _Layout = _ArgumentsR[Self.A, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRK[Self.A, Self.a, K, Self.E]:
-        return _ArgsRK[Self.A, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsRK[Self.A, Self.a, K, Self.E](Tuple(a_value, values^))
 
     def borrow[B: Movable & Deinitable, b: ImmOrigin, //](deinit self, ref[b] value: B) -> _ArgsRR[Self.A, B, Self.a, b, Self.E]:
-        return _ArgsRR[Self.A, B, Self.a, b, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsRR[Self.A, B, Self.a, b, Self.E](Tuple(a_value, Pointer(to=value)))
 
     def mutable[B: Movable & Deinitable, b: MutOrigin, //](deinit self, ref[b] value: B) -> _ArgsRM[Self.A, B, Self.a, b, Self.E]:
-        return _ArgsRM[Self.A, B, Self.a, b, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsRM[Self.A, B, Self.a, b, Self.E](Tuple(a_value, Pointer(to=value)))
 
     def take[B: Movable & Deinitable, //](deinit self, var value: B) -> _ArgsRO[Self.A, B, Self.a, Self.E]:
-        return _ArgsRO[Self.A, B, Self.a, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsRO[Self.A, B, Self.a, Self.E](Tuple(a_value, value^))
 
 @fieldwise_init
 struct _ArgsRK[A: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRK[Self.A, Self.a, Self.K]
+    comptime _Layout = _ArgumentsRK[Self.A, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsM[A: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsM[Self.A, Self.a]
+    comptime _Layout = _ArgumentsM[Self.A, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMK[Self.A, Self.a, K, Self.E]:
-        return _ArgsMK[Self.A, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsMK[Self.A, Self.a, K, Self.E](Tuple(a_value, values^))
 
     def borrow[B: Movable & Deinitable, b: ImmOrigin, //](deinit self, ref[b] value: B) -> _ArgsMR[Self.A, B, Self.a, b, Self.E]:
-        return _ArgsMR[Self.A, B, Self.a, b, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsMR[Self.A, B, Self.a, b, Self.E](Tuple(a_value, Pointer(to=value)))
 
     def mutable[B: Movable & Deinitable, b: MutOrigin, //](deinit self, ref[b] value: B) -> _ArgsMM[Self.A, B, Self.a, b, Self.E]:
-        return _ArgsMM[Self.A, B, Self.a, b, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsMM[Self.A, B, Self.a, b, Self.E](Tuple(a_value, Pointer(to=value)))
 
     def take[B: Movable & Deinitable, //](deinit self, var value: B) -> _ArgsMO[Self.A, B, Self.a, Self.E]:
-        return _ArgsMO[Self.A, B, Self.a, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsMO[Self.A, B, Self.a, Self.E](Tuple(a_value, value^))
 
 @fieldwise_init
 struct _ArgsMK[A: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMK[Self.A, Self.a, Self.K]
+    comptime _Layout = _ArgumentsMK[Self.A, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsO[A: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsO[Self.A]
+    comptime _Layout = _ArgumentsO[Self.A]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOK[Self.A, K, Self.E]:
-        return _ArgsOK[Self.A, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsOK[Self.A, K, Self.E](Tuple(a_value^, values^))
 
     def borrow[B: Movable & Deinitable, b: ImmOrigin, //](deinit self, ref[b] value: B) -> _ArgsOR[Self.A, B, b, Self.E]:
-        return _ArgsOR[Self.A, B, b, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsOR[Self.A, B, b, Self.E](Tuple(a_value^, Pointer(to=value)))
 
     def mutable[B: Movable & Deinitable, b: MutOrigin, //](deinit self, ref[b] value: B) -> _ArgsOM[Self.A, B, b, Self.E]:
-        return _ArgsOM[Self.A, B, b, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsOM[Self.A, B, b, Self.E](Tuple(a_value^, Pointer(to=value)))
 
     def take[B: Movable & Deinitable, //](deinit self, var value: B) -> _ArgsOO[Self.A, B, Self.E]:
-        return _ArgsOO[Self.A, B, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value,) = arguments^
+        return _ArgsOO[Self.A, B, Self.E](Tuple(a_value^, value^))
 
 @fieldwise_init
 struct _ArgsOK[A: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOK[Self.A, Self.K]
+    comptime _Layout = _ArgumentsOK[Self.A, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRR[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRR[Self.A, Self.B, Self.a, Self.b]
+    comptime _Layout = _ArgumentsRR[Self.A, Self.B, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRRK[Self.A, Self.B, Self.a, Self.b, K, Self.E]:
-        return _ArgsRRK[Self.A, Self.B, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRRK[Self.A, Self.B, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsRRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsRRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsRRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsRRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsRRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E]:
-        return _ArgsRRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](Tuple(a_value, b_value, value^))
 
 @fieldwise_init
 struct _ArgsRRK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsRRK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRM[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRM[Self.A, Self.B, Self.a, Self.b]
+    comptime _Layout = _ArgumentsRM[Self.A, Self.B, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRMK[Self.A, Self.B, Self.a, Self.b, K, Self.E]:
-        return _ArgsRMK[Self.A, Self.B, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRMK[Self.A, Self.B, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsRMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsRMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsRMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsRMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsRMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E]:
-        return _ArgsRMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsRMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](Tuple(a_value, b_value, value^))
 
 @fieldwise_init
 struct _ArgsRMK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsRMK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRO[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRO[Self.A, Self.B, Self.a]
+    comptime _Layout = _ArgumentsRO[Self.A, Self.B, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B]) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsROK[Self.A, Self.B, Self.a, K, Self.E]:
-        return _ArgsROK[Self.A, Self.B, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsROK[Self.A, Self.B, Self.a, K, Self.E](Tuple(a_value, b_value^, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsROR[Self.A, Self.B, A2, Self.a, a2, Self.E]:
-        return _ArgsROR[Self.A, Self.B, A2, Self.a, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsROR[Self.A, Self.B, A2, Self.a, a2, Self.E](Tuple(a_value, b_value^, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsROM[Self.A, Self.B, A2, Self.a, a2, Self.E]:
-        return _ArgsROM[Self.A, Self.B, A2, Self.a, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsROM[Self.A, Self.B, A2, Self.a, a2, Self.E](Tuple(a_value, b_value^, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsROO[Self.A, Self.B, A2, Self.a, Self.E]:
-        return _ArgsROO[Self.A, Self.B, A2, Self.a, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsROO[Self.A, Self.B, A2, Self.a, Self.E](Tuple(a_value, b_value^, value^))
 
 @fieldwise_init
 struct _ArgsROK[A: Movable & Deinitable, B: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROK[Self.A, Self.B, Self.a, Self.K]
+    comptime _Layout = _ArgumentsROK[Self.A, Self.B, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMR[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMR[Self.A, Self.B, Self.a, Self.b]
+    comptime _Layout = _ArgumentsMR[Self.A, Self.B, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMRK[Self.A, Self.B, Self.a, Self.b, K, Self.E]:
-        return _ArgsMRK[Self.A, Self.B, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMRK[Self.A, Self.B, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsMRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMRR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsMRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMRM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsMRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E]:
-        return _ArgsMRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMRO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](Tuple(a_value, b_value, value^))
 
 @fieldwise_init
 struct _ArgsMRK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsMRK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMM[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMM[Self.A, Self.B, Self.a, Self.b]
+    comptime _Layout = _ArgumentsMM[Self.A, Self.B, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMMK[Self.A, Self.B, Self.a, Self.b, K, Self.E]:
-        return _ArgsMMK[Self.A, Self.B, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMMK[Self.A, Self.B, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsMMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMMR[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E]:
-        return _ArgsMMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMMM[Self.A, Self.B, A2, Self.a, Self.b, a2, Self.E](Tuple(a_value, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsMMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E]:
-        return _ArgsMMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMMO[Self.A, Self.B, A2, Self.a, Self.b, Self.E](Tuple(a_value, b_value, value^))
 
 @fieldwise_init
 struct _ArgsMMK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsMMK[Self.A, Self.B, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMO[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMO[Self.A, Self.B, Self.a]
+    comptime _Layout = _ArgumentsMO[Self.A, Self.B, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMOK[Self.A, Self.B, Self.a, K, Self.E]:
-        return _ArgsMOK[Self.A, Self.B, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMOK[Self.A, Self.B, Self.a, K, Self.E](Tuple(a_value, b_value^, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMOR[Self.A, Self.B, A2, Self.a, a2, Self.E]:
-        return _ArgsMOR[Self.A, Self.B, A2, Self.a, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMOR[Self.A, Self.B, A2, Self.a, a2, Self.E](Tuple(a_value, b_value^, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsMOM[Self.A, Self.B, A2, Self.a, a2, Self.E]:
-        return _ArgsMOM[Self.A, Self.B, A2, Self.a, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMOM[Self.A, Self.B, A2, Self.a, a2, Self.E](Tuple(a_value, b_value^, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsMOO[Self.A, Self.B, A2, Self.a, Self.E]:
-        return _ArgsMOO[Self.A, Self.B, A2, Self.a, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsMOO[Self.A, Self.B, A2, Self.a, Self.E](Tuple(a_value, b_value^, value^))
 
 @fieldwise_init
 struct _ArgsMOK[A: Movable & Deinitable, B: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOK[Self.A, Self.B, Self.a, Self.K]
+    comptime _Layout = _ArgumentsMOK[Self.A, Self.B, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOR[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOR[Self.A, Self.B, Self.b]
+    comptime _Layout = _ArgumentsOR[Self.A, Self.B, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsORK[Self.A, Self.B, Self.b, K, Self.E]:
-        return _ArgsORK[Self.A, Self.B, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsORK[Self.A, Self.B, Self.b, K, Self.E](Tuple(a_value^, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsORR[Self.A, Self.B, A2, Self.b, a2, Self.E]:
-        return _ArgsORR[Self.A, Self.B, A2, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsORR[Self.A, Self.B, A2, Self.b, a2, Self.E](Tuple(a_value^, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsORM[Self.A, Self.B, A2, Self.b, a2, Self.E]:
-        return _ArgsORM[Self.A, Self.B, A2, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsORM[Self.A, Self.B, A2, Self.b, a2, Self.E](Tuple(a_value^, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsORO[Self.A, Self.B, A2, Self.b, Self.E]:
-        return _ArgsORO[Self.A, Self.B, A2, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsORO[Self.A, Self.B, A2, Self.b, Self.E](Tuple(a_value^, b_value, value^))
 
 @fieldwise_init
 struct _ArgsORK[A: Movable & Deinitable, B: Movable & Deinitable, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORK[Self.A, Self.B, Self.b, Self.K]
+    comptime _Layout = _ArgumentsORK[Self.A, Self.B, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOM[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOM[Self.A, Self.B, Self.b]
+    comptime _Layout = _ArgumentsOM[Self.A, Self.B, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOMK[Self.A, Self.B, Self.b, K, Self.E]:
-        return _ArgsOMK[Self.A, Self.B, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOMK[Self.A, Self.B, Self.b, K, Self.E](Tuple(a_value^, b_value, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsOMR[Self.A, Self.B, A2, Self.b, a2, Self.E]:
-        return _ArgsOMR[Self.A, Self.B, A2, Self.b, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOMR[Self.A, Self.B, A2, Self.b, a2, Self.E](Tuple(a_value^, b_value, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsOMM[Self.A, Self.B, A2, Self.b, a2, Self.E]:
-        return _ArgsOMM[Self.A, Self.B, A2, Self.b, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOMM[Self.A, Self.B, A2, Self.b, a2, Self.E](Tuple(a_value^, b_value, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsOMO[Self.A, Self.B, A2, Self.b, Self.E]:
-        return _ArgsOMO[Self.A, Self.B, A2, Self.b, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOMO[Self.A, Self.B, A2, Self.b, Self.E](Tuple(a_value^, b_value, value^))
 
 @fieldwise_init
 struct _ArgsOMK[A: Movable & Deinitable, B: Movable & Deinitable, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMK[Self.A, Self.B, Self.b, Self.K]
+    comptime _Layout = _ArgumentsOMK[Self.A, Self.B, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOO[A: Movable & Deinitable, B: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOO[Self.A, Self.B]
+    comptime _Layout = _ArgumentsOO[Self.A, Self.B]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOOK[Self.A, Self.B, K, Self.E]:
-        return _ArgsOOK[Self.A, Self.B, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOOK[Self.A, Self.B, K, Self.E](Tuple(a_value^, b_value^, values^))
 
     def borrow[A2: Movable & Deinitable, a2: ImmOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsOOR[Self.A, Self.B, A2, a2, Self.E]:
-        return _ArgsOOR[Self.A, Self.B, A2, a2, Self.E](self._arguments^.borrow(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOOR[Self.A, Self.B, A2, a2, Self.E](Tuple(a_value^, b_value^, Pointer(to=value)))
 
     def mutable[A2: Movable & Deinitable, a2: MutOrigin, //](deinit self, ref[a2] value: A2) -> _ArgsOOM[Self.A, Self.B, A2, a2, Self.E]:
-        return _ArgsOOM[Self.A, Self.B, A2, a2, Self.E](self._arguments^.mutable(value))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOOM[Self.A, Self.B, A2, a2, Self.E](Tuple(a_value^, b_value^, Pointer(to=value)))
 
     def take[A2: Movable & Deinitable, //](deinit self, var value: A2) -> _ArgsOOO[Self.A, Self.B, A2, Self.E]:
-        return _ArgsOOO[Self.A, Self.B, A2, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value) = arguments^
+        return _ArgsOOO[Self.A, Self.B, A2, Self.E](Tuple(a_value^, b_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOK[A: Movable & Deinitable, B: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOK[Self.A, Self.B, Self.K]
+    comptime _Layout = _ArgumentsOOK[Self.A, Self.B, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsRRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, P2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, P2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, P2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Self.B, P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, P2) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Q, P2) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Q, P2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsRRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsRRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, Q, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsRRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, mut Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsRRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsRRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    comptime _Layout = _ArgumentsRRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E]:
-        return _ArgsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsRROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsRROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, Q: TrivialRegisterPassable, //](deinit self, function: def(P, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsRMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, mut Self.B, P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, P2) thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) raises X thin) -> Result[type_of(None), X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, mut Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsRMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsRMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsRMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsRMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsRMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsRMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    comptime _Layout = _ArgumentsRMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E]:
-        return _ArgsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsRMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsRMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsROR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    comptime _Layout = _ArgumentsROR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises X thin) -> Result[type_of(None), X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E]:
-        return _ArgsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](Tuple(a_value, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsRORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsRORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsROM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    comptime _Layout = _ArgumentsROM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E]:
-        return _ArgsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](Tuple(a_value, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsROMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsROMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsROO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROO[Self.A, Self.B, Self.A2, Self.a]
+    comptime _Layout = _ArgumentsROO[Self.A, Self.B, Self.A2, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsROOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E]:
-        return _ArgsROOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsROOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E](Tuple(a_value, b_value^, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsROOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsROOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
+    comptime _Layout = _ArgumentsROOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P == Self.A and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P == Self.A:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P: TrivialRegisterPassable, //](deinit self, function: def(P, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P == Self.A:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMRR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsMRR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Self.B, P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, Self.A2) thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, P2) thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, Self.A2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, P2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMRRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMRRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMRM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsMRM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMRMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMRMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMRO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    comptime _Layout = _ArgumentsMRO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E]:
-        return _ArgsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsMROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsMROK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsMMR[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, mut Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMMRK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsMMM[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E]:
-        return _ArgsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, K, Self.E](Tuple(a_value, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMMMK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    comptime _Layout = _ArgumentsMMO[Self.A, Self.B, Self.A2, Self.a, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E]:
-        return _ArgsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, K, Self.E](Tuple(a_value, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsMMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    comptime _Layout = _ArgumentsMMOK[Self.A, Self.B, Self.A2, Self.a, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    comptime _Layout = _ArgumentsMOR[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E]:
-        return _ArgsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](Tuple(a_value, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMORK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    comptime _Layout = _ArgumentsMOM[Self.A, Self.B, Self.A2, Self.a, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E]:
-        return _ArgsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, K, Self.E](Tuple(a_value, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsMOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsMOMK[Self.A, Self.B, Self.A2, Self.a, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsMOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOO[Self.A, Self.B, Self.A2, Self.a]
+    comptime _Layout = _ArgumentsMOO[Self.A, Self.B, Self.A2, Self.a]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsMOOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E]:
-        return _ArgsMOOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsMOOK[Self.A, Self.B, Self.A2, Self.a, K, Self.E](Tuple(a_value, b_value^, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsMOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsMOOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
+    comptime _Layout = _ArgumentsMOOK[Self.A, Self.B, Self.A2, Self.a, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(mut Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(mut Self.A, var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsORR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsORR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E]:
-        return _ArgsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](Tuple(a_value^, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsORRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsORRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable) and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B and P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsORM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsORM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E]:
-        return _ArgsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](Tuple(a_value^, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsORMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsORMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsORO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsORO[Self.A, Self.B, Self.A2, Self.b]
+    comptime _Layout = _ArgumentsORO[Self.A, Self.B, Self.A2, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOROK[Self.A, Self.B, Self.A2, Self.b, K, Self.E]:
-        return _ArgsOROK[Self.A, Self.B, Self.A2, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOROK[Self.A, Self.B, Self.A2, Self.b, K, Self.E](Tuple(a_value^, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsOROK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOROK[Self.A, Self.B, Self.A2, Self.b, Self.K]
+    comptime _Layout = _ArgumentsOROK[Self.A, Self.B, Self.A2, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.B, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where Q == Self.B and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where Q == Self.B:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.B, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[Q: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], Q, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where Q == Self.B:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOMR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsOMR[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E]:
-        return _ArgsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](Tuple(a_value^, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsOMRK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsOMRK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOMM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    comptime _Layout = _ArgumentsOMM[Self.A, Self.B, Self.A2, Self.b, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E]:
-        return _ArgsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, K, Self.E](Tuple(a_value^, b_value, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsOMMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsOMMK[Self.A, Self.B, Self.A2, Self.b, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOMO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMO[Self.A, Self.B, Self.A2, Self.b]
+    comptime _Layout = _ArgumentsOMO[Self.A, Self.B, Self.A2, Self.b]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOMOK[Self.A, Self.B, Self.A2, Self.b, K, Self.E]:
-        return _ArgsOMOK[Self.A, Self.B, Self.A2, Self.b, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOMOK[Self.A, Self.B, Self.A2, Self.b, K, Self.E](Tuple(a_value^, b_value, a2_value^, values^))
 
 @fieldwise_init
 struct _ArgsOMOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, b: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOMOK[Self.A, Self.B, Self.A2, Self.b, Self.K]
+    comptime _Layout = _ArgumentsOMOK[Self.A, Self.B, Self.A2, Self.b, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, mut Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], mut Self.B, var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOOR[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: ImmOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOR[Self.A, Self.B, Self.A2, Self.a2]
+    comptime _Layout = _ArgumentsOOR[Self.A, Self.B, Self.A2, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOORK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E]:
-        return _ArgsOORK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOORK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E](Tuple(a_value^, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsOORK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: ImmOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOORK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsOORK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where not conforms_to(Self.A2, TrivialRegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where P2 == Self.A2 and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2 and not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where P2 == Self.A2:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where not conforms_to(Self.A2, TrivialRegisterPassable):
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[P2: TrivialRegisterPassable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], P2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never] where P2 == Self.A2:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOOM[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: MutOrigin, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOM[Self.A, Self.B, Self.A2, Self.a2]
+    comptime _Layout = _ArgumentsOOM[Self.A, Self.B, Self.A2, Self.a2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOOMK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E]:
-        return _ArgsOOMK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOOMK[Self.A, Self.B, Self.A2, Self.a2, K, Self.E](Tuple(a_value^, b_value^, a2_value, values^))
 
 @fieldwise_init
 struct _ArgsOOMK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, a2: MutOrigin, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOMK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
+    comptime _Layout = _ArgumentsOOMK[Self.A, Self.B, Self.A2, Self.a2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, mut Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], mut Self.A2, /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOO[Self.A, Self.B, Self.A2]
+    comptime _Layout = _ArgumentsOOO[Self.A, Self.B, Self.A2]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def kwargs[K: Movable & Deinitable, //](deinit self, /, var **values: K) -> _ArgsOOOK[Self.A, Self.B, Self.A2, K, Self.E]:
-        return _ArgsOOOK[Self.A, Self.B, Self.A2, K, Self.E](self._arguments^.kwargs(**values^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOOOK[Self.A, Self.B, Self.A2, K, Self.E](Tuple(a_value^, b_value^, a2_value^, values^))
 
     def take[A3: Movable & Deinitable, //](deinit self, var value: A3) -> _ArgsOOOO[Self.A, Self.B, Self.A2, A3, Self.E]:
-        return _ArgsOOOO[Self.A, Self.B, Self.A2, A3, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value) = arguments^
+        return _ArgsOOOO[Self.A, Self.B, Self.A2, A3, Self.E](Tuple(a_value^, b_value^, a2_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOOK[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, K: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOK[Self.A, Self.B, Self.A2, Self.K]
+    comptime _Layout = _ArgumentsOOOK[Self.A, Self.B, Self.A2, Self.K]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, /, var **kwargs: Self.K) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], /, var **kwargs: Self.K) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct _ArgsOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOO[Self.A, Self.B, Self.A2, Self.A3]
+    comptime _Layout = _ArgumentsOOOO[Self.A, Self.B, Self.A2, Self.A3]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def take[A4: Movable & Deinitable, //](deinit self, var value: A4) -> _ArgsOOOOO[Self.A, Self.B, Self.A2, Self.A3, A4, Self.E]:
-        return _ArgsOOOOO[Self.A, Self.B, Self.A2, Self.A3, A4, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value, a3_value) = arguments^
+        return _ArgsOOOOO[Self.A, Self.B, Self.A2, Self.A3, A4, Self.E](Tuple(a_value^, b_value^, a2_value^, a3_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4]
+    comptime _Layout = _ArgumentsOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def take[A5: Movable & Deinitable, //](deinit self, var value: A5) -> _ArgsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, A5, Self.E]:
-        return _ArgsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, A5, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value, a3_value, a4_value) = arguments^
+        return _ArgsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, A5, Self.E](Tuple(a_value^, b_value^, a2_value^, a3_value^, a4_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5]
+    comptime _Layout = _ArgumentsOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def take[A6: Movable & Deinitable, //](deinit self, var value: A6) -> _ArgsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, A6, Self.E]:
-        return _ArgsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, A6, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value, a3_value, a4_value, a5_value) = arguments^
+        return _ArgsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, A6, Self.E](Tuple(a_value^, b_value^, a2_value^, a3_value^, a4_value^, a5_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6]
+    comptime _Layout = _ArgumentsOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     def take[A7: Movable & Deinitable, //](deinit self, var value: A7) -> _ArgsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, A7, Self.E]:
-        return _ArgsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, A7, Self.E](self._arguments^.take(value^))
+        var arguments = self._arguments^
+        var (a_value, b_value, a2_value, a3_value, a4_value, a5_value, a6_value) = arguments^
+        return _ArgsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, A7, Self.E](Tuple(a_value^, b_value^, a2_value^, a3_value^, a4_value^, a5_value^, a6_value^, value^))
 
 @fieldwise_init
 struct _ArgsOOOOOOOO[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, A7: Movable & Deinitable, E: Movable & Deinitable](Movable):
-    var _arguments: _ArgumentsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7]
+    comptime _Layout = _ArgumentsOOOOOOOO[Self.A, Self.B, Self.A2, Self.A3, Self.A4, Self.A5, Self.A6, Self.A7]
+    var _arguments: Self._Layout.Values
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) -> R](deinit self, ref[q] function: F) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Self.E -> R](deinit self, ref[q] function: F) -> Result[R, Self.E]:
-        return _attempt_bound[R, Self.E, True](self._arguments^, function)
+        return _attempt_bound[R, Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7)](deinit self, ref[q] function: F) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Self.E](deinit self, ref[q] function: F) -> Result[type_of(None), Self.E]:
-        return _attempt_bound[type_of(None), Self.E, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Self.E, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Never -> R](deinit self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def(var Self.A, var Self.B, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Never](deinit self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, False](self._arguments^, function)
+        return _attempt_bound[R, Never, False, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, False](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, False, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[R, X, True](self._arguments^, function)
+        return _attempt_bound[R, X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
-        return _attempt_bound[type_of(None), X, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), X, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> R) -> Result[R, Never]:
-        return _attempt_bound[R, Never, True](self._arguments^, function)
+        return _attempt_bound[R, Never, True, Self._Layout](self._arguments^, function)
 
     def run(deinit self, function: def(var _NativeOwnedArg[Self.A], var _NativeOwnedArg[Self.B], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin) -> Result[type_of(None), Never]:
-        return _attempt_bound[type_of(None), Never, True](self._arguments^, function)
+        return _attempt_bound[type_of(None), Never, True, Self._Layout](self._arguments^, function)
 
 @fieldwise_init
 struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
@@ -8744,7 +8988,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, False](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, False, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Self.E -> R](self, ref[q] function: F) -> Result[R, Self.E]:
@@ -8761,7 +9005,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Self.E, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, Self.E, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def()](self, ref[q] function: F) -> Result[type_of(None), Never]:
@@ -8777,7 +9021,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), Never, False](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), Never, False, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Self.E](self, ref[q] function: F) -> Result[type_of(None), Self.E]:
@@ -8793,7 +9037,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), Self.E, True](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), Self.E, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: Movable & Deinitable, q: ImmOrigin, //, F: def() raises Never -> R](self, ref[q] function: F) -> Result[R, Never] where Self.E != Never:
@@ -8810,7 +9054,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[q: ImmOrigin, //, F: def() raises Never](self, ref[q] function: F) -> Result[type_of(None), Never] where Self.E != Never:
@@ -8826,7 +9070,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), Never, True](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), Never, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](self, function: def() thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
@@ -8841,7 +9085,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, False](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, False, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](self, function: def() thin -> R) -> Result[R, Never]:
@@ -8856,7 +9100,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, False](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, False, _ArgumentsZ](Tuple(), function)
 
     def run(self, function: def() thin) -> Result[type_of(None), Never]:
         """Call once and retain the exact outcome.
@@ -8867,7 +9111,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), Never, False](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), Never, False, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: Movable & Deinitable, X: Movable & Deinitable, //](self, function: def() raises X thin -> R) -> Result[R, X] where not conforms_to(R, RegisterPassable) and _DefaultErrorAdmits[Self.E, X]:
@@ -8883,7 +9127,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, X, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, X, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, X: Movable & Deinitable, //](self, function: def() raises X thin -> R) -> Result[R, X] where _DefaultErrorAdmits[Self.E, X]:
@@ -8899,7 +9143,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, X, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, X, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[X: Movable & Deinitable, //](self, function: def() raises X thin) -> Result[type_of(None), X] where _DefaultErrorAdmits[Self.E, X]:
@@ -8914,7 +9158,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), X, True](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), X, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: Movable & Deinitable, //](self, function: def() raises Never thin -> R) -> Result[R, Never] where not conforms_to(R, RegisterPassable):
@@ -8929,7 +9173,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, True, _ArgumentsZ](Tuple(), function)
 
     @always_inline
     def run[R: RegisterPassable & Deinitable, //](self, function: def() raises Never thin -> R) -> Result[R, Never]:
@@ -8944,7 +9188,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[R, Never, True](_ArgumentsZ(), function)
+        return _attempt_bound[R, Never, True, _ArgumentsZ](Tuple(), function)
 
     def run(self, function: def() raises Never thin) -> Result[type_of(None), Never]:
         """Call once and retain the exact outcome.
@@ -8955,7 +9199,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             The callback output in Ok, or its declared error in Err.
         """
-        return _attempt_bound[type_of(None), Never, True](_ArgumentsZ(), function)
+        return _attempt_bound[type_of(None), Never, True, _ArgumentsZ](Tuple(), function)
 
     @staticmethod
     def kwargs[K: Movable & Deinitable, //](var **values: K) -> _ArgsK[K, Self.E]:
@@ -8970,7 +9214,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once bundle owning the keyword dictionary.
         """
-        return _ArgsK[K, Self.E](_ArgumentsZ().kwargs(**values^))
+        return _ArgsK[K, Self.E](Tuple(values^))
 
     @staticmethod
     def borrow[A: Movable & Deinitable, a: ImmOrigin, //](ref[a] value: A) -> _ArgsR[A, a, Self.E]:
@@ -8986,7 +9230,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once bundle borrowing the original value and origin.
         """
-        return _ArgsR[A, a, Self.E](_ArgumentsZ().borrow(value))
+        return _ArgsR[A, a, Self.E](Tuple(Pointer(to=value)))
 
     @staticmethod
     def mutable[A: Movable & Deinitable, a: MutOrigin, //](ref[a] value: A) -> _ArgsM[A, a, Self.E]:
@@ -9002,7 +9246,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once bundle retaining exclusive access to the original value.
         """
-        return _ArgsM[A, a, Self.E](_ArgumentsZ().mutable(value))
+        return _ArgsM[A, a, Self.E](Tuple(Pointer(to=value)))
 
     @staticmethod
     def take[A: Movable & Deinitable, //](var value: A) -> _ArgsO[A, Self.E]:
@@ -9017,7 +9261,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once bundle owning the argument.
         """
-        return _ArgsO[A, Self.E](_ArgumentsZ().take(value^))
+        return _ArgsO[A, Self.E](Tuple(value^))
 
     @always_inline
     def run[F: ThunkContract & Movable & Deinitable](self, var function: F) -> Result[F.Out, F.Error]:
@@ -9238,7 +9482,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsZ[Self.E](_ArgumentsZ())
+        return _ArgsZ[Self.E](Tuple())
 
     @staticmethod
     def args[A: Movable & Deinitable, //](var first: A) -> _ArgsO[A, Self.E]:
@@ -9253,7 +9497,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsO[A, Self.E](_ArgumentsO[A](first^))
+        return _ArgsO[A, Self.E](Tuple(first^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, //](var first: A, var second: B) -> _ArgsOO[A, B, Self.E]:
@@ -9270,7 +9514,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOO[A, B, Self.E](_ArgumentsOO[A, B](first^, second^))
+        return _ArgsOO[A, B, Self.E](Tuple(first^, second^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, //](var first: A, var second: B, var third: A2) -> _ArgsOOO[A, B, A2, Self.E]:
@@ -9289,7 +9533,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOO[A, B, A2, Self.E](_ArgumentsOOO[A, B, A2](first^, second^, third^))
+        return _ArgsOOO[A, B, A2, Self.E](Tuple(first^, second^, third^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3) -> _ArgsOOOO[A, B, A2, A3, Self.E]:
@@ -9310,7 +9554,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOO[A, B, A2, A3, Self.E](_ArgumentsOOOO[A, B, A2, A3](first^, second^, third^, fourth^))
+        return _ArgsOOOO[A, B, A2, A3, Self.E](Tuple(first^, second^, third^, fourth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4) -> _ArgsOOOOO[A, B, A2, A3, A4, Self.E]:
@@ -9333,7 +9577,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOO[A, B, A2, A3, A4, Self.E](_ArgumentsOOOOO[A, B, A2, A3, A4](first^, second^, third^, fourth^, fifth^))
+        return _ArgsOOOOO[A, B, A2, A3, A4, Self.E](Tuple(first^, second^, third^, fourth^, fifth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5) -> _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E]:
@@ -9358,7 +9602,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E](_ArgumentsOOOOOO[A, B, A2, A3, A4, A5](first^, second^, third^, fourth^, fifth^, sixth^))
+        return _ArgsOOOOOO[A, B, A2, A3, A4, A5, Self.E](Tuple(first^, second^, third^, fourth^, fifth^, sixth^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5, var seventh: A6) -> _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E]:
@@ -9385,7 +9629,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E](_ArgumentsOOOOOOO[A, B, A2, A3, A4, A5, A6](first^, second^, third^, fourth^, fifth^, sixth^, seventh^))
+        return _ArgsOOOOOOO[A, B, A2, A3, A4, A5, A6, Self.E](Tuple(first^, second^, third^, fourth^, fifth^, sixth^, seventh^))
 
     @staticmethod
     def args[A: Movable & Deinitable, B: Movable & Deinitable, A2: Movable & Deinitable, A3: Movable & Deinitable, A4: Movable & Deinitable, A5: Movable & Deinitable, A6: Movable & Deinitable, A7: Movable & Deinitable, //](var first: A, var second: B, var third: A2, var fourth: A3, var fifth: A4, var sixth: A5, var seventh: A6, var eighth: A7) -> _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E]:
@@ -9414,7 +9658,7 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
         Returns:
             A consumed-once argument bundle; owned positional calls support up to eight operands. Mixed conventions and keyword packs support at most three positional operands.
         """
-        return _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E](_ArgumentsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7](first^, second^, third^, fourth^, fifth^, sixth^, seventh^, eighth^))
+        return _ArgsOOOOOOOO[A, B, A2, A3, A4, A5, A6, A7, Self.E](Tuple(first^, second^, third^, fourth^, fifth^, sixth^, seventh^, eighth^))
 
 struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
                 R: Movable & Deinitable, E: Movable & Deinitable,
@@ -9432,8 +9676,8 @@ struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitable,
     def into_state(deinit self) -> Self.S:
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
-        var arguments = _ArgumentsZ().mutable(self._state).take(value^)
-        return _attempt_bound[Self.R, Self.E, Self.raising](arguments^, self._function.value())
+        comptime Layout = _ArgumentsMO[Self.S, Self.A, origin_of(self._state)]
+        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function.value())
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
 

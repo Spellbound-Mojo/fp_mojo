@@ -39,7 +39,7 @@ def _attempt_once[F: ThunkContract & Movable & Deinitable](var function: F) -> R
 def _attempt_bound[
     R: Movable & Deinitable, X: Movable & Deinitable, raising: Bool,
     B: _NativeArguments, F: Movable & Deinitable, q: ImmOrigin,
-](var arguments: B, ref[q] function: F) -> Result[R, X]:
+](var arguments: B.Values, ref[q] function: F) -> Result[R, X]:
     # Only admission needs the native signature. Borrow the callback in
     # place and let the consuming bundle handle partially moved arguments.
     return _attempt_once(_BoundThunk[B, R, X, F, q, raising](arguments^, Pointer(to=function)))

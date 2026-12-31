@@ -23,7 +23,30 @@ def forward[A: Movable & Deinitable, B: Movable & Deinitable, C: Movable & Deini
     return Capture[E].mutable(state).borrow(borrowed).take(payload^).kwargs(**options^).run(function)
 
 
+def evaluate(var scale: Int, input: Int, var offset: Int, /, var **options: Int) raises Int -> Int:
+    var result = scale * input + offset
+    for term in options.values():
+        result += term
+    if result < 0:
+        raise result
+    return result
+
+
+def check_pointer() raises:
+    # Both owned positions are fixed before the borrowed register input
+    # and the register result are matched against the stored pointer.
+    var f: def(var Int, Int, var Int, /, var **kwargs: Int) raises Int thin -> Int = evaluate
+    var x = 5
+    var ok = Capture[Int].take(3).borrow(x).take(2).kwargs(extra=7).run(f)
+    comptime assert type_of(ok) == Result[Int, Int]
+    assert_equal(ok._ok().value, 24)
+    var failed = Capture[Int].take(-3).borrow(x).take(2).kwargs(extra=7).run(f)
+    assert_equal(failed._err().value, -6)
+    assert_equal(x, 5)
+
+
 def main() raises:
+    check_pointer()
     var state = 0
     var rate = 3
     comptime CaptureErrors = Capture[String]

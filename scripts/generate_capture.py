@@ -5,9 +5,10 @@ therefore has one storage layout and invocation boundary per native shape.
 The generator enumerates those shapes; it never generates Result handling.
 """
 
-from dataclasses import dataclass
 from itertools import product
+from pathlib import Path
 import re
+
 from generate_nary_syntax import MAX as MAX_OWNED
 from native_signatures import (
     MD,
@@ -18,7 +19,6 @@ from native_signatures import (
     native_dispatch,
     native_invocation,
 )
-from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "src/fp/data/_capture.mojo"
@@ -35,100 +35,81 @@ ARGUMENT_TYPES = ("A", "B", *(f"A{i}" for i in range(2, MAX_OWNED)))
 ARGUMENT_NAMES = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth")
 
 
-def keyword_shapes(shape):
+def allows_keywords(shape):
     # Mixed conventions and keyword packs share one finite native boundary.
     # Larger owned calls reuse the native tuple adapter without a new ABI.
-    return (False, True) if len(shape) <= MAX_MIXED else (False,)
+    return len(shape) <= MAX_MIXED
+
+
+LAYOUTS = [
+    (shape, kw)
+    for shape in SHAPES
+    for kw in (False, True)
+    if not kw or allows_keywords(shape)
+]
 
 
 def tag(shape, kw=False):
     return "".join(shape).upper() + ("K" if kw else "") or "Z"
 
 
-def params(shape, kw=False, context=True):
-    p = [f"{c}: {MD}" for c in ARGUMENT_TYPES[: len(shape)]]
-    p += [f"{c.lower()}: {MODES[m][1]}" for c, m in zip(ARGUMENT_TYPES, shape) if m != "o"]
+def parameters(shape, kw=False):
+    """Payloads followed by their borrowed origins and optional keyword type."""
+    items = {c: MD for c in ARGUMENT_TYPES[:len(shape)]}
+    for c, mode in zip(ARGUMENT_TYPES, shape):
+        origin = MODES[mode][1]
+        if origin:
+            items[c.lower()] = origin
     if kw:
-        p += [f"K: {MD}"]
-    if context:
-        p += [f"E: {MD}"]
-    return p
+        items["K"] = MD
+    return items
 
 
-def names(shape, kw=False, context=True, prefix=""):
-    p = list(ARGUMENT_TYPES[: len(shape)]) + [c.lower() for c, m in zip(ARGUMENT_TYPES, shape) if m != "o"]
-    if kw:
-        p += ["K"]
-    if context:
-        p += ["E"]
-    return [prefix + x for x in p]
+def declaration(params):
+    return ", ".join(f"{name}: {bound}" for name, bound in params.items())
 
 
-def typename(shape, kw=False, prefix="", error=None):
-    ps = names(shape, kw, prefix=prefix)
-    if error:
-        ps[-1] = error
-    return "_Args" + tag(shape, kw) + "[" + ", ".join(ps) + "]"
+def storage_type(shape, kw, params):
+    return "_Arguments" + tag(shape, kw) + (f"[{params}]" if params else "")
 
 
-def storage_type(shape, kw=False, prefix=""):
-    ps = names(shape, kw, False, prefix)
-    return "_Arguments" + tag(shape, kw) + ("[" + ", ".join(ps) + "]" if ps else "")
+def construct(shape, kw, values, *, previous=()):
+    """Move each owner once into the final layout, preserving pointer origins."""
+    args = ["Self." + name if name in previous else name for name in parameters(shape, kw)]
+    target = "_Args" + tag(shape, kw) + "[" + ", ".join([*args, "Self.E"]) + "]"
+    return target, f"{target}(Tuple({', '.join(values)}))"
 
 
 def storage(shape, kw):
-    ps = params(shape, kw, False)
-    declaration = (
-        "_Arguments" + tag(shape, kw) + ("[" + ", ".join(ps) + "]" if ps else "")
-    )
-    out = [f"@fieldwise_init\nstruct {declaration}(_NativeArguments):\n"]
-    for field in fields(shape, kw):
-        typ = field.type
-        for x in names(shape, kw, False):
-            typ = re.sub(r"\b" + x + r"\b", "Self." + x, typ)
-        out += [f"    var {field.name}: {typ}\n"]
-    out += [transitions(shape, kw, stored=True)]
-    return "".join(out)
-
-
-@dataclass(frozen=True)
-class StorageField:
-    """Stored ownership is independent of how the Mojo type is rendered.
-
-    Borrowed operands store copyable pointers; consumed operands and keyword
-    dictionaries store owners. Constructors and transitions share this fact.
-    """
-
-    name: str
-    type: str
-    owned: bool
-
-    def transfer(self, prefix=""):
-        return prefix + self.name + ("^" if self.owned else "")
-
-
-def fields(shape, kw=False):
-    out = []
-    for c, m in zip(ARGUMENT_TYPES, shape):
-        out.append(
-            StorageField(c.lower() + "_value", c if m == "o" else f"Pointer[{c}, {c.lower()}]", m == "o")
-        )
+    name = storage_type(shape, kw, declaration(parameters(shape, kw)))
+    types = []
+    for c, mode in zip(ARGUMENT_TYPES, shape):
+        types.append(f"Pointer[Self.{c}, Self.{c.lower()}]" if MODES[mode][1] else "Self." + c)
     if kw:
-        out.append(StorageField("options", "StringDict[K]", True))
-    return out
+        types.append("StringDict[Self.K]")
+    return (f"struct {name}(_NativeArguments, not Deinitable):\n"
+            f"    comptime Values = Tuple[{', '.join(types)}]\n")
 
 
-def sig(shape, kw=False, prefix=""):
-    p = [argument(prefix + c, m) for c, m in zip(ARGUMENT_TYPES, shape)]
+def unpack(shape, kw):
+    slots = [c.lower() + "_value" for c in ARGUMENT_TYPES[:len(shape)]]
+    if kw:
+        slots.append("options")
+    pattern = ", ".join(slots) + ("," if len(slots) == 1 else "")
+    return slots, f"        var ({pattern}) = arguments^\n" if slots else ""
+
+
+def sig(shape, kw, payloads, *, thin=False):
+    p = [argument(c, m, thin=thin) for c, m in zip(payloads, shape, strict=True)]
     if kw:
         if p:
             p += ["/"]
-        p += [f"var **kwargs: {prefix}K"]
+        p += ["var **kwargs: Self.K"]
     return ", ".join(p)
 
 
 def native(shape, kw):
-    header = f"    def _invoke[R: {MD}, E: {MD}, F: {MD}, raising: Bool](deinit self, function: F) raises E -> R:\n"
+    header = f"    @staticmethod\n    def _invoke[R: {MD}, E: {MD}, F: {MD}, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:\n"
     types = ["Self." + t for t in ARGUMENT_TYPES[:len(shape)]]
     if len(shape) > 2 and all(m == "o" for m in shape) and not kw:
         # The existing n-ary boundary owns tuple extraction and native calls.
@@ -136,18 +117,19 @@ def native(shape, kw):
         adapter = f"_NativeNary{len(shape)}[" + ", ".join(
             types + ["R", "E", "F", "raising", "origin_of(function)"]
         ) + "]"
-        values = ", ".join(field.transfer("self.") for field in fields(shape))
-        return header + f"        return {adapter}(Pointer(to=function)).call(({values}))\n\n"
-    values = [
-        "self." + c.lower() + "_value" + ("[]" if m != "o" else "")
-        for c, m in zip(ARGUMENT_TYPES, shape)
-    ]
+        return header + f"        return {adapter}(Pointer(to=function)).call(arguments^)\n\n"
+    slots, pattern = unpack(shape, kw)
+    header += pattern
+    values = [slot + ("[]" if MODES[m][1] else "") for slot, m in zip(slots, shape)]
     delegated = native_invocation(
         shape, types, values,
-        keyword="Self.K" if kw else None, keyword_value="self.options",
+        keyword="Self.K" if kw else None, keyword_value="options",
     )
     if delegated is not None:
         return header + "        return " + delegated + "\n\n"
+    # As in tuple application, run knows each consumed type at admission.
+    # Keep its _NativeOwnedArg projection. Inferred stateful calls already
+    # use the mutable/owned view selected above.
     return (
         header
         + native_dispatch(
@@ -155,62 +137,52 @@ def native(shape, kw):
             types,
             values,
             keyword="Self.K" if kw else None,
-            keyword_value="self.options", indent="        ",
+            keyword_value="options", indent="        ", known_owned=True,
         )
         + "\n"
     )
 
 
-def transitions(shape, kw, *, stored):
+def transitions(shape, kw):
     if kw:
         return ""
+    previous = parameters(shape)
+    slots, pattern = unpack(shape, False)
+    if slots:
+        # Mojo can destructure an owned tuple, but not a nested field.
+        pattern = "        var arguments = self._arguments^\n" + pattern
+    values = [slot + ("^" if m == "o" else "") for slot, m in zip(slots, shape)]
     out = []
-    type_name = storage_type if stored else typename
-    if len(shape) <= MAX_MIXED:
-        target = type_name(shape, True, "Self.").replace("Self.K", "K")
-        if stored:
-            values = [field.transfer("self.") for field in fields(shape)] + ["values^"]
-            construct = f"{target}({', '.join(values)})"
-        else:
-            construct = f"{target}(self._arguments^.kwargs(**values^))"
-        out += [
-            f"    def kwargs[K: {MD}, //](deinit self, /, var **values: K) -> {target}:\n        return {construct}\n\n"
-        ]
-    modes = {}
-    if len(shape) < MAX_MIXED:
-        modes = MODES
-    elif all(m == "o" for m in shape) and len(shape) < MAX_OWNED:
-        modes = {"o": MODES["o"]}
-    if modes:
+    if allows_keywords(shape):
+        target, expr = construct(shape, True, [*values, "values^"], previous=previous)
+        out.append(
+            f"    def kwargs[K: {MD}, //](deinit self, /, var **values: K) -> {target}:\n"
+            f"{pattern}        return {expr}\n\n"
+        )
+    for mode, (name, origin) in MODES.items():
+        extended = shape + (mode,)
+        if extended not in SHAPES:
+            continue
         c = ARGUMENT_TYPES[len(shape)]
-        for m, (name, origin) in modes.items():
-            ps = (
-                [f"{c}: {MD}"] + ([f"{c.lower()}: {origin}"] if origin else []) + ["//"]
-            )
-            target = (
-                type_name(shape + (m,), False, "Self.")
-                .replace("Self." + c, c)
-                .replace("Self." + c.lower(), c.lower())
-            )
-            if stored:
-                values = [field.transfer("self.") for field in fields(shape)]
-                values += ["Pointer(to=value)" if origin else "value^"]
-                construct = f"{target}({', '.join(values)})"
-            else:
-                construct = f"{target}(self._arguments^.{name}(value{'^' if not origin else ''}))"
-            convention = "ref[" + c.lower() + "]" if origin else "var"
-            out += [
-                f"    def {name}[{', '.join(ps)}](deinit self, {convention} value: {c}) -> {target}:\n        return {construct}\n\n"
-            ]
+        fresh = {k: v for k, v in parameters(extended).items() if k not in previous}
+        convention = f"ref[{c.lower()}]" if origin else "var"
+        value = "Pointer(to=value)" if origin else "value^"
+        target, expr = construct(extended, False, [*values, value], previous=previous)
+        out.append(
+            f"    def {name}[{declaration(fresh)}, //](deinit self, {convention} value: {c}) -> {target}:\n"
+            f"{pattern}        return {expr}\n\n"
+        )
     return "".join(out)
 
 
 def builder(shape, kw):
+    params = parameters(shape, kw)
     out = [
-        f'@fieldwise_init\nstruct _Args{tag(shape,kw)}[{", ".join(params(shape,kw))}](Movable):\n'
+        f'@fieldwise_init\nstruct _Args{tag(shape,kw)}[{declaration(dict(params, E=MD))}](Movable):\n'
     ]
-    stored = storage_type(shape, kw, "Self.")
-    out += [f"    var _arguments: {stored}\n"]
+    stored = storage_type(shape, kw, ", ".join("Self." + name for name in params))
+    out += [f"    comptime _Layout = {stored}\n    var _arguments: Self._Layout.Values\n"]
+    inputs = sig(shape, kw, ["Self." + c for c in ARGUMENT_TYPES[:len(shape)]])
     for kind in (
         "pure",
         "raising",
@@ -224,7 +196,7 @@ def builder(shape, kw):
         result = "type_of(None)" if kind.endswith("void") else "R"
         gen = ([f"R: {MD}"] if not kind.endswith("void") else []) + ["q: ImmOrigin"]
         effect = " raises " + err if raised else ""
-        typ = f'def({sig(shape,kw,"Self.")}){effect}' + (
+        typ = f'def({inputs}){effect}' + (
             "" if kind.endswith("void") else " -> R"
         )
         gen += ["//", f"F: {typ}"]
@@ -232,7 +204,7 @@ def builder(shape, kw):
         condition = " where Self.E != Never" if kind in ("never", "never_void") else ""
         bracket = "[" + ", ".join(gen) + "]" if gen else ""
         out += [
-            f"    def run{bracket}(deinit self, {arg}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raised}](self._arguments^, function)\n\n"
+            f"    def run{bracket}(deinit self, {arg}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raised}, Self._Layout](self._arguments^, function)\n\n"
         ]
     # The literal Never specialization resolves the native read/read tie with
     # the selected-error closure signature. It retains the same ABI evidence
@@ -250,15 +222,8 @@ def builder(shape, kw):
                     gen += ["X: " + MD]
                 err = "X" if native_kind == "raising" else "Never"
                 result = "type_of(None)" if void else "R"
-                args = [argument(t, m, thin=True) for t, m in zip(abi.payloads, shape)]
-                if kw:
-                    if args:
-                        args += ["/"]
-                    args += ["var **kwargs: Self.K"]
                 typ = (
-                    "def("
-                    + ", ".join(args)
-                    + ")"
+                    "def(" + sig(shape, kw, abi.payloads, thin=True) + ")"
                     + (" raises " + err if raising else "")
                     + " thin"
                     + ("" if void else " -> R")
@@ -269,9 +234,9 @@ def builder(shape, kw):
                 condition = " where " + " and ".join(conditions) if conditions else ""
                 bracket = "[" + ", ".join(gen + ["//"]) + "]" if gen else ""
                 out += [
-                    f"    def run{bracket}(deinit self, function: {typ}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raising}](self._arguments^, function)\n\n"
+                    f"    def run{bracket}(deinit self, function: {typ}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raising}, Self._Layout](self._arguments^, function)\n\n"
                 ]
-    out += [transitions(shape, kw, stored=False)]
+    out += [transitions(shape, kw)]
     return "".join(out)
 
 
@@ -280,12 +245,11 @@ header = '''"""Argument-first native capture admission, generated by scripts/gen
 Select native errors and bind argument conventions before admitting a callback.
 Borrowed slots retain their origins; consumed slots and keyword packs are owned.
 Native run admission inlines to retain closure storage across generic forwards
-at O0 on Mojo 1.2; callers need no annotation. Storage, consuming transitions
-and invocation belong to callables._arguments. The receiver consumes the bundle,
+at O0 on Mojo 1.2; callers need no annotation. Each transition builds a native tuple
+using the layout from callables._arguments. The receiver consumes the tuple,
 so native cleanup handles a partially transferred value if the callback raises.
 No allocation or type erasure is added.
 """
-from std.collections import StringDict
 from fp.callables.protocols import ThunkContract, MutableUnary
 from fp.callables.native import _NativeOwnedArg
 from fp.data._result import Result
@@ -295,22 +259,20 @@ from fp._internal.errors import _DefaultErrorAdmits
 '''
 argument_imports = [
     "_Arguments" + tag(shape, kw)
-    for shape in SHAPES
-    for kw in keyword_shapes(shape)
+    for shape, kw in LAYOUTS
 ]
 out = [
     header,
     "from fp.callables._arguments import " + ", ".join(argument_imports) + "\n\n",
 ]
 argument_output = [
-    '"""Consumed native argument storage and invocation, generated by generate_capture.py.\n\nNo error-selection metadata or Result dependency belongs to these bundles.\nEach invocation consumes its bundle and borrows the callback.\n"""\nfrom std.builtin.rebind import rebind, rebind_var, downcast\nfrom std.collections import StringDict\nfrom .native import (_NativeOwnedArg, _call_native_binary, _call_native, _call_native_borrow, _call_native_thunk, _call_native_keywords, _NativeMutatingRef, _NativeMutOwnedRef, _NativeMutatingKeywordsRef, _NativeMutOwnedKeywordsRef)\n\n'
+    '"""Native argument layouts and invocation, generated by generate_capture.py.\n\nNo error-selection metadata or Result dependency belongs to these bundles.\nEach invocation consumes its bundle and borrows the callback.\n"""\nfrom std.builtin.rebind import rebind, rebind_var, downcast\nfrom std.collections import StringDict\nfrom .native import (_NativeOwnedArg, _call_native_binary, _call_native, _call_native_borrow, _call_native_thunk, _call_native_keywords, _NativeMutatingRef, _NativeMutOwnedRef, _NativeMutatingKeywordsRef, _NativeMutOwnedKeywordsRef)\n\n'
 ]
 argument_output += ["from ._binding import _NativeArguments\n"]
 argument_output += ["from ._nary import " + ", ".join(f"_NativeNary{n}" for n in range(3, MAX_OWNED + 1)) + "\n\n"]
-for shape in SHAPES:
-    for kw in keyword_shapes(shape):
-        argument_output += [storage(shape, kw), native(shape, kw)]
-        out += [builder(shape, kw)]
+for shape, kw in LAYOUTS:
+    argument_output += [storage(shape, kw), native(shape, kw)]
+    out += [builder(shape, kw)]
 
 
 def arguments_source():
@@ -332,7 +294,7 @@ methods = (
     .replace("(deinit self)", "()")
 )
 methods = methods.replace("](/, var **values:", "](var **values:")
-methods = methods.replace("self._arguments^", "_ArgumentsZ()")
+methods = methods.replace("Self._Layout", "_ArgumentsZ").replace("self._arguments^", "Tuple()")
 for name in ("run", "kwargs", "borrow", "mutable", "take"):
     methods = re.sub(
         r"    def " + name + r"\b", r"    @staticmethod\n    def " + name, methods
@@ -360,8 +322,8 @@ state_class = """struct _Stateful[S: Movable & Deinitable, A: Movable & Deinitab
     def into_state(deinit self) -> Self.S:
         return self._state^
     def run(mut self, var value: Self.A) -> Result[Self.R, Self.E]:
-        var arguments = _ArgumentsZ().mutable(self._state).take(value^)
-        return _attempt_bound[Self.R, Self.E, Self.raising](arguments^, self._function.value())
+        comptime Layout = _ArgumentsMO[Self.S, Self.A, origin_of(self._state)]
+        return _attempt_bound[Self.R, Self.E, Self.raising, Layout]((Pointer(to=self._state), value^), self._function.value())
     def call_mut(mut self, var value: Self.Arg) -> Self.Out:
         return self.run(value^)
 
@@ -403,9 +365,8 @@ for n in range(MAX_OWNED + 1):
     names_ = ARGUMENT_NAMES[:n]
     gen = "[" + ", ".join([f"{t}: {MD}" for t in types] + ["//"]) + "]" if n else ""
     args = ", ".join(f"var {name}: {t}" for name, t in zip(names_, types))
-    result = typename(shape, error="Self.E")
-    values = ", ".join(name + "^" for name in names_)
-    out += [f"    @staticmethod\n    def args{gen}({args}) -> {result}:\n        return {result}({storage_type(shape)}({values}))\n\n"]
+    result, expr = construct(shape, False, [name + "^" for name in names_])
+    out += [f"    @staticmethod\n    def args{gen}({args}) -> {result}:\n        return {expr}\n\n"]
 out += [state_class]
 out.insert(1, "from fp.callables.products import _OptionalCell\n\n")
 
