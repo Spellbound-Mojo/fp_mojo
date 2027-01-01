@@ -561,22 +561,35 @@ captures a tensor owner or silently transfers data.
   None of these changes allows implicit CPU fallback, a new scheduler or
   a dependency on Python at execution time.
 
+### Decisions at binding time
+
+A selection asks the same membership rule as a host selection about
+the current source. For example, with `Int32` input, `AtLeast(Int32.min)`
+retains the whole input and `Above(Int32.max)` rejects it. The first case
+writes directly from the input. The second skips all projections. A
+count can also use a proven intermediate cardinality. Otherwise NuMax
+reduces flags or packs positions with `nonzero`. Destination validation
+precedes all of these choices, including for zero-sized tensors.
+
+A guarded sum can use the identity when every position is rejected.
+The proof belongs to that contribution and its own monoid. A subsequent
+map or a different algebra might turn those same values into nonidentity
+terms, so neither inherits the shortcut.
+
+Floating sums share one consumer for unary, zipped and scalar-bound
+producers. Each producer supplies a native lane function. The zipped
+case uses NuMax's global coordinate to read the matching lanes of the
+second tensor even in the last partial tile. Both scalar answers and
+one-element tensor writes use the same reduction.
+
 ### Local product state and tensor storage
 
 A row consumer can use `combine_all[ProductMonoid[A, B]]()` with
 `contramap` to form contributions and `map` to finish each answer once.
-The ordered test accumulates an `Int32` sum and an `Int` count this way.
-Both fields stay local to the fold. A scalar answer can cross the tensor
-boundary even when the partial state has two different types.
-
-Regrouping needs a separate argument. The product law checks every split
-of a sample against the paired sum and count. Applying `take(1)` separately
-to each part would count two first elements. Neither a general `Fold`
-nor its finalizer therefore supplies permission to regroup. The parallel
-prefix algorithm also needs scratch storage for each partial state.
-Keep that algorithm restricted to native scalar storage and the explicit
-parallel monoid contract. The ordered row fold already handles the local
-pair without a second storage format.
+The ordered tensor test accumulates an `Int32` sum and an `Int` count
+this way. Both fields stay local to the fold. A scalar answer crosses
+the tensor boundary. The [regrouping rules](#which-folds-can-be-parallel)
+still apply to any proposed parallel implementation.
 
 ### Cost of an unreachable projection
 

@@ -127,6 +127,8 @@ coordinate. The first tensor supplies the layout and the context.
 For two or more axes, use contiguous row-major tensors. Every operand
 and any destination must have the same rank and extents. A `3 × 2`
 matrix cannot substitute for a `2 × 3` matrix. Empty axes are preserved.
+A `0 × 3` input still needs a `0 × 3` destination, even though a `3 × 0`
+destination also has zero elements.
 Use only inputs, maps and positional zips in these plans. Slices,
 `take`, `drop`, guards and ordered terminals still require vectors.
 
@@ -298,9 +300,14 @@ var count = query^.count().run(x)    # host Int; skips ratio completely
   only on matches. A miss contributes the identity. For input
   `[0, 3, -2, 5, 0, 10]`, the sum above is `Int64(76)`. Both totals
   return the identity when nothing matches.
-- **Exact output length:** `run(x)` reads the match count and returns a newly
-  allocated rank-1 tensor of the exact matching length on `x`'s context,
-  completing before it returns. Call `.to_host()` when you want a host `List`.
+- **Uniform predicates.** When integer bounds prove that all values match,
+  selection can project directly into the result. When no value can match,
+  it skips the projection. For example, `Above(Int32.max)` can never match
+  an `Int32`. These shortcuts still check destination capacity, placement,
+  and the Metal requirements below.
+- **Exact output length.** `run(x)` returns a completed rank-1 tensor of
+  the matching length on `x`'s context. When the positions are unknown,
+  NuMax packs their indices in order. Call `.to_host()` to get a host `List`.
 - **GPU stage contract:** Every predicate and projection running on GPU must be
   pure, non-raising, trivially copyable and destructible, and implement
   `DevicePassable` with `device_type == Self`. Counting skips this requirement

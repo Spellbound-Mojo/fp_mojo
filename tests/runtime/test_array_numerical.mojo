@@ -85,6 +85,8 @@ def products() raises:
     xs[66] = 6
     var job = indexed().filter(Above(Int32(0))).map[ratio]().combine_all[SmallProduct]()
     var guarded = indexed().filter(Above(Int32(0))).map[ratio]()
+    # The rejected terms contribute one for this monoid, even over zeros.
+    var never = indexed().filter(Above(Int32.max)).map[ratio]().combine_all[SmallProduct]()
     var dst = List[Int32](length=len(xs), fill=-1)
     assert_equal(guarded.run_into(dst, Span(xs)[:0]), 0)
     assert_equal(ex.run_into(guarded, dst, Span(xs)[2:50]), 0)
@@ -109,6 +111,7 @@ def products() raises:
     for backend in [Backend.scalar, Backend.simd]:
         ex.force = backend
         assert_equal(ex.run(job, xs), 8)
+        assert_equal(ex.run(never, xs), 1)
         assert_equal(ex.run_into(guarded, dst, xs), 2)
         assert_equal(dst[0], 4)
         assert_equal(dst[1], 2)
