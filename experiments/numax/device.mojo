@@ -60,6 +60,10 @@ def probabilities(ctx: DeviceContext[]) raises:
         assert_true(abs(values[i] - expected[i]) < 1e-4)
 
 
+def typed_power(var a: Float32, var b: Float32) -> Float32:
+    return power(a, b)
+
+
 def check_residency(ctx: DeviceContext[]) raises:
     var host = zeros[DType.float32, 17]()
     var device = zeros[DType.float32, 17](ctx)
@@ -74,6 +78,12 @@ def check_residency(ctx: DeviceContext[]) raises:
     except e:
         mixed = "context" in String(e)
     assert_true(mixed)
+    var mixed_zip = False
+    try:
+        _ = indexed().zip_with[typed_power](indexed[1]()).run(host, device)
+    except e:
+        mixed_zip = "context" in String(e)
+    assert_true(mixed_zip)
     var output = full[DType.float32, 17](-1, ctx)
     var untouched = List[Float32](length=17, fill=-1)
     var job = indexed().map[ndtr]()

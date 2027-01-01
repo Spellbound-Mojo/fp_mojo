@@ -145,6 +145,7 @@ def _pair_fields[A: Movable & Deinitable, B: Movable & Deinitable](
 @fieldwise_init
 struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
                 project: def(var L.Element, var R.Element) thin -> T](
+    _ScalarFields where conforms_to(L, _ScalarFields) and conforms_to(R, _ScalarFields),
     _IndexedView, Copyable where conforms_to(L, Copyable) and conforms_to(R, Copyable),
     _PairedPacks where conforms_to(L, _PackView) and conforms_to(R, _PackView)
         and _NativeScalar[L.Element] and _NativeScalar[R.Element],
@@ -199,6 +200,7 @@ struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
 
 @fieldwise_init
 struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](
+    _ScalarFields where conforms_to(V, _ScalarFields) and conforms_to(I, _ScalarFields),
     Copyable where conforms_to(V, Copyable) and conforms_to(I, Copyable),
     _IndexedView, _HasIntFacts,
     _PackView where conforms_to(V, _PackView) and I == _Stride and not recheck,

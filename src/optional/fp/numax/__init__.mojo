@@ -378,30 +378,41 @@ __extension _Summing:
 
 
 __extension _Query:
-    def run[X: TensorLike](self, x: X) raises -> Dynamic[_ScalarDType[Self.F.Out], 1] where Self.N == _First.N:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_ScalarDType[Self.F.Out], 1]:
         """Project matching positions in order into a completed tensor.
 
         For `indexed().filter[positive]().map[ratio]().run(x)`, only
         positive entries reach `ratio`. The result stays on the input context.
         """
         comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
-        return _compact(x, self.predicate, self.projection)
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: DeviceContext.Unknown, view: V,
+        ) raises {imm self} -> Dynamic[_ScalarDType[Self.F.Out], 1]:
+            return _compact[gpu](ctx, view, self.predicate, self.projection)
+
+        return _run(self._producer(), consume, *inputs)
 
 
 __extension _Counting:
-    def run[X: TensorLike](self, x: X) raises -> Int where Self._Parent == _First.N:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Int:
         """Count matches without evaluating the final projection.
 
         Use `query^.count().run(x)` for a host Int. Counting a plain input
         reads only its length. On Metal a nonempty guarded count requires
         at least `-O1`, or `-O2` for 65,536 or more inputs.
         """
-        comptime if conforms_to(Self.J, _GuardChain):
-            comptime G = downcast[Self.J, _GuardChain]
-            comptime assert _ValidGuard[G._Test, G._Project], "selection requires matching non-raising stages"
-            comptime assert _NativeScalar[G._Project.Out], "selection requires a scalar projection"
-            ref query = rebind[_Query[_First.N, G._Test, G._Project]](self.job)
-            return _matches(x, query.predicate)
-        else:
-            _vector(x)
-            return x.size()
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: DeviceContext.Unknown, view: V,
+        ) raises {imm self} -> Int:
+            comptime if conforms_to(Self.J, _GuardChain):
+                comptime G = downcast[Self.J, _GuardChain]
+                comptime assert _ValidGuard[G._Test, G._Project], "selection requires matching non-raising stages"
+                comptime assert _NativeScalar[G._Project.Out], "selection requires a scalar projection"
+                ref query = rebind[_Query[Self._Parent, G._Test, G._Project]](self.job)
+                return _matches[gpu](ctx, view, query.predicate)
+            else:
+                return len(view)
+
+        return _run(self._producer(), consume, *inputs)

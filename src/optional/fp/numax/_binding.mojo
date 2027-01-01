@@ -29,6 +29,10 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
         return self.data[index]
 
 
+def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
+    return _Tile(x.tile(), Int64(x.size()))
+
+
 # Only result type inference uses a static origin. The reader itself is
 # always constructed at the actual borrow of each argument below.
 comptime _Template[X: TensorLike]: ArrayBinding & Copyable = Indexed[
@@ -78,7 +82,7 @@ struct _Inputs[*Xs: TensorLike]:
         else:
             ref x = args[i]
             _vector(x)
-            var item = Indexed(_Tile(x.tile(), Int64(x.size())))
+            var item = Indexed(_tile(x))
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 

@@ -6,8 +6,9 @@ from fp.functions import flow
 from fp.numax import indexed
 from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
+from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
-from selection import ratio, Shift, expect_values
+from selection import HostOnly, ratio, Shift, expect_values
 from ordered import Ordered
 
 
@@ -65,3 +66,38 @@ def check(ctx: DeviceContext.Unknown) raises:
 
         var largest = indexed().filter(Above(Int32(0))).combine_all[OrderedMax]()
         assert_equal(largest.run(x), Int32(10) if n == 5 else Int32.min)
+
+    positions(ctx)
+
+
+def difference(var x: Int64, var y: Int16) -> Int64:
+    return x - Int64(y)
+
+
+def positions(ctx: DeviceContext.Unknown) raises:
+    var values: List[Int32] = [7, 1, 2, 3, 4, 5, 6, 7, 8]
+    var offsets: List[Int16] = [4, 1]
+    var x = asarray(Span(values), ctx)
+    var y = asarray(Span(offsets), ctx)
+    var left = indexed().drop(1).take(7).map[widen]().slice(0, 7, 2)
+    var zip = left^.zip_with[difference](indexed[1]())
+    var expected: List[Int64] = [-2, 5]
+    expect_values(zip.run(x, y).to_host(), expected)
+    var filtered = indexed().map[widen]().slice(2, 8, 2).filter(Above(Int64(4)))
+    var kept: List[Int64] = [8, 12]
+    expect_values(filtered.run(x).to_host(), kept)
+    assert_equal(indexed().drop(2).map[ratio]().count().run(x), 7)
+    var skipped = indexed().map(HostOnly(List[Int32]())).take(3).count()
+    assert_equal(skipped.run(x), 3)
+    var q = indexed().drop(1).map[widen]().filter(Above(Int64(8)))
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        assert_equal(q^.count().run(x), 4)
+    var invalid = False
+    try:
+        _ = indexed().slice(0, 10).count().run(x)
+    except e:
+        invalid = "slice" in String(e)
+    assert_true(invalid)
+    var total = zip^.sum()
+    assert_equal(total.run(x, y), Int64(3))
+    assert_equal(total.run(x, y), total.run(values, offsets))

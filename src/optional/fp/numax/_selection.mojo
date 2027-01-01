@@ -1,124 +1,65 @@
-"""NuMax owns stable index packing. FP evaluates only the requested stages."""
+"""Use ordinary indexed maps for flags and selected values. NuMax packs positions."""
 
 from fp.callables.protocols import Unary
-from fp.callables._static import _ScalarFields
-from fp.arrays._stages import _DeviceStage
-from ._operand import _with_operand
-from fp.iteration._views import _apply_independent
+from fp.callables._static import _stage
+from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed, _map_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType
-from numax.core import TensorLike, count_nonzero, nonzero
-from numax.core.tensor import Dynamic, empty_dyn
-from std.builtin.rebind import downcast, rebind_var
-from std.builtin.device_passable import DevicePassable
-from std.math import ceildiv
-from layout import ImmTileTensor, MutTileTensor
-from max.gpu import global_idx
 from max.gpu.host import DeviceContext
-from ._placement import _MetalBelow, _execute, _on_host, _vector
+from numax.core import count_nonzero, nonzero
+from numax.core.tensor import Dynamic
+from std.builtin.rebind import rebind_var
+from ._binding import _tile
+from ._placement import _MetalBelow
+from ._read import _dense
 
 
-@inline(.always)
-def _write[
-    F: Unary, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
-](
-    stage: F, src: ImmTileTensor[X.dtype, X.LayoutType, _],
-    indices: ImmTileTensor[I.dtype, I.LayoutType, _],
-    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, _], i: Int,
-):
-    comptime if mark:
-        comptime assert F.Out == Bool
-        dst[i] = Scalar[d](Int(rebind_var[Bool](_apply_independent(stage, src[i]))))
-    else:
-        dst[i] = rebind_var[Scalar[d]](_apply_independent(stage, src[Int(indices[i])]))
+def _flag(var keep: Bool) -> Int32:
+    return Int32(Int(keep))
 
 
-# Stateless stages have zero size. A separate zero-byte parameter is
-# invalid PTX. Keep the stage with its required extent in one MAX operand
-# and let Mojo encode the fields with their native alignment.
-@fieldwise_init
-struct _Task[F: Unary & DevicePassable & Copyable](_ScalarFields):
-    var count: Int32
-    var stage: Self.F
+def _index(var position: Int64) -> Int:
+    return Int(position)
 
 
-def _kernel[
-    F: Unary & DevicePassable & Copyable, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
-](
-    task: _Task[F], src: ImmTileTensor[X.dtype, X.LayoutType, ImmAnyOrigin],
-    indices: ImmTileTensor[I.dtype, I.LayoutType, ImmAnyOrigin],
-    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, MutAnyOrigin],
-):
-    var i = global_idx.x
-    if i < Int(task.count):
-        _write[F, X, I, d, mark](task.stage, src, indices, dst, i)
-
-
-def _apply[
-    F: Unary & Copyable, X: TensorLike, I: TensorLike, //, gpu: Bool, d: DType, mark: Bool,
-](stage: F, x: X, indices: I) raises -> Dynamic[d, 1]:
-    var n = indices.size()
-    var ctx = x.context()
-    var out = empty_dyn[d, 1](n, ctx=ctx)
-    if n:
-        var src = x.tile()
-        var positions = indices.tile()
-        var dst = out.tile()
-        comptime if gpu:
-            # MAX elementwise requires implicitly copyable register captures.
-            # FP stages instead supply a native device argument encoder.
-            def submit[T: Unary & Copyable](var op: T) raises {imm}:
-                comptime assert _DeviceStage[T], (
-                    "tensor stages must be DevicePassable trivial values with device_type equal to Self"
-                )
-                comptime Arg = downcast[T, Unary & DevicePassable & Copyable]
-                var device = rebind_var[DeviceContext[]](ctx)
-                var task = _Task[Arg](Int32(n), rebind_var[Arg](op^))
-                device.enqueue_function[_kernel[Arg, X, I, d, mark]](
-                    task, src, positions, dst, grid_dim=ceildiv(n, 128), block_dim=128
-                )
-
-            _with_operand(stage.copy(), submit)
-        else:
-            for i in range(n):
-                _write[F, X, I, d, mark](stage, src, positions, dst, i)
-        ctx.synchronize()
-    return out^
-
-
-def _mask[X: TensorLike, P: Unary & Copyable, //, gpu: Bool](
-    x: X, predicate: P,
+def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
+    ctx: DeviceContext.Unknown, view: V, predicate: P,
 ) raises -> Dynamic[.int32, 1]:
-    _vector(x)
-    if x.size() > Int(Int32.max):
+    comptime assert V.Element == P.Arg and P.Error == Never and P.Out == Bool
+    if len(view) > Int(Int32.max):
         raise Error("selection exceeds the native count range")
-    return _apply[gpu, .int32, True](predicate, x, x)
+    var matches = _map_independent(view.copy(), predicate.copy())
+    var flags = _map_independent(matches^, _stage[_flag]())
+    return rebind_var[Dynamic[.int32, 1]](_dense[gpu](ctx, flags))
 
 
-def _count[X: TensorLike, P: Unary & Copyable](x: X, predicate: P) raises -> Int:
-    def launch[gpu: Bool]() raises {imm x, imm predicate} -> Int:
-        # NuMax 0.5 count_nonzero uses reduce_all. On Metal it can return
-        # zero at O0, and at O1 from the first two-pass input size onward.
-        comptime if _MetalBelow[gpu, 2]:
-            if x.size() >= 65536:
-                raise Error("two-pass guarded count on Metal requires -O2 or -O3")
-            comptime if _MetalBelow[gpu, 1]:
-                if x.size():
-                    raise Error("nonempty guarded count on Metal requires at least -O1")
-        var mask = _mask[gpu](x, predicate)
-        return count_nonzero[gpu=gpu](mask)
+def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
+    ctx: DeviceContext.Unknown, view: V, predicate: P,
+) raises -> Int:
+    # NuMax 0.5 count_nonzero uses reduce_all. On Metal it can return
+    # zero at O0, and at O1 from the first two-pass input size onward.
+    comptime if _MetalBelow[gpu, 2]:
+        if len(view) >= 65536:
+            raise Error("two-pass guarded count on Metal requires -O2 or -O3")
+        comptime if _MetalBelow[gpu, 1]:
+            if len(view):
+                raise Error("nonempty guarded count on Metal requires at least -O1")
+    var mask = _mask[gpu](ctx, view, predicate)
+    return count_nonzero[gpu=gpu](mask)
 
-    return _execute(_on_host(x), launch)
 
-
-def _compact[X: TensorLike, P: Unary & Copyable, F: Unary & Copyable](
-    x: X, predicate: P, projection: F,
+def _compact[
+    V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool,
+](
+    ctx: DeviceContext.Unknown, view: V, predicate: P, projection: F,
 ) raises -> Dynamic[_ScalarDType[F.Out], 1]:
     comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
-    comptime d = _ScalarDType[F.Out]
-
-    def launch[gpu: Bool]() raises {imm x, imm predicate, imm projection} -> Dynamic[d, 1]:
-        var mask = _mask[gpu](x, predicate)
-        var indices = nonzero[gpu=gpu](mask)
-        return _apply[gpu, d, False](projection, x, indices)
-
-    return _execute(_on_host(x), launch)
+    comptime assert V.Element == F.Arg and F.Error == Never
+    var mask = _mask[gpu](ctx, view, predicate)
+    var indices = nonzero[gpu=gpu](mask)
+    # NuMax guarantees in-range ascending positions. Reindex before
+    # applying the projection so rejected inputs never reach it.
+    var positions = _map_independent(_tile(indices), _stage[_index]())
+    var selected = _Reindexed(view.copy(), positions^)
+    var projected = _map_independent(selected^, projection.copy())
+    return rebind_var[Dynamic[_ScalarDType[F.Out], 1]](_dense[gpu](ctx, projected))

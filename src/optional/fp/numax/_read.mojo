@@ -3,7 +3,8 @@
 from fp.callables._static import _ScalarFields
 from fp.callables.protocols import Unary
 from fp.iteration._sources import _IndexedView
-from fp.iteration._views import _Pointwise, _map_independent
+from fp.arrays.indexed import _Pairs
+from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
@@ -41,6 +42,60 @@ __extension _Pointwise(_PrepareView):
             _with_operand(rebind[F](self.operands).copy(), apply)
 
         _with_view(rebind[V](self.source), parent)
+
+
+# Native Int is not a device argument. Only the representation changes
+# after binding has composed and checked the half-open intervals.
+@fieldwise_init
+struct _Positions(_IndexedView, _ScalarFields):
+    comptime Element = Int
+    var start: Int64
+    var count: Int64
+    var step: Int64
+
+    def __len__(self) -> Int:
+        return Int(self.count)
+
+    @inline(.always)
+    def _read(self, index: Int) -> Int:
+        return _Stride(Int(self.start), len(self), Int(self.step))._read(index)
+
+
+__extension _Stride(_PrepareView):
+    def _prepare_view[K: _Source](self, submit: K) raises:
+        submit(_Positions(Int64(self.start), Int64(len(self)), Int64(self.step)))
+
+
+__extension _Reindexed(_PrepareView):
+    def _prepare_view[K: _Source](self, submit: K) raises:
+        comptime assert not Self.recheck
+        comptime V = downcast[Self.V, _IndexedView & Copyable]
+        comptime I = downcast[Self.I, _IndexedView & Copyable]
+
+        def parent[A: _IndexedView & Copyable](var source: A) raises {imm}:
+            def positions[B: _IndexedView & Copyable](var indices: B) raises {imm}:
+                submit(_Reindexed(source.copy(), indices^))
+
+            _with_view(rebind[I](self.positions), positions)
+
+        _with_view(rebind[V](self.source), parent)
+
+
+__extension _ZipView(_PrepareView):
+    def _prepare_view[K: _Source](self, submit: K) raises:
+        # Indexed.zip_with stores the pair here. Its enclosing pointwise
+        # view owns the binary operation and preserves the operand order.
+        comptime assert Self == _Pairs[Self.L, Self.R]
+        comptime L = downcast[Self.L, _IndexedView & Copyable]
+        comptime R = downcast[Self.R, _IndexedView & Copyable]
+
+        def left[A: _IndexedView & Copyable](var a: A) raises {imm}:
+            def right[B: _IndexedView & Copyable](var b: B) raises {imm}:
+                submit(_Pairs[A, B](a.copy(), b^))
+
+            _with_view(rebind[R](self.right), right)
+
+        _with_view(rebind[L](self.left), left)
 
 
 def _kernel[V: _IndexedView, F: def[T: _IndexedView](Int, T)](view: V, f: F, count: Int64):

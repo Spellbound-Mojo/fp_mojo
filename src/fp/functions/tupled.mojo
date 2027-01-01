@@ -1,5 +1,6 @@
 """Adapt a binary callable to consume a native pair as its single argument."""
 from std.builtin.rebind import downcast, rebind, rebind_var
+from fp.callables._static import _DeviceValue, _ScalarFields
 from fp.callables.protocols import BinaryContract, Binary, UnaryContract, Unary, MutableUnary, OnceUnary
 from fp.callables.invoke import RepeatableBinary, _OnceBinaryAvailable
 from fp.callables.products import _call_pair_as
@@ -14,6 +15,7 @@ struct Tupled[F: BinaryContract & Movable & Deinitable](
     _UnaryViewable where conforms_to(F, Binary),
     MutableUnary where RepeatableBinary[F], OnceUnary where _OnceBinaryAvailable[F],
     Copyable where conforms_to(F, Copyable),
+    _ScalarFields where _DeviceValue[F],
 ):
     """A binary callback consuming one pair, returned by `tupled`.
 

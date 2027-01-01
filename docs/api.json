@@ -178988,6 +178988,10 @@
     {
      "description": "",
      "name": "Error"
+    },
+    {
+     "description": "",
+     "name": "device_type"
     }
    ],
    "description": "`tupled(function)((first, second))` calls the binary function with the two\nowned elements. Nothing runs during construction. Captures, input elements\nand raised errors are transferred without copying; result origins remain\nthose of the underlying callback.\n\nShared, mutable and consuming calls retain the wrapped receiver's modes.\nNamed shared wrappers can be reused by borrow in supported unary callback\noperations. An explicit move transfers the wrapper and its stored callback.",
@@ -179101,15 +179105,17 @@
     }
    ],
    "provider": "functions/tupled",
-   "signature": "struct Tupled[F: BinaryContract & Movable & Deinitable](Movable, UnaryContract, Unary where conforms_to(F, Binary), _UnaryViewable where conforms_to(F, Binary), MutableUnary where RepeatableBinary[F], OnceUnary where _OnceBinaryAvailable[F], Copyable where conforms_to(F, Copyable),)",
+   "signature": "struct Tupled[F: BinaryContract & Movable & Deinitable](Movable, UnaryContract, Unary where conforms_to(F, Binary), _UnaryViewable where conforms_to(F, Binary), MutableUnary where RepeatableBinary[F], OnceUnary where _OnceBinaryAvailable[F], Copyable where conforms_to(F, Copyable), _ScalarFields where _DeviceValue[F],)",
    "summary": "A binary callback consuming one pair, returned by `tupled`.",
    "traits": [
     "CallContract",
     "Copyable",
+    "DevicePassable",
     "MutableUnary",
     "OnceUnary",
     "Unary",
     "UnaryContract",
+    "_ScalarFields",
     "_UnaryViewable"
    ]
   },
