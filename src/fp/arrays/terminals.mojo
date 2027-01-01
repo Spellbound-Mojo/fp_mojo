@@ -23,7 +23,7 @@ from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
-from ._plan import _identity_only
+from ._terminals import _identity_only
 from .indexed import Indexed, Selection, _borrow
 
 

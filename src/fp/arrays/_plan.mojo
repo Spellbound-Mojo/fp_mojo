@@ -1,7 +1,6 @@
 """Specialize a reusable computation against the caller's native input types."""
 
-from std.builtin.rebind import rebind_var, downcast
-from fp.iteration._views import _Pointwise, _UnaryMap
+from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
 from fp.iteration._view_facts import _facts
 from fp.iteration._selection_plan import _Membership
@@ -12,7 +11,7 @@ from fp.iteration._views import _Stride
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
-from ._terminals import _GuardRequest, _Result, _RowTargets
+from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms
 from ._expression import ArrayBinding, Expression
 
 
@@ -128,33 +127,6 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
         return self.left._bind[*Bs](args).zip_with(self.right._bind[*Bs](args), self.stage.copy())
-
-
-# Evidence belongs to the final map, and only to its own algebra. Another
-# map, or reducing the same values under another monoid, loses the proof.
-trait _GuardTerms(Unary):
-    def _none[P: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool: ...
-
-
-trait _IdentityTerms:
-    def _identities[P: ParallelMonoid](self) -> Bool: ...
-
-
-__extension _Pointwise(_IdentityTerms):
-    def _identities[P: ParallelMonoid](self) -> Bool:
-        comptime if conforms_to(Self.S, _GuardTerms):
-            comptime F = downcast[Self.S, _GuardTerms]
-            comptime assert Self == _UnaryMap[Self.V, F]
-            return rebind[F](self.operands)._none[P](self.source)
-        else:
-            return False
-
-
-def _identity_only[V: _IndexedView, //, P: ParallelMonoid](view: V) -> Bool:
-    comptime if conforms_to(V, _IdentityTerms):
-        return rebind[downcast[V, _IdentityTerms]](view)._identities[P]()
-    else:
-        return False
 
 
 @fieldwise_init

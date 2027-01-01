@@ -1,10 +1,40 @@
 """Result descriptions shared by synchronous and queued array consumers."""
 
+from std.builtin.rebind import downcast
+from fp.iteration._views import _Pointwise, _UnaryMap
+from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map
 from fp.iteration.consumers import Fold, fold
 from fp.iteration._sources import _IndexedView
+
+
+# Evidence belongs to the final map, and only to its own algebra. Another
+# map, or reducing the same values under another monoid, loses the proof.
+trait _GuardTerms(Unary):
+    def _none[P: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool: ...
+
+
+trait _IdentityTerms:
+    def _identities[P: ParallelMonoid](self) -> Bool: ...
+
+
+__extension _Pointwise(_IdentityTerms):
+    def _identities[P: ParallelMonoid](self) -> Bool:
+        comptime if conforms_to(Self.S, _GuardTerms):
+            comptime F = downcast[Self.S, _GuardTerms]
+            comptime assert Self == _UnaryMap[Self.V, F]
+            return rebind[F](self.operands)._none[P](self.source)
+        else:
+            return False
+
+
+def _identity_only[V: _IndexedView, //, P: ParallelMonoid](view: V) -> Bool:
+    comptime if conforms_to(V, _IdentityTerms):
+        return rebind[downcast[V, _IdentityTerms]](view)._identities[P]()
+    else:
+        return False
 
 
 def _require_slots(n: Int, capacity: Int) raises:

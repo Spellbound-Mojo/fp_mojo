@@ -1,7 +1,6 @@
 """Ordered scalar monoids over indexed NuMax vectors."""
 
-from fp.arrays._plan import _identity_only
-from fp.arrays._terminals import _width, _position
+from fp.arrays._terminals import _identity_only, _width, _position
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
