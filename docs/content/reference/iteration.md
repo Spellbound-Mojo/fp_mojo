@@ -20,6 +20,7 @@ from fp.iteration import (
 | What you want to do | Use |
 |---|---|
 | **Start a fluent lazy chain over an iterator or owned collection** | [`iterated`](#iterated) (`Iter`) |
+| **Name a function at compile time** | `.map[twice]()`, `.scan_left[add](0)`, `.zip_with[sub](other)` |
 | **Transform or flatten lazily** | [`map`](#map), [`flat_map`](#flat_map), [`map_with_index`](#map_with_index), [`pair_with`](#pair_with) ([Transforming & mapping](#api-transforming-mapping)) |
 | **Filter or slice lazily** | [`filter`](#filter), [`filter_not`](#filter_not), [`filter_map`](#filter_map), [`take_while`](#take_while), [`drop_while`](#drop_while) ([Filtering & slicing](#api-filtering-slicing)) |
 | **Split, zip, or align multiple streams** | [`partition`](#partition), [`unzip`](#unzip), [`zip_with`](#zip_with), [`align`](#align), [`pad_zip`](#pad_zip) ([Splitting, zipping & aligning](#api-splitting-zipping-aligning)) |
@@ -29,6 +30,11 @@ from fp.iteration import (
 | **Traverse or query into `Optional`, `Result`, `List`, `Reader`, `State`, or `IO`** | [`traverse`](#traverse), [`sequence`](#sequence), [`fold_effect`](#fold_effect), [`find_effect`](#find_effect) ([Effectful traversals & queries](#api-effectful-traversals-queries)) |
 
 ## Essential rules
+
+- **Passing a function.** Use `.map(twice)` for an ordinary call or
+  `.map[twice]()` to keep the function in the iterator type. The bracket
+  forms take non-raising functions known at compile time. Pass closures
+  and callable values in parentheses. Both forms stay lazy.
 
 - **Lazy construction does no work:** `map`, `filter`, `filter_map`, `flat_map`,
   `take_while`, `drop_while`, `scan_left`, `scan_map`, `align`, `zip_with`,

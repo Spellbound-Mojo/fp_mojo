@@ -220847,6 +220847,46 @@
       },
       "signature": "def map[F: UnaryContract & Movable & Deinitable](deinit self, var function: F) -> Iter[MapIterator[F.Arg, F.Out, Self.I, F]] where Self.I.Element == F.Arg and F.Error == Never and RepeatableUnary[F]",
       "summary": "Lazily transform each element with a repeatable library unary value."
+     },
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var doubled = iterated(range(3)).map[twice]().to_list()\nassert_equal(doubled, [0, 2, 4])",
+       "path": "docs/examples/iteration_chaining.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The input element type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The mapped element type.",
+        "inferred": true,
+        "name": "R",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising function that consumes one item.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> R",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator over the transformed items.",
+       "type": "Iter[MapIterator[A, R, Self.I, type_of(_stage[f]())]]"
+      },
+      "signature": "def map[ A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R, ](deinit self) -> Iter[MapIterator[A, R, Self.I, type_of(_stage[f]())]] where Self.I.Element == A",
+      "summary": "Apply a function known at compile time as you pull each item."
      }
     ],
     "map_accumulate": [
@@ -224475,6 +224515,54 @@
       },
       "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin](deinit self, var initial: A, ref[o] step: F) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never",
       "summary": "Retain a shared step while yielding the same native accumulator snapshots."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The starting accumulator, consumed by the iterator.",
+        "name": "initial",
+        "type": "A",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var totals = iterated(range(3)).scan_left[add](0).to_list()\nassert_equal(totals, [0, 0, 1, 3])",
+       "path": "docs/examples/iteration_chaining.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The copyable accumulator type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Copyable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The input element type.",
+        "inferred": true,
+        "name": "T",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising function that combines the accumulator and next item.",
+        "inferred": false,
+        "name": "step",
+        "type": "def(var A, var T) thin -> A",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A lazy iterator that yields the first snapshot before pulling any items.",
+       "type": "Iter[ScanIterator[A, T, Self.I, type_of(_stage[step]())]]"
+      },
+      "signature": "def scan_left[ A: Copyable & Deinitable, T: Movable & Deinitable, //, step: def(var A, var T) thin -> A, ](deinit self, var initial: A) -> Iter[ScanIterator[A, T, Self.I, type_of(_stage[step]())]] where Self.I.Element == T",
+      "summary": "Yield the seed and each running result with a compile-time step."
      }
     ],
     "scan_map": [
@@ -227075,6 +227163,68 @@
       },
       "signature": "def zip_with[F: _BinaryViewable, o: ImmOrigin, W: Movable & Deinitable](deinit self, var other: W, ref[o] function: F) -> Iter[ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, Self.I, _Source[W], _SharedBinaryRef[F, o]]] where Self.I.Element == _SharedBinaryRef[F, o].First and _Source[W].Element == _SharedBinaryRef[F, o].Second and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]",
       "summary": "Lazily combine corresponding elements, pulling the left input first."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The second source, consumed from its current position.",
+        "name": "other",
+        "type": "W",
+        "variadic": false
+       }
+      ],
+      "description": "Pull the left side first, consuming one unmatched item if the right side ends first.",
+      "error": "",
+      "example": {
+       "code": "var differences = iterated(range(3)).zip_with[sub](range(1, 3)).to_list()\nassert_equal(differences, [-1, -1])",
+       "path": "docs/examples/iteration_chaining.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The left element type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The right element type.",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The combined result type.",
+        "inferred": true,
+        "name": "R",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The second source type.",
+        "inferred": true,
+        "name": "W",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising function that consumes both items.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A, var B) thin -> R",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "One result per pair until either input ends.",
+       "type": "Iter[ ZipWithIterator[A, B, R, Self.I, _Source[W], type_of(_stage[f]())] ]"
+      },
+      "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable, //, f: def(var A, var B) thin -> R, ](deinit self, var other: W) -> Iter[ ZipWithIterator[A, B, R, Self.I, _Source[W], type_of(_stage[f]())] ] where Self.I.Element == A and _Source[W].Element == B",
+      "summary": "Combine pairs lazily with a function known at compile time."
      }
     ]
    },

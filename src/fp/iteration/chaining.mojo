@@ -1,4 +1,5 @@
 """Consuming method chains over native iterators."""
+from fp.callables._static import _stage
 from fp.iteration._accumulation import _FirstPresent, _BoolLive
 from .consumers import Fold, _Together, fold as _fold_consumer
 from .alignment import AlignIterator, AlignWithIterator, PadZipIterator, align as _align, align_with as _align_with, pad_zip as _pad_zip
@@ -361,6 +362,40 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """Lazily combine corresponding elements, pulling the left input first.
         """
         return Iter(_zip_with(self._iterator^, other^, _SharedBinaryRef[F, o](Pointer(to=function))))
+
+    def zip_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable,
+        W: Movable & Deinitable, //, f: def(var A, var B) thin -> R,
+    ](deinit self, var other: W) -> Iter[
+        ZipWithIterator[A, B, R, Self.I, _Source[W], type_of(_stage[f]())]
+    ] where Self.I.Element == A and _Source[W].Element == B:
+        """Combine pairs lazily with a function known at compile time.
+
+        Pull the left side first, consuming one unmatched item if the right side ends first.
+
+        Parameters:
+            A: The left element type.
+            B: The right element type.
+            R: The combined result type.
+            W: The second source type.
+            f: A non-raising function that consumes both items.
+
+        Args:
+            other: The second source, consumed from its current position.
+
+        Returns:
+            One result per pair until either input ends.
+
+        Examples:
+            ```mojo
+            var differences = iterated(range(3)).zip_with[sub](range(1, 3)).to_list()
+            assert_equal(differences, [-1, -1])
+            ```
+
+        See also:
+            `docs/examples/iteration_chaining.mojo`
+        """
+        return self^.zip_with(other^, _stage[f]())
 
     def map_with_index[T: Movable & Deinitable, R: Movable & Deinitable](deinit self, var function: def(var Int, var T) thin -> R, *, start: Int = 0) -> Iter[IndexedMapIterator[T, R, Self.I, def(var Int, var T) thin -> R]] where Self.I.Element == T:
         """Lazily map (index, owned element), using native enumerate then map.
@@ -1240,6 +1275,32 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """Lazily transform each element with a repeatable library unary value."""
         return Iter(_map(self._iterator^, function^))
 
+    # A thin function parameter keeps its identity in the iterator type.
+    # The callable overload owns admission, lifetime and lazy traversal.
+    def map[
+        A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R,
+    ](deinit self) -> Iter[MapIterator[A, R, Self.I, type_of(_stage[f]())]] where Self.I.Element == A:
+        """Apply a function known at compile time as you pull each item.
+
+        Parameters:
+            A: The input element type.
+            R: The mapped element type.
+            f: A non-raising function that consumes one item.
+
+        Returns:
+            A lazy iterator over the transformed items.
+
+        Examples:
+            ```mojo
+            var doubled = iterated(range(3)).map[twice]().to_list()
+            assert_equal(doubled, [0, 2, 4])
+            ```
+
+        See also:
+            `docs/examples/iteration_chaining.mojo`
+        """
+        return self^.map(_stage[f]())
+
 
     def fill[T: Movable & Deinitable, U: Copyable & Deinitable](deinit self, var value: U
     ) -> Iter[_Map[T, U, Self.I, _Fill[T, U]]] where Self.I.Element == T:
@@ -1740,6 +1801,33 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     ) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never:
         """Retain a shared step while yielding the same native accumulator snapshots."""
         return Iter(_scan_left(self._iterator^, initial^, _SharedBinaryRef[F, o](Pointer(to=step))))
+
+    def scan_left[
+        A: Copyable & Deinitable, T: Movable & Deinitable, //, step: def(var A, var T) thin -> A,
+    ](deinit self, var initial: A) -> Iter[ScanIterator[A, T, Self.I, type_of(_stage[step]())]] where Self.I.Element == T:
+        """Yield the seed and each running result with a compile-time step.
+
+        Parameters:
+            A: The copyable accumulator type.
+            T: The input element type.
+            step: A non-raising function that combines the accumulator and next item.
+
+        Args:
+            initial: The starting accumulator, consumed by the iterator.
+
+        Returns:
+            A lazy iterator that yields the first snapshot before pulling any items.
+
+        Examples:
+            ```mojo
+            var totals = iterated(range(3)).scan_left[add](0).to_list()
+            assert_equal(totals, [0, 0, 1, 3])
+            ```
+
+        See also:
+            `docs/examples/iteration_chaining.mojo`
+        """
+        return self^.scan_left(initial^, _stage[step]())
 
     # --- traversal conveniences (generated) ---
     # Generated by scripts/generate_traversal_syntax.py; execution stays in algebra._traversal and families.

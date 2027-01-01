@@ -35,6 +35,14 @@ def fail(var total: IteratedToken, var value: IteratedToken) raises IteratedOwne
     raise IteratedOwnedFailure(value.value)
 
 def main() raises:
+    var released = ArcPointer(0)
+    var source: List[IteratedToken] = [IteratedToken(2, released), IteratedToken(3, released)]
+    var retained = iterated(source^).map[increment]().take(1).to_list()
+    assert_equal(retained[0].value, 3)
+    assert_equal(released[], 1)
+    _ = retained^
+    assert_equal(released[], 2)
+
     var discarded = ArcPointer(0)
     var items: List[IteratedToken] = [IteratedToken(1, discarded), IteratedToken(2, discarded)]
     var pending = (

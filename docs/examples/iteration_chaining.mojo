@@ -9,7 +9,26 @@ def codepoints_of(text: String) -> List[Codepoint]:
     return List(text.codepoints())
 
 
+def twice(var x: Int) -> Int:
+    return 2 * x
+
+
+def add(var total: Int, var value: Int) -> Int:
+    return total + value
+
+
+def sub(var x: Int, var y: Int) -> Int:
+    return x - y
+
+
 def main() raises:
+    var doubled = iterated(range(3)).map[twice]().to_list()
+    assert_equal(doubled, [0, 2, 4])
+    var totals = iterated(range(3)).scan_left[add](0).to_list()
+    assert_equal(totals, [0, 0, 1, 3])
+    var differences = iterated(range(3)).zip_with[sub](range(1, 3)).to_list()
+    assert_equal(differences, [-1, -1])
+
     var samples: List[Int] = [3, -1, 4]
     var total = (
         iterated(samples^)

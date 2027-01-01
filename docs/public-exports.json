@@ -10592,6 +10592,10 @@
           {
             "signature": "def zip_with[F: _BinaryViewable, o: ImmOrigin, W: Movable & Deinitable](deinit self, var other: W, ref[o] function: F) -> Iter[ZipWithIterator[_SharedBinaryRef[F, o].First, _SharedBinaryRef[F, o].Second, _SharedBinaryRef[F, o].Out, Self.I, _Source[W], _SharedBinaryRef[F, o]]] where Self.I.Element == _SharedBinaryRef[F, o].First and _Source[W].Element == _SharedBinaryRef[F, o].Second and _SharedBinaryRef[F, o].Error == Never and RepeatableBinary[_SharedBinaryRef[F, o]]:",
             "sha256": "6cec7a98b0edb74c012eb8729a39d250eeb4ca9667467dfcb10eb7138bf8775d"
+          },
+          {
+            "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, W: Movable & Deinitable, //, f: def(var A, var B) thin -> R, ](deinit self, var other: W) -> Iter[ ZipWithIterator[A, B, R, Self.I, _Source[W], type_of(_stage[f]())] ] where Self.I.Element == A and _Source[W].Element == B:",
+            "sha256": "54d4c4f3fd13aedaea81d8c451380e37768d471af7380a80f279c1a5afe41eb1"
           }
         ],
         "map_with_index": [
@@ -11054,6 +11058,10 @@
           {
             "signature": "def map[F: UnaryContract & Movable & Deinitable](deinit self, var function: F ) -> Iter[MapIterator[F.Arg, F.Out, Self.I, F]] where Self.I.Element == F.Arg and F.Error == Never and RepeatableUnary[F]:",
             "sha256": "794464064dd5fa866a68595ae9c3cab0f8a3b6ad450da5361a2c04676838f515"
+          },
+          {
+            "signature": "def map[ A: Movable & Deinitable, R: Movable & Deinitable, //, f: def(var A) thin -> R, ](deinit self) -> Iter[MapIterator[A, R, Self.I, type_of(_stage[f]())]] where Self.I.Element == A:",
+            "sha256": "01b85f8812587f92b842798e2a9d31011f201c562ae2fc285a1ba8bdbea35848"
           }
         ],
         "fill": [
@@ -11264,6 +11272,10 @@
           {
             "signature": "def scan_left[A: Copyable & Deinitable, F: _BinaryViewable, o: ImmOrigin]( deinit self, var initial: A, ref[o] step: F ) -> Iter[ScanIterator[A, F.Second, Self.I, _SharedBinaryRef[F, o]]] where F.First == A and F.Second == Self.I.Element and F.Out == A and F.Error == Never:",
             "sha256": "2d0c9b2a00224e27445f72127183bd4343a90b1fda6196d747dc983f420c0a58"
+          },
+          {
+            "signature": "def scan_left[ A: Copyable & Deinitable, T: Movable & Deinitable, //, step: def(var A, var T) thin -> A, ](deinit self, var initial: A) -> Iter[ScanIterator[A, T, Self.I, type_of(_stage[step]())]] where Self.I.Element == T:",
+            "sha256": "f0d5c34b6cd2b4de1191099812965bde4e125e2d451c52e0a76f0cf15cf3c309"
           }
         ],
         "traverse_void": [

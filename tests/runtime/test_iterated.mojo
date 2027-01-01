@@ -1,4 +1,5 @@
 """Chained adapters and terminals preserve order, laziness and empty behavior."""
+from fp.arrays import stage
 from fp.iteration import iterated, EmptyReductionError
 from fp.data import ControlFlow, Break, Continue
 from fp.callables import as_unary, Binary, BorrowCallable
@@ -57,7 +58,40 @@ def codepoints_of(s: String) -> List[Codepoint]:
     return List(s.codepoints())
 
 
+def label_item[T: Writable & Deinitable](var item: T) -> String:
+    return String(item)
+
+
+def check_static_iteration() raises:
+    comptime assert type_of(iterated(range(4)).map[twice]()) == type_of(
+        iterated(range(4)).map(stage[twice]())
+    )
+    comptime assert type_of(iterated(range(4)).scan_left[add](0)) == type_of(
+        iterated(range(4)).scan_left(0, stage[add]())
+    )
+    comptime assert type_of(iterated(range(4)).zip_with[subtract](range(2))) == type_of(
+        iterated(range(4)).zip_with(range(2), stage[subtract]())
+    )
+    assert_equal(iterated(range(2)).map[label_item[Int]]().to_list(), [String("0"), String("1")])
+    assert_equal(iterated(range(0)).scan_left[add](7).to_list(), [7])
+    var pulls = 0
+    def observe(var x: Int) {mut pulls} -> Int:
+        pulls += 1
+        return x
+
+    var running = iterated(range(5)).map(observe).map[twice]().scan_left[add](3)
+    assert_equal(pulls, 0)
+    assert_equal(next(running).value(), 3)
+    assert_equal(pulls, 0)
+    assert_equal(running^.take(2).to_list(), [3, 5])
+    assert_equal(pulls, 2)
+    var pairs = iterated(range(5)).map(observe).zip_with[subtract](range(2, 4))
+    assert_equal(pairs^.to_list(), [-2, -2])
+    assert_equal(pulls, 5)
+
+
 def main() raises:
+    check_static_iteration()
     var xs: List[Int] = [3, -1, 4]
     var squares = (
         iterated(xs^)
