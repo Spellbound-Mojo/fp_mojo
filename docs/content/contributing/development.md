@@ -14,6 +14,29 @@ clients use those same versions plus NuMax 0.5.0. Use the manifest
 under `experiments/numax` for the host, tensor, rejection and full
 device groups. The direct group also runs with just `-e device`.
 
+### Check the Forge package
+
+The package recipe combines the core and optional modules under one
+`lib/mojo/fp` directory. To test the install locally, build into a fresh
+file channel and use a separate consumer project.
+
+```sh
+channel="$PWD/.cache/local-forge"
+pixi publish --target-channel "$channel"
+pixi init .cache/consumer -c "file://$channel" -c https://conda.modular.com/max -c https://forge.mojolang.org -c conda-forge
+pixi add --manifest-path .cache/consumer/pixi.toml fp_mojo
+pixi run --manifest-path .cache/consumer/pixi.toml mojo run --Werror docs/examples/array_job.mojo
+pixi add --manifest-path .cache/consumer/pixi.toml "numax==0.5.0"
+pixi run --manifest-path .cache/consumer/pixi.toml mojo run --Werror -O3 experiments/numax/host.mojo
+```
+
+Run both clients without `-I` so they can only find the installed modules.
+Check that the first environment contains neither MAX nor NuMax. The
+device verifier uses the same assembly script for its source and
+precompiled tests. The core build still uses `src/fp` alone.
+
+### Tooling
+
 The tooling scripts call `pixi` and `mojo` from `PATH`, so make sure
 `$HOME/.pixi/bin` is on it. The compile-time measurement and its tooling test
 use GNU `time` (`/usr/bin/time`, or `time` on `PATH` when that path is absent);
@@ -78,8 +101,14 @@ install Xcode's Metal Toolchain component if missing, and run a device client
 that rejects CPU fallback:
 
 ```sh
-pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I src experiments/numax/device.mojo
+bash recipe/assemble.sh .cache/tensors
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I .cache/tensors experiments/numax/device.mojo
 ```
+
+On a MacBook Neo with an A18 Pro, Mojo 1.3 did not detect a GPU target.
+The client ran at `-O3` with `--target-accelerator=apple-m2` and
+`MODULAR_METAL_INTREE_METALLIB=1`. Report the physical GPU separately
+from the compiler target when using an explicit target.
 
 To check kernel compilation independently of linking and running on Metal,
 emit Apple AIR on the Linux workstation. Use a separate directory because
@@ -87,7 +116,8 @@ Mojo writes one file per kernel.
 
 ```sh
 mkdir -p .cache/air
-pixi run --locked --manifest-path experiments/numax/pixi.toml mojo build --Werror -O3 -I src \
+bash recipe/assemble.sh .cache/tensors
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo build --Werror -O3 -I .cache/tensors \
     --target-accelerator=apple-m2 --emit air experiments/numax/device.mojo -o .cache/air/device
 ```
 
@@ -122,7 +152,8 @@ actual execution separately.
 
 | Path | Contents |
 |---|---|
-| `src/fp_numax/` | Optional NuMax tensor jobs, with clients and lockfiles under `experiments/numax/` |
+| `src/optional/fp/numax/` | Optional `fp.numax` tensor jobs, with clients and lockfiles under `experiments/numax/` |
+| `recipe/` | Forge package recipe and the source assembly script shared by device checks |
 | `src/fp/` | The core library, one directory per public package plus `_internal` |
 | `tests/runtime/`, `ownership/`, `laws/`, `integration/` | Programs with a `main` that assert their results |
 | `tests/benchmarks/` | Programs that time library code against hand-written loops; the suite reports them as diagnostics |

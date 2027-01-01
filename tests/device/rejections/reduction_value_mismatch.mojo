@@ -1,5 +1,5 @@
 # error: monoid value must match the tensor dtype
-from fp_numax import indexed
+from fp.numax import indexed
 from numax.core.tensor import Static
 from ordered import Add
 

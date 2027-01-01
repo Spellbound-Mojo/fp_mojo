@@ -6,7 +6,7 @@ from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
 from numax.core.tensor import Static, empty_like, full, zeros
 from numax.fft import rfft
-from fp_numax import indexed
+from fp.numax import indexed
 from jobs import tensors, twice
 from ordered import advance, check as check_ordered
 from selection import check as check_selection

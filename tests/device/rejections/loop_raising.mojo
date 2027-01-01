@@ -1,5 +1,5 @@
 # error: raises Int
-from fp_numax import indexed
+from fp.numax import indexed
 
 
 def raising(var carry: Int32, var x: Int32) raises Int -> Tuple[Int32, Int32]:

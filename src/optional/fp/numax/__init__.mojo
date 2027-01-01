@@ -8,7 +8,7 @@ guarded selections complete before returning.
 Example:
     ```mojo
     from fp.arrays import Above
-    from fp_numax import indexed
+    from fp.numax import indexed
     from numax.core.tensor import asarray
 
     var xs: List[Int32] = [-1, 0, 1, 2, 3]

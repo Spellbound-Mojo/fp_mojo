@@ -51,7 +51,7 @@ def sha(path):
 
 
 def inputs(root=ROOT):
-    paths = [p for folder in ('src', 'tests', 'scripts', 'benchmarks', '.github')
+    paths = [p for folder in ('src', 'recipe', 'tests', 'scripts', 'benchmarks', '.github')
              for p in (root / folder).rglob('*') if (p.is_file() or p.is_symlink()) and '__pycache__' not in p.parts]
     paths += [p for p in (root / 'docs').rglob('*') if (p.is_file() or p.is_symlink()) and '__pycache__' not in p.parts]
     # Include the optional tensor clients and their pins, excluding local Pixi environments.

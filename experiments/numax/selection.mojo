@@ -5,7 +5,7 @@ from numax.core.tensor import asarray
 from std.testing import assert_equal, assert_true
 from fp.arrays import Above
 from fp.callables import Unary
-from fp_numax import indexed
+from fp.numax import indexed
 
 
 def ratio(var x: Int32) -> Int64:

@@ -27,8 +27,8 @@ class DeviceInventoryTests(unittest.TestCase):
     def test_tensor_clients_use_the_public_entry_point(self):
         for client in ('selection', 'ordered', 'jobs', 'device', 'host'):
             imports = declared_imports(ROOT / 'experiments/numax' / (client + '.mojo'))
-            self.assertIn('fp_numax', imports, client)
-            self.assertFalse(any(name.startswith(('fp_numax.', 'fp_gpu', '_fp_gpu'))
+            self.assertIn('fp.numax', imports, client)
+            self.assertFalse(any(name.startswith(('fp.numax.', 'fp_numax', 'fp_gpu', '_fp_gpu'))
                                  for name in imports), client)
 
     def test_direct_clients_exercise_public_fp_without_adapters(self):
@@ -36,6 +36,7 @@ class DeviceInventoryTests(unittest.TestCase):
         self.assertIn(ROOT / 'docs/examples/device/run.mojo', clients)
         for path in clients + [ROOT / 'docs/examples/device/core.mojo']:
             for name in declared_imports(path):
+                self.assertFalse(name == 'fp.numax' or name.startswith('fp.numax.'), path)
                 self.assertNotIn(name.split('.')[0], {'_fp_gpu', 'fp_gpu', 'fp_numax', 'numax'}, path)
                 if name.startswith('fp.'):
                     self.assertFalse(any(p.startswith('_') for p in name.split('.')), path)

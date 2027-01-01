@@ -2,7 +2,7 @@
 
 from fp.arrays import Backend, Executor
 from numax.core import Dual, FloatLike
-from fp_numax import indexed
+from fp.numax import indexed
 from jobs import combine, host_binary, statistics, tensors, twice
 from ordered import check as check_ordered
 from selection import check as check_selection

@@ -63,7 +63,7 @@ and [`fp.iteration`](../reference/iteration.md).
 ## Independent array jobs (`fp.arrays`)
 
 Use `job.run(xs)` for lists and spans. Import `indexed` from
-`fp_numax` to run supported jobs on a tensor's own CPU or GPU context.
+`fp.numax` to run supported jobs on a tensor's own CPU or GPU context.
 Use `Executor()` from `fp.arrays` for host diagnostics.
 
 | Goal | Expression |

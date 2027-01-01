@@ -44,7 +44,7 @@ for Mojo 1.3 lambda annotation rules.
   independent positions, borrowed spans (`Indexed`, `Selection`), scalar/SIMD
   host execution and inspection (`Executor`, `Report`), and shared terminals
   (`Count`, `Compact`, `Dense`, `Reduction`, `Prefix`, `Scan`).
-- **[Tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors) (`fp_numax`, optional)**
+- **[Tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors) (`fp.numax`, optional)**
   run on the input tensor's CPU or GPU context. Use floating-point numerical
   maps and zips, or a contiguous scalar vector for ordered reductions,
   prefixes, seeded scans and guarded selection.

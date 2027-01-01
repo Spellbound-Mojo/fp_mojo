@@ -9,6 +9,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from module_layout import declared_imports, module_imports, module_name
+from verify_device import assemble_sources
+
+TENSOR = ROOT / 'src/optional/fp/numax'
 
 
 def dependencies(root):
@@ -36,14 +39,14 @@ class ModuleLayerTests(unittest.TestCase):
             self.assertEqual(declared_imports(path), {'std.math'})
 
     def test_native_packages_exclude_python_and_experiments(self):
-        for package in ('fp', 'fp_numax'):
-            for path in (ROOT / 'src' / package).rglob('*.mojo'):
+        for package in (ROOT / 'src/fp', TENSOR):
+            for path in package.rglob('*.mojo'):
                 for name in declared_imports(path):
                     parts = name.split('.')
                     self.assertFalse({'python', 'experiments', 'support', 'tests'} & set(parts), (path, name))
                     self.assertFalse(parts[0].startswith('test_'), (path, name))
                     if 'numax' in parts:
-                        self.assertEqual(package, 'fp_numax', (path, name))
+                        self.assertEqual(package, TENSOR, (path, name))
                         self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
                 # "from std import python" names only the parent module.
                 self.assertNotRegex(path.read_text(), r'(?s)\bfrom\s+std\s+import\s*\(?\s*python\b', path)
@@ -56,8 +59,8 @@ class ModuleLayerTests(unittest.TestCase):
         branch = re.compile(
             rf'(?:==|!=)\s*{numeric}|{numeric}\s*(?:==|!=)|\bin\s*[\[(]\s*{numeric}'
         )
-        folders = ('fp/arrays', 'fp/iteration', 'fp_numax')
-        files = [p for folder in folders for p in (ROOT / 'src' / folder).rglob('*.mojo')]
+        folders = (ROOT / 'src/fp/arrays', ROOT / 'src/fp/iteration', TENSOR)
+        files = [p for folder in folders for p in folder.rglob('*.mojo')]
         for path in files:
             lines = (line.partition('#')[0].strip() for line in path.read_text().splitlines())
             code = '\n'.join(line for line in lines if not line.startswith('comptime assert '))
@@ -80,19 +83,19 @@ class ModuleLayerTests(unittest.TestCase):
         graph = dependencies(ROOT)
         self.assertNotIn('arrays._calibration', graph)
         self.assertNotIn('_internal.measurement', graph)
-        for package in ('fp/arrays', 'fp_numax'):
-            for path in (ROOT / 'src' / package).glob('*.mojo'):
+        for package in (ROOT / 'src/fp/arrays', TENSOR):
+            for path in package.glob('*.mojo'):
                 self.assertNotIn('std.time', declared_imports(path), path)
 
     def test_tensor_jobs_use_public_max_interfaces(self):
-        for path in (ROOT / 'src/fp_numax').rglob('*.mojo'):
+        for path in TENSOR.rglob('*.mojo'):
             for name in declared_imports(path):
                 parts = name.split('.')
                 if parts[0] in {'max', 'layout', 'algorithm', 'nn'}:
                     self.assertFalse(any(p.startswith('_') for p in parts), (path, name))
 
     def test_physical_launch_owners_are_explicit(self):
-        backend = ROOT / 'src/fp_numax'
+        backend = TENSOR
         owners = {p.stem for p in backend.rglob('*.mojo')
                   if '.enqueue_function[' in p.read_text()}
         self.assertEqual(owners, {'_selection'})
@@ -249,13 +252,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertNotIn('from max.', source)
 
     def test_tensor_backend_is_optional_and_independent_of_benchmarks(self):
-        for retired in ('fp_gpu', '_fp_gpu'):
+        for retired in ('fp_gpu', '_fp_gpu', 'fp_numax'):
             self.assertFalse((ROOT / 'src' / retired).exists())
         for path in (ROOT / 'src/fp').rglob('*.mojo'):
             imports = {name.split('.')[0] for name in declared_imports(path)}
             self.assertFalse(imports & {'max', 'layout', 'builtin_kernels', 'numax', 'fp_numax'}, path)
 
-        for path in (ROOT / 'src/fp_numax').rglob('*.mojo'):
+        for path in TENSOR.rglob('*.mojo'):
             for name in declared_imports(path):
                 self.assertIn(name.split('.')[0], {'', 'std', 'fp', 'layout', 'max', 'numax'}, path)
                 self.assertNotEqual(name, 'std.testing', path)
@@ -267,7 +270,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual(declared_imports(ROOT / 'tests/support/parallel.mojo'),
                          {'fp.algebra._parallel', 'fp.algebra.monoids', 'fp.algebra.protocols'})
         self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
-        backend = ROOT / 'src/fp_numax/_ordered.mojo'
+        backend = TENSOR / '_ordered.mojo'
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
         self.assertIn('fp._internal.levels', imports)
@@ -320,24 +323,29 @@ class ModuleLayerTests(unittest.TestCase):
             self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
 
     def test_optional_backend_dependencies_are_checked_transitively(self):
-        graph = {module_name(p, ROOT, qualified=True):
-                 set(module_imports(p, ROOT, qualified=True))
-                 for p in (ROOT / 'src').rglob('*.mojo')}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            assemble_sources(root / 'src')
+            graph = {module_name(p, root, qualified=True):
+                     set(module_imports(p, root, qualified=True))
+                     for p in (root / 'src').rglob('*.mojo')}
         tuple(TopologicalSorter(graph).static_order())
-        self.assertIn('fp.arrays', graph['fp_numax'])
-        self.assertIn('numax.core.functional', graph['fp_numax'])
-        self.assertIn('numax.core.rowwise', graph['fp_numax'])
+        self.assertIn('fp.arrays', graph['fp.numax'])
+        self.assertIn('numax.core.functional', graph['fp.numax'])
+        self.assertIn('numax.core.rowwise', graph['fp.numax'])
         for client in ('_selection', '_ordered', '_scan'):
-            module = 'fp_numax.' + client
-            self.assertIn('fp_numax._placement', graph[module])
+            module = 'fp.numax.' + client
+            self.assertIn('fp.numax._placement', graph[module])
             self.assertIn('numax.core.tensor', graph[module])
-        self.assertIn('fp._internal.loops', graph['fp_numax._scan'])
-        self.assertIn('fp.iteration._views', graph['fp_numax._selection'])
-        for module in (name for name in graph if name.startswith('fp.')):
-            self.assertFalse({name for name in graph[module]
-                              if name.split('.')[0] in ('fp_gpu', '_fp_gpu', 'fp_numax', 'numax', 'max', 'layout')}, module)
-        self.assertNotIn('fp_numax._selection', reachable(graph, 'fp_numax._ordered'))
-        self.assertNotIn('fp_numax._ordered', reachable(graph, 'fp_numax._scan'))
+        self.assertIn('fp._internal.loops', graph['fp.numax._scan'])
+        self.assertIn('fp.iteration._views', graph['fp.numax._selection'])
+        for module in graph:
+            if module.split('.')[:2] != ['fp', 'numax']:
+                self.assertFalse({name for name in graph[module]
+                                  if name.split('.')[:2] == ['fp', 'numax'] or
+                                  name.split('.')[0] in ('fp_gpu', '_fp_gpu', 'fp_numax', 'numax', 'max', 'layout')}, module)
+        self.assertNotIn('fp.numax._selection', reachable(graph, 'fp.numax._ordered'))
+        self.assertNotIn('fp.numax._ordered', reachable(graph, 'fp.numax._scan'))
 
     def test_leaf_dependencies_do_not_reach_integration_layers(self):
         graph = dependencies(ROOT)

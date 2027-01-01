@@ -13,7 +13,7 @@ rules behind them, and [laws](laws.md) records the algebraic contracts.
 
 ## Packages
 
-Each public package under `fp` has an `__init__.mojo` that re-exports its supported names
+Each core package under `fp` has an `__init__.mojo` that re-exports its supported names
 and contains nothing else. Import a name from the package that owns it, for
 example `from fp.data import Result`, or import everyday names from the root
 `fp` prelude (see the [API reference](../reference/index.md#root-fp-prelude)).
@@ -25,7 +25,7 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
-| [`fp_numax`](../reference/arrays.md#one-job-over-spans-and-tensors) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
+| [`fp.numax`](../reference/arrays.md#one-job-over-spans-and-tensors) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
@@ -85,7 +85,7 @@ The following rules keep the dependency graph acyclic:
   the library; it recognizes `Result` and `ControlFlow` through the data core.
 - Algebra does not import effects. Transformer dictionaries supply concrete
   deferred operations to algebra through its operation descriptors instead.
-- Under `fp`, package initializers contain only re-exports and private package initializers
+- In the core, package initializers contain only re-exports and private package initializers
   are empty.
 
 ## Shared mechanisms
@@ -102,9 +102,9 @@ Higher packages compose that implementation and add only their own behavior.
 | Pinned aligned storage and initialized-slot lifetime | `adt._stack._PinnedStack` | Growing ADT and graph traversals, height-bounded matching |
 | Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
-| Tensor placement and context validation | `fp_numax._placement` | Numerical maps, reductions, prefixes, scans and selection |
+| Tensor placement and context validation | `fp.numax._placement` | Numerical maps, reductions, prefixes, scans and selection |
 | Row shape, direction and scan transition | `fp.arrays._terminals` | Host jobs and tensor jobs |
-| Stable tensor indices and mask counts | NuMax `nonzero` and `count_nonzero` | `fp_numax._selection` |
+| Stable tensor indices and mask counts | NuMax `nonzero` and `count_nonzero` | `fp.numax._selection` |
 | Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
@@ -141,10 +141,18 @@ separate policies because stale-value lifetime differs between them.
 
 ## Tensor execution
 
-The optional `fp_numax` package extends `fp.arrays` jobs. The core library
+The optional `fp.numax` module extends `fp.arrays` jobs. The core library
 has no NuMax, MAX or Python dependency. The input tensor determines the
 execution context. Device operands must share that context. Unsupported
 operations fail without moving computation to the CPU.
+
+The Forge recipe installs one source package under `lib/mojo/fp`. Mojo
+loads the tensor integration only when imported. The repository keeps
+`src/optional/fp/numax` separate so core precompilation works without
+NuMax or MAX. Mojo 1.3 reserves `--namespace` for namespace directories.
+It rejects adding a separate `fp/numax.mojoc` under an existing
+`fp.mojoc`. Precompiling the combined tree would make even core clients
+resolve NuMax, so the distributed package keeps its Mojo sources.
 
 NuMax owns tensor storage, numerical maps, mapped floating sums and stable
 index packing. FP supplies the predicate and applies the projection only

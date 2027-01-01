@@ -148,8 +148,8 @@ map alive until the consumer finishes.
 
 ### Run one numerical job on CPU or GPU
 
-With the optional `fp_numax` package and NuMax 0.5.0, use
-`from fp_numax import indexed` and `from numax.special import log_expit, ndtr`.
+With the optional `fp.numax` module and NuMax 0.5.0, use
+`from fp.numax import indexed` and `from numax.special import log_expit, ndtr`.
 Leave the numerical functions generic. For example, define
 `var score = indexed().map[ndtr]().map[log_expit]()` once.
 
@@ -181,7 +181,7 @@ to supply one right-hand scalar for every element.
 
 ### Compose custom numerical operations
 
-Import `indexed` from `fp_numax` and `FloatLike` from `numax.core`. A
+Import `indexed` from `fp.numax` and `FloatLike` from `numax.core`. A
 numerical job accepts floating lists and spans, including one of each.
 Inputs must share the element type. A scalar binding also needs that type.
 
@@ -226,7 +226,7 @@ These generic numerical maps require a floating element dtype.
 
 ## One job over spans and tensors
 
-Import `indexed` from `fp_numax` and `Above` from `fp.arrays`. To keep
+Import `indexed` from `fp.numax` and `Above` from `fp.arrays`. To keep
 positive readings, use `var positive = indexed().filter(Above(Int32(0)))`.
 Pass an Int32 list, span or contiguous NuMax vector to `positive.run(xs)`.
 The result keeps the input order. For a tensor input the result is a new

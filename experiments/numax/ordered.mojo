@@ -5,7 +5,7 @@ from numax.core.tensor import asarray, Static
 from std.testing import assert_equal, assert_true
 from fp.algebra import Monoid, SIMDSumMonoid
 from fp.arrays import ParallelMonoid
-from fp_numax import indexed
+from fp.numax import indexed
 
 
 struct First(Monoid):

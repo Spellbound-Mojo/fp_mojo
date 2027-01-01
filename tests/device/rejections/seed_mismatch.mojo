@@ -1,5 +1,5 @@
 # error: seed dtype must match the carry
-from fp_numax import indexed
+from fp.numax import indexed
 from numax.core.tensor import Static
 from ordered import advance
 

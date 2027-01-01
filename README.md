@@ -11,9 +11,9 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 ![Platforms](https://img.shields.io/badge/platforms-Linux%20x86--64%20%7C%20macOS%20arm64-blue)
 ![License](https://img.shields.io/badge/license-Apache%202.0-green)
 
-> The examples use **Mojo 1.3.0** on `main`. Follow the
-> [source checkout instructions](docs/content/start/installation.md#work-from-a-checkout)
-> to run them, and see [Support and limitations](docs/content/guides/status.md)
+> The examples use **Mojo 1.3.0**. See
+> [installation](docs/content/start/installation.md) to run them and
+> [Support and limitations](docs/content/guides/status.md)
 > for supported platforms and compiler boundaries.
 
 ## A quick taste
@@ -96,8 +96,11 @@ def main() raises:
 
 ## Install
 
-Install [Pixi](https://pixi.sh), then use the locked environment on
-`main` to run the examples with Mojo 1.3.0.
+The [Mojo Forge package](docs/content/start/installation.md#install-with-pixi)
+is named `fp_mojo`. Import `fp` in your program. Add `numax` for tensor jobs
+and use `from fp.numax import indexed`.
+
+To try the examples from the checkout with [Pixi](https://pixi.sh), run
 
 ```sh
 git clone --branch main https://github.com/Spellbound-Mojo/fp_mojo.git
@@ -141,6 +144,7 @@ pixi run -e docs docs-serve
 | `fp.functions` | `pipeline`, `pipe`, `flow`, `compose`, `partial`, `kleisli` |
 | `fp.iteration` | Lazy `iterated(...)` chains, composable folds, scans, `partition`, `align`, effectful traversals |
 | `fp.arrays` | Reusable `indexed()` jobs, borrowed spans, host SIMD execution, and `Executor` placement |
+| `fp.numax` | The same `indexed()` jobs on NuMax tensors, using the input's CPU or GPU context |
 | `fp.data` | `Result`, `Ok`, `Err`, `Capture`, `NonEmptyList`, `Ior`, `ControlFlow` |
 | `fp.control` | Functional `while_loop`, `fori_loop`, and carry/output `scan` |
 | `fp.adt` | `Choice`, `Node`, `Cases`, `Data`, `Indirect`, `Owned`, `GraphView`/`GraphScratch` |

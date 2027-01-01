@@ -1,5 +1,5 @@
 # error: expected a vector
-from fp_numax import indexed
+from fp.numax import indexed
 from numax.core.tensor import Static
 
 

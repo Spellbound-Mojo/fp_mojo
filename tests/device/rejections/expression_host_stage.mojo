@@ -1,6 +1,6 @@
 # error: tensor stages must be DevicePassable
 from fp.arrays import Above
-from fp_numax import indexed
+from fp.numax import indexed
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static
 from selection import HostOnly

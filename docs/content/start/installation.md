@@ -1,12 +1,33 @@
 # Installation and first run
 
-Install [Pixi](https://pixi.sh) and use the source checkout on `main`.
-Its locked environment selects **Mojo 1.3.0** and supports concise
-[lambda annotations](ownership.md#choosing-lambda-annotations). You can also
-[precompile the library](#install-the-package) from this checkout.
+FP Mojo uses **Mojo 1.3.0**. The package name is `fp_mojo` and the import
+name is `fp`. For [tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors),
+add NuMax 0.5.0 and import `indexed` from `fp.numax`.
 
 See [Support and limitations](../guides/status.md) for supported platforms and
 compiler boundaries.
+
+## Install with Pixi
+
+The following commands are for the Mojo Forge release. Until that release
+is available on the channel, use the [checkout](#work-from-a-checkout).
+
+With [Pixi](https://pixi.sh), create a project and install FP Mojo.
+
+```sh
+pixi init demo -c https://conda.modular.com/max -c https://forge.mojolang.org -c conda-forge
+cd demo
+pixi add fp_mojo
+```
+
+Use `from fp import indexed` or `from fp.arrays import indexed` with lists
+and spans. For tensors, run `pixi add "numax==0.5.0"` in the same project.
+NuMax brings in MAX. Change the import to `from fp.numax import indexed`.
+Your job still uses `job.run(x)`. The tensor determines the device.
+
+The installed package needs no build command or `-I` flag. Run your program
+with `pixi run mojo run main.mojo`. If you used the earlier `fp_numax`
+import, replace it with `fp.numax`.
 
 ## Work from a checkout
 
@@ -26,17 +47,16 @@ the program prints `42`. The optional `device` environment pairs Mojo
 
 ### Optional tensor jobs
 
-To use [NuMax tensors](../reference/arrays.md#one-job-over-spans-and-tensors),
-add NuMax 0.5.0 from the Mojo Forge channel to your project. Use the
-pinned environment in this checkout to try the CPU client.
+From the checkout, try the CPU client with the same module layout that
+the Forge package installs.
 
 ```sh
-pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run -O3 -I src experiments/numax/host.mojo
+bash recipe/assemble.sh .cache/tensors
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run -O3 -I .cache/tensors experiments/numax/host.mojo
 ```
 
-Import `indexed` from `fp_numax`. With precompiled packages, compile
-`fp` first, then `fp_numax` with the package directory on the import
-path. The core library keeps its original dependency set.
+The checkout keeps `src/fp` independent of NuMax so you can still
+[precompile the core](#install-the-package) with just Mojo.
 
 ## Import from source { #import-from-source }
 

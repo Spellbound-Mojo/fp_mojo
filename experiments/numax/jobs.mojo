@@ -9,7 +9,7 @@ from numax.core import FloatLike, TensorView
 from numax.core.functional import add_op, max_op
 from numax.core.tensor import Static, asarray, zeros
 from fp.arrays import Above, AtLeast, Count, Executor
-from fp_numax import indexed
+from fp.numax import indexed
 
 
 def statistics(mut ex: Executor) raises:
