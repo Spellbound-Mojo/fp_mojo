@@ -13,7 +13,8 @@ from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _total
-from ._read import _dense, _write
+from ._read import _dense, _fill
+from ._results import _Cell
 
 
 def _check_size(n: Int) raises:
@@ -101,6 +102,6 @@ def _project[
         return
 
     def write[A: _IndexedView & Copyable](var selected: A) raises {imm ctx, mut out}:
-        _write[gpu](ctx, selected, out)
+        _fill[gpu](ctx, selected, _Cell(out.tile()))
 
     _selected(view, matches, projection, write)

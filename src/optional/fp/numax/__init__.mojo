@@ -21,9 +21,12 @@ Example:
 
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
-from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
+from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer, _resume, _Action
-from ._read import _write as _write_vector
+from ._read import _fill
+from ._results import _Buffer, _Cell, _Fields
+from ._placement import _linear
+from fp.arrays._terminals import _require_slots
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
@@ -251,15 +254,14 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
-def _write_plan[N: _Node, O: TensorLike, *Xs: TensorLike](
-    node: N, mut output: O, *inputs: *Xs,
+def _write_plan[N: _Node, D: _Buffer, *Xs: TensorLike](
+    node: N, dst: D, capacity: Int, *inputs: *Xs,
 ) raises:
-    _destination[N._across[1]](output, *inputs)
-
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
-    ) raises {mut output}:
-        _write_vector[gpu](ctx, view, output)
+    ) raises {imm}:
+        _require_slots(len(view), capacity)
+        _fill[gpu](ctx, view, dst)
 
     _run[True](node, consume, *inputs)
 
@@ -324,7 +326,24 @@ __extension Plan(_Branch):
         before returning. A contiguous vector can have an unused suffix.
         Higher ranks require an exact shape match.
         """
-        _write_plan(self._producer(), output, *inputs)
+        _destination[Self.N._across[1]](output, *inputs)
+        _write_plan(self._producer(), _Cell(_linear(output)), output.size(), *inputs)
+
+    def run_into[A: TensorLike, B: TensorLike, *Xs: TensorLike](
+        self, mut output: Tuple[A, B], *inputs: *Xs,
+    ) raises:
+        """Write a mapped pair into two disjoint columns and complete.
+
+        Use `var out = (left^, right^)` then `indexed().map[parts]().run_into(out, x)`.
+        Each column must match its scalar result. Both columns must have
+        enough room and be disjoint from each other and all inputs.
+        """
+        _destination[Self.N._across[1]](output[0], *inputs)
+        _destination[Self.N._across[1]](output[1], *inputs)
+        _disjoint(output[0], output[1])
+        var n = min(output[0].size(), output[1].size())
+        var dst = _Fields(_Cell(_linear(output[0])), _Cell(_linear(output[1])))
+        _write_plan(self._producer(), dst, n, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():
@@ -1250,11 +1269,12 @@ __extension Plan:
         A: Movable & Deinitable, Y: Movable & Deinitable,
         //, size: def(var A) thin -> Int32, emit: def(var A, var Int) thin -> Y,
     ](deinit self) -> _Expansion[Self.N, A, Y, size, emit]:
-        """Expand each item into a known number of scalar results.
+        """Expand each item into a known number of scalars or scalar pairs.
 
         Use `indexed().flat_map[size, emit]().run(x)`. A pure size function
         returns a nonnegative Int32. The pure emitter receives the input
-        and its zero-based local index. Both vector lengths must fit Int32.
+        and its zero-based local index. A pair produces separate columns.
+        Both vector lengths must fit Int32.
         The total is read before allocating the resident output.
         """
         return _Expansion[Self.N, A, Y, size, emit](self^._take())

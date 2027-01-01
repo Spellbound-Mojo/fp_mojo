@@ -116,6 +116,10 @@ def _destination[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *in
     _ = _on_host(target, *inputs)
     _layout[True](target)
     _domain[broadcast](target, *inputs)
+    _disjoint(target, *inputs)
+
+
+def _disjoint[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
     # Separate TensorView values may refer to the same storage. Compare
     # byte distances, since a map may change the element width.
     comptime for i in range(Xs.length):

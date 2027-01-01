@@ -16,6 +16,7 @@ def summary() -> type_of(sum[.int32, 1]() & sum[.int32, 1]().take(1)):
 
 
 def selected(ctx: DeviceContext.Unknown) raises:
+    products(ctx)
     var xs: List[Int32] = [0, 3, -1, 3, 2]
     var x = asarray(Span(xs), ctx)
     var p = Above(Int32(0))
@@ -62,6 +63,47 @@ def selected(ctx: DeviceContext.Unknown) raises:
         var (state, values) = job.run(asarray(Span(seeds), ctx), x)
         assert_equal(values.to_host(), [Int32(10), 13, 16])
         assert_equal(state.to_host(), [Int32(18)])
+
+
+def paired(var x: Int32, var i: Int) -> Tuple[Int32, Int64]:
+    return (x, Int64(i))
+
+
+def products(ctx: DeviceContext.Unknown) raises:
+    from sequence_jobs import fields
+    from selection import expect_values
+    var x = Static[.int32, 3]([0, 2, 1], ctx)
+    var job = indexed().flat_map[length, paired]()
+    var (items, positions) = job.run(x)
+    expect_values(items.to_host(), [Int32(2), 2, 1])
+    expect_values(positions.to_host(), [Int64(0), 1, 0])
+    var (a, b) = job.run(empty_dyn[.int32, 1](0, ctx=ctx))
+    assert_equal(a.size() + b.size(), 0)
+    var out = (items^, positions^)
+    var projection = indexed().map[fields]()
+    projection.run_into(out, x)
+    expect_values(out[0].to_host(), x.to_host())
+    expect_values(out[1].to_host(), [Int64(0), 2, 1])
+    var bad = (Static[.int32, 3]([8, 8, 8], ctx), Static[.int64, 2](ctx))
+    var refused = False
+    try:
+        projection.run_into(bad, x)
+    except:
+        refused = True
+    assert_true(refused)
+    assert_equal(bad[0].to_host(), [Int32(8), 8, 8])
+    from numax.core import TensorView
+    from fp.functions import merge
+    from fp.arrays import add
+    var base = Static[.int32, 3]([7, 7, 7], ctx)
+    var same = (TensorView(base.tile(), ctx), TensorView(base.tile(), ctx))
+    refused = False
+    try:
+        indexed().map(merge(add(Int32(1)), add(Int32(2)))).run_into(same, x)
+    except e:
+        refused = "disjoint" in String(e)
+    assert_true(refused)
+    assert_equal(base.to_host(), [Int32(7), 7, 7])
 
 
 def main() raises:

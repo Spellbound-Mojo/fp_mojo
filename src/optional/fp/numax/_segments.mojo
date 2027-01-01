@@ -17,7 +17,7 @@ from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
 from ._selection import _check_size
 from ._targets import _natural
-from ._results import _Column, _Product, _FoldStorage
+from ._results import _Storage, _vector_layout, _Buffer, _Column, _Product, _FoldStorage
 from fp.iteration._views import _Reindexed
 
 
@@ -197,7 +197,8 @@ struct _Expansion[
     size: def(var A) thin -> Int32, emit: def(var A, var Int) thin -> Y,
 ](_Terminal):
     var node: Self.N
-    comptime Out = Dynamic[_ScalarDType[Self.Y], 1]
+    comptime Storage = _Storage[Self.Y]
+    comptime Out = Self.Storage.Out
     comptime _Answer[C: _Natural] = Self.Out
 
     @staticmethod
@@ -211,18 +212,19 @@ struct _Expansion[
         """Expand a vector in input order, with local positions starting at zero."""
         from numax.stats.statistics import cumsum
         from numax.core import searchsorted
-        from numax.core.tensor import empty_dyn
         from fp.iteration._views import _Stride, _map_independent
         from fp.callables._static import _stage
         from ._read import _each_read
         from ._binding import _run
 
         def expand[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises -> Self.Out:
-            comptime d = _ScalarDType[Self.Y]
-            comptime assert Self.A == V.Element and Self.Y == Scalar[d]
+            comptime assert Self.A == V.Element
             _check_size(len(view))
+            def empty[D: _Buffer](var output: D) raises:
+                pass
+
             if not len(view):
-                return empty_dyn[d, 1](0, ctx=ctx)
+                return rebind_var[Self.Out](Self.Storage.allocate(ctx, _vector_layout(0), empty))
             var sizes = _map_independent(view.copy(), _stage[Self._size]())
             var counts = rebind_var[Dynamic[.int64, 1]](_dense[gpu](ctx, sizes))
             var ends = cumsum[axis=0, gpu=gpu](counts)
@@ -230,24 +232,24 @@ struct _Expansion[
             if total < 0 or total > Int64(Int32.max):
                 raise Error("negative expansion size or output larger than Int32.max")
             var n = Int(total)
-            var result = empty_dyn[d, 1](n, ctx=ctx)
             if not n:
-                return result^
+                return rebind_var[Self.Out](Self.Storage.allocate(ctx, _vector_layout(0), empty))
             # A right insertion point skips every zero-size segment.
             var positions = _map_independent(_Stride(0, n, 1), _stage[_ordinal]())
             var queries = rebind_var[Dynamic[.int64, 1]](_dense[gpu](ctx, positions))
             var owners = searchsorted[right=True, gpu=gpu](ends, queries)
             var which = owners.tile()
             var bounds = ends.tile()
-            var output = result.tile()
 
-            def write[T: _IndexedView](i: Int, src: T) {var which, var bounds, var output}:
-                var j = Int(which[i])
-                var start = Int(bounds[j - 1]) if j else 0
-                output[i] = rebind_var[Scalar[d]](Self.emit(rebind_var[Self.A](src._read(j)), i - start))
+            def fill[D: _Buffer](var dst: D) raises {imm}:
+                def write[T: _IndexedView](i: Int, src: T) {var which, var bounds, var dst}:
+                    var j = Int(which[i])
+                    var start = Int(bounds[j - 1]) if j else 0
+                    dst.put(i, rebind_var[D.Value](Self.emit(rebind_var[Self.A](src._read(j)), i - start)))
 
-            _each_read[gpu](ctx, n, view, write)
-            ctx.synchronize()
-            return result^
+                _each_read[gpu](ctx, n, view, write)
+                ctx.synchronize()
+
+            return rebind_var[Self.Out](Self.Storage.allocate(ctx, _vector_layout(n), fill))
 
         return rebind_var[O](_run[False](self.node, expand, *inputs))

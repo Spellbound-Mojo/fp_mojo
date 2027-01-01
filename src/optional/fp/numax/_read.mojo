@@ -4,18 +4,16 @@ from fp.callables._static import _ScalarFields
 from fp.callables.protocols import Unary
 from fp.iteration._sources import _IndexedView
 from fp.arrays.indexed import _Pairs
-from fp.arrays._terminals import _require_slots
 from fp.iteration._views import _Joined, _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
-from numax.core import TensorLike
 from layout import TensorLayout
-from ._results import _vector_layout, _Buffer, _Destination, _Cell, _Storage, _Columns
+from ._results import _vector_layout, _Buffer, _Destination, _Storage, _Columns
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
 from ._operand import _with_operand
-from ._placement import _Context, _each, _linear
+from ._placement import _Context, _each
 from std.utils.coord import Coord
 
 
@@ -169,18 +167,10 @@ def _materialize[V: _IndexedView & Copyable, L: TensorLayout, //, gpu: Bool, Sto
     return Storage.allocate(ctx, layout, output)
 
 
-def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
-    ctx: _Context, view: V, mut target: O,
-) raises:
-    comptime assert V.Element == Scalar[O.dtype], "destination must match the projection"
-    _require_slots(len(view), target.size())
-    _fill[gpu](ctx, view, _Cell(_linear(target)))
-
-
 def _fill[V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool](
     ctx: _Context, view: V, dst: D,
 ) raises:
-    comptime assert V.Element == D.Value
+    comptime assert V.Element == D.Value, "destination must match the projection"
 
     def write[T: _IndexedView](i: Int, src: T) {var dst}:
         dst.put(i, rebind_var[D.Value](src._read(i)))
