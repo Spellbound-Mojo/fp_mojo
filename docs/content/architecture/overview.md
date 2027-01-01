@@ -26,13 +26,13 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
 | [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
-| `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
+| `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `MutChildHandle`, `OwnedChildHandle`, `InductiveUnion`, `MutInductiveUnion`, `ConsumableInductive`, `LayeredInductive`, `Reclaimable`, `ReclaimQueue`, `Cases.project_payload`, `Cases.project_payload_mut`), compact `Node`s, uniquely-owned `OwnedNode`s (`freeze` / `to_owned`), inline `Choice`s, `Indirect` and `Owned` handles, aligned allocation (`_alloc`), heterogeneous small-stack worklist reclamation, pointer- and generation-keyed memo tables, borrowed/stateful flat-frame algorithms (`borrowed_visit`, `bottom_up_fold*`, `stateful_fold*`, `structural_eq`, `structural_hash`), unique-ownership walks (`mut_visit`, `mut_rewrite`, `consume_fold*`), and arena-backed `GraphView`/`GraphScratch` DAG traversals | `protocols`, `_alloc`, `reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms`, `unique`, `graph` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
 | `fp.algebra.contracts` | Operation contracts (`MapContract` and others) for generic wrappers | Re-exports from the algebra modules that own each operation |
 | `fp.effects` | Reader, State and Writer computations and the OptionalT, ResultT, ReaderT, StateT and WriterT transformers | `protocols`, `reader`, `state`, `writer`, `layers`, `operations`, `_adapt` |
 | `fp.effects.async_runtime` and `.protocols` | Pure-Mojo async `IO`, structured ownership, cooperative host driving and extension contracts | Public exports over canonical `_async` owners |
-| `fp.matching` | `match` over data values, `Optional` and tuples, `rewrite` over `Node` values, `when` guards and `Next` | `matcher`, `clauses`, `_engine`, `_inline` |
+| `fp.matching` | `match` over data values (`Node`, `OwnedNode`, `LayeredInductive`, `Choice`, `SumView`), `Optional` and tuples, `rewrite` over `Node` and `OwnedNode` values, `when` / `when_owned` guards and `Next` | `matcher`, `clauses`, `_engine`, `_layered`, `_inline` |
 
 `fp._internal.errors` checks error compatibility and propagates errors without
 changing their types. Helpers used by only one domain stay in that domain's
@@ -97,7 +97,8 @@ Higher packages compose that implementation and add only their own behavior.
 |---|---|---|
 | Exact error compatibility, native error propagation and a callback's normalized error (`_NativeError`, `_forward`) | `_internal.errors` | Invocation, Result folds, match clauses and `when` |
 | Core algebraic and inductive contracts (`Data`, `Cases`, `SumView`, `ChildHandle`, `Identifiable`, `InductiveUnion`, `LayeredInductive`) | `adt.protocols` | `adt.data`, `adt.indirect`, `adt.algorithms`, matching, `Result`, `ControlFlow`, `Ior`, user code |
-| Shared child-shape classification, atomic reference counting and iterative worklist release | `adt._reclaim` | `Node`, `Indirect`, `Owned`, `adt.algorithms`, matching |
+| Shared child-shape classification, atomic reference counting and iterative worklist release | `adt.reclaim` | `Node`, `OwnedNode`, `Indirect`, `Owned`, `adt.algorithms`, `adt.unique`, matching |
+| Aligned typed heap allocation (`_alloc_aligned` / `_dealloc_aligned`) | `adt._alloc` | `Node`, `OwnedNode`, `Indirect`, `Owned`, `adt._stack`, `adt._memo` |
 | Fixed-arity child enumeration and leaf tags | `adt._fields._FoldFields` | `adt.algorithms`, `matching._engine` |
 | Pinned aligned storage and initialized-slot lifetime | `adt._stack._PinnedStack` | Growing ADT and graph traversals, height-bounded matching |
 | Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
@@ -110,7 +111,7 @@ Higher packages compose that implementation and add only their own behavior.
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
 | Recognizable recursive handles (`Indirect` shared, `Owned` move-only) | `adt.indirect` | Non-`Layer[R]` recursive structs and sums |
 | Generic borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `adt.algorithms` | Any `InductiveUnion` (`Node`, `Indirect` sums, or move-only `Owned` trees) |
-| Clause sets, admission and the loop that matches a `Node` | `matching._engine` | `match` on a `Node`, with or without a context, and `rewrite`; the matcher for other subjects reuses its clause sets and calls |
+| Clause sets, canonical `LayeredInductive` match planning, admission, argument assembly, and the `Node` matching loop | `matching._engine` | `match` on a `Node` or any `LayeredInductive` (`matching._layered`), with or without a context, and `rewrite`; `_inline` reuses its clause sets and calls |
 | Subjects that are not recursive `Node`s: unified `SumView` projection, `Optional`, values and tuples | `matching._inline` | `match` on a `Choice`, `Result`, `ControlFlow`, `Ior`, raw `Node`, user `SumView`, `Optional` or other value, and on several values |
 | Fixed-arity callback invocation mode | `Unary`/`Binary`/`Thunk` with `call_once` and `call_repeated`; error-adapting helpers in `callables._receiver` | Algebra instances, deferred effects, traversal, iteration and control callbacks, Result transformations, compositions |
 | Sequential consuming terminal loop | `iteration._terminal._consume`, `_pull` and `_LiveAccumulator` | Folds, reductions, `collect_list`, `find`, `any`, `all`, algebra's `_map_accumulate` |

@@ -198,6 +198,7 @@ MATCH_FORMS = {
     'pair': ('A', 'B'),
     'triple': ('A', 'B', 'C'),
     'rewrite': ('A',),
+    'rewrite_owned': ('A',),
 }
 
 MATCH_DOCS = {
@@ -356,17 +357,45 @@ MATCH_DOCS = {
     Raises:
         The clauses' common error; a rewrite of pure clauses does not raise.
     ''', 'Rewrite `subject` bottom-up with %d clauses.'),
+    'rewrite_owned': ('''Rewrite a uniquely-owned `OwnedNode[F]` bottom-up by consumption with zero copying.
+
+    A clause consumes a constructor of `F` (`var` parameter) whose recursive
+    fields (`OwnedNode[F]`, `List[OwnedNode[F]]`, `Optional[OwnedNode[F]]`, or
+    `Array[OwnedNode[F], N]`) arrive already rewritten, and returns the new
+    `OwnedNode[F]`. Use `when_owned` for guarded clauses so declining guards
+    return the constructor untouched. Constructors with no matching rule pass
+    through in place with zero reallocation.
+
+    Parameters:
+        F: The data type.
+        A0: The clause's constructor parameter type.
+        O0: The clause's result type: `OwnedNode[F]`, or `GuardedMove[A0, OwnedNode[F]]`.
+        E0: The clause's error type, `Never` for a pure clause.
+
+    Args:
+        subject: The uniquely-owned value to rewrite, consumed.
+        f0: The first consuming clause; further clauses follow in order.
+
+    Returns:
+        The rewritten `OwnedNode[F]`.
+
+    Raises:
+        The clauses' common error; a rewrite of pure clauses does not raise.
+    ''', 'Rewrite uniquely-owned `subject` bottom-up with %d consuming clauses.'),
 }
 
 
 def clause_parts(form, n):
     """Type-parameter declarations, function parameters, result and error of `n` clauses."""
     letters = MATCH_FORMS[form]
+    owned = form == 'rewrite_owned'
+    param_bound = 'Value' if owned else 'AnyType'
+    arg_prefix = 'var ' if owned else ''
     decls, functions = [], []
     for i in range(n):
         params = ['%s%d' % (letter, i) for letter in letters]
-        decls.append(', '.join(['%s: AnyType' % p for p in params] + ['O%d: Value' % i, 'E%d: AnyType' % i]))
-        functions.append('f%d: def(%s) raises E%d thin -> O%d' % (i, ', '.join(params), i, i))
+        decls.append(', '.join(['%s: %s' % (p, param_bound) for p in params] + ['O%d: Value' % i, 'E%d: AnyType' % i]))
+        functions.append('f%d: def(%s) raises E%d thin -> O%d' % (i, ', '.join(arg_prefix + p for p in params), i, i))
     result = '_Result%d[%s]' % (n, ', '.join('O%d' % i for i in range(n)))
     error = '_Error%d[%s]' % (n, ', '.join('E%d' % i for i in range(n)))
     return decls, functions, result, error
@@ -392,8 +421,9 @@ def match_overloads():
         for n in range(1, MATCH_MAX + 1):
             decls, functions, result, error = clause_parts(form, n)
             push = '_Nil()'
+            push_fn = '_push_owned1' if form == 'rewrite_owned' else '_push%d' % len(MATCH_FORMS[form])
             for i in reversed(range(n)):
-                push = '_push%d(f%d, %s)' % (len(MATCH_FORMS[form]), i, push)
+                push = '%s(f%d, %s)' % (push_fn, i, push)
             subjects, leading, trailing, returns = 'subject: S', ['S: AnyType'], '', result
             if form == 'single':
                 call = '_match[%s, %s](subject, %s, _Absent())' % (result, error, push)
@@ -407,10 +437,13 @@ def match_overloads():
             elif form == 'triple':
                 subjects, leading = 'subjects: Tuple[S0, S1, S2]', ['S0: Movable', 'S1: Movable', 'S2: Movable']
                 call = '_match_all[%s, %s](subjects[0], subjects[1], subjects[2], %s)' % (result, error, push)
-            else:
+            elif form == 'rewrite':
                 subjects, leading, returns = 'subject: Node[F]', ['F: Data'], 'Node[F]'
                 call = '_rewrite[%s](subject, %s)' % (error, push)
-            name = 'rewrite' if form == 'rewrite' else '`match`'
+            else:
+                subjects, leading, returns = 'var subject: OwnedNode[F]', ['F: Data'], 'OwnedNode[F]'
+                call = '_rewrite_owned[%s](subject^, %s)' % (error, push)
+            name = 'rewrite' if form in ('rewrite', 'rewrite_owned') else '`match`'
             doc = full if n == 1 else short % n
             out.append('\n\n@always_inline\ndef %s[\n    %s,\n    %s,\n    //\n](\n    %s,\n    %s%s\n) raises %s -> %s:\n'
                        '    """%s"""\n    return %s\n'

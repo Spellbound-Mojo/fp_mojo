@@ -6,8 +6,8 @@ stack space into hot traversal loops.
 """
 from std.builtin.rebind import rebind_var
 from std.memory import unsafe_memset_zero
-from std.memory.alloc import unsafe_alloc
-from std.sys.info import align_of, size_of
+from std.sys.info import size_of
+from fp.adt._alloc import _alloc_aligned, _dealloc_aligned
 from fp.adt.protocols import Value
 
 comptime _MEMO_INIT_CAP = 64
@@ -23,9 +23,9 @@ def _memo_slot(key: Int, shift: Int) -> Int:
 
 
 @always_inline
-def _unsafe_alloc_zeroed[T: AnyType](cap: Int) -> Pointer[T, MutUntrackedOrigin]:
+def _alloc_zeroed[T: AnyType](cap: Int) -> Pointer[T, MutUntrackedOrigin]:
     """Allocate cap elements of a type whose zero bit pattern is valid."""
-    var storage = unsafe_alloc[T](cap)
+    var storage = _alloc_aligned[T](cap)
     unsafe_memset_zero(storage, cap)
     return storage
 
@@ -56,16 +56,16 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         self._cap = _MEMO_INIT_CAP
         self._len = 0
         self._shift = _MEMO_INIT_SHIFT
-        self._keys = _unsafe_alloc_zeroed[Int](_MEMO_INIT_CAP)
-        self._vals = unsafe_alloc[Self.V](_MEMO_INIT_CAP, alignment=align_of[Self.V]())
+        self._keys = _alloc_zeroed[Int](_MEMO_INIT_CAP)
+        self._vals = _alloc_aligned[Self.V](_MEMO_INIT_CAP)
         self._zero = None
 
     def __deinit__(deinit self):
         for i in range(self._cap):
             if self._keys.unsafe_offset(i)[] != 0:
                 self._vals.unsafe_offset(i).unsafe_deinit_pointee()
-        self._keys.unsafe_free()
-        self._vals.unsafe_free()
+        _dealloc_aligned[Int](self._keys, self._cap)
+        _dealloc_aligned[Self.V](self._vals, self._cap)
 
     def _grow(mut self):
         var old_cap = self._cap
@@ -73,8 +73,8 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
         var old_vals = self._vals
         var new_cap = old_cap * 2
         var new_shift = self._shift - 1
-        var new_keys = _unsafe_alloc_zeroed[Int](new_cap)
-        var new_vals = unsafe_alloc[Self.V](new_cap, alignment=align_of[Self.V]())
+        var new_keys = _alloc_zeroed[Int](new_cap)
+        var new_vals = _alloc_aligned[Self.V](new_cap)
         var mask = new_cap - 1
         for i in range(old_cap):
             var k = old_keys.unsafe_offset(i)[]
@@ -84,8 +84,8 @@ struct _MemoTable[V: Copyable & Deinitable](Movable):
                     idx = (idx + 1) & mask
                 new_keys.unsafe_offset(idx)[] = k
                 new_vals.unsafe_offset(idx).unsafe_write(old_vals.unsafe_offset(i).unsafe_take_pointee())
-        old_keys.unsafe_free()
-        old_vals.unsafe_free()
+        _dealloc_aligned[Int](old_keys, old_cap)
+        _dealloc_aligned[Self.V](old_vals, old_cap)
         self._keys = new_keys
         self._vals = new_vals
         self._cap = new_cap
@@ -139,7 +139,7 @@ def _memo_lookup_cold[R: Value, Memo: Copyable & Deinitable](ptr: Int, key: Int)
 @no_inline
 def _memo_store_cold[R: Value, Memo: Copyable & Deinitable](mut ptr: Int, key: Int, ref value: R):
     if ptr == 0:
-        var cell = unsafe_alloc[_MemoTable[Memo]](1, alignment=align_of[_MemoTable[Memo]]())
+        var cell = _alloc_aligned[_MemoTable[Memo]](1)
         cell.unsafe_write(_MemoTable[Memo]())
         ptr = Int(cell)
     var table = Pointer[_MemoTable[Memo], MutUntrackedOrigin](unsafe_from_address=ptr)
@@ -150,7 +150,7 @@ def _memo_store_cold[R: Value, Memo: Copyable & Deinitable](mut ptr: Int, key: I
 def _memo_free_cold[Memo: Copyable & Deinitable](ptr: Int):
     var table = Pointer[_MemoTable[Memo], MutUntrackedOrigin](unsafe_from_address=ptr)
     table.unsafe_deinit_pointee()
-    table.unsafe_free()
+    _dealloc_aligned[_MemoTable[Memo]](table, 1)
 
 
 struct _LazyMemo[R: Value, Memo: Copyable & Deinitable, memoize: Bool](Movable):
@@ -210,16 +210,25 @@ def _next_pow2_at_least(n: Int, floor: Int = _MEMO_INIT_CAP) -> Tuple[Int, Int]:
     return (cap, shift)
 
 
-struct _GenMemoTable[V: Copyable & Deinitable](Movable):
-    """Reusable open-addressed 2-word `(UInt64, UInt64) -> V` table with O(1) generation clear.
+comptime _STAMP_INIT = UInt32(1) << 31
+"""Bit 31 of `_stamps[i]`: `_vals[i]` holds an initialized `V` that must be destroyed before overwrite/free."""
+comptime _STAMP_VISITING = UInt32(1) << 30
+"""Bit 30 of `_stamps[i]`: active recursion-stack marker for cycle detection in the current generation."""
+comptime _STAMP_GEN_MASK = _STAMP_VISITING - UInt32(1)
+"""Bits 0..29 of `_stamps[i]`: generation counter (`1 .. 1,073,741,823`)."""
 
-    Slot lifecycle:
-    - `_stamps[i] == 0`: slot never initialized (no live `V`).
-    - `_stamps[i] == _gen`: live entry for the current generation.
-    - `0 < _stamps[i] < _gen`: stale entry from an earlier generation; `_vals[i]`
-      still holds an initialized `V` and is destroyed before overwrite, grow, or
-      table deinit, keeping non-trivial `V` types leak- and ASAN-safe while
-      making `clear()` O(1).
+
+struct _GenMemoTable[V: Copyable & Deinitable](Movable):
+    """Reusable open-addressed 2-word `(UInt64, UInt64) -> V` table with O(1) generation clear and cycle flags.
+
+    Slot lifecycle (`st = _stamps[i]`):
+    - `st == 0`: never initialized (no live `V`).
+    - `(st & _STAMP_INIT) != 0`: `_vals[i]` holds an initialized `V` (destroyed
+      before overwrite, grow, hard reset, or table deinit).
+    - `(st & _STAMP_GEN_MASK) == _gen`: active slot in the current generation;
+      if `(st & _STAMP_VISITING) != 0`, the entry is currently in-progress on
+      the traversal stack (used to detect cycles in O(1)); otherwise `_vals[i]`
+      holds the completed memoized value.
     """
 
     var _ka: Pointer[UInt64, MutUntrackedOrigin]
@@ -237,25 +246,25 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         self._shift = cap_shift[1]
         self._len = 0
         self._gen = UInt32(1)
-        self._ka = unsafe_alloc[UInt64](self._cap)
-        self._kb = unsafe_alloc[UInt64](self._cap)
-        self._vals = unsafe_alloc[Self.V](self._cap, alignment=align_of[Self.V]())
-        self._stamps = _unsafe_alloc_zeroed[UInt32](self._cap)
+        self._ka = _alloc_aligned[UInt64](self._cap)
+        self._kb = _alloc_aligned[UInt64](self._cap)
+        self._vals = _alloc_aligned[Self.V](self._cap)
+        self._stamps = _alloc_zeroed[UInt32](self._cap)
 
     def __deinit__(deinit self):
         for i in range(self._cap):
-            if self._stamps.unsafe_offset(i)[] != UInt32(0):
+            if (self._stamps.unsafe_offset(i)[] & _STAMP_INIT) != UInt32(0):
                 self._vals.unsafe_offset(i).unsafe_deinit_pointee()
-        self._ka.unsafe_free()
-        self._kb.unsafe_free()
-        self._vals.unsafe_free()
-        self._stamps.unsafe_free()
+        _dealloc_aligned[UInt64](self._ka, self._cap)
+        _dealloc_aligned[UInt64](self._kb, self._cap)
+        _dealloc_aligned[Self.V](self._vals, self._cap)
+        _dealloc_aligned[UInt32](self._stamps, self._cap)
 
     @always_inline
     def clear(mut self):
         """Empty the table in O(1), keeping its backing capacity."""
         self._len = 0
-        if self._gen < UInt32.max:
+        if self._gen < _STAMP_GEN_MASK:
             self._gen += UInt32(1)
             return
         self._hard_reset()
@@ -268,8 +277,10 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
     @no_inline
     def _hard_reset(mut self):
         for i in range(self._cap):
-            if self._stamps.unsafe_offset(i)[] != UInt32(0):
+            var st = self._stamps.unsafe_offset(i)[]
+            if (st & _STAMP_INIT) != UInt32(0):
                 self._vals.unsafe_offset(i).unsafe_deinit_pointee()
+            if st != UInt32(0):
                 self._stamps.unsafe_offset(i)[] = UInt32(0)
         self._gen = UInt32(1)
 
@@ -283,29 +294,37 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         var old_gen = self._gen
         var new_cap = old_cap * 2
         var new_shift = self._shift - 1
-        var new_ka = unsafe_alloc[UInt64](new_cap)
-        var new_kb = unsafe_alloc[UInt64](new_cap)
-        var new_vals = unsafe_alloc[Self.V](new_cap, alignment=align_of[Self.V]())
-        var new_stamps = _unsafe_alloc_zeroed[UInt32](new_cap)
+        var new_ka = _alloc_aligned[UInt64](new_cap)
+        var new_kb = _alloc_aligned[UInt64](new_cap)
+        var new_vals = _alloc_aligned[Self.V](new_cap)
+        var new_stamps = _alloc_zeroed[UInt32](new_cap)
         var mask = new_cap - 1
         for i in range(old_cap):
             var st = old_stamps.unsafe_offset(i)[]
-            if st == old_gen:
+            var live = (st & _STAMP_GEN_MASK) == old_gen
+            var has_init = (st & _STAMP_INIT) != UInt32(0)
+            var visiting = (st & _STAMP_VISITING) != UInt32(0)
+            if live:
                 var ka = old_ka.unsafe_offset(i)[]
                 var kb = old_kb.unsafe_offset(i)[]
                 var idx = _gen_memo_slot(ka, kb, new_shift)
-                while new_stamps.unsafe_offset(idx)[] != UInt32(0):
+                while (new_stamps.unsafe_offset(idx)[] & _STAMP_GEN_MASK) == UInt32(1):
                     idx = (idx + 1) & mask
-                new_stamps.unsafe_offset(idx)[] = UInt32(1)
                 new_ka.unsafe_offset(idx)[] = ka
                 new_kb.unsafe_offset(idx)[] = kb
-                new_vals.unsafe_offset(idx).unsafe_write(old_vals.unsafe_offset(i).unsafe_take_pointee())
-            elif st != UInt32(0):
+                if visiting:
+                    new_stamps.unsafe_offset(idx)[] = UInt32(1) | _STAMP_VISITING
+                    if has_init:
+                        old_vals.unsafe_offset(i).unsafe_deinit_pointee()
+                else:
+                    new_stamps.unsafe_offset(idx)[] = UInt32(1) | _STAMP_INIT
+                    new_vals.unsafe_offset(idx).unsafe_write(old_vals.unsafe_offset(i).unsafe_take_pointee())
+            elif has_init:
                 old_vals.unsafe_offset(i).unsafe_deinit_pointee()
-        old_ka.unsafe_free()
-        old_kb.unsafe_free()
-        old_vals.unsafe_free()
-        old_stamps.unsafe_free()
+        _dealloc_aligned[UInt64](old_ka, old_cap)
+        _dealloc_aligned[UInt64](old_kb, old_cap)
+        _dealloc_aligned[Self.V](old_vals, old_cap)
+        _dealloc_aligned[UInt32](old_stamps, old_cap)
         self._ka = new_ka
         self._kb = new_kb
         self._vals = new_vals
@@ -319,7 +338,7 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
         """The matching live slot or first vacant slot in this generation."""
         var mask = self._cap - 1
         var idx = _gen_memo_slot(a, b, self._shift)
-        while self._stamps.unsafe_offset(idx)[] == self._gen:
+        while (self._stamps.unsafe_offset(idx)[] & _STAMP_GEN_MASK) == self._gen:
             if self._ka.unsafe_offset(idx)[] == a and self._kb.unsafe_offset(idx)[] == b:
                 break
             idx = (idx + 1) & mask
@@ -328,33 +347,106 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
     @always_inline
     def get(self, a: UInt64, b: UInt64) -> Optional[Self.V]:
         var idx = self._slot(a, b)
-        if self._stamps.unsafe_offset(idx)[] == self._gen:
+        var st = self._stamps.unsafe_offset(idx)[]
+        if (st & _STAMP_GEN_MASK) == self._gen and (st & _STAMP_VISITING) == UInt32(0):
             return Optional(self._vals.unsafe_offset(idx)[].copy())
         return None
 
     @always_inline
     def contains(self, a: UInt64, b: UInt64) -> Bool:
-        return self._stamps.unsafe_offset(self._slot(a, b))[] == self._gen
+        var st = self._stamps.unsafe_offset(self._slot(a, b))[]
+        return (st & _STAMP_GEN_MASK) == self._gen and (st & _STAMP_VISITING) == UInt32(0)
+
+    @always_inline
+    def is_visiting(self, a: UInt64, b: UInt64) -> Bool:
+        var st = self._stamps.unsafe_offset(self._slot(a, b))[]
+        return (st & _STAMP_GEN_MASK) == self._gen and (st & _STAMP_VISITING) != UInt32(0)
+
+    @always_inline
+    def mark_visiting(mut self, a: UInt64, b: UInt64) -> Bool:
+        """Mark `(a, b)` as in-progress; returns False if already visiting (cycle)."""
+        var idx = self._slot(a, b)
+        var st = self._stamps.unsafe_offset(idx)[]
+        var live = (st & _STAMP_GEN_MASK) == self._gen
+        if live:
+            if (st & _STAMP_VISITING) != UInt32(0):
+                return False
+            return True
+        if self._len * 10 >= self._cap * 7:
+            self._grow()
+            idx = self._slot(a, b)
+            st = self._stamps.unsafe_offset(idx)[]
+        self._ka.unsafe_offset(idx)[] = a
+        self._kb.unsafe_offset(idx)[] = b
+        self._stamps.unsafe_offset(idx)[] = (st & _STAMP_INIT) | _STAMP_VISITING | self._gen
+        self._len += 1
+        return True
+
+    @no_inline
+    def clear_all_visiting(mut self):
+        """Remove all in-progress visiting markers on error unwind, preserving completed entries."""
+        var old_cap = self._cap
+        var old_ka = self._ka
+        var old_kb = self._kb
+        var old_vals = self._vals
+        var old_stamps = self._stamps
+        var old_gen = self._gen
+        var new_ka = _alloc_aligned[UInt64](old_cap)
+        var new_kb = _alloc_aligned[UInt64](old_cap)
+        var new_vals = _alloc_aligned[Self.V](old_cap)
+        var new_stamps = _alloc_zeroed[UInt32](old_cap)
+        var mask = old_cap - 1
+        var kept = 0
+        for i in range(old_cap):
+            var st = old_stamps.unsafe_offset(i)[]
+            var live = (st & _STAMP_GEN_MASK) == old_gen
+            var has_init = (st & _STAMP_INIT) != UInt32(0)
+            var visiting = (st & _STAMP_VISITING) != UInt32(0)
+            if live and not visiting:
+                var ka = old_ka.unsafe_offset(i)[]
+                var kb = old_kb.unsafe_offset(i)[]
+                var idx = _gen_memo_slot(ka, kb, self._shift)
+                while (new_stamps.unsafe_offset(idx)[] & _STAMP_GEN_MASK) == UInt32(1):
+                    idx = (idx + 1) & mask
+                new_ka.unsafe_offset(idx)[] = ka
+                new_kb.unsafe_offset(idx)[] = kb
+                new_stamps.unsafe_offset(idx)[] = UInt32(1) | _STAMP_INIT
+                new_vals.unsafe_offset(idx).unsafe_write(old_vals.unsafe_offset(i).unsafe_take_pointee())
+                kept += 1
+            elif has_init:
+                old_vals.unsafe_offset(i).unsafe_deinit_pointee()
+        _dealloc_aligned[UInt64](old_ka, old_cap)
+        _dealloc_aligned[UInt64](old_kb, old_cap)
+        _dealloc_aligned[Self.V](old_vals, old_cap)
+        _dealloc_aligned[UInt32](old_stamps, old_cap)
+        self._ka = new_ka
+        self._kb = new_kb
+        self._vals = new_vals
+        self._stamps = new_stamps
+        self._len = kept
+        self._gen = UInt32(1)
 
     @always_inline
     def _store[replace: Bool](mut self, a: UInt64, b: UInt64, var value: Self.V) -> Bool:
         var idx = self._slot(a, b)
-        var fresh = self._stamps.unsafe_offset(idx)[] != self._gen
-        if not fresh and not replace:
+        var st = self._stamps.unsafe_offset(idx)[]
+        var live = (st & _STAMP_GEN_MASK) == self._gen
+        var visiting = live and (st & _STAMP_VISITING) != UInt32(0)
+        if live and not visiting and not replace:
             return False
-        if fresh and self._len * 10 >= self._cap * 7:
+        if not live and self._len * 10 >= self._cap * 7:
             self._grow()
             idx = self._slot(a, b)
-        # Both stale and replaced entries own an initialized value.
-        if self._stamps.unsafe_offset(idx)[] != UInt32(0):
+            st = self._stamps.unsafe_offset(idx)[]
+        if (st & _STAMP_INIT) != UInt32(0):
             self._vals.unsafe_offset(idx).unsafe_deinit_pointee()
-        if fresh:
-            self._stamps.unsafe_offset(idx)[] = self._gen
+        if not live:
             self._ka.unsafe_offset(idx)[] = a
             self._kb.unsafe_offset(idx)[] = b
             self._len += 1
+        self._stamps.unsafe_offset(idx)[] = self._gen | _STAMP_INIT
         self._vals.unsafe_offset(idx).unsafe_write(value^)
-        return fresh
+        return not live or visiting
 
     @always_inline
     def put(mut self, a: UInt64, b: UInt64, var value: Self.V):
@@ -363,3 +455,80 @@ struct _GenMemoTable[V: Copyable & Deinitable](Movable):
     @always_inline
     def insert_if_absent(mut self, a: UInt64, b: UInt64, var value: Self.V) -> Bool:
         return self._store[False](a, b, value^)
+
+
+@no_inline
+def _gen_lookup_cold[V: Copyable & Deinitable](ptr: Int, a: UInt64, b: UInt64) -> Optional[V]:
+    var table = Pointer[_GenMemoTable[V], MutUntrackedOrigin](unsafe_from_address=ptr)
+    return table[].get(a, b)
+
+
+@no_inline
+def _gen_insert_if_absent_cold[V: Copyable & Deinitable](mut ptr: Int, a: UInt64, b: UInt64, var value: V) -> Bool:
+    if ptr == 0:
+        var cell = _alloc_aligned[_GenMemoTable[V]](1)
+        cell.unsafe_write(_GenMemoTable[V]())
+        ptr = Int(cell)
+    var table = Pointer[_GenMemoTable[V], MutUntrackedOrigin](unsafe_from_address=ptr)
+    return table[].insert_if_absent(a, b, value^)
+
+
+@no_inline
+def _gen_put_cold[V: Copyable & Deinitable](mut ptr: Int, a: UInt64, b: UInt64, var value: V):
+    if ptr == 0:
+        var cell = _alloc_aligned[_GenMemoTable[V]](1)
+        cell.unsafe_write(_GenMemoTable[V]())
+        ptr = Int(cell)
+    var table = Pointer[_GenMemoTable[V], MutUntrackedOrigin](unsafe_from_address=ptr)
+    table[].put(a, b, value^)
+
+
+@no_inline
+def _gen_free_cold[V: Copyable & Deinitable](ptr: Int):
+    var table = Pointer[_GenMemoTable[V], MutUntrackedOrigin](unsafe_from_address=ptr)
+    table.unsafe_deinit_pointee()
+    _dealloc_aligned[_GenMemoTable[V]](table, 1)
+
+
+struct _LazyGenMemo[V: Copyable & Deinitable, memoize: Bool](Movable):
+    """Out-of-line lazy 2-word memo handle: 0 bytes when disabled, null pointer until first insert."""
+
+    var _ptr: _MemoWord[Self.memoize]
+
+    @always_inline
+    def __init__(out self):
+        comptime if Self.memoize:
+            self._ptr = rebind_var[_MemoWord[Self.memoize]](0)
+        else:
+            self._ptr = rebind_var[_MemoWord[Self.memoize]](_NoMemo())
+
+    @always_inline
+    def __deinit__(deinit self):
+        comptime if Self.memoize:
+            var p = rebind[Int](self._ptr)
+            if p != 0:
+                _gen_free_cold[Self.V](p)
+
+    @always_inline
+    def get(self, a: UInt64, b: UInt64) -> Optional[Self.V]:
+        comptime if Self.memoize:
+            var p = rebind[Int](self._ptr)
+            if p != 0:
+                return _gen_lookup_cold[Self.V](p, a, b)
+        return None
+
+    @always_inline
+    def put(mut self, a: UInt64, b: UInt64, var value: Self.V):
+        comptime if Self.memoize:
+            var p = rebind[Int](self._ptr)
+            _gen_put_cold[Self.V](p, a, b, value^)
+            self._ptr = rebind_var[_MemoWord[Self.memoize]](p)
+
+    @always_inline
+    def insert_if_absent(mut self, a: UInt64, b: UInt64, var value: Self.V) -> Bool:
+        comptime if Self.memoize:
+            var p = rebind[Int](self._ptr)
+            var fresh = _gen_insert_if_absent_cold[Self.V](p, a, b, value^)
+            self._ptr = rebind_var[_MemoWord[Self.memoize]](p)
+            return fresh
+        return True

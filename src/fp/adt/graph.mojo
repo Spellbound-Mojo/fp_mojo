@@ -16,6 +16,7 @@ Design properties:
 - Exact typed error propagation combining `GraphView.Error` and handler `Error`.
 """
 from std.builtin.rebind import downcast, rebind_var
+from std.os import abort
 from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible, _propagate_error
 from fp.adt.protocols import Value
 from fp.adt._memo import _GenMemoTable, _MEMO_INIT_CAP, _NoMemo, _MemoWord
@@ -498,7 +499,7 @@ struct _GraphFoldFrame[Node: Copyable & Deinitable, State: Copyable & Deinitable
         self.base = base
 
 
-def _dag_fold_impl[
+def _dag_fold_loop[
     G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable, E: Value, memoize: Bool
 ](
     graph: G,
@@ -506,11 +507,7 @@ def _dag_fold_impl[
     mut handler: H,
     initial_state: H.State,
     mut scratch: _WalkScratch[memoize, Memo],
-    keep_memo: Bool,
 ) raises E -> H.Result:
-    comptime if memoize:
-        if not keep_memo:
-            scratch.clear()
     comptime Frame = _GraphFoldFrame[G.Node, H.State, memoize]
     comptime frame_cap = _small_inline_cap[Frame, _SMALL_STACK_DEFAULT]()
     comptime val_cap = _small_inline_cap[H.Result, _SMALL_STACK_DEFAULT]()
@@ -525,6 +522,8 @@ def _dag_fold_impl[
             comptime if memoize:
                 skey = handler.state_key(cur_state)
                 nkey = graph.node_key(cur_node)
+                if scratch._memo.is_visiting(skey, nkey):
+                    abort("dag_fold_memoized: cycle detected in GraphView")
                 var cached = scratch._memo.get(skey, nkey)
                 if cached:
                     results.push(rebind_var[H.Result](cached.take()))
@@ -537,7 +536,8 @@ def _dag_fold_impl[
                 results.push(res^)
                 break
             var arity = _graph_child_count[G, E](graph, cur_node)
-            if arity == 0:
+            debug_assert[assert_mode="safe"](arity >= 0, "dag_fold: GraphView.child_count must be non-negative")
+            if arity <= 0:
                 var res = _handler_fold[H, E](
                     handler, rebind[H.Node](cur_node), cur_state, results.empty_span()
                 )
@@ -545,6 +545,9 @@ def _dag_fold_impl[
                     scratch._memo.put(skey, nkey, rebind[Memo](res).copy())
                 results.push(res^)
                 break
+            comptime if memoize:
+                if not scratch._memo.mark_visiting(skey, nkey):
+                    abort("dag_fold_memoized: cycle detected in GraphView")
             var base = len(results)
             var c0 = _graph_child[G, E](graph, cur_node, 0)
             var cs0 = _handler_child_state[H, E](
@@ -576,6 +579,37 @@ def _dag_fold_impl[
             frames.drop()
             results.shrink(base)
             results.push(res^)
+
+
+def _dag_fold_impl[
+    G: GraphView, H: GraphFoldHandler, Memo: Copyable & Deinitable, E: Value, memoize: Bool
+](
+    graph: G,
+    root: G.Node,
+    mut handler: H,
+    initial_state: H.State,
+    mut scratch: _WalkScratch[memoize, Memo],
+    keep_memo: Bool,
+) raises E -> H.Result:
+    comptime if memoize:
+        if not keep_memo:
+            scratch.clear()
+        comptime if E == Never:
+            return _dag_fold_loop[G, H, Memo, E, True](
+                graph, root, handler, initial_state, rebind[_WalkScratch[True, Memo]](scratch)
+            )
+        else:
+            try:
+                return _dag_fold_loop[G, H, Memo, E, True](
+                    graph, root, handler, initial_state, rebind[_WalkScratch[True, Memo]](scratch)
+                )
+            except err:
+                scratch._memo.clear_all_visiting()
+                _propagate_error[E](err^)
+    else:
+        return _dag_fold_loop[G, H, Memo, E, False](
+            graph, root, handler, initial_state, rebind[_WalkScratch[False, Memo]](scratch)
+        )
 
 
 def dag_fold[G: GraphView, H: GraphFoldHandler](

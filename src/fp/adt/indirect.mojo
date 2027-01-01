@@ -2,19 +2,21 @@
 
 Both handles implement `ChildHandle` with immutable origin-preserving `deref`
 and delegate reflection-based iterative worklist destruction to
-`fp.adt._reclaim`:
+`fp.adt.reclaim`:
 
 - `Indirect[T]`: shared atomic-refcounted owning handle (`Identifiable`,
   `ImplicitlyCopyable`).
 - `Owned[T]`: uniquely-owned move-only handle with zero reference-count
-  overhead (single pointer, no header, `take()` to move `T` out).
+  overhead (single pointer, no header, `deref_mut()`, `take()`).
 """
 from std.atomic import Atomic, Ordering
-from std.memory.alloc import unsafe_alloc
-from std.sys.info import align_of
-from fp.adt.protocols import ChildHandle, Identifiable, Value
-from fp.adt._reclaim import (
+from std.sys.info import size_of
+from fp.adt._alloc import _alloc_aligned, _dealloc_aligned
+from fp.adt.protocols import ChildHandle, Identifiable, MutChildHandle, OwnedChildHandle, Value, _StrictTreeHint
+from fp.adt.reclaim import (
+    ReclaimQueue,
     _ReclaimableHandle,
+    _admit_handle_target,
     _drain_worklist,
     _release_count,
     _retain_count,
@@ -88,7 +90,8 @@ struct Indirect[T: Value](
         Args:
             value: The target value, moved into shared storage.
         """
-        var cell = unsafe_alloc[_IndirectCell[Self.T]](1, alignment=align_of[_IndirectCell[Self.T]]())
+        comptime assert _admit_handle_target[Self, Self.T, "Indirect"]()
+        var cell = _alloc_aligned[_IndirectCell[Self.T]](1)
         cell.unsafe_write(_IndirectCell[Self.T](value^))
         self._ptr = Int(cell)
 
@@ -111,7 +114,7 @@ struct Indirect[T: Value](
         comptime if not _target_has_children[Self, Self.T]():
             var cell = Pointer[_IndirectCell[Self.T], MutUntrackedOrigin](unsafe_from_address=self._ptr)
             cell.unsafe_deinit_pointee()
-            cell.unsafe_free()
+            _dealloc_aligned[_IndirectCell[Self.T]](cell, 1)
             return
         _drain_worklist[Self](self._ptr)
 
@@ -133,11 +136,11 @@ struct Indirect[T: Value](
         return _release_count(_indirect_count[Self.T](raw))
 
     @staticmethod
-    def _steal_cell(raw: Int, mut pending: List[Int]):
+    def _steal_cell(raw: Int, mut queue: ReclaimQueue):
         var cell = Pointer[_IndirectCell[Self.T], MutUntrackedOrigin](unsafe_from_address=raw)
-        _steal_target[Self](cell[].value, pending)
+        _steal_target[Self](cell[].value, queue)
         cell.unsafe_deinit_pointee()
-        cell.unsafe_free()
+        _dealloc_aligned[_IndirectCell[Self.T]](cell, 1)
 
     @always_inline
     def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
@@ -178,7 +181,25 @@ struct Indirect[T: Value](
         return self._ptr == other._ptr
 
 
-struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
+struct _OwnedZeroBox[T: Value](Movable):
+    """Non-zero-sized box for zero-sized targets stored behind `Owned[T]`."""
+
+    var _pad: UInt8
+    var value: Self.T
+
+    def __init__(out self, var value: Self.T):
+        self._pad = UInt8(0)
+        self.value = value^
+
+
+struct Owned[T: Value](
+    ChildHandle,
+    MutChildHandle,
+    OwnedChildHandle,
+    _ReclaimableHandle,
+    _StrictTreeHint,
+    Movable,
+):
     """A uniquely-owned, move-only recursive handle with iterative teardown and zero refcount overhead.
 
     `Owned[T]` allocates `T` directly on the heap with no reference-count
@@ -216,18 +237,29 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
         Args:
             value: The target value, moved into unique heap storage.
         """
-        var cell = unsafe_alloc[Self.T](1, alignment=align_of[Self.T]())
-        cell.unsafe_write(value^)
-        self._ptr = Int(cell)
+        comptime assert _admit_handle_target[Self, Self.T, "Owned"]()
+        comptime if size_of[Self.T]() > 0:
+            var cell = _alloc_aligned[Self.T](1)
+            cell.unsafe_write(value^)
+            self._ptr = Int(cell)
+        else:
+            var cell = _alloc_aligned[_OwnedZeroBox[Self.T]](1)
+            cell.unsafe_write(_OwnedZeroBox[Self.T](value^))
+            self._ptr = Int(cell)
 
     def __deinit__(deinit self):
         """Destroy the owned value; `Owned[T]` descendants are freed iteratively."""
         if self._ptr == 0:
             return
         comptime if not _target_has_children[Self, Self.T]():
-            var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
-            cell.unsafe_deinit_pointee()
-            cell.unsafe_free()
+            comptime if size_of[Self.T]() > 0:
+                var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
+                cell.unsafe_deinit_pointee()
+                _dealloc_aligned[Self.T](cell, 1)
+            else:
+                var cell = Pointer[_OwnedZeroBox[Self.T], MutUntrackedOrigin](unsafe_from_address=self._ptr)
+                cell.unsafe_deinit_pointee()
+                _dealloc_aligned[_OwnedZeroBox[Self.T]](cell, 1)
             return
         _drain_worklist[Self](self._ptr)
 
@@ -247,11 +279,29 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
         return raw != 0
 
     @staticmethod
-    def _steal_cell(raw: Int, mut pending: List[Int]):
-        var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=raw)
-        _steal_target[Self](cell[], pending)
-        cell.unsafe_deinit_pointee()
-        cell.unsafe_free()
+    def _steal_cell(raw: Int, mut queue: ReclaimQueue):
+        comptime if size_of[Self.T]() > 0:
+            var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=raw)
+            _steal_target[Self](cell[], queue)
+            cell.unsafe_deinit_pointee()
+            _dealloc_aligned[Self.T](cell, 1)
+        else:
+            var cell = Pointer[_OwnedZeroBox[Self.T], MutUntrackedOrigin](unsafe_from_address=raw)
+            _steal_target[Self](cell[].value, queue)
+            cell.unsafe_deinit_pointee()
+            _dealloc_aligned[_OwnedZeroBox[Self.T]](cell, 1)
+
+    @always_inline
+    def _may_share(self) -> Bool:
+        return False
+
+    @always_inline
+    def _value_ptr(self) -> Pointer[Self.T, MutUntrackedOrigin]:
+        comptime if size_of[Self.T]() > 0:
+            return Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
+        else:
+            var cell = Pointer[_OwnedZeroBox[Self.T], MutUntrackedOrigin](unsafe_from_address=self._ptr)
+            return Pointer(to=cell[].value).unsafe_origin_cast[MutUntrackedOrigin]()
 
     @always_inline
     def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
@@ -264,8 +314,24 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
             An immutable reference to the target value.
         """
         debug_assert[assert_mode="safe"](self._ptr != 0, "Owned.deref: handle was detached during iterative teardown")
-        var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
-        return cell.as_imm().unsafe_origin_cast[o]()[]
+        return self._value_ptr().as_imm().unsafe_origin_cast[o]()[]
+
+    @always_inline
+    def deref_mut[o: MutOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        """Borrow the uniquely-owned stored target mutably.
+
+        Unlike `deref` (which keeps an immutable `ImmOrigin` for `ChildHandle`),
+        `deref_mut` requires a mutable binding on `Owned` and exposes mutable
+        access safe under unique ownership.
+
+        Parameters:
+            o: The mutable origin of the handle borrow.
+
+        Returns:
+            A mutable reference to the target value.
+        """
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Owned.deref_mut: handle was detached during iterative teardown")
+        return self._value_ptr().unsafe_origin_cast[o]()[]
 
     def take(deinit self) -> Self.T:
         """Consume this handle, move out the stored value, and free the allocation.
@@ -274,7 +340,38 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
             The stored value, moved out.
         """
         debug_assert[assert_mode="safe"](self._ptr != 0, "Owned.take: handle was detached during iterative teardown")
-        var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
-        var value = cell.unsafe_take_pointee()
-        cell.unsafe_free()
-        return value^
+        comptime if size_of[Self.T]() > 0:
+            var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=self._ptr)
+            var value = cell.unsafe_take_pointee()
+            _dealloc_aligned[Self.T](cell, 1)
+            return value^
+        else:
+            var cell = Pointer[_OwnedZeroBox[Self.T], MutUntrackedOrigin](unsafe_from_address=self._ptr)
+            var value = Pointer(to=cell[].value).unsafe_take_pointee()
+            _dealloc_aligned[_OwnedZeroBox[Self.T]](cell, 1)
+            return value^
+
+    @always_inline
+    def take_target(deinit self) -> Self.Target:
+        """Consume this handle and move out its target value, implementing `OwnedChildHandle`.
+
+        Returns:
+            The stored value, moved out.
+        """
+        return self^.take()
+
+    @always_inline
+    def _detach_target(mut self) -> Self.Target:
+        debug_assert[assert_mode="safe"](self._ptr != 0, "Owned._detach_target: handle already detached")
+        var ptr = self._ptr
+        self._ptr = 0
+        comptime if size_of[Self.T]() > 0:
+            var cell = Pointer[Self.T, MutUntrackedOrigin](unsafe_from_address=ptr)
+            var value = cell.unsafe_take_pointee()
+            _dealloc_aligned[Self.T](cell, 1)
+            return value^
+        else:
+            var cell = Pointer[_OwnedZeroBox[Self.T], MutUntrackedOrigin](unsafe_from_address=ptr)
+            var value = Pointer(to=cell[].value).unsafe_take_pointee()
+            _dealloc_aligned[_OwnedZeroBox[Self.T]](cell, 1)
+            return value^

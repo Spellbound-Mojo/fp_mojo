@@ -1,14 +1,15 @@
 """Count node occurrences in a tree and in a graph with a shared child."""
 from fp.adt import (
     BorrowVisitor, Cases, Data, FoldHandler, GraphFoldHandler, GraphScratch,
-    GraphView, GraphVisitor, Indirect, Node, Owned, Value, borrowed_visit,
-    bottom_up_fold, dag_fold, dag_fold_memoized, dag_visit, structural_eq,
+    GraphView, GraphVisitor, Indirect, Node, Owned, OwnedNode, Value,
+    borrowed_visit, bottom_up_fold, dag_fold, dag_fold_memoized, dag_visit,
+    structural_eq, structural_hash,
 )
 from std.testing import assert_equal, assert_true
 
 
 @fieldwise_init
-struct Leaf(Copyable, Equatable):
+struct Leaf(Copyable, Equatable, Hashable):
     var label: Int
 
 
@@ -87,6 +88,9 @@ def main() raises:
     assert_equal(size, 3)
     var other = Node[Tree](Branch(Node[Tree](Leaf(5)), Node[Tree](Leaf(7))))
     assert_true(structural_eq(tree, other))
+    assert_equal(structural_hash(tree), structural_hash(other))
+    var owned_tree = OwnedNode[Tree](Branch(OwnedNode[Tree](Leaf(5)), OwnedNode[Tree](Leaf(7))))
+    assert_equal(bottom_up_fold(owned_tree, Size()), 3)
 
     var graph = Levels()
     var record = Record(List[Int]())

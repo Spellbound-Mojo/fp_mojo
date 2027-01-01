@@ -1,6 +1,6 @@
 """What a clause returns: a value, `Next` to continue with a smaller value, or a guarded result."""
 from fp.adt.data import Value
-from fp._internal.errors import _CommonError, _ErrorCompatible, _NativeError, _forward
+from fp._internal.errors import _CommonError, _ErrorCompatible, _NativeError, _forward, _forward_owned
 
 
 trait _Continuation:
@@ -16,6 +16,21 @@ trait _Declinable:
         ...
 
     def take(deinit self) -> Self.Payload:
+        ...
+
+
+trait _MoveDeclinable:
+    """A consuming clause result that either produces a `Payload` or returns the declined `Arg`."""
+    comptime Arg: Value
+    comptime Payload: Value
+
+    def accepted(self) -> Bool:
+        ...
+
+    def take(deinit self) -> Self.Payload:
+        ...
+
+    def take_declined(deinit self) -> Self.Arg:
         ...
 
 
@@ -97,6 +112,66 @@ struct Guarded[O: Value](Movable, _Declinable):
             The result the clause produced.
         """
         return self._value.take()
+
+
+struct GuardedMove[A: Value, O: Value](Movable, _MoveDeclinable):
+    """The result of a `when_owned` clause: either a produced `O` or the declined owned `A`.
+
+    Used by consuming `fp.rewrite` on uniquely-owned `OwnedNode[F]` trees so
+    that declining guards hand move-only constructors back to the engine without
+    copying.
+
+    Parameters:
+        A: The constructor type handed in (and returned on decline).
+        O: The clause's result type when accepted.
+    """
+
+    comptime Arg = Self.A
+    comptime Payload = Self.O
+    var _ok: Optional[Self.O]
+    var _declined: Optional[Self.A]
+
+    def __init__(out self, var value: Self.O):
+        """The guard held and the clause produced `value`.
+
+        Args:
+            value: The clause's result, moved in.
+        """
+        self._ok = Optional(value^)
+        self._declined = None
+
+    def __init__(out self, *, var declined: Self.A):
+        """The guard did not hold; return the untouched constructor `declined`.
+
+        Args:
+            declined: The original constructor, moved back.
+        """
+        self._ok = None
+        self._declined = Optional(declined^)
+
+    def accepted(self) -> Bool:
+        """Whether the guard held.
+
+        Returns:
+            True when the clause applied and produced a result.
+        """
+        return Bool(self._ok)
+
+    def take(deinit self) -> Self.O:
+        """Consume this result and return the produced value; the guard must have held.
+
+        Returns:
+            The clause's result.
+        """
+        return self._ok.take()
+
+    def take_declined(deinit self) -> Self.A:
+        """Consume this result and recover the untouched argument; the guard must have declined.
+
+        Returns:
+            The declined constructor, moved back out.
+        """
+        return self._declined.take()
 
 
 def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
@@ -209,3 +284,38 @@ def when[A: AnyType, B: AnyType, C: AnyType, O: Value, EG: AnyType, EB: AnyType,
     if not _forward[E](`guard`, a, b, c):
         return Guarded[O]()
     return Guarded[O](_forward[E](clause, a, b, c))
+
+
+def when_owned[A: Value, O: Value, EG: AnyType, EB: AnyType, //,
+               `guard`: def(A) raises EG thin -> Bool, clause: def(var A) raises EB thin -> O](
+    var a: A
+) raises _CommonError[_NativeError[EG], _NativeError[EB]] -> GuardedMove[A, O]:
+    """A guarded consuming clause for `fp.rewrite` on uniquely-owned `OwnedNode[F]` trees.
+
+    `guard` borrows `a` immutably; when it returns `True`, `clause` consumes `a^`
+    and produces the replacement. When `guard` returns `False`, `a^` is returned
+    untouched inside `GuardedMove` so the next rewrite rule or fallback rebuild
+    can use it without copying.
+
+    Parameters:
+        A: The constructor type being rewritten.
+        O: The clause's result type (`OwnedNode[F]`).
+        EG: The guard's error type, `Never` for a pure guard.
+        EB: The clause's error type, `Never` for a pure clause.
+        guard: Decides whether the clause applies (by immutable borrow).
+        clause: Consumes the constructor when `guard` holds.
+
+    Args:
+        a: The constructor being rewritten, moved in.
+
+    Returns:
+        `GuardedMove[A, O]` holding either the rewritten result or the untouched `a`.
+
+    Raises:
+        The guard's or the clause's error, unchanged; both must raise one type or `Never`.
+    """
+    comptime E = _CommonError[_NativeError[EG], _NativeError[EB]]
+    comptime assert _ErrorCompatible[E, _NativeError[EB]], "when_owned: the guard and the clause raise different error types"
+    if not _forward[E](`guard`, a):
+        return GuardedMove[A, O](declined=a^)
+    return GuardedMove[A, O](_forward_owned[E](clause, a^))

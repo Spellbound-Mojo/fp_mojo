@@ -80,6 +80,19 @@ def _forward[E: Movable & Deinitable, A: AnyType, O: Movable & Deinitable, X: An
 
 
 @inline(.always)
+def _forward_owned[E: Movable & Deinitable, A: Movable & Deinitable, O: Movable & Deinitable, X: AnyType](
+    function: def(var A) raises X thin -> O, var a: A
+) raises E -> O:
+    comptime assert _ErrorCompatible[E, _NativeError[X]]
+    var f = rebind[def(var A) raises _NativeError[X] thin -> O](function)
+    try:
+        return f(a^)
+    except error:
+        comptime assert _ErrorCompatible[E, type_of(error)]
+        _propagate_error[E](error^)
+
+
+@inline(.always)
 def _forward[E: Movable & Deinitable, A: AnyType, B: AnyType, O: Movable & Deinitable, X: AnyType](
     function: def(A, B) raises X thin -> O, a: A, b: B
 ) raises E -> O:

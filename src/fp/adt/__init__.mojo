@@ -2,56 +2,78 @@
 
 List the constructors of a data type in `Cases`. For example, an expression
 can use `Cases[Num, Add[R], If[R, R]]`. For a recursive field, use the
-layer's parameter `R`, `List[R]` or `Optional[R]`.
+layer's parameter `R`, `List[R]`, `Optional[R]`, or `Array[R, N]`.
 
-A value holds one constructor, and comes in two kinds:
+A value holds one constructor, and comes in three kinds:
 
 - `Node[F]` is immutable and shared: copying it shares it in constant time. A
   node can only refer to nodes that already exist, so a value is a finite
-  acyclic graph. Recursive data needs it; each node is one allocation.
+  acyclic graph. Recursive shared data uses it; each node is one allocation.
+- `OwnedNode[F]` is uniquely owned and move-only with zero reference-count
+  overhead (and zero header bytes for up to 16 constructors), supporting
+  `fp.match`, consuming `fp.rewrite`, `consume_fold`, `mut_visit`,
+  `mut_rewrite`, and conversion to/from `Node[F]` via `freeze` and `to_owned`.
 - `Choice[F]` is owned and stored in place, in a native `Variant`, with no
   allocation, for a type with no recursive field. Copying it copies the
   constructor.
 
-A constructor converts to either implicitly. `fp.match` matches both, and
-`fp.rewrite` transforms nodes.
+A constructor converts to each implicitly. `fp.match` matches `Node[F]`,
+`OwnedNode[F]`, any `LayeredInductive`, `Choice[F]`, and `SumView`, and
+`fp.rewrite` transforms `Node[F]` and `OwnedNode[F]` bottom-up.
 
 For generic libraries over arbitrary recursive ADTs, `SumView`, `ChildHandle`,
-`Identifiable`, and `InductiveUnion` expose immutable borrowed case projection
-and structural child discovery without requiring `Copyable` or `Data.Layer[R]`,
-while `LayeredInductive` refines `InductiveUnion` with `Data.Layer[R]`.
-`Indirect` (shared, reference-counted) and `Owned` (uniquely owned, move-only,
-zero atomic overhead) provide recognizable child handles with reflection-based
-iterative teardown for ordinary recursive structs and sums. `borrowed_visit`,
-`bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`,
-`bottom_up_fold_memoized_mut`, and `structural_eq` operate iteratively by
-borrow over any `InductiveUnion` in constant native stack space with typed
-error propagation.
+`MutChildHandle`, `OwnedChildHandle`, `Identifiable`, `InductiveUnion`,
+`MutInductiveUnion`, `ConsumableInductive`, and `LayeredInductive` separate
+structural recursion from storage and ownership. `Indirect` (shared,
+reference-counted) and `Owned` (uniquely owned, move-only, zero atomic
+overhead) provide recognizable child handles with reflection-based iterative
+teardown—including heterogeneous/mutually-recursive handles and opt-in
+`Reclaimable` support for native Mojo `union`s via `ReclaimQueue`.
 """
 
 from .protocols import (
     CaseList,
     Cases,
     ChildHandle,
+    ConsumableInductive,
     Data,
     Identifiable,
     InductiveUnion,
     LayeredInductive,
+    MutChildHandle,
+    MutInductiveUnion,
+    OwnedChildHandle,
     SumView,
     Value,
 )
-from .data import Choice, Node
+from .reclaim import ReclaimQueue, Reclaimable
+from .data import Choice, Node, OwnedNode, freeze, to_owned
 from .indirect import Indirect, Owned
 from .algorithms import (
     BorrowVisitor,
     FoldHandler,
+    StatefulFoldHandler,
     borrowed_visit,
     borrowed_visit_memoized,
     bottom_up_fold,
     bottom_up_fold_memoized,
     bottom_up_fold_memoized_mut,
     bottom_up_fold_mut,
+    stateful_fold,
+    stateful_fold_memoized,
+    stateful_fold_memoized_mut,
+    stateful_fold_mut,
     structural_eq,
+    structural_hash,
+)
+from .unique import (
+    ConsumeFoldHandler,
+    MutRewriteHandler,
+    MutVisitor,
+    consume_fold,
+    consume_fold_mut,
+    mut_rewrite,
+    mut_visit,
 )
 from .graph import (
     GraphFoldHandler,

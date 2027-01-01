@@ -117,8 +117,9 @@ CONCEPTUAL_SIGNATURES = {
     'functions.tupled': 'tupled(function) -> Tupled',
     'functions.untupled': 'untupled(function) -> Untupled',
     'matching.match': 'match(subject, clause0, clause1, ..., *, context=...) raises -> Out',
-    'matching.rewrite': 'rewrite(node, rule0, rule1, ..., *, context=...) raises -> Node[F]',
+    'matching.rewrite': 'rewrite(node, rule0, ...) raises -> Node[F]  |  rewrite(owned_node^, rule0, ...) raises -> OwnedNode[F]',
     'matching.when': 'when[guard, action]',
+    'matching.when_owned': 'when_owned[guard, action]',
     'callables.as_unary': 'as_unary(function) -> NativeUnary',
     'callables.as_binary': 'as_binary(function) -> NativeBinary',
     'callables.call_once': 'call_once(callable, arg) raises -> Out',
@@ -177,8 +178,9 @@ SUMMARY_OVERRIDES = {
     'functions.tupled': 'Adapt a multi-argument function to accept a single tuple argument.',
     'functions.untupled': 'Adapt a tuple-taking function to accept separate positional arguments.',
     'matching.match': 'Exhaustively match one to three values against constructor clauses, with optional guards and context.',
-    'matching.rewrite': 'Apply guarded bottom-up rewrite rules to an inductive `Node[F]` value.',
+    'matching.rewrite': 'Apply bottom-up rewrite rules to an immutable `Node[F]` or uniquely-owned `OwnedNode[F]` value.',
     'matching.when': 'Attach a boolean guard predicate to a match or rewrite clause.',
+    'matching.when_owned': 'Attach a borrowing boolean guard predicate to a consuming `OwnedNode[F]` rewrite clause.',
     'callables.as_unary': 'Wrap a native function or closure as a reusable `NativeUnary` callable.',
     'callables.as_binary': 'Wrap a plain binary function or thin pointer for reuse.',
 }
@@ -281,27 +283,41 @@ PACKAGE_LAYOUT = {
         ],
     },
     'adt': {
-        'core_types': ['Choice', 'Node', 'Cases', 'Data', 'Indirect', 'Owned', 'GraphScratch'],
+        'core_types': ['Choice', 'Node', 'OwnedNode', 'Cases', 'Data', 'Indirect', 'Owned', 'GraphScratch'],
         'type_groups': [
-            ('Structural & graph traits', [
-                'Value', 'SumView', 'CaseList', 'InductiveUnion', 'LayeredInductive',
-                'ChildHandle', 'Identifiable', 'BorrowVisitor', 'FoldHandler',
+            ('Structural & reclamation protocols', [
+                'Value', 'SumView', 'CaseList', 'InductiveUnion', 'MutInductiveUnion',
+                'ConsumableInductive', 'LayeredInductive', 'ChildHandle', 'MutChildHandle',
+                'OwnedChildHandle', 'Identifiable', 'Reclaimable', 'ReclaimQueue',
+            ]),
+            ('Visitors, handlers & graph views', [
+                'BorrowVisitor', 'FoldHandler', 'StatefulFoldHandler',
+                'MutVisitor', 'MutRewriteHandler', 'ConsumeFoldHandler',
                 'GraphView', 'GraphVisitor', 'GraphFoldHandler',
             ]),
         ],
-        'key_functions': ['bottom_up_fold', 'borrowed_visit', 'dag_fold', 'dag_visit', 'structural_eq'],
+        'key_functions': ['bottom_up_fold', 'borrowed_visit', 'dag_fold', 'dag_visit', 'structural_eq', 'structural_hash'],
         'function_groups': [
-            ('Memoized & mutable traversals', [
+            ('Memoized & stateful traversals', [
                 'bottom_up_fold_mut', 'bottom_up_fold_memoized', 'bottom_up_fold_memoized_mut',
-                'borrowed_visit_memoized', 'dag_fold_memoized', 'dag_visit_memoized',
+                'borrowed_visit_memoized', 'stateful_fold', 'stateful_fold_mut',
+                'stateful_fold_memoized', 'stateful_fold_memoized_mut',
+                'dag_fold_memoized', 'dag_visit_memoized',
+            ]),
+            ('Unique-ownership mutation & consuming folds', [
+                'mut_visit', 'mut_rewrite', 'consume_fold', 'consume_fold_mut', 'freeze', 'to_owned',
             ]),
         ],
     },
     'matching': {
         'core_types': ['Next', 'Guarded'],
-        'type_groups': [],
+        'type_groups': [
+            ('Consuming guard types', ['GuardedMove']),
+        ],
         'key_functions': ['match', 'rewrite', 'when'],
-        'function_groups': [],
+        'function_groups': [
+            ('Consuming rewrite guards', ['when_owned']),
+        ],
     },
     'algebra': {
         'core_types': ['Functor', 'Applicative', 'Monad', 'Traversable', 'ApplicativeError', 'Semigroup', 'Monoid'],

@@ -13,9 +13,10 @@ constructors that change.
 """
 from std.os import abort
 from std.builtin.rebind import downcast
-from fp.adt.protocols import Data, Value
-from fp.adt.data import Node, _NodeType
-from fp.matching._engine import _ClauseSet, _Cons, _Nil, _Absent, _Sig1, _Sig2, _Sig3, _Pick, _NoResult, _admit, _run, _raw_single
+from fp.adt.protocols import Data, LayeredInductive, Value
+from fp.adt.data import Node, OwnedNode, _NodeType
+from fp.matching._engine import _ClauseSet, _Cons, _Nil, _Absent, _Sig1, _OwnedSig1, _Sig2, _Sig3, _Pick, _NoResult, _admit, _run, _raw_single
+from fp.matching._layered import _admit_layered, _raw_single_layered, _run_layered, _admit_owned_rewrite, _run_owned_rewrite
 from fp.matching._inline import _Context, _admit_inline, _run_inline
 from fp._internal.errors import _NativeError, _CommonError
 
@@ -29,6 +30,14 @@ def _push1[A: AnyType, O: Value, E: AnyType, Rest: _ClauseSet](
     clause: def(A) raises E thin -> O, rest: Rest
 ) -> _Cons[_Sig1[A, O, _NativeError[E]], Rest]:
     comptime S = _Sig1[A, O, _NativeError[E]]
+    return _Cons[S, Rest](rebind[S.Fn](clause), rest)
+
+
+@inline(.always)
+def _push_owned1[A: Value, O: Value, E: AnyType, Rest: _ClauseSet](
+    clause: def(var A) raises E thin -> O, rest: Rest
+) -> _Cons[_OwnedSig1[A, O, _NativeError[E]], Rest]:
+    comptime S = _OwnedSig1[A, O, _NativeError[E]]
     return _Cons[S, Rest](rebind[S.Fn](clause), rest)
 
 
@@ -58,7 +67,7 @@ def _push3[A: AnyType, B: AnyType, C: AnyType, O: Value, E: AnyType, Rest: _Clau
 def _match[S: AnyType, C: _ClauseSet, X: AnyType, //, R: Value, E: Value](
     subject: S, clauses: C, context: X
 ) raises E -> R:
-    """A `Node` is matched by the recursive engine; any other subject by the inline one."""
+    """A `Node` or `LayeredInductive` uses recursive matching; any other subject uses the inline engine."""
     comptime if conforms_to(S, _NodeType):
         comptime F = downcast[S, _NodeType].Of
         comptime admitted = _admit[F, C, R, E, X, False]()
@@ -76,6 +85,23 @@ def _match[S: AnyType, C: _ClauseSet, X: AnyType, //, R: Value, E: Value](
                 return _run[F, C, R, E, X, False](rebind[Node[F]](subject), clauses, context)
         else:
             abort("fp.match: the clauses were not admitted")
+    elif conforms_to(S, LayeredInductive):
+        comptime L = downcast[S, LayeredInductive]
+        comptime admitted = _admit_layered[L, C, R, E, X]()
+        comptime if admitted:
+            comptime if _raw_single_layered[L, C, R]():
+                comptime if X == _Absent:
+                    return _run_inline[C, R, E, L, _Absent, _Absent](
+                        rebind[L](subject), _Absent(), _Absent(), clauses
+                    )
+                else:
+                    return _run_inline[C, R, E, L, _Context[X], _Absent](
+                        rebind[L](subject), _Context[X](context), _Absent(), clauses
+                    )
+            else:
+                return _run_layered[L, C, R, E, X](rebind[L](subject), clauses, context)
+        else:
+            abort("fp.match: the clauses were not admitted")
     elif X == _Absent:
         return _match_all[R, E](subject, _Absent(), _Absent(), clauses)
     else:
@@ -87,6 +113,17 @@ def _rewrite[F: Data, C: _ClauseSet, //, E: Value](subject: Node[F], clauses: C)
     comptime admitted = _admit[F, C, Node[F], E, _Absent, True]()
     comptime if admitted:
         return _run[F, C, Node[F], E, _Absent, True](subject, clauses, _Absent())
+    else:
+        abort("fp.rewrite: the clauses were not admitted")
+
+
+@always_inline
+def _rewrite_owned[F: Data, C: _ClauseSet, //, E: Value](
+    var subject: OwnedNode[F], clauses: C
+) raises E -> OwnedNode[F]:
+    comptime admitted = _admit_owned_rewrite[F, C, E]()
+    comptime if admitted:
+        return _run_owned_rewrite[F, C, E](subject^, clauses)
     else:
         abort("fp.rewrite: the clauses were not admitted")
 
@@ -2565,6 +2602,478 @@ def rewrite[
 ) raises _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15] -> Node[F]:
     """Rewrite `subject` bottom-up with 16 clauses."""
     return _rewrite[_Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subject, _push1(f0, _push1(f1, _push1(f2, _push1(f3, _push1(f4, _push1(f5, _push1(f6, _push1(f7, _push1(f8, _push1(f9, _push1(f10, _push1(f11, _push1(f12, _push1(f13, _push1(f14, _push1(f15, _Nil())))))))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0
+) raises _Error1[E0] -> OwnedNode[F]:
+    """Rewrite a uniquely-owned `OwnedNode[F]` bottom-up by consumption with zero copying.
+
+    A clause consumes a constructor of `F` (`var` parameter) whose recursive
+    fields (`OwnedNode[F]`, `List[OwnedNode[F]]`, `Optional[OwnedNode[F]]`, or
+    `Array[OwnedNode[F], N]`) arrive already rewritten, and returns the new
+    `OwnedNode[F]`. Use `when_owned` for guarded clauses so declining guards
+    return the constructor untouched. Constructors with no matching rule pass
+    through in place with zero reallocation.
+
+    Parameters:
+        F: The data type.
+        A0: The clause's constructor parameter type.
+        O0: The clause's result type: `OwnedNode[F]`, or `GuardedMove[A0, OwnedNode[F]]`.
+        E0: The clause's error type, `Never` for a pure clause.
+
+    Args:
+        subject: The uniquely-owned value to rewrite, consumed.
+        f0: The first consuming clause; further clauses follow in order.
+
+    Returns:
+        The rewritten `OwnedNode[F]`.
+
+    Raises:
+        The clauses' common error; a rewrite of pure clauses does not raise.
+    """
+    return _rewrite_owned[_Error1[E0]](subject^, _push_owned1(f0, _Nil()))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1
+) raises _Error2[E0, E1] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 2 consuming clauses."""
+    return _rewrite_owned[_Error2[E0, E1]](subject^, _push_owned1(f0, _push_owned1(f1, _Nil())))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2
+) raises _Error3[E0, E1, E2] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 3 consuming clauses."""
+    return _rewrite_owned[_Error3[E0, E1, E2]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _Nil()))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3
+) raises _Error4[E0, E1, E2, E3] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 4 consuming clauses."""
+    return _rewrite_owned[_Error4[E0, E1, E2, E3]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _Nil())))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4
+) raises _Error5[E0, E1, E2, E3, E4] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 5 consuming clauses."""
+    return _rewrite_owned[_Error5[E0, E1, E2, E3, E4]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _Nil()))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5
+) raises _Error6[E0, E1, E2, E3, E4, E5] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 6 consuming clauses."""
+    return _rewrite_owned[_Error6[E0, E1, E2, E3, E4, E5]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _Nil())))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6
+) raises _Error7[E0, E1, E2, E3, E4, E5, E6] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 7 consuming clauses."""
+    return _rewrite_owned[_Error7[E0, E1, E2, E3, E4, E5, E6]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _Nil()))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7
+) raises _Error8[E0, E1, E2, E3, E4, E5, E6, E7] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 8 consuming clauses."""
+    return _rewrite_owned[_Error8[E0, E1, E2, E3, E4, E5, E6, E7]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _Nil())))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8
+) raises _Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 9 consuming clauses."""
+    return _rewrite_owned[_Error9[E0, E1, E2, E3, E4, E5, E6, E7, E8]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _Nil()))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9
+) raises _Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 10 consuming clauses."""
+    return _rewrite_owned[_Error10[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _Nil())))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10
+) raises _Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 11 consuming clauses."""
+    return _rewrite_owned[_Error11[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _Nil()))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    A11: Value, O11: Value, E11: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10,
+    f11: def(var A11) raises E11 thin -> O11
+) raises _Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 12 consuming clauses."""
+    return _rewrite_owned[_Error12[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _push_owned1(f11, _Nil())))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    A11: Value, O11: Value, E11: AnyType,
+    A12: Value, O12: Value, E12: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10,
+    f11: def(var A11) raises E11 thin -> O11,
+    f12: def(var A12) raises E12 thin -> O12
+) raises _Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 13 consuming clauses."""
+    return _rewrite_owned[_Error13[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _push_owned1(f11, _push_owned1(f12, _Nil()))))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    A11: Value, O11: Value, E11: AnyType,
+    A12: Value, O12: Value, E12: AnyType,
+    A13: Value, O13: Value, E13: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10,
+    f11: def(var A11) raises E11 thin -> O11,
+    f12: def(var A12) raises E12 thin -> O12,
+    f13: def(var A13) raises E13 thin -> O13
+) raises _Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 14 consuming clauses."""
+    return _rewrite_owned[_Error14[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _push_owned1(f11, _push_owned1(f12, _push_owned1(f13, _Nil())))))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    A11: Value, O11: Value, E11: AnyType,
+    A12: Value, O12: Value, E12: AnyType,
+    A13: Value, O13: Value, E13: AnyType,
+    A14: Value, O14: Value, E14: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10,
+    f11: def(var A11) raises E11 thin -> O11,
+    f12: def(var A12) raises E12 thin -> O12,
+    f13: def(var A13) raises E13 thin -> O13,
+    f14: def(var A14) raises E14 thin -> O14
+) raises _Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 15 consuming clauses."""
+    return _rewrite_owned[_Error15[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _push_owned1(f11, _push_owned1(f12, _push_owned1(f13, _push_owned1(f14, _Nil()))))))))))))))))
+
+
+@always_inline
+def rewrite[
+    F: Data,
+    A0: Value, O0: Value, E0: AnyType,
+    A1: Value, O1: Value, E1: AnyType,
+    A2: Value, O2: Value, E2: AnyType,
+    A3: Value, O3: Value, E3: AnyType,
+    A4: Value, O4: Value, E4: AnyType,
+    A5: Value, O5: Value, E5: AnyType,
+    A6: Value, O6: Value, E6: AnyType,
+    A7: Value, O7: Value, E7: AnyType,
+    A8: Value, O8: Value, E8: AnyType,
+    A9: Value, O9: Value, E9: AnyType,
+    A10: Value, O10: Value, E10: AnyType,
+    A11: Value, O11: Value, E11: AnyType,
+    A12: Value, O12: Value, E12: AnyType,
+    A13: Value, O13: Value, E13: AnyType,
+    A14: Value, O14: Value, E14: AnyType,
+    A15: Value, O15: Value, E15: AnyType,
+    //
+](
+    var subject: OwnedNode[F],
+    f0: def(var A0) raises E0 thin -> O0,
+    f1: def(var A1) raises E1 thin -> O1,
+    f2: def(var A2) raises E2 thin -> O2,
+    f3: def(var A3) raises E3 thin -> O3,
+    f4: def(var A4) raises E4 thin -> O4,
+    f5: def(var A5) raises E5 thin -> O5,
+    f6: def(var A6) raises E6 thin -> O6,
+    f7: def(var A7) raises E7 thin -> O7,
+    f8: def(var A8) raises E8 thin -> O8,
+    f9: def(var A9) raises E9 thin -> O9,
+    f10: def(var A10) raises E10 thin -> O10,
+    f11: def(var A11) raises E11 thin -> O11,
+    f12: def(var A12) raises E12 thin -> O12,
+    f13: def(var A13) raises E13 thin -> O13,
+    f14: def(var A14) raises E14 thin -> O14,
+    f15: def(var A15) raises E15 thin -> O15
+) raises _Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15] -> OwnedNode[F]:
+    """Rewrite uniquely-owned `subject` bottom-up with 16 consuming clauses."""
+    return _rewrite_owned[_Error16[E0, E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15]](subject^, _push_owned1(f0, _push_owned1(f1, _push_owned1(f2, _push_owned1(f3, _push_owned1(f4, _push_owned1(f5, _push_owned1(f6, _push_owned1(f7, _push_owned1(f8, _push_owned1(f9, _push_owned1(f10, _push_owned1(f11, _push_owned1(f12, _push_owned1(f13, _push_owned1(f14, _push_owned1(f15, _Nil())))))))))))))))))
 
 
 # --- end match overloads ---

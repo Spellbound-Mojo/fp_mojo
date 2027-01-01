@@ -1,5 +1,5 @@
 """Compile-time field selection for fixed-arity structural folds and matches."""
-from fp.adt._reclaim import _ONE, _shape_of
+from fp.adt.reclaim import _ONE, _shape_of
 from fp.adt.protocols import Value
 
 

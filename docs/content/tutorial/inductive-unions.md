@@ -22,8 +22,8 @@ interfaces: `InductiveUnion` for self-contained recursive values, and
 |---|---|---|---|
 | **`Choice[F]`** | Inline `Variant` on the stack | `fp.match` (non-recursive) | Flat sum types with zero heap allocation |
 | **`Node[F]`** (`LayeredInductive`) | Shared atomic reference-counted heap cells | Both `fp.match` and `fp.rewrite`, plus all `InductiveUnion` algorithms | Shared ASTs, expression simplification, structural rewriting |
-| **Custom `InductiveUnion` + `Indirect[Self]`** | Shared atomic reference-counted handles, zero `unsafe` code | Generic `InductiveUnion` visits, folds, and `structural_eq` | Custom recursive structs that want DAG sharing without `Data.Layer[R]` |
-| **Custom `InductiveUnion` + `Owned[Self]`** | Unique move-only heap handles, no ref-count | Generic `InductiveUnion` visits, folds, and `structural_eq` | Move-only trees holding unique resources or mutable owners |
+| **`OwnedNode[F]`** (`LayeredInductive`, `MutInductiveUnion`, `ConsumableInductive`) | Unique move-only heap cells (zero refcount, 0B header <=16 cases) | Both `fp.match` and consuming `fp.rewrite` (`when_owned`), plus `mut_visit`, `mut_rewrite`, `consume_fold` | Move-only `Data` trees, zero-copy resource extraction, in-place mutation |
+| **Custom `InductiveUnion` + `Indirect[Self]` / `Owned[Self]`** | Shared or unique handles (also supports native Mojo `union` via `Reclaimable`) | Non-recursive `fp.match` (or recursive if `LayeredInductive`), plus generic visits, folds, `structural_eq`, `structural_hash` | Custom recursive structs, native unions, or mutually-recursive handle graphs |
 | **`GraphView` + `GraphScratch`** | External arena or index table; zero allocation once warmed | `dag_visit*` and `dag_fold*` (including stateful memoization) | Compiler IRs, columnar stores, repeated graph queries with pruning |
 
 All five keep native stack depth constant: recursive teardowns, visits, folds,
@@ -42,8 +42,16 @@ associated types and two small read-only methods:
   delegated straight to `Self.Cases.tag` and `Self.Cases.project[i]`.
 
 Compile-time field reflection automatically discovers every field of type
-`Child`, `List[Child]`, or `Optional[Child]` inside your constructors. Neither
-`Copyable` nor `Data.Layer[R]` is required.
+`Child`, `List[Child]`, `Optional[Child]`, or `Array[Child, N]` inside your
+constructors (and rejects hidden handles inside wrapper structs or maps at
+compile time). Neither `Copyable` nor `Data.Layer[R]` is required. If you wrap
+a native Mojo `union` in `Owned` or `Indirect`, conform it to `Reclaimable` so
+iterative teardown can steal children from each case safely. For `Data` types
+that need unique ownership without writing a custom struct, use `OwnedNode[F]`
+directly alongside `mut_visit`, `mut_rewrite`, `consume_fold`, and consuming
+`fp.rewrite`. For top-down context over shared `InductiveUnion` DAGs, use
+`StatefulFoldHandler` with `stateful_fold_memoized` and `GraphScratch`, or hash
+any inductive value topology-invariantly with `structural_hash`.
 
 <!-- example: docs/examples/inductive_owned_and_indirect.mojo -->
 

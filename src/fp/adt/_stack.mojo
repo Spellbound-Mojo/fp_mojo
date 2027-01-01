@@ -1,6 +1,6 @@
 """Pinned traversal storage shared by ADT algorithms, graph views and matching."""
-from std.memory.alloc import unsafe_alloc
 from std.sys.info import align_of, size_of
+from fp.adt._alloc import _alloc_aligned, _dealloc_aligned
 from fp.adt.protocols import Value
 
 comptime _SMALL_STACK_DEFAULT = 64
@@ -49,7 +49,7 @@ struct _PinnedStack[T: Value, inline_cap: Int, growing: Bool](Sized):
         self._ptr = Pointer(to=self._inline).unsafe_bitcast[Self.T]().unsafe_origin_cast[MutUntrackedOrigin]()
         comptime if size_of[Self.T]() > 0:
             if max_len > Self.inline_cap:
-                self._ptr = unsafe_alloc[Self.T](max_len, alignment=Self._Align)
+                self._ptr = _alloc_aligned[Self.T, Self._Align](max_len)
                 self._cap = max_len
 
     @always_inline
@@ -60,12 +60,12 @@ struct _PinnedStack[T: Value, inline_cap: Int, growing: Bool](Sized):
     @always_inline
     def _free_heap(self):
         if self._cap > Self.inline_cap:
-            self._ptr.unsafe_free()
+            _dealloc_aligned[Self.T, Self._Align](self._ptr, self._cap)
 
     @no_inline
     def _grow(mut self):
         var new_cap = max(32, self._cap * 2)
-        var new_ptr = unsafe_alloc[Self.T](new_cap, alignment=Self._Align)
+        var new_ptr = _alloc_aligned[Self.T, Self._Align](new_cap)
         for i in range(self._len):
             new_ptr.unsafe_offset(i).unsafe_write(self._ptr.unsafe_offset(i).unsafe_take_pointee())
         self._free_heap()
@@ -99,6 +99,10 @@ struct _PinnedStack[T: Value, inline_cap: Int, growing: Bool](Sized):
     @always_inline
     def top(mut self) -> ref[self] Self.T:
         return self._ptr.unsafe_offset(self._len - 1).unsafe_origin_cast[origin_of(self)]()[]
+
+    @always_inline
+    def unsafe_get(self, index: Int) -> ref[self] Self.T:
+        return self._ptr.unsafe_offset(index).as_imm().unsafe_origin_cast[origin_of(self)]()[]
 
     @always_inline
     def __len__(self) -> Int:

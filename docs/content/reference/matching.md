@@ -9,7 +9,7 @@ runtime. Start with
 
 ```text
 import fp
-from fp.matching import Next, Guarded
+from fp.matching import Next, Guarded, GuardedMove, when_owned
 ```
 
 Because the root `fp` prelude re-exports `match`, `rewrite`, and `when`,
@@ -21,8 +21,9 @@ Because the root `fp` prelude re-exports `match`, `rewrite`, and `when`,
 | What you want to do | Use |
 |---|---|
 | **Exhaustively match 1 to 3 values (with optional `context=`)** | [`match`](#match) |
-| **Rewrite an inductive `Node[F]` bottom-up with guarded rules** | [`rewrite`](#rewrite) |
-| **Attach a boolean guard predicate to a match or rewrite clause** | [`when`](#when), [`Guarded`](#Guarded) |
+| **Rewrite an immutable `Node[F]` or uniquely-owned `OwnedNode[F]` bottom-up** | [`rewrite`](#rewrite) |
+| **Attach a boolean guard predicate to a borrowing match or rewrite clause** | [`when`](#when), [`Guarded`](#Guarded) |
+| **Attach a borrowing guard to a consuming `OwnedNode[F]` rewrite clause** | [`when_owned`](#when_owned), [`GuardedMove`](#GuardedMove) |
 | **Short-circuit a recursive match to a chosen child branch** | [`Next`](#Next) |
 
 ## Key rules
@@ -32,14 +33,17 @@ Because the root `fp` prelude re-exports `match`, `rewrite`, and `when`,
   clause never counts toward exhaustiveness on its own.
 - **Clauses:** 1 to 16 plain functions or non-capturing lambdas per call. Pass
   external data via `context=` or as an additional tuple subject.
-- **Constant native stack:** Matching and rewriting a `Node[F]` runs on an
-  explicit evaluation stack, handling trees millions of levels deep safely and
-  memoizing shared subexpressions for copyable results (see
-  [9. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression)
+- **Constant native stack:** Matching any `LayeredInductive` (`Node[F]`,
+  `OwnedNode[F]`, or custom layered sums) and rewriting `Node[F]` or
+  `OwnedNode[F]` runs on an explicit evaluation stack, handling trees millions
+  of levels deep safely and memoizing shared subexpressions for copyable results
+  (see [9. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression)
   for `expression.mojo` <span id="evaluate-render-and-rewrite-a-recursive-type" class="api-anchor"></span>).
-- **Read-only borrow:** Clauses borrow the matched constructor and return a
-  value. To move payloads out, use `Result.fold_owned`, `Choice.unwrap`, or
-  `Optional.take`.
+- **Read-only borrow vs. consuming rewrite:** `fp.match` clauses borrow the
+  matched constructor and return a value; `fp.rewrite(var owned_node, ...)`
+  consumes `OwnedNode[F]` trees in place with zero copying (using `when_owned`
+  for guards). To move non-recursive payloads out, use `Result.fold_owned`,
+  `Choice.unwrap`, or `Optional.take`.
 - **Native `enum` and `union`:** An ordinary native `enum` or `union` counts as
   **one whole subject** in `fp.match` (a clause can borrow the union and inspect
   its cases with native `match`). Use `Choice` when clauses need to select

@@ -13,13 +13,13 @@ from std.builtin.rebind import rebind_var, downcast
 from std.os import abort
 from std.sys.info import size_of
 from fp.adt._fields import _FoldFields
-from fp.adt._stack import _ExactStack, _small_inline_cap, _SMALL_STACK_DEFAULT
-from fp.adt.protocols import Data, Value
-from fp.adt._reclaim import _FIELD, _ONE, _MANY, _MAYBE
+from fp.adt._stack import _ExactStack, _SmallStack, _small_inline_cap, _SMALL_STACK_DEFAULT
+from fp.adt.protocols import Data, LayeredInductive, Value
+from fp.adt.reclaim import _FIELD, _ONE, _MANY, _MAYBE, _FIXED, _array_len, _is_array_of, _shape_of
 from fp.adt._memo import _LazyMemo, _NoMemo
 from fp.adt.data import Node, _shape, _admit_data
 from fp.matching.clauses import Next, _Continuation, _Declinable
-from fp._internal.errors import _ErrorCompatible, _forward
+from fp._internal.errors import _ErrorCompatible, _forward, _forward_owned
 
 
 trait _Signature:
@@ -49,6 +49,16 @@ struct _Sig1[A: AnyType, O: Value, E: Value](_Signature):
     comptime Out = Self.O
     comptime Err = Self.E
     comptime Fn = def(Self.A) raises Self.E thin -> Self.O
+
+
+struct _OwnedSig1[A: Value, O: Value, E: Value](_Signature):
+    comptime arity = 1
+    comptime First = Self.A
+    comptime Second = _Absent
+    comptime Third = _Absent
+    comptime Out = Self.O
+    comptime Err = Self.E
+    comptime Fn = def(var Self.A) raises Self.E thin -> Self.O
 
 
 struct _Sig2[A: AnyType, B: AnyType, O: Value, E: Value](_Signature):
@@ -130,6 +140,15 @@ def _call[C: _ClauseSet, j: Int, E: Value](clauses: C, a: C.Sig[j].First) raises
 
 
 @inline(.always)
+def _call_owned[C: _ClauseSet, j: Int, E: Value](
+    clauses: C, var a: downcast[C.Sig[j].First, Value]
+) raises E -> C.Sig[j].Out:
+    comptime T = C.Sig[j]
+    comptime FirstVal = downcast[T.First, Value]
+    return _forward_owned[E](rebind[def(var FirstVal) raises T.Err thin -> T.Out](clauses.function[j]()), a^)
+
+
+@inline(.always)
 def _call[C: _ClauseSet, j: Int, E: Value](clauses: C, a: C.Sig[j].First, b: C.Sig[j].Second) raises E -> C.Sig[j].Out:
     comptime T = C.Sig[j]
     return _forward[E](rebind[def(T.First, T.Second) raises T.Err thin -> T.Out](clauses.function[j]()), a, b)
@@ -161,17 +180,25 @@ comptime _RAW = 0
 comptime _FOLD = 1
 comptime _FOLD_MANY = 2
 comptime _FOLD_MAYBE = 3
-comptime _BAD = 4
+comptime _FOLD_FIXED = 4
+comptime _BAD = 5
 
 
-def _mode[F: Data, R: Value, Stored: AnyType, Wanted: AnyType]() -> Int:
-    """How a stored field reaches a clause that declares it as `Wanted`."""
-    comptime if Stored == Node[F] and Wanted == R:
+def _mode_for[Child: Value, R: Value, Stored: AnyType, Wanted: AnyType]() -> Int:
+    """How a stored field of handle `Child` reaches a clause declaring it as `Wanted`."""
+    comptime if Stored == Child and Wanted == R:
         return _FOLD
-    elif Stored == List[Node[F]] and Wanted == List[R]:
+    elif Stored == List[Child] and Wanted == List[R]:
         return _FOLD_MANY
-    elif Stored == Optional[Node[F]] and Wanted == Optional[R]:
+    elif Stored == Optional[Child] and Wanted == Optional[R]:
         return _FOLD_MAYBE
+    elif _is_array_of[Child, Stored]():
+        comptime N = _array_len[Child, Stored]()
+        comptime if Wanted == Array[R, N]:
+            return _FOLD_FIXED
+        elif Stored == Wanted:
+            return _RAW
+        return _BAD
     elif Stored == Wanted:
         return _RAW
     return _BAD
@@ -196,6 +223,8 @@ def _children[F: Data, Stored: AnyType](value: Stored) -> Int:
             count += len(rebind[List[Node[F]]](reflect[Stored].field_ref[f](value)))
         elif shape == _MAYBE:
             count += 1 if rebind[Optional[Node[F]]](reflect[Stored].field_ref[f](value)) else 0
+        elif shape == _FIXED:
+            count += _array_len[Node[F], Fs[f]]()
     return count
 
 
@@ -220,18 +249,26 @@ def _child[F: Data, Stored: AnyType](ref value: Stored, index: Int) -> Pointer[N
                 if seen == index:
                     return Pointer(to=item.unsafe_value()).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
                 seen += 1
+        elif shape == _FIXED:
+            comptime N = _array_len[Node[F], Fs[f]]()
+            ref fixed = rebind[Array[Node[F], N]](reflect[Stored].field_ref[f](value))
+            if index < seen + N:
+                return Pointer(to=fixed[index - seen]).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+            seen += N
     abort("fp.match: child index out of range")
 
 
-def _size[F: Data, Stored: AnyType, f: Int](value: Stored) -> Int:
-    """How many children field `f` of a stored constructor holds."""
-    comptime shape = _shape[F, reflect[Stored].field_types()[f]]()
+def _size_for[Child: Value, Stored: AnyType, f: Int](value: Stored) -> Int:
+    """How many children field `f` of a stored constructor holds for handle type `Child`."""
+    comptime shape = _shape_of[Child, reflect[Stored].field_types()[f]]()
     comptime if shape == _ONE:
         return 1
     elif shape == _MANY:
-        return len(rebind[List[Node[F]]](reflect[Stored].field_ref[f](value)))
+        return len(rebind[List[Child]](reflect[Stored].field_ref[f](value)))
     elif shape == _MAYBE:
-        return 1 if rebind[Optional[Node[F]]](reflect[Stored].field_ref[f](value)) else 0
+        return 1 if rebind[Optional[Child]](reflect[Stored].field_ref[f](value)) else 0
+    elif shape == _FIXED:
+        return _array_len[Child, reflect[Stored].field_types()[f]]()
     return 0
 
 
@@ -254,12 +291,15 @@ def _unchanged[F: Data, Stored: AnyType](new: Stored, old: Stored) -> Bool:
 #
 # A frame's state is a step number: `t * (fields + 1) + f` evaluates field `f`
 # for candidate `t`, and `t * (fields + 1) + fields` calls the candidate.
+#
+# Every planning helper is parameterized over `S: LayeredInductive` so `Node[F]`
+# and generalized Tier 2 `LayeredInductive` matching share one canonical plan.
 
-def _candidate[F: Data, C: _ClauseSet, rewrite: Bool, i: Int, t: Int]() -> Int:
+def _candidate[S: LayeredInductive, C: _ClauseSet, rewrite: Bool, i: Int, t: Int]() -> Int:
     """The clause of candidate `t` for constructor `i`, `C.count` for the rebuild fallback, or -1."""
     var seen = 0
     comptime for j in range(C.count):
-        comptime if _applies[F, C, i, j]():
+        comptime if _applies[S, C, i, j]():
             if seen == t:
                 return j
             seen += 1
@@ -271,10 +311,10 @@ def _candidate[F: Data, C: _ClauseSet, rewrite: Bool, i: Int, t: Int]() -> Int:
     return -1
 
 
-def _candidates[F: Data, C: _ClauseSet, rewrite: Bool, i: Int]() -> Int:
+def _candidates[S: LayeredInductive, C: _ClauseSet, rewrite: Bool, i: Int]() -> Int:
     var count = 0
     comptime for j in range(C.count):
-        comptime if _applies[F, C, i, j]():
+        comptime if _applies[S, C, i, j]():
             count += 1
             comptime if not _guarded[C, j]():
                 return count
@@ -283,98 +323,102 @@ def _candidates[F: Data, C: _ClauseSet, rewrite: Bool, i: Int]() -> Int:
     return count
 
 
-def _folds[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
+def _folds[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
     """Whether candidate `t` takes field `f` of constructor `i` evaluated."""
-    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime Stored = S.Cases.Case[i]
     comptime In = reflect[Stored].field_types()
-    comptime j = _candidate[F, C, rewrite, i, t]()
+    comptime j = _candidate[S, C, rewrite, i, t]()
     comptime if j < 0:
         return False
     elif rewrite or j == C.count:
         # A rewrite evaluates every child before any clause sees the value.
-        return _shape[F, In[f]]() != _FIELD
+        return _shape_of[S.Child, In[f]]() != _FIELD
     else:
         comptime A = C.Sig[j].First
-        comptime if A == Node[F]:
+        comptime if A == S:
             return False
         else:
-            return _mode[F, R, In[f], reflect[A].field_types()[f]]() != _RAW
+            return _mode_for[S.Child, R, In[f], reflect[A].field_types()[f]]() != _RAW
 
 
-def _takes[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int]() -> Bool:
+def _takes[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int]() -> Bool:
     """Whether candidate `t` takes any field evaluated."""
-    comptime for f in range(reflect[F.Layer[Node[F]].Case[i]].field_count()):
-        comptime if _folds[F, C, R, rewrite, i, t, f]():
+    comptime for f in range(reflect[S.Cases.Case[i]].field_count()):
+        comptime if _folds[S, C, R, rewrite, i, t, f]():
             return True
     return False
 
 
-def _can_suspend[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int]() -> Bool:
+def _can_suspend[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int]() -> Bool:
     """Whether constructor `i` can suspend awaiting a folded child."""
-    comptime for t in range(_candidates[F, C, rewrite, i]()):
-        comptime if _takes[F, C, R, rewrite, i, t]():
+    comptime for t in range(_candidates[S, C, rewrite, i]()):
+        comptime if _takes[S, C, R, rewrite, i, t]():
             return True
     return False
 
 
-def _raw_single[F: Data, C: _ClauseSet, R: Value]() -> Bool:
-    """Whether a single-`Node` match neither folds any child nor continues with `Next`."""
+def _raw_single_plan[S: LayeredInductive, C: _ClauseSet, R: Value]() -> Bool:
+    """Whether a single-subject `LayeredInductive` match neither folds any child nor continues with `Next`."""
     comptime if _any_continuation[C]():
         return False
-    comptime S = F.Layer[Node[F]]
-    comptime for i in range(S.count):
-        comptime if _can_suspend[F, C, R, False, i]():
+    comptime for i in range(S.Cases.count):
+        comptime if _can_suspend[S, C, R, False, i]():
             return False
-        comptime for t in range(_candidates[F, C, False, i]()):
-            comptime j = _candidate[F, C, False, i, t]()
+        comptime for t in range(_candidates[S, C, False, i]()):
+            comptime j = _candidate[S, C, False, i, t]()
             comptime A = C.Sig[j].First
-            comptime if not (A == Node[F] or A == S.Case[i]):
+            comptime if not (A == S or A == S.Cases.Case[i]):
                 return False
     return True
 
 
-def _new_at[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
+def _raw_single[F: Data, C: _ClauseSet, R: Value]() -> Bool:
+    """Whether a single-`Node` match neither folds any child nor continues with `Next`."""
+    return _raw_single_plan[Node[F], C, R]()
+
+
+def _new_at[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Bool:
     """Whether candidate `t` is the first to take field `f` evaluated, so evaluates it."""
-    comptime if not _folds[F, C, R, rewrite, i, t, f]():
+    comptime if not _folds[S, C, R, rewrite, i, t, f]():
         return False
     comptime for s in range(t):
-        comptime if _folds[F, C, R, rewrite, i, s, f]():
+        comptime if _folds[S, C, R, rewrite, i, s, f]():
             return False
     return True
 
 
-def _step_after[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Int:
+def _step_after[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int]() -> Int:
     """The step that follows field `f` of candidate `t`: the next field it evaluates, or its call."""
-    comptime fields = reflect[F.Layer[Node[F]].Case[i]].field_count()
+    comptime fields = reflect[S.Cases.Case[i]].field_count()
     comptime for g in range(fields):
-        comptime if g > f and _new_at[F, C, R, rewrite, i, t, g]():
+        comptime if g > f and _new_at[S, C, R, rewrite, i, t, g]():
             return t * (fields + 1) + g
     return t * (fields + 1) + fields
 
 
-def _offset[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int](value: F.Layer[Node[F]].Case[i]) -> Int:
+def _offset[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, f: Int](value: S.Cases.Case[i]) -> Int:
     """Where the results of field `f` start among a frame's results, at candidate `t`."""
-    comptime fields = reflect[F.Layer[Node[F]].Case[i]].field_count()
+    comptime fields = reflect[S.Cases.Case[i]].field_count()
     var offset = 0
     comptime for s in range(t + 1):
         comptime for g in range(fields):
-            comptime if _new_at[F, C, R, rewrite, i, s, g]():
-                comptime if _new_at[F, C, R, rewrite, i, s, f]() and g >= f:
+            comptime if _new_at[S, C, R, rewrite, i, s, g]():
+                comptime if _new_at[S, C, R, rewrite, i, s, f]() and g >= f:
                     return offset
-                offset += _size[F, F.Layer[Node[F]].Case[i], g](value)
+                offset += _size_for[S.Child, S.Cases.Case[i], g](value)
     abort("fp.match: field not evaluated")
 
 
 @always_inline
 def _copy_unfolded_fields[
-    o: MutOrigin, //, F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType
-](stored: F.Layer[Node[F]].Case[i], memory: Pointer[UInt8, o]):
+    o: MutOrigin, //, S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType
+](stored: S.Cases.Case[i], memory: Pointer[UInt8, o]):
     """Copy every non-folded field of `stored` into the uninitialized clause argument at `memory`."""
-    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime Stored = S.Cases.Case[i]
     comptime In = reflect[Stored].field_types()
     comptime Want = reflect[A].field_types()
     comptime for f in range(reflect[Stored].field_count()):
-        comptime if not _folds[F, C, R, rewrite, i, t, f]():
+        comptime if not _folds[S, C, R, rewrite, i, t, f]():
             comptime T = downcast[Want[f], Movable]
             comptime assert conforms_to(In[f], Copyable), (
                 "fp.match: field " + String(reflect[Stored].field_names()[f]) + " of " + reflect[Stored].base_name()
@@ -383,8 +427,12 @@ def _copy_unfolded_fields[
             target.unsafe_write(rebind_var[T](rebind[downcast[In[f], Copyable]](reflect[Stored].field_ref[f](stored)).copy()))
 
 
-def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType, keep: Bool](
-    value: F.Layer[Node[F]].Case[i], mut values: List[R], base: Int
+def _copy_stack_val[R: Value, val_cap: Int](values: _SmallStack[R, val_cap], at: Int) -> R:
+    return rebind_var[R](rebind[downcast[R, Copyable]](values.unsafe_get(at)).copy())
+
+
+def _argument[S: LayeredInductive, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A: AnyType, keep: Bool, val_cap: Int](
+    value: S.Cases.Case[i], mut values: _SmallStack[R, val_cap], base: Int
 ) -> downcast[A, Value]:
     """The argument of candidate `t`: evaluated fields from the value stack, the others copied.
 
@@ -392,67 +440,77 @@ def _argument[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, i: Int, t: Int, A
     candidate takes move into the argument and the others are released. With
     `keep` (a candidate that may decline) they are copied and stay.
     """
-    comptime Stored = F.Layer[Node[F]].Case[i]
+    comptime Stored = S.Cases.Case[i]
     comptime In = reflect[Stored].field_types()
     comptime Want = reflect[A].field_types()
     comptime fields = reflect[Stored].field_count()
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
-    _copy_unfolded_fields[F, C, R, rewrite, i, t, A](value, memory)
+    _copy_unfolded_fields[S, C, R, rewrite, i, t, A](value, memory)
     comptime if keep:
         comptime assert conforms_to(R, Copyable), "fp.match: a guarded clause that evaluates fields needs a Copyable result"
         comptime for f in range(fields):
-            comptime if _folds[F, C, R, rewrite, i, t, f]():
+            comptime if _folds[S, C, R, rewrite, i, t, f]():
                 comptime T = downcast[Want[f], Movable]
-                comptime shape = _shape[F, In[f]]()
+                comptime shape = _shape_of[S.Child, In[f]]()
                 var target = memory.unsafe_offset(reflect[A].field_offset[index=f]()).unsafe_bitcast[T]()
-                var at = base + _offset[F, C, R, rewrite, i, t, f](value)
+                var at = base + _offset[S, C, R, rewrite, i, t, f](value)
                 comptime if shape == _ONE:
-                    target.unsafe_write(rebind_var[T](_copy(values, at)))
+                    target.unsafe_write(rebind_var[T](_copy_stack_val(values, at)))
                 elif shape == _MANY:
-                    var count = _size[F, Stored, f](value)
+                    var count = _size_for[S.Child, Stored, f](value)
                     var items = List[R](capacity=count)
                     for k in range(count):
-                        items.append(_copy(values, at + k))
+                        items.append(_copy_stack_val(values, at + k))
                     target.unsafe_write(rebind_var[T](items^))
-                else:
+                elif shape == _MAYBE:
                     var item = Optional[R]()
-                    if _size[F, Stored, f](value) > 0:
-                        item = Optional[R](_copy(values, at))
+                    if _size_for[S.Child, Stored, f](value) > 0:
+                        item = Optional[R](_copy_stack_val(values, at))
                     target.unsafe_write(rebind_var[T](item^))
+                else:
+                    comptime N = _array_len[S.Child, In[f]]()
+                    var fixed = Array[R, N](uninitialized=True)
+                    for k in range(N):
+                        fixed.unsafe_ptr().unsafe_offset(k).unsafe_write(_copy_stack_val(values, at + k))
+                    target.unsafe_write(rebind_var[T](fixed^))
     else:
         comptime for sr in range(t + 1):
             comptime s = t - sr
             comptime for gr in range(fields):
                 comptime g = fields - 1 - gr
-                comptime if _new_at[F, C, R, rewrite, i, s, g]():
-                    comptime if _folds[F, C, R, rewrite, i, t, g]():
+                comptime if _new_at[S, C, R, rewrite, i, s, g]():
+                    comptime if _folds[S, C, R, rewrite, i, t, g]():
                         comptime T = downcast[Want[g], Movable]
-                        comptime shape = _shape[F, In[g]]()
+                        comptime shape = _shape_of[S.Child, In[g]]()
                         var target = memory.unsafe_offset(reflect[A].field_offset[index=g]()).unsafe_bitcast[T]()
                         comptime if shape == _ONE:
                             target.unsafe_write(rebind_var[T](values.pop()))
                         elif shape == _MANY:
-                            var count = _size[F, Stored, g](value)
+                            var count = _size_for[S.Child, Stored, g](value)
                             var items = List[R](capacity=count)
                             for _ in range(count):
                                 items.append(values.pop())
                             items.reverse()
                             target.unsafe_write(rebind_var[T](items^))
-                        else:
+                        elif shape == _MAYBE:
                             var item = Optional[R]()
-                            if _size[F, Stored, g](value) > 0:
+                            if _size_for[S.Child, Stored, g](value) > 0:
                                 item = Optional[R](values.pop())
                             target.unsafe_write(rebind_var[T](item^))
+                        else:
+                            comptime N = _array_len[S.Child, In[g]]()
+                            var fixed = Array[R, N](uninitialized=True)
+                            var k = N
+                            while k > 0:
+                                k -= 1
+                                fixed.unsafe_ptr().unsafe_offset(k).unsafe_write(values.pop())
+                            target.unsafe_write(rebind_var[T](fixed^))
                     else:
-                        for _ in range(_size[F, Stored, g](value)):
+                        for _ in range(_size_for[S.Child, Stored, g](value)):
                             _ = values.pop()
     return slot^.unsafe_assume_init()
-
-
-def _copy[R: Value](values: List[R], at: Int) -> R:
-    return rebind_var[R](rebind[downcast[R, Copyable]](values.unsafe_get(at)).copy())
 
 
 # ----------------------------------------------------------------- admission
@@ -462,10 +520,9 @@ def _name[T: AnyType]() -> String:
     return String(reflect[T].name())
 
 
-def _applies[F: Data, C: _ClauseSet, i: Int, j: Int]() -> Bool:
+def _applies[S: LayeredInductive, C: _ClauseSet, i: Int, j: Int]() -> Bool:
     """Whether clause `j` is a candidate for constructor `i`."""
-    comptime S = F.Layer[Node[F]]
-    return C.Sig[j].First == Node[F] or _same_constructor[C.Sig[j].First, S.Case[i]]()
+    return C.Sig[j].First == S or _same_constructor[C.Sig[j].First, S.Cases.Case[i]]()
 
 
 def _guarded[C: _ClauseSet, j: Int]() -> Bool:
@@ -480,75 +537,95 @@ def _any_continuation[C: _ClauseSet]() -> Bool:
     return False
 
 
-def _covered[F: Data, C: _ClauseSet, i: Int]() -> Bool:
+def _covered[S: LayeredInductive, C: _ClauseSet, i: Int]() -> Bool:
     comptime for j in range(C.count):
-        comptime if _applies[F, C, i, j]() and not _guarded[C, j]():
+        comptime if _applies[S, C, i, j]() and not _guarded[C, j]():
             return True
     return False
 
 
-def _reachable[F: Data, C: _ClauseSet, j: Int]() -> Bool:
+def _reachable[S: LayeredInductive, C: _ClauseSet, j: Int]() -> Bool:
     """Whether some constructor reaches clause `j` before an earlier clause that cannot decline."""
-    comptime S = F.Layer[Node[F]]
-    comptime for i in range(S.count):
-        comptime if _applies[F, C, i, j]():
+    comptime for i in range(S.Cases.count):
+        comptime if _applies[S, C, i, j]():
             var blocked = False
             comptime for k in range(j):
-                comptime if _applies[F, C, i, k]() and not _guarded[C, k]():
+                comptime if _applies[S, C, i, k]() and not _guarded[C, k]():
                     blocked = True
             if not blocked:
                 return True
     return False
 
 
-def _admit[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool]() -> Bool:
-    """The compile-time rules of a match; each failure names the clause or constructor."""
-    comptime assert _admit_data[F]()
-    comptime S = F.Layer[Node[F]]
+def _first_constructor[S: LayeredInductive, A: AnyType]() -> Int:
+    comptime for i in range(S.Cases.count):
+        comptime if _same_constructor[A, S.Cases.Case[i]]():
+            return i
+    return -1
+
+
+def _admit_plan[S: LayeredInductive, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, allow_next: Bool]() -> Bool:
+    """Canonical compile-time admission rules for recursive `fp.match` and `fp.rewrite`."""
+    comptime assert _admit_data[S.Of]()
     comptime assert not (R == _NoResult), "fp.match: every clause continues with Next; at least one must produce a value"
     comptime for j in range(C.count):
         comptime A = C.Sig[j].First
-        comptime known = A == Node[F] or _first_constructor[F, A]() >= 0
+        comptime known = A == S or _first_constructor[S, A]() >= 0
         comptime assert known, (
             "fp.match: clause " + String(j) + " takes " + _name[A]() + ", which is not a constructor of "
-            + _name[F]() + " or " + _name[Node[F]]())
-        comptime if known and not (A == Node[F]):
-            comptime Stored = S.Case[_first_constructor[F, A]()]
+            + _name[S.Of]() + " or " + _name[S]()
+        )
+        comptime if known and not (A == S):
+            comptime Stored = S.Cases.Case[_first_constructor[S, A]()]
             comptime In = reflect[Stored].field_types()
             comptime Want = reflect[A].field_types()
             comptime for f in range(reflect[Stored].field_count()):
-                comptime assert _mode[F, R, In[f], Want[f]]() != _BAD, (
+                comptime assert _mode_for[S.Child, R, In[f], Want[f]]() != _BAD, (
                     "fp.match: clause " + String(j) + " declares field " + String(reflect[Stored].field_names()[f])
                     + " of " + reflect[Stored].base_name() + " as " + _name[Want[f]]() + "; it must be "
-                    + _name[In[f]]() + ", or the result type " + _name[R]() + " for a recursive field")
+                    + _name[In[f]]() + ", or the result type " + _name[R]() + " for a recursive field"
+                )
         comptime V = _Inner[C.Sig[j].Out]
-        comptime assert V == R or V == Next[Node[F]], (
-            "fp.match: clause " + String(j) + " returns " + _name[V]() + "; every clause returns "
-            + _name[R]() + " or Next")
+        comptime if allow_next:
+            comptime assert V == R or V == Next[downcast[S, ImplicitlyCopyable & Deinitable]], (
+                "fp.match: clause " + String(j) + " returns " + _name[V]() + "; every clause returns "
+                + _name[R]() + " or Next"
+            )
+        else:
+            comptime assert not conforms_to(V, _Continuation), (
+                "fp.match: clause " + String(j) + " returns Next; Next continues with a smaller Node, "
+                + "and requires Node[F]"
+            )
+            comptime assert V == R, (
+                "fp.match: clause " + String(j) + " returns " + _name[V]() + "; every clause returns " + _name[R]()
+            )
         comptime assert _ErrorCompatible[E, C.Sig[j].Err], (
-            "fp.match: clause " + String(j) + " raises a different error type from an earlier clause; every clause raises one error type or none")
-        comptime assert _reachable[F, C, j](), "fp.match: clause " + String(j) + " is never selected: an earlier clause for the same constructors cannot decline"
+            "fp.match: clause " + String(j) + " raises a different error type from an earlier clause; every clause raises one error type or none"
+        )
+        comptime assert _reachable[S, C, j](), (
+            "fp.match: clause " + String(j) + " is never selected: an earlier clause for the same constructors cannot decline"
+        )
         comptime if not (X == _Absent):
             comptime assert C.Sig[j].Second == X, (
                 "fp.match: clause " + String(j) + " takes " + _name[C.Sig[j].Second]() + " as its second parameter; the context is "
-                + _name[X]())
+                + _name[X]()
+            )
     comptime if rewrite:
         comptime for j in range(C.count):
-            comptime assert not (C.Sig[j].First == Node[F]), (
-                "fp.rewrite: clause " + String(j) + " takes the whole value; a rewrite clause takes a constructor")
+            comptime assert not (C.Sig[j].First == S), (
+                "fp.rewrite: clause " + String(j) + " takes the whole value; a rewrite clause takes a constructor"
+            )
     else:
-        comptime for i in range(S.count):
-            comptime assert _covered[F, C, i](), (
-                "fp.match: constructor " + reflect[S.Case[i]].base_name() + " has no clause that cannot decline")
+        comptime for i in range(S.Cases.count):
+            comptime assert _covered[S, C, i](), (
+                "fp.match: constructor " + reflect[S.Cases.Case[i]].base_name() + " has no clause that cannot decline"
+            )
     return True
 
 
-def _first_constructor[F: Data, A: AnyType]() -> Int:
-    comptime S = F.Layer[Node[F]]
-    comptime for i in range(S.count):
-        comptime if _same_constructor[A, S.Case[i]]():
-            return i
-    return -1
+def _admit[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool]() -> Bool:
+    """The compile-time rules of a `Node[F]` match; each failure names the clause or constructor."""
+    return _admit_plan[Node[F], C, R, E, X, rewrite, True]()
 
 
 def _any_guard[C: _ClauseSet]() -> Bool:
@@ -566,7 +643,7 @@ struct _MatchedFields[F: Data, C: _ClauseSet, R: Value](_FoldFields):
 
     @staticmethod
     def selected[i: Int, f: Int]() -> Bool:
-        return _folds[Self.F, Self.C, Self.R, False, i, 0, f]()
+        return _folds[Node[Self.F], Self.C, Self.R, False, i, 0, f]()
 
 
 def _fast_fold_eligible[F: Data, C: _ClauseSet, R: Value, rewrite: Bool]() -> Bool:
@@ -640,7 +717,7 @@ def _eval_leaf_case[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: I
     node: Node[F], clauses: C, context: X
 ) raises E -> R:
     """Evaluate a 0-folded-child constructor directly without touching `values`."""
-    comptime j = _candidate[F, C, False, i, 0]()
+    comptime j = _candidate[Node[F], C, False, i, 0]()
     comptime A = C.Sig[j].First
     comptime Stored = F.Layer[Node[F]].Case[i]
     comptime if A == Node[F]:
@@ -651,7 +728,7 @@ def _eval_leaf_case[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: I
         comptime assert conforms_to(A, Value), "fp.match: a clause parameter that constructs a value must be Movable"
         var slot = MaybeUninit[downcast[A, Value]]()
         var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
-        _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+        _copy_unfolded_fields[Node[F], C, R, False, i, 0, A](node._get[i](), memory)
         var arg = slot^.unsafe_assume_init()
         return rebind_var[R](_invoke[C, j, E](clauses, rebind[A](arg), context))
 
@@ -673,7 +750,7 @@ def _invoke_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int,
     node: Node[F], mut values: _ExactStack[R, val_cap], var last: R, clauses: C, context: X
 ) raises E -> R:
     """Build constructor `i`'s folded argument using `last` (acc register) + top `arity - 1` values."""
-    comptime j = _candidate[F, C, False, i, 0]()
+    comptime j = _candidate[Node[F], C, False, i, 0]()
     comptime A = C.Sig[j].First
     comptime Stored = F.Layer[Node[F]].Case[i]
     comptime Want = reflect[A].field_types()
@@ -682,10 +759,10 @@ def _invoke_fast[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i: Int,
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
-    _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+    _copy_unfolded_fields[Node[F], C, R, False, i, 0, A](node._get[i](), memory)
     comptime for gr in range(fields):
         comptime g = fields - 1 - gr
-        comptime if g != last_f and _folds[F, C, R, False, i, 0, g]():
+        comptime if g != last_f and _folds[Node[F], C, R, False, i, 0, g]():
             comptime T = downcast[Want[g], Movable]
             var target = memory.unsafe_offset(reflect[A].field_offset[index=g]()).unsafe_bitcast[T]()
             target.unsafe_write(rebind_var[T](values.pop()))
@@ -702,7 +779,7 @@ def _invoke_fast_pair[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i:
     node: Node[F], var prev: R, var last: R, clauses: C, context: X
 ) raises E -> R:
     """Build a binary folded constructor's argument straight from `(prev, last)` with zero `values` touch."""
-    comptime j = _candidate[F, C, False, i, 0]()
+    comptime j = _candidate[Node[F], C, False, i, 0]()
     comptime A = C.Sig[j].First
     comptime Want = reflect[A].field_types()
     comptime first_f = _MatchedFields[F, C, R].field_at[i, 0]()
@@ -710,7 +787,7 @@ def _invoke_fast_pair[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, i:
     comptime assert conforms_to(A, Value), "fp.match: a clause parameter that evaluates fields must be Movable"
     var slot = MaybeUninit[downcast[A, Value]]()
     var memory = slot.unsafe_ptr().unsafe_bitcast[UInt8]()
-    _copy_unfolded_fields[F, C, R, False, i, 0, A](node._get[i](), memory)
+    _copy_unfolded_fields[Node[F], C, R, False, i, 0, A](node._get[i](), memory)
     comptime FirstT = downcast[Want[first_f], Movable]
     memory.unsafe_offset(reflect[A].field_offset[index=first_f]()).unsafe_bitcast[FirstT]().unsafe_write(
         rebind_var[FirstT](prev^)
@@ -1021,7 +1098,7 @@ def _enter[F: Data, C: _ClauseSet, R: Value, rewrite: Bool](mut frame: _Frame[F]
     comptime for i in range(S.count):
         if tag == i:
             frame.ctor = UInt16(i)
-            frame.pc = Int32(_step_after[F, C, R, rewrite, i, 0, -1]())
+            frame.pc = Int32(_step_after[Node[F], C, R, rewrite, i, 0, -1]())
             return
     abort("fp.match: no active constructor")
 
@@ -1031,8 +1108,8 @@ comptime _KNOWN = 4   # A shared value already matched: its result is on the val
 
 
 @always_inline
-def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool](
-    mut frame: _Frame[F], mut values: List[R], memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], clauses: C, context: X,
+def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyable & Deinitable, memoize: Bool, rewrite: Bool, val_cap: Int](
+    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Start a frame and run its first steps, dispatching on its constructor once.
@@ -1046,7 +1123,7 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
         if frame.handle[]._shared():
             var known = memo.lookup(frame.handle[]._address())
             if known:
-                values.append(known.take())
+                values.push(known.take())
                 return _KNOWN
             frame.shared = True
     var tag = frame.handle[]._tag()
@@ -1055,7 +1132,7 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
     comptime for i in range(S.count):
         if tag == i:
             frame.ctor = UInt16(i)
-            frame.pc = Int32(_step_after[F, C, R, rewrite, i, 0, -1]())
+            frame.pc = Int32(_step_after[Node[F], C, R, rewrite, i, 0, -1]())
             outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
     if outcome < 0:
         abort("fp.match: no active constructor")
@@ -1069,8 +1146,8 @@ def _start[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: Copyabl
 
 
 @always_inline
-def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_next: Bool](
-    frame: _Frame[F], values: List[R], mut memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], mut pinned: List[Node[F]]
+def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_next: Bool, val_cap: Int](
+    frame: _Frame[F], values: _SmallStack[R, val_cap], mut memo: _LazyMemo[R, Memo, memoize], mut owned: List[Node[F]], mut pinned: List[Node[F]]
 ):
     """A frame completed: remember a shared value's result and release an owned value."""
     comptime if memoize:
@@ -1086,8 +1163,8 @@ def _finish[F: Data, R: Value, Memo: Copyable & Deinitable, memoize: Bool, has_n
         _ = owned.pop()
 
 
-def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool](
-    mut frame: _Frame[F], var target: Node[F], mut values: List[R], mut owned: List[Node[F]]
+def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool, val_cap: Int](
+    mut frame: _Frame[F], var target: Node[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]]
 ):
     """`Next`: the frame continues with a smaller value, which it owns; its partial results are released.
 
@@ -1106,8 +1183,8 @@ def _continue_with[F: Data, C: _ClauseSet, R: Value, rewrite: Bool](
     _enter[F, C, R, rewrite](frame, owned)
 
 
-def _call_candidate[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int, t: Int, j: Int](
-    frame: _Frame[F], mut values: List[R], owned: List[Node[F]], clauses: C, context: X
+def _call_candidate[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int, t: Int, j: Int, val_cap: Int](
+    frame: _Frame[F], mut values: _SmallStack[R, val_cap], owned: List[Node[F]], clauses: C, context: X
 ) raises E -> C.Sig[j].Out:
     """Call candidate `t`, clause `j`, with its argument; its evaluated fields are on the value stack."""
     comptime Stored = F.Layer[Node[F]].Case[i]
@@ -1119,12 +1196,12 @@ def _call_candidate[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewr
         comptime if not keep:
             values.shrink(frame.base)
         return _invoke[C, j, E](clauses, rebind[A](node[]), context)
-    elif A == Stored and not _takes[F, C, R, rewrite, i, t]():
+    elif A == Stored and not _takes[Node[F], C, R, rewrite, i, t]():
         comptime if not keep:
             values.shrink(frame.base)
         return _invoke[C, j, E](clauses, rebind[A](stored), context)
     else:
-        var argument = _argument[F, C, R, rewrite, i, t, A, keep](rebind[Stored](stored), values, frame.base)
+        var argument = _argument[Node[F], C, R, rewrite, i, t, A, keep](rebind[Stored](stored), values, frame.base)
         return _invoke[C, j, E](clauses, rebind[A](argument), context)
 
 
@@ -1137,8 +1214,8 @@ def _invoke[C: _ClauseSet, j: Int, E: Value, X: AnyType](clauses: C, arg: C.Sig[
 
 
 @always_inline
-def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int](
-    mut frame: _Frame[F], mut values: List[R], mut owned: List[Node[F]], clauses: C, context: X,
+def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, i: Int, val_cap: Int](
+    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Run the steps of a frame holding constructor `i` until it needs a child, completes or continues.
@@ -1150,16 +1227,16 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
     comptime Stored = S.Case[i]
     comptime In = reflect[Stored].field_types()
     comptime fields = reflect[Stored].field_count()
-    comptime count = _candidates[F, C, rewrite, i]()
+    comptime count = _candidates[Node[F], C, rewrite, i]()
     var node = _node_of(frame, owned)
     ref stored = node[]._get[i]()
     while True:
         comptime for t in range(count):
             comptime for f in range(fields):
-                comptime if _new_at[F, C, R, rewrite, i, t, f]():
+                comptime if _new_at[Node[F], C, R, rewrite, i, t, f]():
                     if Int(frame.pc) == t * (fields + 1) + f:
                         comptime shape = _shape[F, In[f]]()
-                        comptime then = _step_after[F, C, R, rewrite, i, t, f]()
+                        comptime then = _step_after[Node[F], C, R, rewrite, i, t, f]()
                         comptime if shape == _ONE:
                             frame.pc = Int32(then)
                             child = Pointer(to=rebind[Node[F]](reflect[Stored].field_ref[f](stored))).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
@@ -1172,22 +1249,31 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
                                 return _CHILD
                             frame.sub = 0
                             frame.pc = Int32(then)
-                        else:
+                        elif shape == _MAYBE:
                             frame.pc = Int32(then)
                             ref item = rebind[Optional[Node[F]]](reflect[Stored].field_ref[f](stored))
                             if item:
                                 child = Pointer(to=item.unsafe_value()).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
                                 return _CHILD
+                        else:
+                            comptime N = _array_len[Node[F], In[f]]()
+                            ref fixed = rebind[Array[Node[F], N]](reflect[Stored].field_ref[f](stored))
+                            if frame.sub < N:
+                                child = Pointer(to=fixed[frame.sub]).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+                                frame.sub += 1
+                                return _CHILD
+                            frame.sub = 0
+                            frame.pc = Int32(then)
             if Int(frame.pc) == t * (fields + 1) + fields:
-                comptime j = _candidate[F, C, rewrite, i, t]()
+                comptime j = _candidate[Node[F], C, rewrite, i, t]()
                 comptime if j == C.count:
                     # Rewrite: no clause applied; rebuild from the rewritten children.
-                    var rebuilt = _argument[F, C, R, rewrite, i, t, Stored, False](rebind[Stored](stored), values, frame.base)
+                    var rebuilt = _argument[Node[F], C, R, rewrite, i, t, Stored, False](rebind[Stored](stored), values, frame.base)
                     if _unchanged[F, Stored](rebuilt, rebind[Stored](stored)):
                         var same = node[].copy()
-                        values.append(rebind_var[R](same^))
+                        values.push(rebind_var[R](same^))
                     else:
-                        values.append(rebind_var[R](Node[F](rebind_var[downcast[Stored, Value]](rebuilt^))))
+                        values.push(rebind_var[R](Node[F](rebind_var[downcast[Stored, Value]](rebuilt^))))
                     return _DONE
                 else:
                     comptime O = C.Sig[j].Out
@@ -1196,7 +1282,7 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
                         var guarded = rebind_var[downcast[O, _Declinable]](out^)
                         if not guarded.accepted():
                             comptime if t + 1 < count:
-                                frame.pc = Int32(_step_after[F, C, R, rewrite, i, t + 1, -1]())
+                                frame.pc = Int32(_step_after[Node[F], C, R, rewrite, i, t + 1, -1]())
                             else:
                                 abort("fp.match: no clause applies")
                         else:
@@ -1207,19 +1293,19 @@ def _steps[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool
                                 _continue_with[F, C, R, rewrite](frame, rebind_var[Next[Node[F]]](inner^).node, values, owned)
                                 return _AGAIN
                             else:
-                                values.append(rebind_var[R](inner^))
+                                values.push(rebind_var[R](inner^))
                                 return _DONE
                     elif conforms_to(O, _Continuation):
                         _continue_with[F, C, R, rewrite](frame, rebind_var[Next[Node[F]]](out^).node, values, owned)
                         return _AGAIN
                     else:
-                        values.append(rebind_var[R](out^))
+                        values.push(rebind_var[R](out^))
                         return _DONE
 
 
 @always_inline
-def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool](
-    mut frame: _Frame[F], mut values: List[R], mut owned: List[Node[F]], clauses: C, context: X,
+def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bool, val_cap: Int](
+    mut frame: _Frame[F], mut values: _SmallStack[R, val_cap], mut owned: List[Node[F]], clauses: C, context: X,
     mut child: Pointer[Node[F], ImmUntrackedOrigin]
 ) raises E -> Int:
     """Step a frame until it needs a child or completes; `Next` may change its constructor."""
@@ -1232,7 +1318,7 @@ def _advance[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, rewrite: Bo
                 if Int(frame.ctor) == i:
                     outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
             else:
-                comptime if _can_suspend[F, C, R, rewrite, i]():
+                comptime if _can_suspend[Node[F], C, R, rewrite, i]():
                     if Int(frame.ctor) == i:
                         outcome = _steps[F, C, R, E, X, rewrite, i](frame, values, owned, clauses, context, child)
         if outcome != _AGAIN:
@@ -1246,8 +1332,10 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
 ) raises E -> R:
     """General iterative matching loop handling guards, `Next`, `List`/`Optional` folds, and `rewrite`."""
     comptime has_next = _any_continuation[C]()
-    var frames = List[_Frame[F]](capacity=32)
-    var values = List[R](capacity=32)
+    comptime frame_cap = _small_inline_cap[_Frame[F], _SMALL_STACK_DEFAULT]()
+    comptime val_cap = _small_inline_cap[R, _SMALL_STACK_DEFAULT]()
+    var frames = _SmallStack[_Frame[F], frame_cap]()
+    var values = _SmallStack[R, val_cap]()
     var owned = List[Node[F]]()
     var pinned = List[Node[F]]()
     var memo = _LazyMemo[R, Memo, memoize]()
@@ -1262,12 +1350,12 @@ def _run_general[F: Data, C: _ClauseSet, R: Value, E: Value, X: AnyType, Memo: C
             if outcome == _DONE:
                 _finish[F, R, Memo, memoize, has_next](sub, values, memo, owned, pinned)
                 break
-            frames.append(sub^)
+            frames.push(sub^)
         # Continue the frames above it until one needs another child.
         while True:
             if not frames:
                 return values.pop()
-            if _advance[F, C, R, E, X, rewrite](frames.unsafe_get(len(frames) - 1), values, owned, clauses, context, child) == _CHILD:
+            if _advance[F, C, R, E, X, rewrite](frames.top(), values, owned, clauses, context, child) == _CHILD:
                 break
             var frame = frames.pop()
             _finish[F, R, Memo, memoize, has_next](frame, values, memo, owned, pinned)

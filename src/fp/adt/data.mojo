@@ -1,31 +1,42 @@
-"""Compact shared `Node[F]` and inline `Choice[F]` algebraic data representations."""
+"""Compact shared `Node[F]`, uniquely-owned `OwnedNode[F]`, and inline `Choice[F]` algebraic data representations."""
 from std.atomic import Atomic, Ordering
-from std.builtin.rebind import rebind_var
-from std.memory.alloc import unsafe_alloc
+from std.builtin.rebind import downcast, rebind_var
+from std.memory import MaybeUninit
 from std.os import abort
-from std.sys.info import align_of
+from std.sys.info import align_of, size_of
+from fp.adt._alloc import _alloc_aligned, _dealloc_aligned
+from fp.adt._stack import _SMALL_STACK_DEFAULT, _SmallStack, _small_inline_cap
 from fp.adt.protocols import (
     CaseList,
     Cases,
     ChildHandle,
+    ConsumableInductive,
     Data,
     Identifiable,
     InductiveUnion,
     LayeredInductive,
+    MutChildHandle,
+    MutInductiveUnion,
+    OwnedChildHandle,
     SumView,
     Value,
+    _StrictTreeHint,
 )
-from fp.adt._reclaim import (
+from fp.adt.reclaim import (
+    ReclaimQueue,
     _FIELD,
+    _FIXED,
     _MANY,
     _MAYBE,
     _ONE,
     _ReclaimableHandle,
+    _array_len,
     _drain_worklist,
     _release_count,
     _retain_count,
     _shape_of,
     _steal_fields,
+    _struct_has_reclaimable,
 )
 
 
@@ -65,7 +76,7 @@ def _admit_data[F: Data]() -> Bool:
             comptime if In[f] != Out[f]:
                 comptime assert _shape[F, In[f]]() != _FIELD, (
                     "Data: field " + String(reflect[C].field_names()[f]) + " of " + reflect[C].base_name()
-                    + " uses R; a recursive field has type R, List[R] or Optional[R]")
+                    + " uses R; a recursive field has type R, List[R], Optional[R] or Array[R, N]")
     return True
 
 
@@ -111,6 +122,11 @@ def _header_word[F: Data, C: AnyType](value: C) -> UInt32:
             ref item = rebind[Optional[Node[F]]](reflect[C].field_ref[f](value))
             if item:
                 _accumulate_child[F](item.unsafe_value(), best, may_share)
+        elif shape == _FIXED:
+            comptime N = _array_len[Node[F], Fs[f]]()
+            ref items = rebind[Array[Node[F], N]](reflect[C].field_ref[f](value))
+            for k in range(N):
+                _accumulate_child[F](items[k], best, may_share)
     if best >= _MAX_HEIGHT:
         abort("Node: a value may be at most 2,147,483,647 levels high")
     return UInt32(best + 1) | (_MAY_SHARE_BIT if may_share else UInt32(0))
@@ -203,6 +219,13 @@ def _address_of(bits: Int) -> Int:
     return bits & ~_TAG_MASK
 
 
+def _layer_has_reclaimable[S: CaseList]() -> Bool:
+    comptime for i in range(S.count):
+        comptime if _struct_has_reclaimable[S.Case[i]]():
+            return True
+    return False
+
+
 def _free_cell[F: Data](bits: Int):
     """Destroy the constructor in `bits`' cell and free the last-reference cell."""
     comptime S = F.Layer[Node[F]]
@@ -211,13 +234,17 @@ def _free_cell[F: Data](bits: Int):
     comptime for i in range(S.count):
         if tag == i:
             comptime if _tags_in_handle[F]():
-                var cell = Pointer[_CellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
+                comptime Cell = _CellOf[S.Case[i]]
+                comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
                 cell.unsafe_deinit_pointee()
-                cell.unsafe_free()
+                _dealloc_aligned[Cell, A](cell, 1)
             else:
-                var cell = Pointer[_TaggedCellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
+                comptime Cell = _TaggedCellOf[S.Case[i]]
+                comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
                 cell.unsafe_deinit_pointee()
-                cell.unsafe_free()
+                _dealloc_aligned[Cell, A](cell, 1)
             return
 
 
@@ -232,6 +259,7 @@ struct Node[F: Data](
     ChildHandle,
     Identifiable,
     _ReclaimableHandle,
+    _StrictTreeHint,
     ImplicitlyCopyable,
     Movable,
     _NodeType,
@@ -297,12 +325,16 @@ struct Node[F: Data](
         comptime Stored = Self.Layer.Case[i]
         var hw = _header_word[Self.F](value)
         comptime if _tags_in_handle[Self.F]():
-            var cell = unsafe_alloc[_CellOf[Stored]](1, alignment=max(_CELL_ALIGN, align_of[_CellOf[Stored]]()))
-            cell.unsafe_write(_CellOf[Stored](hw, rebind_var[Stored](value^)))
+            comptime Cell = _CellOf[Stored]
+            comptime A = max(_CELL_ALIGN, align_of[Cell]())
+            var cell = _alloc_aligned[Cell, A](1)
+            cell.unsafe_write(Cell(hw, rebind_var[Stored](value^)))
             self._bits = Int(cell) | i
         else:
-            var cell = unsafe_alloc[_TaggedCellOf[Stored]](1, alignment=max(_CELL_ALIGN, align_of[_TaggedCellOf[Stored]]()))
-            cell.unsafe_write(_TaggedCellOf[Stored](hw, i, rebind_var[Stored](value^)))
+            comptime Cell = _TaggedCellOf[Stored]
+            comptime A = max(_CELL_ALIGN, align_of[Cell]())
+            var cell = _alloc_aligned[Cell, A](1)
+            cell.unsafe_write(Cell(hw, i, rebind_var[Stored](value^)))
             self._bits = Int(cell)
 
     def __init__(out self, *, copy: Self):
@@ -316,7 +348,7 @@ struct Node[F: Data](
             return
         if not _drop_reference(self._header()):
             return
-        comptime if _recursive_field[Self.F]() == "":
+        comptime if _recursive_field[Self.F]() == "" and not _layer_has_reclaimable[Self.Layer]():
             _free_cell[Self.F](self._bits)
             return
         _drain_worklist[Self](self._bits)
@@ -340,22 +372,26 @@ struct Node[F: Data](
         return _drop_reference(_header_at(raw))
 
     @staticmethod
-    def _steal_cell(raw: Int, mut pending: List[Int]):
+    def _steal_cell(raw: Int, mut queue: ReclaimQueue):
         comptime S = Self.F.Layer[Node[Self.F]]
         var tag = _tag_of[Self.F](raw)
         var address = _address_of(raw)
         comptime for i in range(S.count):
             if tag == i:
                 comptime if _tags_in_handle[Self.F]():
-                    var cell = Pointer[_CellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
-                    _steal_fields[Self](cell[].value, pending)
+                    comptime Cell = _CellOf[S.Case[i]]
+                    comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                    var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                    _steal_fields[Self](cell[].value, queue)
                     cell.unsafe_deinit_pointee()
-                    cell.unsafe_free()
+                    _dealloc_aligned[Cell, A](cell, 1)
                 else:
-                    var cell = Pointer[_TaggedCellOf[S.Case[i]], MutUntrackedOrigin](unsafe_from_address=address)
-                    _steal_fields[Self](cell[].value, pending)
+                    comptime Cell = _TaggedCellOf[S.Case[i]]
+                    comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                    var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                    _steal_fields[Self](cell[].value, queue)
                     cell.unsafe_deinit_pointee()
-                    cell.unsafe_free()
+                    _dealloc_aligned[Cell, A](cell, 1)
                 return
 
     @always_inline
@@ -510,6 +546,418 @@ struct Node[F: Data](
     def __is__(self, other: Self) -> Bool:
         """Whether both are the same shared value."""
         return self._address() == other._address()
+
+
+# ----------------------------------------------------------------- uniquely-owned recursive nodes
+
+struct _OwnedZeroCell[C: Value](Movable):
+    """Non-zero-sized cell wrapper for zero-sized constructors in `OwnedNode`."""
+
+    var _pad: UInt8
+    var value: Self.C
+
+    def __init__(out self, var value: Self.C):
+        self._pad = UInt8(0)
+        self.value = value^
+
+
+struct _OwnedTaggedCellOf[C: Value](Movable):
+    """Cell for `OwnedNode` when the data type has more than 16 constructors."""
+
+    var tag: Int
+    var value: Self.C
+
+    def __init__(out self, tag: Int, var value: Self.C):
+        self.tag = tag
+        self.value = value^
+
+
+def _owned_tags_in_handle[F: Data]() -> Bool:
+    return F.Layer[OwnedNode[F]].count <= _TAG_MASK + 1
+
+
+@always_inline
+def _owned_tag_of[F: Data](bits: Int) -> Int:
+    comptime if _owned_tags_in_handle[F]():
+        return bits & _TAG_MASK
+    return Pointer[Int, MutUntrackedOrigin](unsafe_from_address=_address_of(bits))[]
+
+
+def _free_owned_cell[F: Data](bits: Int):
+    """Destroy the constructor in `bits`' cell and free the uniquely-owned cell."""
+    comptime S = F.Layer[OwnedNode[F]]
+    var tag = _owned_tag_of[F](bits)
+    var address = _address_of(bits)
+    comptime for i in range(S.count):
+        if tag == i:
+            comptime C = S.Case[i]
+            comptime if _owned_tags_in_handle[F]():
+                comptime if size_of[C]() > 0:
+                    comptime A = max(_CELL_ALIGN, align_of[C]())
+                    var cell = Pointer[C, MutUntrackedOrigin](unsafe_from_address=address)
+                    cell.unsafe_deinit_pointee()
+                    _dealloc_aligned[C, A](cell, 1)
+                else:
+                    comptime Cell = _OwnedZeroCell[C]
+                    comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                    var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                    cell.unsafe_deinit_pointee()
+                    _dealloc_aligned[Cell, A](cell, 1)
+            else:
+                comptime Cell = _OwnedTaggedCellOf[C]
+                comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                cell.unsafe_deinit_pointee()
+                _dealloc_aligned[Cell, A](cell, 1)
+            return
+
+
+trait _OwnedNodeType:
+    """Implemented by `OwnedNode` alone, for consuming `fp.rewrite` dispatch."""
+
+    comptime Of: Data
+
+
+struct OwnedNode[F: Data](
+    LayeredInductive,
+    MutInductiveUnion,
+    ConsumableInductive,
+    ChildHandle,
+    MutChildHandle,
+    OwnedChildHandle,
+    _ReclaimableHandle,
+    _StrictTreeHint,
+    _OwnedNodeType,
+    Movable,
+):
+    """A uniquely-owned, move-only recursive value of data type `F` with zero reference-count overhead.
+
+    `OwnedNode[F]` mirrors `Node[F]`'s ergonomics for any `Data` declaration
+    without atomic reference counting or sharing: each value is one 16-byte-aligned
+    allocation sized strictly to its active constructor (with zero header bytes for
+    data types of up to 16 constructors), and constructors convert implicitly.
+
+    `OwnedNode[F]` conforms to `LayeredInductive`, `MutInductiveUnion`,
+    `ConsumableInductive`, `ChildHandle`, `MutChildHandle`, and `OwnedChildHandle`,
+    so it participates directly in `fp.match`, consuming `fp.rewrite`, `bottom_up_fold`,
+    `consume_fold`, `mut_visit`, `mut_rewrite`, `structural_eq`, and `structural_hash`,
+    with constant-stack iterative teardown.
+
+    Examples:
+        ```mojo
+        var owned_tree = OwnedNode[Tree](Branch(OwnedNode[Tree](Leaf(5)), OwnedNode[Tree](Leaf(7))))
+        assert_equal(bottom_up_fold(owned_tree, Size()), 3)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
+    Parameters:
+        F: The data type.
+    """
+
+    comptime Layer = Self.F.Layer[OwnedNode[Self.F]]
+    """The stored constructors, with recursive fields holding `OwnedNode`s."""
+    comptime Cases = Self.F.Layer[OwnedNode[Self.F]]
+    """The stored constructors, implementing `SumView`."""
+    comptime Child = OwnedNode[Self.F]
+    """The structural child handle type, implementing `InductiveUnion`."""
+    comptime Target = OwnedNode[Self.F]
+    """The target value type, implementing `ChildHandle`."""
+    comptime Of: Data = Self.F
+    """The data type."""
+    var _bits: Int
+    """The cell's address, with the constructor's index in the low bits when they can hold it."""
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        """Store one constructor in uniquely-owned heap storage.
+
+        Parameters:
+            C: A constructor of `F` with `OwnedNode[F]` children.
+
+        Args:
+            value: The constructor value, moved in.
+        """
+        comptime assert _admit_data[Self.F]()
+        comptime i = _index[Self.Layer, C]()
+        comptime assert i >= 0, (
+            "OwnedNode: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
+            + " with OwnedNode children"
+        )
+        comptime Stored = Self.Layer.Case[i]
+        comptime if _owned_tags_in_handle[Self.F]():
+            comptime if size_of[Stored]() > 0:
+                comptime A = max(_CELL_ALIGN, align_of[Stored]())
+                var cell = _alloc_aligned[Stored, A](1)
+                cell.unsafe_write(rebind_var[Stored](value^))
+                self._bits = Int(cell) | i
+            else:
+                comptime Cell = _OwnedZeroCell[Stored]
+                comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                var cell = _alloc_aligned[Cell, A](1)
+                cell.unsafe_write(Cell(rebind_var[Stored](value^)))
+                self._bits = Int(cell) | i
+        else:
+            comptime Cell = _OwnedTaggedCellOf[Stored]
+            comptime A = max(_CELL_ALIGN, align_of[Cell]())
+            var cell = _alloc_aligned[Cell, A](1)
+            cell.unsafe_write(Cell(i, rebind_var[Stored](value^)))
+            self._bits = Int(cell)
+
+    def __deinit__(deinit self):
+        """Destroy the uniquely-owned value; descendants are freed iteratively with zero atomics."""
+        if self._bits == 0:
+            return
+        comptime if _recursive_field[Self.F]() == "" and not _layer_has_reclaimable[Self.Layer]():
+            _free_owned_cell[Self.F](self._bits)
+            return
+        _drain_worklist[Self](self._bits)
+
+    @always_inline
+    def _steal_raw(mut self) -> Int:
+        var bits = self._bits
+        self._bits = 0
+        return bits
+
+    @always_inline
+    def _into_raw(deinit self) -> Int:
+        return self._bits
+
+    @staticmethod
+    @always_inline
+    def _drop_raw(raw: Int) -> Bool:
+        return raw != 0
+
+    @staticmethod
+    def _steal_cell(raw: Int, mut queue: ReclaimQueue):
+        comptime S = Self.F.Layer[OwnedNode[Self.F]]
+        var tag = _owned_tag_of[Self.F](raw)
+        var address = _address_of(raw)
+        comptime for i in range(S.count):
+            if tag == i:
+                comptime C = S.Case[i]
+                comptime if _owned_tags_in_handle[Self.F]():
+                    comptime if size_of[C]() > 0:
+                        comptime A = max(_CELL_ALIGN, align_of[C]())
+                        var cell = Pointer[C, MutUntrackedOrigin](unsafe_from_address=address)
+                        _steal_fields[Self](cell[], queue)
+                        cell.unsafe_deinit_pointee()
+                        _dealloc_aligned[C, A](cell, 1)
+                    else:
+                        comptime Cell = _OwnedZeroCell[C]
+                        comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                        var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                        _steal_fields[Self](cell[].value, queue)
+                        cell.unsafe_deinit_pointee()
+                        _dealloc_aligned[Cell, A](cell, 1)
+                else:
+                    comptime Cell = _OwnedTaggedCellOf[C]
+                    comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                    var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                    _steal_fields[Self](cell[].value, queue)
+                    cell.unsafe_deinit_pointee()
+                    _dealloc_aligned[Cell, A](cell, 1)
+                return
+
+    @always_inline
+    def _tag(self) -> Int:
+        debug_assert[assert_mode="safe"](self._bits != 0, "OwnedNode: handle was detached during teardown or consume_fold")
+        return _owned_tag_of[Self.F](self._bits)
+
+    @always_inline
+    def _address(self) -> Int:
+        return _address_of(self._bits)
+
+    @always_inline
+    def _may_share(self) -> Bool:
+        return False
+
+    @always_inline
+    def tag(self) -> Int:
+        """Return the declaration-order index of the active constructor.
+
+        Returns:
+            The zero-based constructor index.
+        """
+        return self._tag()
+
+    @always_inline
+    def _ptr_of[i: Int](self) -> Pointer[Self.Cases.Case[i], MutUntrackedOrigin]:
+        comptime C = Self.Cases.Case[i]
+        comptime if _owned_tags_in_handle[Self.F]():
+            comptime if size_of[C]() > 0:
+                return Pointer[C, MutUntrackedOrigin](unsafe_from_address=self._address())
+            else:
+                var cell = Pointer[_OwnedZeroCell[C], MutUntrackedOrigin](unsafe_from_address=self._address())
+                return Pointer(to=cell[].value).unsafe_origin_cast[MutUntrackedOrigin]()
+        else:
+            var cell = Pointer[_OwnedTaggedCellOf[C], MutUntrackedOrigin](unsafe_from_address=self._address())
+            return Pointer(to=cell[].value).unsafe_origin_cast[MutUntrackedOrigin]()
+
+    @always_inline
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow stored constructor `i` immutably; the value must hold constructor `i`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+            i: The constructor's declaration-order index.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        debug_assert[assert_mode="safe"](self._tag() == i, "OwnedNode.get: wrong constructor")
+        return self._ptr_of[i]().as_imm().unsafe_origin_cast[o]()[]
+
+    @always_inline
+    def get_mut[o: MutOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        """Borrow stored constructor `i` mutably; the value must hold constructor `i`.
+
+        Parameters:
+            o: The mutable origin of the borrow.
+            i: The constructor's declaration-order index.
+
+        Returns:
+            A mutable reference to the stored constructor.
+        """
+        debug_assert[assert_mode="safe"](self._tag() == i, "OwnedNode.get_mut: wrong constructor")
+        return self._ptr_of[i]().unsafe_origin_cast[o]()[]
+
+    def take_case[i: Int](deinit self) -> Self.Cases.Case[i]:
+        """Consume this `OwnedNode`, move out constructor `i`, and free its cell.
+
+        Parameters:
+            i: The constructor's declaration-order index.
+
+        Returns:
+            The stored constructor, moved out.
+        """
+        debug_assert[assert_mode="safe"](self._tag() == i, "OwnedNode.take_case: wrong constructor")
+        comptime C = Self.Cases.Case[i]
+        var address = self._address()
+        comptime if _owned_tags_in_handle[Self.F]():
+            comptime if size_of[C]() > 0:
+                comptime A = max(_CELL_ALIGN, align_of[C]())
+                var cell = Pointer[C, MutUntrackedOrigin](unsafe_from_address=address)
+                var value = cell.unsafe_take_pointee()
+                _dealloc_aligned[C, A](cell, 1)
+                return value^
+            else:
+                comptime Cell = _OwnedZeroCell[C]
+                comptime A = max(_CELL_ALIGN, align_of[Cell]())
+                var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+                var value = Pointer(to=cell[].value).unsafe_take_pointee()
+                _dealloc_aligned[Cell, A](cell, 1)
+                return value^
+        else:
+            comptime Cell = _OwnedTaggedCellOf[C]
+            comptime A = max(_CELL_ALIGN, align_of[Cell]())
+            var cell = Pointer[Cell, MutUntrackedOrigin](unsafe_from_address=address)
+            var value = Pointer(to=cell[].value).unsafe_take_pointee()
+            _dealloc_aligned[Cell, A](cell, 1)
+            return value^
+
+    @always_inline
+    def deref[o: ImmOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        """Borrow this `OwnedNode` immutably, implementing `ChildHandle`.
+
+        Parameters:
+            o: The immutable origin of the borrow.
+
+        Returns:
+            An immutable reference to `self`.
+        """
+        debug_assert[assert_mode="safe"](self._bits != 0, "OwnedNode.deref: handle was detached")
+        return self
+
+    @always_inline
+    def deref_mut[o: MutOrigin, //](ref[o] self) -> ref[o] Self.Target:
+        """Borrow this `OwnedNode` mutably, implementing `MutChildHandle`.
+
+        Parameters:
+            o: The mutable origin of the handle borrow.
+
+        Returns:
+            A mutable reference to `self`.
+        """
+        debug_assert[assert_mode="safe"](self._bits != 0, "OwnedNode.deref_mut: handle was detached")
+        return self
+
+    @always_inline
+    def __init__(out self, *, _raw_bits: Int):
+        self._bits = _raw_bits
+
+    @always_inline
+    def take_target(deinit self) -> Self.Target:
+        """Move this `OwnedNode` out, implementing `OwnedChildHandle`.
+
+        Returns:
+            This `OwnedNode`, moved out.
+        """
+        return self^
+
+    @always_inline
+    def _detach_target(mut self) -> Self.Target:
+        debug_assert[assert_mode="safe"](self._bits != 0, "OwnedNode._detach_target: handle already detached")
+        var bits = self._bits
+        self._bits = 0
+        return Self(_raw_bits=bits)
+
+    def isa[C: AnyType](self) -> Bool:
+        """Whether the value is constructor `C` (with `OwnedNode` children).
+
+        Parameters:
+            C: A constructor of `F`.
+
+        Returns:
+            True when the value holds `C`.
+        """
+        comptime i = _index[Self.Layer, C]()
+        comptime assert i >= 0, "OwnedNode.isa: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
+        return self._tag() == i
+
+    def __getitem_param__[C: AnyType](self) -> ref[self] C:
+        """The constructor the value holds, which must be `C`.
+
+        Parameters:
+            C: A constructor of `F`, with `OwnedNode` children.
+
+        Returns:
+            An immutable reference to the stored constructor.
+        """
+        comptime i = _index[Self.Layer, C]()
+        comptime assert i >= 0, "OwnedNode: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
+        debug_assert[assert_mode="safe"](self._tag() == i, "OwnedNode: wrong constructor")
+        return rebind[C](self.get[i]())
+
+    def unwrap[C: Value](deinit self) -> C:
+        """Consume the value and return its constructor, which must be `C`.
+
+        Parameters:
+            C: A constructor of `F`, with `OwnedNode` children.
+
+        Returns:
+            The stored constructor, moved out.
+        """
+        comptime i = _index[Self.Layer, C]()
+        comptime assert i >= 0, "OwnedNode.unwrap: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
+        return rebind_var[C](self^.take_case[i]())
+
+    def __eq__[C: Equatable & Value](self, other: C) -> Bool:
+        """Whether the value is constructor `C` and equal to `other`.
+
+        Parameters:
+            C: An `Equatable` constructor of `F`.
+
+        Args:
+            other: The constructor value to compare with.
+
+        Returns:
+            True when the constructor matches and its value equals `other`.
+        """
+        comptime i = _index[Self.Layer, C]()
+        comptime assert i >= 0, "OwnedNode: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
+        return self._tag() == i and rebind[C](self.get[i]()) == other
 
 
 # ----------------------------------------------------------------- inline values
@@ -677,3 +1125,407 @@ struct Choice[F: Data](
         comptime i = _index[Self.Layer, C]()
         comptime assert i >= 0, "Choice: " + reflect[C].name() + " is not a constructor of " + reflect[Self.F].name()
         return Self.Layer.is_case[i](self._value) and rebind[C](Self.Layer.get[i](self._value)) == other
+
+
+# ----------------------------------------------------------------- OwnedNode <-> Node conversions
+
+struct _OwnedNodeFrame[F: Data](Movable):
+    var node: OwnedNode[Self.F]
+    var sub: UInt32
+    var ctor: UInt16
+    var field: UInt16
+
+    @always_inline
+    def __init__(out self, var node: OwnedNode[Self.F], ctor: Int, field: Int, sub: Int):
+        self.node = node^
+        self.sub = UInt32(sub)
+        self.ctor = UInt16(ctor)
+        self.field = UInt16(field)
+
+    @always_inline
+    def into_node(deinit self) -> OwnedNode[Self.F]:
+        return self.node^
+
+
+@always_inline
+def _detach_owned_node_child[F: Data, Stored: AnyType](
+    mut payload: Stored, mut field: Int, mut sub: Int
+) -> Optional[OwnedNode[F]]:
+    comptime Fs = reflect[Stored].field_types()
+    comptime count = reflect[Stored].field_count()
+    comptime for f in range(count):
+        comptime shape = _shape_of[OwnedNode[F], Fs[f]]()
+        comptime if shape == _ONE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                return Optional(rebind[OwnedNode[F]](reflect[Stored].field_ref[f](payload))._detach_target())
+        elif shape == _MANY:
+            if field <= f:
+                ref items = rebind[List[OwnedNode[F]]](reflect[Stored].field_ref[f](payload))
+                if field < f:
+                    field = f
+                    sub = 0
+                if sub < len(items):
+                    var idx = sub
+                    sub += 1
+                    return Optional(items[idx]._detach_target())
+                field = f + 1
+                sub = 0
+        elif shape == _MAYBE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                ref maybe = rebind[Optional[OwnedNode[F]]](reflect[Stored].field_ref[f](payload))
+                if maybe:
+                    return Optional(maybe.unsafe_value()._detach_target())
+        elif shape == _FIXED:
+            if field <= f:
+                comptime N = _array_len[OwnedNode[F], Fs[f]]()
+                ref fixed = rebind[Array[OwnedNode[F], N]](reflect[Stored].field_ref[f](payload))
+                if field < f:
+                    field = f
+                    sub = 0
+                if sub < N:
+                    var idx = sub
+                    sub += 1
+                    return Optional(fixed[idx]._detach_target())
+                field = f + 1
+                sub = 0
+    field = count
+    sub = 0
+    return None
+
+
+@always_inline
+def _freeze_build_case[F: Data, i: Int, val_cap: Int](
+    var src_payload: F.Layer[OwnedNode[F]].Case[i], mut values: _SmallStack[Node[F], val_cap]
+) -> Node[F]:
+    comptime SrcCase = F.Layer[OwnedNode[F]].Case[i]
+    comptime DstCase = F.Layer[Node[F]].Case[i]
+    comptime SrcFs = reflect[SrcCase].field_types()
+    comptime DstFs = reflect[DstCase].field_types()
+    comptime fields = reflect[SrcCase].field_count()
+    var raw_src = MaybeUninit[SrcCase](src_payload^)
+    var src_mem = raw_src.unsafe_ptr().unsafe_bitcast[UInt8]()
+    var dst_slot = MaybeUninit[DstCase]()
+    var dst_mem = dst_slot.unsafe_ptr().unsafe_bitcast[UInt8]()
+    comptime for fr in range(fields):
+        comptime f = fields - 1 - fr
+        comptime shape = _shape_of[OwnedNode[F], SrcFs[f]]()
+        comptime SrcT = downcast[SrcFs[f], Movable]
+        comptime DstT = downcast[DstFs[f], Movable]
+        var src_ptr = src_mem.unsafe_offset(reflect[SrcCase].field_offset[index=f]()).unsafe_bitcast[SrcT]()
+        var dst_ptr = dst_mem.unsafe_offset(reflect[DstCase].field_offset[index=f]()).unsafe_bitcast[DstT]()
+        comptime if shape == _FIELD:
+            dst_ptr.unsafe_write(rebind_var[DstT](src_ptr.unsafe_take_pointee()))
+        elif shape == _ONE:
+            src_ptr.unsafe_bitcast[OwnedNode[F]]().unsafe_deinit_pointee()
+            dst_ptr.unsafe_write(rebind_var[DstT](values.pop()))
+        elif shape == _MANY:
+            var src_list = src_ptr.unsafe_bitcast[List[OwnedNode[F]]]()
+            var count = len(src_list[])
+            src_list.unsafe_deinit_pointee()
+            var items = List[Node[F]](capacity=count)
+            for _ in range(count):
+                items.append(values.pop())
+            items.reverse()
+            dst_ptr.unsafe_write(rebind_var[DstT](items^))
+        elif shape == _MAYBE:
+            var src_opt = src_ptr.unsafe_bitcast[Optional[OwnedNode[F]]]()
+            var present = Bool(src_opt[])
+            src_opt.unsafe_deinit_pointee()
+            var item = Optional[Node[F]]()
+            if present:
+                item = Optional(values.pop())
+            dst_ptr.unsafe_write(rebind_var[DstT](item^))
+        else:
+            comptime N = _array_len[OwnedNode[F], SrcFs[f]]()
+            src_ptr.unsafe_bitcast[Array[OwnedNode[F], N]]().unsafe_deinit_pointee()
+            var fixed = Array[Node[F], N](uninitialized=True)
+            var k = N
+            while k > 0:
+                k -= 1
+                fixed.unsafe_ptr().unsafe_offset(k).unsafe_write(values.pop())
+            dst_ptr.unsafe_write(rebind_var[DstT](fixed^))
+    raw_src^.unsafe_forget()
+    return Node[F](dst_slot^.unsafe_assume_init())
+
+
+def freeze[F: Data](var root: OwnedNode[F]) -> Node[F]:
+    """Consume a uniquely-owned `OwnedNode[F]` tree into an immutable shared `Node[F]` in constant stack space.
+
+    Moves all constructor payloads (including move-only non-copyable fields)
+    directly into shared `Node[F]` cells with zero payload copying. Use this to
+    build or mutate a tree uniquely with zero atomic overhead, then freeze it
+    into a shareable `Node[F]` for downstream passes.
+
+    Parameters:
+        F: The `Data` declaration.
+
+    Args:
+        root: The uniquely-owned tree, consumed.
+
+    Returns:
+        An immutable shared `Node[F]` with identical structure and moved payloads.
+    """
+    comptime assert _admit_data[F]()
+    comptime S = F.Layer[OwnedNode[F]]
+    comptime frame_cap = _small_inline_cap[_OwnedNodeFrame[F], _SMALL_STACK_DEFAULT]()
+    comptime val_cap = _small_inline_cap[Node[F], _SMALL_STACK_DEFAULT]()
+    var frames = _SmallStack[_OwnedNodeFrame[F], frame_cap]()
+    var values = _SmallStack[Node[F], val_cap]()
+    var current = Optional[OwnedNode[F]](root^)
+    while True:
+        while True:
+            var node = current.take()
+            var ctor = node.tag()
+            var pushed = False
+            var matched = False
+            comptime for i in range(S.count):
+                if ctor == i:
+                    matched = True
+                    var field = 0
+                    var sub = 0
+                    var first_child = _detach_owned_node_child[F, S.Case[i]](node.get_mut[i](), field, sub)
+                    if first_child:
+                        frames.push(_OwnedNodeFrame[F](node^, ctor, field, sub))
+                        current = first_child^
+                        pushed = True
+                    else:
+                        values.push(_freeze_build_case[F, i](node^.take_case[i](), values))
+                    break
+            if not matched:
+                abort("freeze: invalid constructor tag")
+            if not pushed:
+                break
+        while True:
+            if not frames:
+                return values.pop()
+            ref top = frames.top()
+            var ctor = Int(top.ctor)
+            var field = Int(top.field)
+            var sub = Int(top.sub)
+            var descended = False
+            var matched = False
+            comptime for i in range(S.count):
+                if ctor == i:
+                    matched = True
+                    var next_child = _detach_owned_node_child[F, S.Case[i]](top.node.get_mut[i](), field, sub)
+                    if next_child:
+                        top.field = UInt16(field)
+                        top.sub = UInt32(sub)
+                        current = next_child^
+                        descended = True
+                    else:
+                        var node = frames.pop().into_node()
+                        values.push(_freeze_build_case[F, i](node^.take_case[i](), values))
+                    break
+            if not matched:
+                abort("freeze: invalid suspended frame tag")
+            if descended:
+                break
+
+
+def _all_non_child_fields_copyable[F: Data]() -> Bool:
+    comptime S = F.Layer[Node[F]]
+    comptime for i in range(S.count):
+        comptime C = S.Case[i]
+        comptime Fs = reflect[C].field_types()
+        comptime for f in range(reflect[C].field_count()):
+            comptime if _shape[F, Fs[f]]() == _FIELD:
+                comptime if not conforms_to(Fs[f], Copyable):
+                    return False
+    return True
+
+
+struct _ToOwnedFrame[F: Data](Movable):
+    var node: Pointer[Node[Self.F], ImmUntrackedOrigin]
+    var sub: UInt32
+    var ctor: UInt16
+    var field: UInt16
+
+    @always_inline
+    def __init__(out self, node: Pointer[Node[Self.F], ImmUntrackedOrigin], ctor: Int, field: Int, sub: Int):
+        self.node = node
+        self.sub = UInt32(sub)
+        self.ctor = UInt16(ctor)
+        self.field = UInt16(field)
+
+
+@always_inline
+def _to_owned_next_child[F: Data, Stored: AnyType](
+    ref payload: Stored, mut field: Int, mut sub: Int, mut out_node: Pointer[Node[F], ImmUntrackedOrigin]
+) -> Bool:
+    comptime Fs = reflect[Stored].field_types()
+    comptime count = reflect[Stored].field_count()
+    comptime for f in range(count):
+        comptime shape = _shape[F, Fs[f]]()
+        comptime if shape == _ONE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                out_node = Pointer(to=rebind[Node[F]](reflect[Stored].field_ref[f](payload))).as_imm().unsafe_origin_cast[
+                    ImmUntrackedOrigin
+                ]()
+                return True
+        elif shape == _MANY:
+            if field <= f:
+                ref items = rebind[List[Node[F]]](reflect[Stored].field_ref[f](payload))
+                if field < f:
+                    field = f
+                    sub = 0
+                if sub < len(items):
+                    out_node = Pointer(to=items.unsafe_get(sub)).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+                    sub += 1
+                    return True
+                field = f + 1
+                sub = 0
+        elif shape == _MAYBE:
+            if field <= f:
+                field = f + 1
+                sub = 0
+                ref maybe = rebind[Optional[Node[F]]](reflect[Stored].field_ref[f](payload))
+                if maybe:
+                    out_node = Pointer(to=maybe.unsafe_value()).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+                    return True
+        elif shape == _FIXED:
+            if field <= f:
+                comptime N = _array_len[Node[F], Fs[f]]()
+                ref fixed = rebind[Array[Node[F], N]](reflect[Stored].field_ref[f](payload))
+                if field < f:
+                    field = f
+                    sub = 0
+                if sub < N:
+                    out_node = Pointer(to=fixed[sub]).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+                    sub += 1
+                    return True
+                field = f + 1
+                sub = 0
+    field = count
+    sub = 0
+    return False
+
+
+@always_inline
+def _to_owned_build_case[F: Data, i: Int, val_cap: Int](
+    ref stored: F.Layer[Node[F]].Case[i], mut values: _SmallStack[OwnedNode[F], val_cap]
+) -> OwnedNode[F]:
+    comptime SrcCase = F.Layer[Node[F]].Case[i]
+    comptime DstCase = F.Layer[OwnedNode[F]].Case[i]
+    comptime SrcFs = reflect[SrcCase].field_types()
+    comptime DstFs = reflect[DstCase].field_types()
+    comptime fields = reflect[SrcCase].field_count()
+    var dst_slot = MaybeUninit[DstCase]()
+    var dst_mem = dst_slot.unsafe_ptr().unsafe_bitcast[UInt8]()
+    comptime for fr in range(fields):
+        comptime f = fields - 1 - fr
+        comptime shape = _shape[F, SrcFs[f]]()
+        comptime DstT = downcast[DstFs[f], Movable]
+        var dst_ptr = dst_mem.unsafe_offset(reflect[DstCase].field_offset[index=f]()).unsafe_bitcast[DstT]()
+        comptime if shape == _FIELD:
+            comptime CopyT = downcast[SrcFs[f], Copyable]
+            dst_ptr.unsafe_write(rebind_var[DstT](rebind[CopyT](reflect[SrcCase].field_ref[f](stored)).copy()))
+        elif shape == _ONE:
+            dst_ptr.unsafe_write(rebind_var[DstT](values.pop()))
+        elif shape == _MANY:
+            var count = len(rebind[List[Node[F]]](reflect[SrcCase].field_ref[f](stored)))
+            var items = List[OwnedNode[F]](capacity=count)
+            for _ in range(count):
+                items.append(values.pop())
+            items.reverse()
+            dst_ptr.unsafe_write(rebind_var[DstT](items^))
+        elif shape == _MAYBE:
+            var present = Bool(rebind[Optional[Node[F]]](reflect[SrcCase].field_ref[f](stored)))
+            var item = Optional[OwnedNode[F]]()
+            if present:
+                item = Optional(values.pop())
+            dst_ptr.unsafe_write(rebind_var[DstT](item^))
+        else:
+            comptime N = _array_len[Node[F], SrcFs[f]]()
+            var fixed = Array[OwnedNode[F], N](uninitialized=True)
+            var k = N
+            while k > 0:
+                k -= 1
+                fixed.unsafe_ptr().unsafe_offset(k).unsafe_write(values.pop())
+            dst_ptr.unsafe_write(rebind_var[DstT](fixed^))
+    return OwnedNode[F](dst_slot^.unsafe_assume_init())
+
+
+def to_owned[F: Data](root: Node[F]) -> OwnedNode[F]:
+    """Unfold an immutable `Node[F]` into a uniquely-owned `OwnedNode[F]` tree in constant stack space.
+
+    Requires every non-child field of `F` to conform to `Copyable`. Because
+    `OwnedNode[F]` has unique ownership with no sharing, shared sub-DAGs in
+    `root` are unfolded into independent owned subtrees.
+
+    Parameters:
+        F: The `Data` declaration whose non-child fields are `Copyable`.
+
+    Args:
+        root: The shared `Node[F]` to unfold, borrowed.
+
+    Returns:
+        A uniquely-owned `OwnedNode[F]` tree with the same structure and copied payloads.
+    """
+    comptime assert _admit_data[F]()
+    comptime copy_ok = _all_non_child_fields_copyable[F]()
+    comptime assert copy_ok, "to_owned: every non-child constructor field must conform to Copyable"
+    comptime if copy_ok:
+        comptime S = F.Layer[Node[F]]
+        comptime frame_cap = _small_inline_cap[_ToOwnedFrame[F], _SMALL_STACK_DEFAULT]()
+        comptime val_cap = _small_inline_cap[OwnedNode[F], _SMALL_STACK_DEFAULT]()
+        var frames = _SmallStack[_ToOwnedFrame[F], frame_cap]()
+        var values = _SmallStack[OwnedNode[F], val_cap]()
+        var current = Pointer(to=root).as_imm().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var next_node = current
+        while True:
+            while True:
+                var ctor = current[].tag()
+                var pushed = False
+                var matched = False
+                comptime for i in range(S.count):
+                    if ctor == i:
+                        matched = True
+                        ref payload = current[].get[i]()
+                        var field = 0
+                        var sub = 0
+                        if _to_owned_next_child[F, S.Case[i]](payload, field, sub, next_node):
+                            frames.push(_ToOwnedFrame[F](current, ctor, field, sub))
+                            current = next_node
+                            pushed = True
+                        else:
+                            values.push(_to_owned_build_case[F, i](payload, values))
+                        break
+                if not matched:
+                    abort("to_owned: invalid constructor tag")
+                if not pushed:
+                    break
+            while True:
+                if not frames:
+                    return values.pop()
+                ref top = frames.top()
+                var ctor = Int(top.ctor)
+                var field = Int(top.field)
+                var sub = Int(top.sub)
+                var descended = False
+                var matched = False
+                comptime for i in range(S.count):
+                    if ctor == i:
+                        matched = True
+                        ref payload = top.node[].get[i]()
+                        if _to_owned_next_child[F, S.Case[i]](payload, field, sub, next_node):
+                            top.field = UInt16(field)
+                            top.sub = UInt32(sub)
+                            current = next_node
+                            descended = True
+                        else:
+                            frames.drop()
+                            values.push(_to_owned_build_case[F, i](payload, values))
+                        break
+                if not matched:
+                    abort("to_owned: invalid suspended frame tag")
+                if descended:
+                    break
+    else:
+        abort("to_owned: requirements not satisfied")

@@ -9,5 +9,5 @@ value and is not limited by the native stack. `when` adds a guard to a clause,
 bottom-up. Declare data with `fp.adt.Data`, `Cases` and `Node`.
 """
 
-from .clauses import Guarded, Next, when
+from .clauses import Guarded, GuardedMove, Next, when, when_owned
 from .matcher import `match`, rewrite
