@@ -5,14 +5,14 @@ from fp.iteration._lanes import _LaneOp, Above
 from fp.iteration._selection import _MaskedProjection, _Rule
 from fp.iteration._properties import _IntFacts, _as_int
 from fp.callables._static import _Binary, _Unary
-from ._stages import _WithScalar
+from ._stages import _WithValue
 
 
 def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x + y
 
 
-comptime _AddBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _add[d]]
+comptime _AddBy[d: DType] = _WithValue[Scalar[d], Scalar[d], Scalar[d], _add[d]]
 
 
 def add[d: DType](value: Scalar[d]) -> _AddBy[d]:
@@ -49,7 +49,7 @@ def _subtract[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x - y
 
 
-comptime _SubtractBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _subtract[d]]
+comptime _SubtractBy[d: DType] = _WithValue[Scalar[d], Scalar[d], Scalar[d], _subtract[d]]
 
 
 def subtract[d: DType](value: Scalar[d]) -> _SubtractBy[d]:
@@ -86,7 +86,7 @@ def _multiply[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:
     return x * y
 
 
-comptime _MultiplyBy[d: DType] = _WithScalar[Scalar[d], Scalar[d], d, _multiply[d]]
+comptime _MultiplyBy[d: DType] = _WithValue[Scalar[d], Scalar[d], Scalar[d], _multiply[d]]
 
 
 def multiply[d: DType](value: Scalar[d]) -> _MultiplyBy[d]:
@@ -224,8 +224,8 @@ def _quotient_bounds[d: DType](source: _IntFacts, numerator: Scalar[d]) -> _IntF
     return _IntFacts(.unknown, False, min(0, n), max(0, n))
 
 
-comptime _Quotient[d: DType] = _WithScalar[
-    Scalar[d], Scalar[d], d, _quotient[d], _quotient_bounds[d],
+comptime _Quotient[d: DType] = _WithValue[
+    Scalar[d], Scalar[d], Scalar[d], _quotient[d], _quotient_bounds[d],
 ]
 
 

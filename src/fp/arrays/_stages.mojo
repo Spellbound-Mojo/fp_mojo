@@ -10,21 +10,21 @@ from fp.iteration._properties import _TransfersIntFacts, _IntFacts, _forget, _Sc
 
 
 @fieldwise_init
-struct _WithScalar[
-    A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType,
-    function: def(var A, var Scalar[dtype]) thin -> R,
-    derive: def(_IntFacts, Scalar[dtype]) thin -> _IntFacts = _forget[_IntFacts, Scalar[dtype]],
-](Unary, _ScalarFields, _TransfersIntFacts):
+struct _WithValue[
+    A: Movable & Deinitable, R: Movable & Deinitable, P: Copyable & Deinitable,
+    function: def(var A, var P) thin -> R,
+    derive: def(_IntFacts, P) thin -> _IntFacts = _forget[_IntFacts, P],
+](Unary, Copyable, _ScalarFields where _DeviceValue[P], _TransfersIntFacts):
     comptime Arg = Self.A
     comptime Out = Self.R
-    var value: Scalar[Self.dtype]
+    var value: Self.P
 
     def _transfer(self, source: _IntFacts) -> _IntFacts:
         return Self.derive(source, self.value)
 
     @inline(.always)
     def call(self, var arg: Self.A) -> Self.R:
-        return Self.function(arg^, self.value)
+        return Self.function(arg^, self.value.copy())
 
 
 def stage[
@@ -63,24 +63,37 @@ def stage[
 
 
 def stage[
-    A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType,
-    //, function: def(var A, var Scalar[dtype]) thin -> R,
-](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]:
-    """Bind a native scalar as the second argument of a static function.
+    A: Movable & Deinitable, R: Movable & Deinitable, P: Copyable & Deinitable,
+    //, function: def(var A, var P) thin -> R,
+](value: P) -> _WithValue[A, R, P, function]:
+    """Bind a copyable value as the second argument of a static function.
+
+    Each call gets a fresh copy of the stored value. Use a pure,
+    non-raising function.
+
+    Examples:
+        ```mojo
+        var shifted = indexed().map(stage[shift](Int32(2)))
+        assert_equal(shifted.run(xs), [Int32(1), 5, 2, 9])
+        ```
+
+    See also:
+        `docs/examples/array_job.mojo`
 
     Parameters:
         A: The input type.
         R: The result type.
-        dtype: The parameter dtype.
+        P: The parameter type. Device execution requires a trivial value
+            with a matching native device representation.
         function: A pure non-raising function known at compile time.
 
     Args:
-        value: A scalar copied into the operation.
+        value: A value copied into the operation.
 
     Returns:
-        A shared unary operation with a single scalar capture.
+        A shared unary operation with one bound parameter.
     """
-    return _WithScalar[A, R, dtype, function](value)
+    return _WithValue[A, R, P, function](value.copy())
 
 
 # Both identities keep the original argument check at binding.
@@ -89,7 +102,7 @@ comptime _IsIdentity[F: Unary] = F == Identity[F.Arg] or (F.Arg == F.Out and F =
 
 
 # A reusable job stores copyable stages. A bound view can also consume
-# move-only callables. Thin functions and scalar captures are copyable
+# move-only callables. Thin functions and the bound values are copyable
 # in both cases, so share their adaptation without narrowing either API.
 trait _StaticMaps(Movable, Deinitable):
     comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable
@@ -103,10 +116,10 @@ trait _StaticMaps(Movable, Deinitable):
         return self^._static_map(stage[f]())
 
     def map[
-        A: Movable & Deinitable, R: Movable & Deinitable, d: DType,
-        //, f: def(var A, var Scalar[d]) thin -> R,
-    ](deinit self, value: Scalar[d]) -> Self._Mapped[type_of(stage[f](value))]:
-        """Bind a scalar as the second argument of a static function."""
+        A: Movable & Deinitable, R: Movable & Deinitable, Parameter: Copyable & Deinitable,
+        //, f: def(var A, var Parameter) thin -> R,
+    ](deinit self, value: Parameter) -> Self._Mapped[type_of(stage[f](value))]:
+        """Bind a copyable value as the second argument of a static function."""
         return self^._static_map(stage[f](value))
 
 
@@ -122,9 +135,9 @@ trait _StaticFilters(Movable, Deinitable):
         return self^.filter(stage[f]())
 
     def filter[
-        A: Movable & Deinitable, d: DType, //, f: def(var A, var Scalar[d]) thin -> Bool,
-    ](deinit self, value: Scalar[d]) -> Self._Filtered[type_of(stage[f](value))]:
-        """Bind a scalar as the second argument of a static predicate."""
+        A: Movable & Deinitable, Parameter: Copyable & Deinitable, //, f: def(var A, var Parameter) thin -> Bool,
+    ](deinit self, value: Parameter) -> Self._Filtered[type_of(stage[f](value))]:
+        """Bind a copyable value as the second argument of a static predicate."""
         return self^.filter(stage[f](value))
 
 

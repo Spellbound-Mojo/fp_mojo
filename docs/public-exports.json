@@ -21596,8 +21596,8 @@
           "sha256": "61d9a03c547acb52eceebee642ee5f0263c6e5865f80340abe4d562da8af631e"
         },
         {
-          "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]:",
-          "sha256": "5f6ccf7aca0f01ab23d7561b9abe292e48cd653255bc47cff77652b631593005"
+          "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, P: Copyable & Deinitable, //, function: def(var A, var P) thin -> R, ](value: P) -> _WithValue[A, R, P, function]:",
+          "sha256": "4405cbc5965ebad8cd170cf3e96782ac56dd7581fa725d9f5730ee0ead8bcb75"
         }
       ],
       "provider": "arrays/_stages"

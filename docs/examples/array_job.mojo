@@ -1,6 +1,10 @@
-from fp.arrays import Above, add, indexed
+from fp.arrays import Above, add, indexed, stage
 from fp.iteration import sum
 from std.testing import assert_equal
+
+
+def shift(var x: Int32, var offset: Int32) -> Int32:
+    return x + offset
 
 
 def total() -> type_of(sum[.int32, 1]()):
@@ -18,3 +22,6 @@ def main() raises:
     var rows = indexed().fold_rows[total](2)
     var totals = rows.run(xs)
     assert_equal(totals, [Int32(2), 7])
+
+    var shifted = indexed().map(stage[shift](Int32(2)))
+    assert_equal(shifted.run(xs), [Int32(1), 5, 2, 9])

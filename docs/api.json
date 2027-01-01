@@ -22614,14 +22614,18 @@
      "args": [
       {
        "convention": "",
-       "description": "A scalar copied into the operation.",
+       "description": "A value copied into the operation.",
        "name": "value",
-       "type": "Scalar[dtype]",
+       "type": "P",
        "variadic": false
       }
      ],
-     "description": "",
+     "description": "Each call gets a fresh copy of the stored value. Use a pure,\nnon-raising function.",
      "error": "",
+     "example": {
+      "code": "var shifted = indexed().map(stage[shift](Int32(2)))\nassert_equal(shifted.run(xs), [Int32(1), 5, 2, 9])",
+      "path": "docs/examples/array_job.mojo"
+     },
      "parameters": [
       {
        "description": "The input type.",
@@ -22638,28 +22642,28 @@
        "variadic": false
       },
       {
-       "description": "The parameter dtype.",
+       "description": "The parameter type. Device execution requires a trivial value\n    with a matching native device representation.",
        "inferred": true,
-       "name": "dtype",
-       "type": "DType",
+       "name": "P",
+       "type": "Copyable & Deinitable",
        "variadic": false
       },
       {
        "description": "A pure non-raising function known at compile time.",
        "inferred": false,
        "name": "function",
-       "type": "def(var A, var Scalar[dtype]) thin -> R",
+       "type": "def(var A, var P) thin -> R",
        "variadic": false
       }
      ],
      "raises": false,
      "raises_doc": "",
      "returns": {
-      "doc": "A shared unary operation with a single scalar capture.",
-      "type": "_WithScalar[A, R, dtype, function]"
+      "doc": "A shared unary operation with one bound parameter.",
+      "type": "_WithValue[A, R, P, function]"
      },
-     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, dtype: DType, //, function: def(var A, var Scalar[dtype]) thin -> R, ](value: Scalar[dtype]) -> _WithScalar[A, R, dtype, function]",
-     "summary": "Bind a native scalar as the second argument of a static function."
+     "signature": "def stage[ A: Movable & Deinitable, R: Movable & Deinitable, P: Copyable & Deinitable, //, function: def(var A, var P) thin -> R, ](value: P) -> _WithValue[A, R, P, function]",
+     "summary": "Bind a copyable value as the second argument of a static function."
     }
    ],
    "provider": "arrays/_stages",
