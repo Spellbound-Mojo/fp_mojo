@@ -1,7 +1,8 @@
 """Apply the plan's sequential transition independently across rows."""
 
-from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _require_slots
-from fp._internal.loops import _indexed
+from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _require_slots
+from fp.arrays.terminals import _scan_row
+from fp.callables._scan import _Carry
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
@@ -50,22 +51,15 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
         var sums = final.tile()
         var extent = Int64(width)
 
+        def emit(target: type_of(dst), i: Int, var value: R.Emission):
+            target[i] = rebind_var[Scalar[out_type]](value^)
+
         def scan_row[A: _IndexedView](row: Int, src: A) {var}:
-            # The row loop borrows the prepared source throughout the scan.
-            var source = Pointer(to=src)
-            comptime State = Tuple[type_of(source), type_of(dst), Int, Int]
-
-            def advance(var carry: Scalar[S.dtype], i: Int, state: State) -> Scalar[S.dtype]:
-                var j = state[2] + _position[R.Reverse](i, state[3])
-                var item = state[0][]._read(j)
-                var (next, value) = R._advance(rebind_var[R.Carry](carry), rebind_var[R.Input](item^))
-                state[1][j] = rebind_var[Scalar[out_type]](value^)
-                return rebind_var[Scalar[S.dtype]](next^)
-
-            var n = Int(extent)
-            sums[row] = _indexed[Scalar[S.dtype], State, Never, advance, 1](
-                0, n, (source, dst, row * n, n), initial[row]
+            var carry = _Carry(rebind_var[R.Carry](initial[row]))
+            _scan_row[R.Reverse, R.Input, R.Emission, R._advance, emit](
+                src, row, Int(extent), carry, dst
             )
+            sums[row] = rebind_var[Scalar[S.dtype]](carry.take())
 
         _each_read[gpu](ctx, rows, view, scan_row)
         ctx.synchronize()

@@ -122,18 +122,17 @@ def _validate_rows(n: Int, rows: Int, finals: Int, outputs: Int) raises -> Int:
     return width
 
 
-def _scan_rows[
-    V: _IndexedView, C: Movable & Deinitable, Y: Movable & Deinitable,
-    Seed: def(Int, out _Carry[C]), //, reverse: Bool, X: Movable & Deinitable,
-    step: def(var C, var X) thin -> Tuple[C, Y],
+@inline(.always)
+def _scan_row[
+    V: _IndexedView, C: Movable & Deinitable, D: Copyable & Deinitable,
+    //, reverse: Bool, X: Movable & Deinitable, Y: Movable & Deinitable,
+    step: def(var C, var X) thin -> Tuple[C, Y], emit: def(D, Int, var Y) thin,
 ](
-    source: V, rows: Int, width: Int, var initial: Seed,
-    mut final: List[C], mut output: List[Y],
+    source: V, row: Int, width: Int, mut carry: _Carry[C], var dst: D,
 ):
-    # Keep the carry slot in this frame. Only its pointer advances through
-    # the counted loop so a user-defined move never sees an extra transfer.
-    var out = Span(output)
-    comptime Context = Tuple[type_of(Pointer(to=source)), type_of(out), Int, Int]
+    # Only the pointer travels through the loop. The owner and the
+    # destination's native origin stay live in the caller's frame.
+    comptime Context = Tuple[type_of(Pointer(to=source)), D, Int, Int]
 
     @inline(.always)
     def advance[o: MutOrigin](
@@ -142,15 +141,32 @@ def _scan_rows[
         var j = ctx[2] + _position[reverse](i, ctx[3])
         comptime assert X == V.Element
         var next = step(slot[].take(), rebind_var[X](ctx[0][]._read(j)))
-        ctx[1][j] = slot[].replace(next^)
+        emit(ctx[1], j, slot[].replace(next^))
         return slot
+
+    var slot = Pointer(to=carry)
+    _ = _indexed[type_of(slot), Context, Never, advance[origin_of(carry)], 1](
+        0, width, (Pointer(to=source), dst^, row * width, width), slot
+    )
+
+
+def _scan_rows[
+    V: _IndexedView, C: Movable & Deinitable, Y: Movable & Deinitable,
+    Seed: def(Int, out _Carry[C]), //, reverse: Bool, X: Movable & Deinitable,
+    step: def(var C, var X) thin -> Tuple[C, Y],
+](
+    source: V, rows: Int, width: Int, var initial: Seed,
+    mut final: List[C], mut output: List[Y],
+):
+    var out = Span(output)
+
+    def emit(dst: type_of(out), i: Int, var value: Y):
+        dst[i] = value^
 
     for row in range(rows):
         var carry = initial(row)
-        var slot = Pointer(to=carry)
-        final[row] = _indexed[type_of(slot), Context, Never, advance[origin_of(carry)], 1](
-            0, width, (Pointer(to=source), out, row * width, width), slot
-        )[].take()
+        _scan_row[reverse, X, Y, step, emit](source, row, width, carry, out)
+        final[row] = carry.take()
 
 
 def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
