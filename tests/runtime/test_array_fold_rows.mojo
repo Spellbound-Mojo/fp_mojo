@@ -26,6 +26,12 @@ def digits() -> Digits:
     return Digits(0)
 
 
+def even(var x: Int32) -> Optional[Int32]:
+    if x % 2 == 0:
+        return Optional(x)
+    return None
+
+
 def main() raises:
     var values: List[Int32] = [9, 1, 2, 3, 4, 5, 6]
     var job = indexed().drop(1).fold_rows[digits](2)
@@ -34,6 +40,9 @@ def main() raises:
     assert_equal(job.run(values), [Int64(1126), 1459])
     assert_equal(ex.run(job, Span(values)), [Int64(1126), 1459])
     assert_equal(job.run(Span(values)[:0]), [Int64(1), 1])
+    var sparse = indexed().drop(1).map[even]().fold_rows[digits](2)
+    assert_equal(sparse.run(values), [Int64(13), 148])
+    assert_equal(sparse.run(Span(values)[:1]), [Int64(1), 1])
     for n in [0, -1, 4]:
         var rejected = False
         try:

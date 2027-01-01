@@ -137,6 +137,12 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
         return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
 
+    comptime _Items = _Map[Self.N, _Guarded[Self.P, Self.F]]
+
+    def _items(deinit self) -> Plan[Self._Items]:
+        comptime assert _ValidGuard[Self.P, Self.F]
+        return Plan(self.parent^).map(_guarded(self.predicate^, self.projection^))
+
     comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
 
     def sum(deinit self) -> _Rows[

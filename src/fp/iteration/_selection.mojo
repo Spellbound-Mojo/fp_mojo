@@ -65,7 +65,7 @@ def _check_predicate[P: _LaneOp]():
 
 
 struct _Rule[P: _LaneOp, F: _LaneOp](
-    _SelectionRule, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(F, _ScalarFields),
+    _SelectionRule, Unary, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(F, _ScalarFields),
 ) where (
     P.Output == DType.bool and P.Input == F.Input
 ):
@@ -76,6 +76,13 @@ struct _Rule[P: _LaneOp, F: _LaneOp](
     comptime TotalProjection = Self.F.Total
     var predicate: Self.P
     var projection: Self.F
+
+    comptime Arg = Scalar[Self.Input]
+    comptime Out = Optional[Scalar[Self.Output]]
+
+    @inline(.always)
+    def call(self, var x: Self.Arg) -> Self.Out:
+        return self.selected(x)
 
     def _parts(deinit self) -> Tuple[Self.P, Self.F]:
         return (self.predicate^, self.projection^)

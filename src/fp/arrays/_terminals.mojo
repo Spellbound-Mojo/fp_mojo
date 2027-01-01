@@ -1,11 +1,11 @@
 """Result descriptions shared by synchronous and queued array consumers."""
 
-from std.builtin.rebind import downcast
+from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._views import _Pointwise, _UnaryMap
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp._internal.errors import _propagate_error
-from fp.iteration.adapters import map
+from fp.iteration.adapters import map, filter_map
 from fp.iteration.consumers import Fold, fold
 from fp.iteration._sources import _IndexedView
 
@@ -98,16 +98,27 @@ struct _FoldRows[C: Fold, make: def() thin -> C](_RowRequest):
     @staticmethod
     @inline(.always)
     def _at[V: _IndexedView](view: V, row: Int, width: Int) -> Self.C.Out:
-        comptime assert Self.C.Input == V.Element, "row fold input must match the producer"
         var start = row * width
-
-        def read(var i: Int) {imm view} -> V.Element:
-            return view._read(i)
 
         # The ordinary consumer controls every pull, including the first.
         # No row or consumer state is shared with another invocation.
         try:
-            return fold(map(range(start, start + width), read), Self.make())
+            var positions = range(start, start + width)
+            comptime if Self.C.Input == V.Element:
+                def read(var i: Int) {imm view} -> V.Element:
+                    return view._read(i)
+
+                return fold(map(positions, read), Self.make())
+            else:
+                # Skip misses inside this row. Keep an optional intact
+                # when the consumer itself accepts that exact type.
+                comptime assert V.Element == Optional[Self.C.Input], "row fold input must match the producer"
+                # The closure signature must expose Optional for Mojo
+                # to infer the filter_map payload through V.Element.
+                def select(var index: Int) {imm view} -> Optional[Self.C.Input]:
+                    return rebind_var[Optional[Self.C.Input]](view._read(index))
+
+                return fold(filter_map(positions, select), Self.make())
         except e:
             comptime assert type_of(e) == Never
             _propagate_error[Never](e^)
