@@ -104,6 +104,7 @@ nav:
       - Overview: architecture/overview.md
       - Design principles: architecture/principles.md
       - Static callable API: architecture/static-callables.md
+      - Composing tensor jobs: architecture/tensor-producers.md
       - Laws: architecture/laws.md
   - Contributing:
       - Development: contributing/development.md
