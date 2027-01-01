@@ -1,7 +1,7 @@
 """Check stable partitions and variable-length consumers on the input context."""
 
 from max.gpu.host import DeviceContext
-from numax.core.tensor import Static, empty_dyn
+from numax.core.tensor import Static, empty_dyn, asarray
 from fp.arrays import Above, stage
 from fp.data import Result, Ok, Err
 from fp.numax import indexed
@@ -34,15 +34,28 @@ def first_pair() -> type_of(sum[.int32, 1]().take(2)):
 def groups(ctx: DeviceContext.Unknown) raises:
     from coordinate_jobs import total
     from std.sys.compile import optimization_level
-    if ctx.api() == "metal" and Int(optimization_level) < 3:
-        return
     var x = Static[.int32, 7]([41, 42, 23, 44, 55, 56, 57], ctx)
     var job = indexed().group_by[total](stage[digit]())
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var refused = False
+        try:
+            _ = job.run(x)
+        except:
+            refused = True
+        assert_true(refused)
+        return
     var (keys, sums) = job.run(x)
     assert_equal(keys.to_host(), [Int32(4), 2, 5])
     assert_equal(sums.to_host(), [Int32(127), 23, 168])
     var (_, limited) = indexed().group_by[first_pair](stage[digit]()).run(x)
     assert_equal(limited.to_host(), [Int32(83), 23, 111])
+    var many = List[Int32](length=1031, fill=Int32(10))
+    many[0] = 23
+    many[1024] = 25
+    many[1030] = 27
+    var (labels, first) = indexed().group_by[first_pair](stage[digit]()).run(asarray(Span(many), ctx))
+    assert_equal(labels.to_host(), [Int32(2), 1])
+    assert_equal(first.to_host(), [Int32(48), 20])
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     var (a, b) = job.run(empty)
     assert_equal(a.size() + b.size(), 0)
@@ -68,6 +81,14 @@ def expansion(ctx: DeviceContext.Unknown) raises:
     assert_equal(job.run(x).to_host(), [Int64(20), 21, 10, 30, 31, 32])
     assert_equal(job.run(empty_dyn[.int32, 1](0, ctx=ctx)).size(), 0)
     assert_equal(job.run(empty_dyn[.int32, 1](5, ctx=ctx)).size(), 0)
+    var many = List[Int32](length=1031, fill=Int32(1))
+    many[512] = 0
+    many[1024] = 2
+    var long = job.run(asarray(Span(many), ctx)).to_host()
+    assert_equal(len(long), 1031)
+    assert_equal(long[1023], 20)
+    assert_equal(long[1024], 21)
+    assert_equal(long[1030], 10)
     var invalid = Static[.int32, 2]([-1, 3], ctx)
     var huge = Static[.int32, 2]([Int32.max, 1], ctx)
     for i in range(2):

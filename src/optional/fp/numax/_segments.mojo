@@ -90,6 +90,28 @@ struct _Groups[
         return (self.runs.keys._read(first), value^)
 
 
+def _stable_order[K: TensorLike, //, gpu: Bool](keys: K) raises -> Dynamic[.int64, 1]:
+    comptime if gpu:
+        # NuMax's device sort compares (value, position) pairs.
+        return argsort[gpu=True](keys)
+    else:
+        # The pinned CPU argsort can reorder equal integer keys across
+        # blocks. Make position the explicit tie-breaker in std.sort.
+        from fp.iteration import collect_list, map
+        from std.builtin.sort import sort
+        from numax.core.tensor import asarray
+        var order = collect_list(map(range(keys.size()), _ordinal))
+        var tile = keys.tile()
+
+        def before(i: Int64, j: Int64) {imm tile} -> Bool:
+            var x = tile[Int(i)]
+            var y = tile[Int(j)]
+            return x < y or (x == y and i < j)
+
+        sort(order, before)
+        return asarray(Span(order), keys.context())
+
+
 def _group[
     C: Fold, K: TensorLike, V: TensorLike, //, make: def() thin -> C,
 ](keys: K, values: V) raises -> _SegmentResult[K.dtype, _ScalarDType[C.Out]]:
@@ -109,7 +131,7 @@ def _group[
         else:
             # Stable sorting preserves the original order within each run.
             # Sort only first positions to restore first-seen key order.
-            var order = argsort[gpu=gpu](keys)
+            var order = _stable_order[gpu](keys)
             var sorted_keys = _Reindexed(_tile(keys), _tile(order))
             var starts = _starts[gpu](keys.context(), sorted_keys.copy())
             var heads = _Reindexed(_tile(order), _tile(starts))
