@@ -27,6 +27,46 @@ def total() -> type_of(sum[.int32, 1]()):
     return sum[.int32, 1]()
 
 
+def adjust(var x: Int32) -> Int64:
+    return Int64(x) + 1
+
+
+def squared(x: Int32) -> Int32:
+    return x * x
+
+
+def even(x: Int32) -> Bool:
+    return x % 2 == 0
+
+
+def adjusted() -> type_of(total().contramap(squared).filter(even).map(stage[adjust]())):
+    return total().contramap(squared).filter(even).map(stage[adjust]())
+
+
+def summaries(ctx: DeviceContext.Unknown) raises:
+    from numax.core.tensor import asarray
+    var xs = List[Int32](length=2054, fill=2)
+    xs[31] = 3
+    xs[32] = 4
+    var x = asarray(Span(xs), ctx)
+    var job = indexed().fold_rows[adjusted, parallel=Add](2)
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var failed = False
+        try:
+            _ = job.run(x)
+        except e:
+            failed = "-O3" in String(e)
+        assert_true(failed)
+        return
+    assert_equal(job.run(x).to_host(), job.run(xs))
+    var short = Static[.int32, 7]([0, 1, 2, 3, 4, 5, 6], ctx)
+    var out = empty_dyn[.int64, 1](1, ctx=ctx)
+    indexed().fold_rows[adjusted, parallel=Add](1).run_into(out, short)
+    assert_equal(out.to_host(), [Int64(57)])
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    assert_equal(job.run(empty).to_host(), [Int64(1), 1])
+
+
 def advance(var carry: Int32, var x: Int32) -> Tuple[Int32, Int32]:
     return (carry + x, carry)
 
@@ -51,6 +91,8 @@ def coordinates(ctx: DeviceContext.Unknown) raises:
         var squares = deltas^.map[square]().sum(axis=1).run(w, means)
         assert_equal(squares.to_host(), [Float32(2), 8])
     if level >= 3:
+        var parallel = indexed().filter(Above(Int32(2))).fold_rows[adjusted, parallel=Add]()
+        assert_equal(parallel.run(x).to_host(), [Int64(1), 117])
         var selected = centered().filter(Above(Int32(0))).fold_rows[total]()
         assert_equal(selected.run(x, offsets).to_host(), [Int32(1), 2])
         var (last, before) = centered().scan[advance]().run(offsets, x, offsets)
@@ -201,6 +243,7 @@ def moments(ctx: DeviceContext.Unknown) raises:
 
 
 def check(ctx: DeviceContext.Unknown) raises:
+    summaries(ctx)
     coordinates(ctx)
     sparse(ctx)
     truth(ctx)

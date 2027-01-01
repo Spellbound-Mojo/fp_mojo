@@ -115,7 +115,7 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
     ) -> Self.Keep[P, F, T]:
         return Self.Keep[P, F, T](predicate.copy(), projection.copy())
 
-    comptime Folded[C: Fold, make: def() thin -> C] = _FoldEach[C, make]
+    comptime Folded[C: Fold, make: def() thin -> C, parallel: AnyType] = _FoldEach[C, make, parallel]
 
     comptime Total[P: ParallelMonoid] = _Ordered[Self.d, P, False]
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[Self.d, P, True, reverse, exclusive]

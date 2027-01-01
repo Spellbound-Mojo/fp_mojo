@@ -192,7 +192,7 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets, _PairTarget
     ]:
         return _Scan(request.copy(), seeds)
 
-    comptime Folded[C: Fold, make: def() thin -> C] = _FoldEach[C, make]
+    comptime Folded[C: Fold, make: def() thin -> C, parallel: AnyType] = _FoldEach[C, make]
 
     comptime Total[P: ParallelMonoid] = _Reduce[P]
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Prefix[P, reverse, exclusive]

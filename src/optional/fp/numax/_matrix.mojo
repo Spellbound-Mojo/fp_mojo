@@ -6,6 +6,7 @@ from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
 from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean, variance_axis as _moments
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
+from fp._internal.levels import _MaxPositions
 from fp.callables._static import _ScalarFields
 from fp.iteration._sources import _IndexedView
 from ._placement import _MetalBelow, _layout, _shape, _Context
@@ -26,6 +27,12 @@ struct _RowShape(ImplicitlyCopyable):
         if self.columns >= 0:
             return self.columns
         return _width(n, self.rows)
+
+    def ordered_width(self, n: Int) raises -> Int:
+        var width = self.width(n)
+        if n > _MaxPositions or self.rows > _MaxPositions:
+            raise Error("ordered tensor exceeds the supported range")
+        return width
 
 
 def _check_axis(axis: Int) raises:

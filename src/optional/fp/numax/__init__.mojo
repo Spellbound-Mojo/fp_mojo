@@ -771,13 +771,13 @@ __extension Plan:
 
 
 @fieldwise_init
-struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
+struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
     var node: Self.N
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make].Out:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make, Self.parallel].Out:
         """Return one completed vector per scalar result of the row consumer."""
         var shape = _matrix[Self.N._across[1]](1, *inputs)
-        var action = _FoldEach[Self.C, Self.make](shape)
+        var action = _FoldEach[Self.C, Self.make, Self.parallel](shape)
         return _apply[True](self.node, action, *inputs)
 
 
@@ -844,15 +844,15 @@ __extension _Query:
         """
         return self^._contributions[M]().prefix[M, reverse, exclusive]()
 
-    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self,
-    ) -> _MatrixFold[Self._Items, C, make_consumer]:
+    ) -> _MatrixFold[Self._Items, C, make_consumer, parallel]:
         """Feed each matrix row's matches to a fresh consumer without packing them.
 
         Use `indexed().filter(positive).fold_rows[first_two]().run(x)`.
         A consumer can stop before the end of its own row. Metal requires `-O3`.
         """
-        return self^._items().fold_rows[make_consumer]()
+        return self^._items().fold_rows[make_consumer, parallel]()
 
 
 __extension Plan:
@@ -866,17 +866,19 @@ __extension Plan:
         """
         return _MatrixOrdered[Self.N, M, False, False, False](self^._take(), axis)
 
-    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self,
-    ) -> _MatrixFold[Self.N, C, make_consumer]:
+    ) -> _MatrixFold[Self.N, C, make_consumer, parallel]:
         """Infer the row count for a contiguous matrix.
 
         Use `indexed().fold_rows[total]().run(x)` with a pure, non-raising
         factory returning a fresh consumer. Each row stops independently
-        and produces one scalar per leaf. Metal requires `-O3`.
+        and produces one scalar per leaf. With `parallel=Add`, a matching
+        scalar monoid fold may regroup inputs. The factory and stages
+        must be pure and repeatable. Metal requires `-O3`.
         """
-        _FoldRows[C, make_consumer]._check()
-        return _MatrixFold[Self.N, C, make_consumer](self^._take())
+        _FoldRows[C, make_consumer, parallel]._check()
+        return _MatrixFold[Self.N, C, make_consumer, parallel](self^._take())
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self,

@@ -15,6 +15,7 @@ from numax.core.tensor import Dynamic, empty_dyn
 from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _each, _scalar_destination
 from ._read import _each_read
+from ._results import _Destination, _Cell
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
 
@@ -23,16 +24,15 @@ comptime _Group = 32
 
 
 def _ordered[
-    V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool, d: DType, P: ParallelMonoid,
+    V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool, d: DType, P: ParallelMonoid,
     prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False,
-](ctx: _Context, view: V, rows: Int, var width: Int, mut totals: O) raises -> _RowValues[d, matrix]:
+](ctx: _Context, view: V, rows: Int, var width: Int, sums: D) raises -> _RowValues[d, matrix]:
     _check_parallel[P]()
     comptime T = Scalar[d]
     comptime K = _Combine[P.Algebra]
     comptime assert K.Acc == T, "monoid value must match the tensor dtype"
     comptime assert K.Error == Never
-    comptime assert V.Element == T
-    comptime assert O.dtype == d, "destination must match the reduction"
+    comptime assert V.Element == T and D.Value == T
 
     def identity() -> T:
         return rebind_var[T](_start_as[Never, K]())
@@ -54,7 +54,6 @@ def _ordered[
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
     var output = _row_buffer[d, matrix](ctx, rows, width if prefixes else 0)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
-    var sums = totals.tile_as[d]()
     var dst = _linear(output)
     var work = scratch.tile()
     var stride = plan.rows
@@ -63,7 +62,7 @@ def _ordered[
         var value = rebind_var[T](known.take()) if known else identity()
 
         def fill[w: Int, alignment: Int = 1](pos: Coord) {var sums, var value}:
-            sums[Int(pos[0])] = value
+            sums.put(Int(pos[0]), rebind_var[D.Value](value))
 
         _each[gpu](ctx, rows, fill)
     # Each group summarizes a contiguous interval. Higher levels
@@ -102,7 +101,7 @@ def _ordered[
                     comptime if prefixes:
                         work[k] = acc
             if groups == 1:
-                sums[row] = acc
+                sums.put(row, rebind_var[D.Value](acc))
             else:
                 work[base + Int(target) + group] = acc
 
@@ -170,10 +169,7 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
             _require_reduction(n)
-        var width = self.shape.width(n)
-        if n > _MaxPositions or self.shape.rows > _MaxPositions:
-            raise Error("ordered tensor exceeds the supported range")
-        return width
+        return self.shape.ordered_width(n)
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare(len(view))
@@ -182,10 +178,10 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
             if self.axis == 0:
                 var indices = _ByColumn(Int64(self.shape.rows), Int64(width))
                 var columns = _Reindexed(view.copy(), indices^)
-                _ = _ordered[gpu, Self.d, Self.P, False](ctx, columns, self.shape.rows, width, totals)
+                _ = _ordered[gpu, Self.d, Self.P, False](ctx, columns, self.shape.rows, width, _Cell(totals.tile()))
                 return rebind_var[Self.Out](totals^)
         var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
-            ctx, view, self.shape.rows, width, totals
+            ctx, view, self.shape.rows, width, _Cell(totals.tile())
         )
         comptime if Self.prefixes:
             return rebind_var[Self.Out]((totals^, output^))
@@ -199,6 +195,7 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     ) raises -> Int:
         comptime assert not Self.prefixes
         var width = self._prepare(len(view))
+        comptime assert O.dtype == Self.d, "destination must match the reduction"
         _scalar_destination(out)
-        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.shape.rows, width, out)
+        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.shape.rows, width, _Cell(out.tile()))
         return 1

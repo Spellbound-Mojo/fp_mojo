@@ -144,7 +144,7 @@ trait _RowSink(_Result):
 
 
 trait _RowTargets:
-    comptime Folded[C: Fold, make: def() thin -> C]: _RowSink
+    comptime Folded[C: Fold, make: def() thin -> C, parallel: AnyType]: _RowSink
     comptime Total[P: ParallelMonoid]: _Result
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: _Result
 
@@ -180,7 +180,7 @@ def _require_summary[C: Fold, P: ParallelMonoid]():
 @fieldwise_init
 struct _FoldRows[C: Fold, make: def() thin -> C, parallel: AnyType = NoneType](_RowRequest):
     var rows: Int
-    comptime _Consumer[T: _RowTargets] = T.Folded[Self.C, Self.make]
+    comptime _Consumer[T: _RowTargets] = T.Folded[Self.C, Self.make, Self.parallel]
 
     @staticmethod
     def _check():

@@ -43,6 +43,10 @@ def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
     assert_equal(values.to_host(), rebind[List[Int32]](prefixes))
 
 
+def first() -> type_of(combine_all[First]()):
+    return combine_all[First]()
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     scans(ctx)
     folds(ctx)
@@ -54,6 +58,9 @@ def check(ctx: DeviceContext.Unknown) raises:
                 xs[i] = Int32(i + 1)
                 total += xs[i]
         var x = asarray(Span(xs), ctx)
+        if ctx.api() != "metal" or Int(optimization_level) >= 3:
+            var parallel = indexed().fold_rows[first, parallel=Ordered](2)
+            assert_equal(parallel.run(x).to_host(), parallel.run(xs))
         assert_equal(indexed().sum().run(x), total)
         assert_equal(indexed().combine_all[Ordered]().run(x), Int32(2 if width else 0))
         if width:
