@@ -71,8 +71,27 @@ def columns[store: Bool](ctx: DeviceContext.Unknown) raises:
     expect_values(narrow.to_host(), right)
 
 
+def truth(ctx: DeviceContext.Unknown) raises:
+    from fp.arrays._terminals import _indicator, _Logical
+    var x = Static[.int32, 2, 3]([2, 0, -1, 5, 3, 0], ctx)
+    var flags = indexed().map(_indicator(Above(Int32(0))))
+    var by_row = flags^.combine_all[_Logical[True]](axis=1)
+    var by_col = indexed().map(_indicator(Above(Int32(0)))).combine_all[_Logical[False]](axis=0)
+    var yes = by_row.run(x)
+    assert_true(yes.context() == ctx)
+    assert_equal(yes.to_host(), [Int32(1), 1])
+    assert_equal(by_col.run(x).to_host(), [Int32(1), 0, 0])
+    var no_rows = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    var no_cols = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    assert_equal(by_col.run(no_rows).to_host(), [Int32(1), 1, 1])
+    assert_equal(by_row.run(no_cols).to_host(), [Int32(0), 0])
+    assert_equal(by_row.run(no_rows).size(), 0)
+    assert_equal(by_col.run(no_cols).size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     positions(ctx)
+    truth(ctx)
     columns[False](ctx)
     columns[True](ctx)
 
