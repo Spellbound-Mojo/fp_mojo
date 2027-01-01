@@ -5,7 +5,7 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration._selection_views import _membership
 from fp.callables._static import _ScalarFields, _DeviceValue
 from fp.iteration._selection import _SelectionRule
-from fp.iteration._views import _Stride, _Reindexed, _apply_independent
+from fp.iteration._views import _Joined, _Stride, _Reindexed, _apply_independent
 from .indexed import Indexed
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
@@ -121,15 +121,37 @@ comptime _At[B: ArrayBinding, I: _IndexedView] = Indexed[
 ]
 
 
+def _source[B: ArrayBinding](var operand: Expression[B]) -> downcast[B._Source, _IndexedView]:
+    comptime V = downcast[B._Source, _IndexedView]
+    comptime assert B == Indexed[V]
+    return rebind_var[Indexed[V]](operand^.into_binding())._into_view()
+
+
+@fieldwise_init
+struct _Join[N: _Node, R: _Node, chain: Bool](_Node):
+    comptime Root = Self
+    comptime Bound[*Bs: ArrayBinding & Copyable] = Indexed[_Joined[
+        downcast[Self.N.Bound[*Bs]._Source, _IndexedView],
+        downcast[Self.R.Bound[*Bs]._Source, _IndexedView], Self.chain,
+    ]]
+    var left: Self.N
+    var right: Self.R
+
+    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
+        var a = _source(self.left._bind[*Bs](args))
+        var b = _source(self.right._bind[*Bs](args))
+        comptime if Self.chain:
+            if len(a) > Int.max - len(b):
+                raise Error("chained length exceeds the index range")
+        return Expression(Indexed(_Joined[type_of(a), type_of(b), Self.chain](a^, b^)))
+
+
 def _at_positions[B: ArrayBinding, I: _IndexedView](
     var operand: Expression[B], var positions: I,
 ) -> Expression[_At[B, I]]:
     # The caller proves every selected position is valid, including the
     # case where a single source position occurs many times.
-    comptime V = downcast[B._Source, _IndexedView]
-    comptime assert B == Indexed[V]
-    var source = rebind_var[Indexed[V]](operand^.into_binding())._into_view()
-    return Expression(Indexed(_Reindexed(source^, positions^)))
+    return Expression(Indexed(_Reindexed(_source(operand^), positions^)))
 
 
 def _repeat[B: ArrayBinding](var right: Expression[B], n: Int) raises -> Expression[B.Sliced]:

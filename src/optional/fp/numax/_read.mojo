@@ -5,7 +5,7 @@ from fp.callables.protocols import Unary
 from fp.iteration._sources import _IndexedView
 from fp.arrays.indexed import _Pairs
 from fp.arrays._terminals import _require_slots
-from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
+from fp.iteration._views import _Joined, _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
 from numax.core import TensorLike
@@ -90,16 +90,31 @@ __extension _ZipView(_PrepareView):
         # Indexed.zip_with stores the pair here. Its enclosing pointwise
         # view owns the binary operation and preserves the operand order.
         comptime assert Self == _Pairs[Self.L, Self.R]
-        comptime L = downcast[Self.L, _IndexedView & Copyable]
-        comptime R = downcast[Self.R, _IndexedView & Copyable]
 
-        def left[A: _IndexedView & Copyable](var a: A) raises {imm}:
-            def right[B: _IndexedView & Copyable](var b: B) raises {imm}:
-                submit(_Pairs[A, B](a.copy(), b^))
+        def bind[A: _IndexedView & Copyable, B: _IndexedView & Copyable](var a: A, var b: B) raises {imm}:
+            submit(_Pairs[A, B](a^, b^))
 
-            _with_view(rebind[R](self.right), right)
+        _sources(self.left, self.right, bind)
 
-        _with_view(rebind[L](self.left), left)
+
+__extension _Joined(_PrepareView):
+    def _prepare_view[K: _Source](self, submit: K) raises:
+        def bind[A: _IndexedView & Copyable, B: _IndexedView & Copyable](var a: A, var b: B) raises {imm}:
+            submit(_Joined[A, B, Self.chain](a^, b^))
+
+        _sources(self.left, self.right, bind)
+
+
+def _sources[
+    L: _IndexedView, R: _IndexedView, K: def[A: _IndexedView & Copyable, B: _IndexedView & Copyable](var A, var B) raises,
+](lhs: L, rhs: R, submit: K) raises:
+    def left[A: _IndexedView & Copyable](var a: A) raises {imm}:
+        def right[B: _IndexedView & Copyable](var b: B) raises {imm}:
+            submit(a.copy(), b^)
+
+        _with_view(rebind[downcast[R, _IndexedView & Copyable]](rhs), right)
+
+    _with_view(rebind[downcast[L, _IndexedView & Copyable]](lhs), left)
 
 
 def _kernel[V: _IndexedView, F: def[T: _IndexedView](Int, T)](view: V, f: F, count: Int64):

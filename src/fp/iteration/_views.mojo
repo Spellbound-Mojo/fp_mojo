@@ -143,6 +143,35 @@ def _pair_fields[A: Movable & Deinitable, B: Movable & Deinitable](
 
 
 @fieldwise_init
+struct _Joined[L: _IndexedView, R: _IndexedView, chain: Bool](
+    _IndexedView, Copyable where conforms_to(L, Copyable) and conforms_to(R, Copyable),
+    _ScalarFields where conforms_to(L, _ScalarFields) and conforms_to(R, _ScalarFields),
+):
+    # The binder checks the combined extent once. Padding uses the view's
+    # existing checked lookup, so absence never reads an invalid position.
+    comptime Element = Self.L.Element if Self.chain else Tuple[Optional[Self.L.Element], Optional[Self.R.Element]]
+    var left: Self.L
+    var right: Self.R
+
+    def __len__(self) -> Int:
+        comptime if Self.chain:
+            return len(self.left) + len(self.right)
+        else:
+            return max(len(self.left), len(self.right))
+
+    @inline(.always)
+    def _read(self, i: Int) -> Self.Element:
+        comptime if Self.chain:
+            comptime assert Self.L.Element == Self.R.Element, "chained inputs must agree on the element type"
+            var n = len(self.left)
+            if i < n:
+                return rebind_var[Self.Element](self.left._read(i))
+            return rebind_var[Self.Element](self.right._read(i - n))
+        else:
+            return rebind_var[Self.Element]((self.left.at(i), self.right.at(i)))
+
+
+@fieldwise_init
 struct _ZipView[L: _IndexedView, R: _IndexedView, T: Movable & Deinitable,
                 project: def(var L.Element, var R.Element) thin -> T](
     _ScalarFields where conforms_to(L, _ScalarFields) and conforms_to(R, _ScalarFields),

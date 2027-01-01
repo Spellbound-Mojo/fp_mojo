@@ -93,7 +93,35 @@ def axes(ctx: DeviceContext.Unknown) raises:
     assert_equal(_apply[True](plan._producer(), action, x).to_host(), sums.to_host())
 
 
+def pair(var x: Tuple[Optional[Int32], Optional[Int32]]) -> Int32:
+    return x[0].or_else(Int32(0)) + x[1].or_else(Int32(0))
+
+
+def joining(ctx: DeviceContext.Unknown) raises:
+    from fp.arrays._plan import _Join
+    from fp.arrays import Plan
+    var xs: List[Int32] = [1, 2, 3]
+    var ys: List[Int32] = [7, 8]
+    var x = asarray(Span(xs), ctx)
+    var y = asarray(Span(ys), ctx)
+    var left = indexed().drop(1)
+    var right = indexed[1]()
+    var job = Plan(_Join[type_of(left).N, type_of(right).N, True](left^._take(), right^._take())).slice(1, 4)
+    assert_equal(job.run(x, y).to_host(), [Int32(3), 7, 8])
+    assert_equal(job.run(xs, ys), job.run(x, y).to_host())
+    var first = indexed()
+    var other = indexed[1]()
+    var align = Plan(_Join[type_of(first).N, type_of(other).N, False](first^._take(), other^._take())).map[pair]()
+    assert_equal(align.run(x, y).to_host(), [Int32(8), 10, 3])
+    assert_equal(align.run(y, x).to_host(), align.run(ys, xs))
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    assert_equal(align.run(x, empty).to_host(), xs)
+    assert_equal(align.run(empty, y).to_host(), ys)
+    assert_equal(align.run(empty, empty).size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    joining(ctx)
     axes(ctx)
     selected(ctx)
     branched[False](ctx)
