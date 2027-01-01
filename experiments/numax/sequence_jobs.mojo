@@ -154,10 +154,17 @@ def endpoints(ctx: DeviceContext.Unknown) raises:
     assert_equal(first.run(x).value(), 0)
     assert_equal(first.run(xs).value(), 0)
     assert_true(not first.run(empty))
-    var ties = Static[.int32, 5]([-2, 4, 2, -4, 3], ctx)
+    var ties = Static[.int32, 5]([3, -2, 4, 2, -4], ctx)
     assert_equal(indexed().min_by[square]().run(ties).value(), -2)
     assert_equal(indexed().max_by(stage[square]()).run(ties).value(), 4)
     assert_true(not indexed().max_by[square]().run(empty))
+    var many = List[Int32](length=1031, fill=Int32(1))
+    many[40] = 0
+    many[999] = -9
+    many[1000] = 9
+    var long = asarray(Span(many), ctx)
+    assert_equal(indexed().min_by[square]().run(long).value(), 0)
+    assert_equal(indexed().max_by[square]().run(long).value(), -9)
     assert_true(indexed().is_empty().run(empty))
     assert_true(indexed().contains(Int32(0)).run(x))
     from std.sys.compile import optimization_level

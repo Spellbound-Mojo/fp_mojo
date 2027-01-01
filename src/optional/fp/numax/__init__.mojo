@@ -27,7 +27,7 @@ from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
-from ._ordered import _Ordered, _FoldEach
+from ._ordered import _Ordered, _FoldEach, _Winner
 from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._shapes import _Reshape, _AxisSlice
 from ._segments import _RunLengths, _Grouping, _Expansion
@@ -1088,26 +1088,11 @@ __extension _Partition:
 
 __extension _Extreme:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Arg]:
-        """Reduce resident keys and read the first winning input on the host."""
-        from numax.core.rowwise import argmin_all, argmax_all
-        from max.gpu.host import DeviceContext
-        comptime assert Xs[0].rank == 1, "expected a vector"
-        comptime d = _ScalarDType[Self.F.Out]
-        var keys = rebind_var[Dynamic[d, 1]](Plan(self.parent.copy()).map(self.key.copy()).run(*inputs))
-        if not keys.size():
-            return None
-
-        def winner[gpu: Bool]() raises {imm} -> Int:
-            var ctx = rebind_var[DeviceContext[]](keys.context())
-            comptime if Self.largest:
-                return argmax_all[d, gpu](keys.tile(), ctx)
-            else:
-                return argmin_all[d, gpu](keys.tile(), ctx)
-
-        var i = _execute(_on_host(keys), winner)
-        if i < 0 or i >= keys.size():
-            raise Error("invalid position from key reduction")
-        var job = _Pick(Plan(self.parent.copy()), Int64(i))
+        """Keep the first winning key and read only its original input."""
+        comptime P = _Winner[_ScalarDType[Self.F.Out], Self.largest]
+        var keys = Plan(self.parent.copy()).map(self.key.copy())
+        var best = keys^.map_with_index[P.candidate]().combine_all[P]().run(*inputs)
+        var job = _Pick(Plan(self.parent.copy()), rebind_var[P.Value](best^)[0])
         return rebind_var[Optional[Self.F.Arg]](job.run(*inputs))
 
 

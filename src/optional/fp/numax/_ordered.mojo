@@ -1,8 +1,10 @@
 """Ordered reductions, prefixes and independent folds over indexed rows."""
 
-from fp.arrays._terminals import _OrderedTerms, _known_total, _position, _FoldRows, _RowSink, _require_slots
+from fp.arrays._terminals import _OrderedTerms, _LeastPosition, _known_total, _position, _FoldRows, _RowSink, _require_slots
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
+from fp.algebra.protocols import Monoid
+from fp.algebra._accumulation import _KeyedExtremum
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from std.builtin.rebind import rebind_var, downcast
 from std.utils.coord import Coord
@@ -300,3 +302,28 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
             else:
                 _each_read[gpu](ctx, self.shape.rows, view, reduce_row)
             ctx.synchronize()
+
+
+# NuMax 0.5's arg reductions can return position zero on Metal at O0.
+# Use the same stable key order as iterator extrema. The missing-position
+# sentinel gives the semigroup an identity without reserving a key value.
+struct _Winner[d: DType, largest: Bool](Monoid, ParallelMonoid):
+    comptime Algebra = Self
+    comptime Order = _KeyedExtremum[Int64, Scalar[Self.d], not Self.largest]
+    comptime Value = Self.Order.Value
+
+    @staticmethod
+    def candidate(var i: Int, var key: Scalar[Self.d]) -> Self.Value:
+        return (Int64(i), key)
+
+    @staticmethod
+    def empty() -> Self.Value:
+        return (_LeastPosition.empty(), Scalar[Self.d](0))
+
+    @staticmethod
+    def combine(var left: Self.Value, var right: Self.Value) -> Self.Value:
+        if left[0] == _LeastPosition.empty():
+            return right^
+        if right[0] == _LeastPosition.empty():
+            return left^
+        return Self.Order.combine(left^, right^)
