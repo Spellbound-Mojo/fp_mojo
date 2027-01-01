@@ -97865,6 +97865,36 @@
       "args": [
        {
         "convention": "var",
+        "description": "The consumers, moved into the traversal.",
+        "name": "consumers",
+        "type": "*Cs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "_Together[*Cs].Error",
+      "parameters": [
+       {
+        "description": "Folds with a common input and compatible errors.",
+        "inferred": false,
+        "name": "Cs",
+        "type": "Fold",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "The first native error during initialization, stepping or finishing.",
+      "returns": {
+       "doc": "A pipeline over a flat tuple containing one answer per consumer.",
+       "type": "Pipeline[_NativeFamily[_Together[*Cs].Out], _Together[*Cs].Out, Self.E]"
+      },
+      "signature": "def fold[*Cs: Fold](deinit self, var *consumers: *Cs) raises _Together[*Cs].Error -> Pipeline[_NativeFamily[_Together[*Cs].Out], _Together[*Cs].Out, Self.E] where Cs.length >= 2",
+      "summary": "Borrow each item once for all live consumers, in argument order."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
         "description": "The selected branch handler, borrowing its payload for the call.",
         "name": "on_ok",
         "type": "C",
@@ -224809,6 +224839,36 @@
       },
       "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> C.Out where Self.Element == C.Input",
       "summary": "Run a consumer or a pair of consumers over the remaining elements."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The consumers, moved into the traversal.",
+        "name": "consumers",
+        "type": "*Cs",
+        "variadic": true
+       }
+      ],
+      "description": "",
+      "error": "_Together[*Cs].Error",
+      "parameters": [
+       {
+        "description": "Folds with a common input and compatible errors.",
+        "inferred": false,
+        "name": "Cs",
+        "type": "Fold",
+        "variadic": true
+       }
+      ],
+      "raises": true,
+      "raises_doc": "The first native error during initialization, stepping or finishing.",
+      "returns": {
+       "doc": "A flat tuple containing one answer per consumer.",
+       "type": "_Together[*Cs].Out"
+      },
+      "signature": "def fold[*Cs: Fold](deinit self, var *consumers: *Cs) raises _Together[*Cs].Error -> _Together[*Cs].Out where Cs.length >= 2",
+      "summary": "Borrow each item once for all live consumers, in argument order."
      }
     ],
     "fold_effect": [
@@ -240397,6 +240457,50 @@
      },
      "signature": "def fold[V: Movable & Deinitable, C: Fold](var source: V, var consumer: C) raises C.Error -> C.Out where _Source[V].Element == C.Input",
      "summary": "Consume a source once, borrowing each item for the live consumer."
+    },
+    {
+     "args": [
+      {
+       "convention": "var",
+       "description": "The remaining source, consumed once.",
+       "name": "source",
+       "type": "V",
+       "variadic": false
+      },
+      {
+       "convention": "var",
+       "description": "Owned consumers, visited from left to right while live.",
+       "name": "consumers",
+       "type": "*Cs",
+       "variadic": true
+      }
+     ],
+     "description": "",
+     "error": "_Together[*Cs].Error",
+     "parameters": [
+      {
+       "description": "An iterator or owned iterable.",
+       "inferred": false,
+       "name": "V",
+       "type": "Movable & Deinitable",
+       "variadic": false
+      },
+      {
+       "description": "Consumers with the same input and compatible errors.",
+       "inferred": false,
+       "name": "Cs",
+       "type": "Fold",
+       "variadic": true
+      }
+     ],
+     "raises": true,
+     "raises_doc": "The first native error, skipping later work.",
+     "returns": {
+      "doc": "A flat tuple of answers in argument order, including on empty input.",
+      "type": "_Together[*Cs].Out"
+     },
+     "signature": "def fold[V: Movable & Deinitable, *Cs: Fold](var source: V, var *consumers: *Cs) raises _Together[*Cs].Error -> _Together[*Cs].Out where Cs.length >= 2",
+     "summary": "Run multiple consumers in one traversal, returning one result per argument."
     }
    ],
    "provider": "iteration/consumers",

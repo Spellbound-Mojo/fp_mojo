@@ -13,7 +13,7 @@ from fp.callables.native import _Thin0F, _Thin1F, _Thin2F, _NativeThunk, NativeU
 from fp.callables._views import _UnaryViewable, _BinaryViewable
 from fp.callables._receiver import _SharedUnaryRef
 
-from fp.callables.products import _OptionalCell as _Cell
+from fp.callables.products import _OptionalCell as _Cell, _owned_cells
 
 
 comptime _AllShared[Fs: TypeList[Trait=Movable & Deinitable, ...]] = Fs.Map[_Classify]().all_conforms_to[_SharedCapability]()
@@ -126,12 +126,7 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
 
     def __init__(out self, var *functions: *Self.Fs):
         comptime assert Self._validate()
-        comptime assert Self.Cells.all_conforms_to[Defaultable]()
-        self._cells = Tuple[*Self.Cells]()
-        def store[index: Int](var function: Self.Fs[index]) {ref self}:
-            comptime assert Self.Cells[index] == Optional[Self.Fs[index]]
-            self._cells[index] = rebind_var[Self.Cells[index]](Optional(function^))
-        functions^.consume_elements(store)
+        self._cells = _owned_cells(Tuple(*functions^))
 
     comptime _ExtendedStage[F: Movable & Deinitable, before: Bool, index: Int]: Movable & Deinitable = (
         F if (index == 0 if Self.reverse != before else index == Self.Fs.length)

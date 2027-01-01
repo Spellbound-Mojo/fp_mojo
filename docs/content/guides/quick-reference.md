@@ -55,7 +55,7 @@ See [`fp.functions`](../reference/functions.md).
 | Sum a nonempty list of integers | `iterated(xs^).reduce(lambda a, b: a + b)` |
 | Split a stream into two summaries | `iterated(xs^).fold(partition(even, sum(), count()))` |
 | Compute one answer per key | `iterated(xs^).fold(group_by(key, make_consumer))` |
-| Compute an Int sum and count together | `iterated(xs^).fold(sum() & count())` |
+| Compute an Int sum and count together | `iterated(xs^).fold(sum(), count())` |
 | [Transform a consumer](../tutorial/iteration.md#get-several-answers-from-one-stream) | `(sum() & count()).contramap(amount).filter(is_paid).map(summarize)` |
 | Fold with early stop (`Continue` / `Break`) | `iterated(xs^).fold_until(init, step)` |
 | First match or first mapped `Optional` | `iterated(xs^).find(pred)` / `.find_map(parse)` |

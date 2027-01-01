@@ -1,6 +1,7 @@
 """Move both elements out of a native pair without copying either."""
 from std.builtin.rebind import rebind_var, rebind, downcast
-from .protocols import UnaryContract, Unary, OnceUnary, MutableUnary, BinaryContract
+from std.builtin.variadics import TypeList
+from .protocols import Binary, UnaryContract, Unary, OnceUnary, MutableUnary, BinaryContract
 from .invoke import call_once, RepeatableUnary, _OnceBinaryAvailable
 from ._receiver import _MutableUnaryRef, _SharedUnaryRef, _binary_once_as
 from ._views import _UnaryViewable
@@ -16,6 +17,36 @@ def _call_pair_as[E: Movable & Deinitable, F: BinaryContract & Movable & Deinita
     """Transfer a native pair to one binary call through the canonical receiver."""
     var (first, second) = pair^
     return _binary_once_as[E](function^, first^, second^)
+
+
+def _owned_cells[*Ts: Movable & Deinitable](
+    var values: Tuple[*Ts]
+) -> Tuple[*Ts.Map[_OptionalCell]()]:
+    """Give each tuple element an independently movable slot."""
+    comptime Slots = Ts.Map[_OptionalCell]()
+    comptime assert Slots.all_conforms_to[Defaultable]()
+    var cells = Tuple[*Slots]()
+    def store[i: Int](var value: Ts[i]) {ref cells}:
+        comptime assert Slots[i] == Optional[Ts[i]]
+        rebind[Optional[Ts[i]]](cells[i]) = Optional(value^)
+    values^.consume_elements(store)
+    return cells^
+
+
+@fieldwise_init
+struct _AppendTuple[B: Movable & Deinitable, *As: Movable & Deinitable](Binary, OnceUnary, Copyable, Defaultable):
+    comptime First = Tuple[*Self.As]
+    comptime Second = Self.B
+    comptime Out = Tuple[*TypeList._Concat[Self.As.values, TypeList.Of[Trait=Movable & Deinitable, Self.B]().values]()]
+    comptime Arg = Tuple[Self.First, Self.Second]
+
+    def call_once(deinit self, var arg: Self.Arg) -> Self.Out:
+        return _call_pair_as[Never](self^, arg^)
+
+    def call(self, var first: Self.First, var second: Self.Second) -> Self.Out:
+        var joined = first^.concat((second^,))
+        comptime assert type_of(joined) == Self.Out
+        return rebind_var[Self.Out](joined^)
 
 
 @fieldwise_init

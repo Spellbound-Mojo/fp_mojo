@@ -56,3 +56,16 @@ iterator `fold_effect`, write `stream^.operation(seed, step)` in place of
 `stream^.operation(step, seed)`. Pipeline left and stopping folds follow
 the same rule. Its staged effect fold already takes the seed first.
 Free function calls retain their argument order.
+
+Pass multiple consumers to an iterator, a pipeline or the free `fold` for
+a flat tuple. Explicit `a & b` still constructs one consumer returning a
+pair. Only argument boundaries flatten. For example,
+`fold(xs^, sum(), count() & maximum())` returns a total and a pair.
+
+The compiler specializes a product of the existing pair and result-map
+combinators before reading any input. Each extra consumer appends a single
+answer using the same tuple operation as applicative products. The product
+owns one slot per consumer. The ordinary consumer loop remains the sole
+owner of source traversal, demand and failure handling. Increasing arity
+increases the number of static product types and the width of the tuple
+prefixes moved during finishing.

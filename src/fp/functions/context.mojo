@@ -46,7 +46,7 @@ from fp.callables._identity import Identity
 from fp.functions.composition import Composition
 from fp.iteration._advance import _Source, _OwnedElement as _ListElement
 from fp.iteration.reductions import _find_map, _fold_map, _extremum, _IntSum, _SIMDSum, _CanonicalMonoid
-from fp.iteration.consumers import Fold, fold as _context_fold
+from fp.iteration.consumers import Fold, _Together, fold as _context_fold
 from fp.iteration.folds import fold_left as _context_fold_left, reduce_optional as _context_reduce_optional, fold_until as _context_fold_until
 from fp.data.control import ControlFlow
 from fp.data._result import Result
@@ -322,6 +322,24 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         """
         return Pipeline[_NativeFamily[C.Out], C.Out, Self.E](
             _context_fold(_fold_source[Self.I](self.value^), consumer^))
+
+    def fold[*Cs: Fold](deinit self, var *consumers: *Cs) raises _Together[*Cs].Error -> Pipeline[_NativeFamily[_Together[*Cs].Out], _Together[*Cs].Out, Self.E] where Cs.length >= 2:
+        """Borrow each item once for all live consumers, in argument order.
+
+        Parameters:
+            Cs: Folds with a common input and compatible errors.
+
+        Args:
+            consumers: The consumers, moved into the traversal.
+
+        Returns:
+            A pipeline over a flat tuple containing one answer per consumer.
+
+        Raises:
+            The first native error during initialization, stepping or finishing.
+        """
+        return Pipeline[_NativeFamily[_Together[*Cs].Out], _Together[*Cs].Out, Self.E](
+            _context_fold(_fold_source[Self.I](self.value^), *consumers^))
 
     def get(deinit self) -> Self.V:
         """Consume the pipeline and extract its carrier without evaluating it.

@@ -1,7 +1,8 @@
 """Ordered folds whose consumers borrow each element for a single step."""
 
 from std.builtin.rebind import downcast, rebind_var
-from fp._internal.errors import _CommonError, _CommonErrorCompatible, _ErrorCompatible, _propagate_error
+from fp._internal.errors import _Errors, _CommonError, _CommonErrorCompatible, _ErrorCompatible, _propagate_error
+from fp.callables.products import _AppendTuple, _OptionalCell, _owned_cells
 from fp.callables.invoke import _OnceUnaryAvailable, RepeatableBorrow, invoke_borrowed_repeated
 from fp.callables.native import NativeUnary, _NativeBorrowMut
 from fp.callables.protocols import UnaryContract, BorrowCallContract
@@ -434,9 +435,14 @@ struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold):
     comptime Left = _Component[Self.L, Self.Error]
     comptime Right = _Component[Self.R, Self.Error]
 
-    def __init__(out self, var left: Self.L, var right: Self.R, var predicate: Self.P):
+    @staticmethod
+    def validate() -> Bool:
         comptime assert Self.L.Input == Self.R.Input, "fold: paired consumers must borrow the same input"
         comptime assert _CommonErrorCompatible[Self.L.Error, Self.R.Error], "fold: incompatible consumer errors"
+        return True
+
+    def __init__(out self, var left: Self.L, var right: Self.R, var predicate: Self.P):
+        comptime assert Self.validate()
         comptime if Self.P != NoneType:
             comptime F = downcast[Self.P, BorrowCallContract & Movable & Deinitable]
             comptime assert _Tests[F, Self.Input], "partition: expected a repeatable Bool predicate of the input"
@@ -511,3 +517,67 @@ def fold[V: Movable & Deinitable, C: Fold](
     var acc = _consume[C, C.Input, V, C.Error, Pointer[C, origin_of(consumer)],
         _step[C, origin_of(consumer)]](Pointer(to=consumer), initial^, source^)
     return consumer^.finish(acc^)
+
+
+comptime _Answer[C: Fold]: Movable & Deinitable = C.Out
+comptime _Failure[C: Fold]: Movable & Deinitable = C.Error
+comptime _Slot[C: Fold]: Movable & Deinitable = _OptionalCell[C]
+
+
+struct _Together[*Cs: Fold]:
+    """Build a left-associated product before entering the ordinary fold."""
+    comptime Answers = Self.Cs.Map[_Answer]()
+    comptime Out = Tuple[*Self.Answers]
+    comptime Error = _Errors[*Self.Cs.Map[_Failure]()].First
+    comptime Slots = Self.Cs.Map[_Slot]()
+
+    @staticmethod
+    def run[i: Int, V: Movable & Deinitable, C: Fold](
+        var source: V, var current: C, mut cells: Tuple[*Self.Slots]
+    ) raises Self.Error -> Self.Out:
+        comptime if i == Self.Cs.length:
+            comptime assert C.Input == _Source[V].Element
+            comptime assert C.Out == Self.Out and C.Error == Self.Error
+            try:
+                var result = fold(source^, current^)
+                return rebind_var[Self.Out](result^)
+            except error:
+                _propagate_error[Self.Error](error^)
+        else:
+            comptime assert _Pair[C, Self.Cs[i]].validate()
+            # Each slot is filled once and consumed at its unique static index.
+            comptime assert Self.Slots[i] == Optional[Self.Cs[i]]
+            var next = rebind[Optional[Self.Cs[i]]](cells[i]).unsafe_take()
+            var product = current^ & next^
+            comptime if i == 1:
+                return Self.run[i + 1](source^, product^, cells)
+            else:
+                # Append one answer. A tuple returned by a child stays intact.
+                comptime Append = _AppendTuple[Self.Cs[i].Out, *Self.Answers.Slice[0, i]()]
+                return Self.run[i + 1](source^, product^.map(Append()), cells)
+
+
+def fold[V: Movable & Deinitable, *Cs: Fold](
+    var source: V, var *consumers: *Cs
+) raises _Together[*Cs].Error -> _Together[*Cs].Out where Cs.length >= 2:
+    """Run multiple consumers in one traversal, returning one result per argument.
+
+    Parameters:
+        V: An iterator or owned iterable.
+        Cs: Consumers with the same input and compatible errors.
+
+    Args:
+        source: The remaining source, consumed once.
+        consumers: Owned consumers, visited from left to right while live.
+
+    Returns:
+        A flat tuple of answers in argument order, including on empty input.
+
+    Raises:
+        The first native error, skipping later work.
+    """
+    var cells = _owned_cells(Tuple(*consumers^))
+    comptime G = _Together[*Cs]
+    comptime assert G.Slots[0] == Optional[Cs[0]]
+    var first = rebind[Optional[Cs[0]]](cells[0]).unsafe_take()
+    return G.run[1](source^, first^, cells)

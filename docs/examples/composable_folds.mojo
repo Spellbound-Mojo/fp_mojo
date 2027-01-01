@@ -47,9 +47,8 @@ def append_digit(var number: Int, digit: Int) -> Int:
 
 
 def main() raises:
-    var stats = (sum() & count()) & (minimum() & maximum())
-    var (summary_pair, bounds) = iterated(range(1, 5)).fold(stats^)
-    print(summary_pair[0], summary_pair[1], bounds[0].value(), bounds[1].value())
+    var (total, n, low, high) = iterated(range(1, 5)).fold(sum(), count(), minimum(), maximum())
+    print(total, n, low.value(), high.value())
 
     var values: List[Int] = [2, -4, 5, 8]
     var (has_negative, all_even) = iterated(values^).fold(any(negative) & all(even))
@@ -60,16 +59,16 @@ def main() raises:
     orders.append(Order(40, False))
     orders.append(Order(25, True))
     var paid = (sum() & count()).contramap(amount).filter(is_paid).map(summarize)
-    var (n, summary) = pipeline(orders^).fold(count[Order]() & paid^).get()
-    print(n, "orders,", summary)
+    var (orders_count, summary) = pipeline(orders^).fold(count[Order]() & paid^).get()
+    print(orders_count, "orders,", summary)
 
     var split = partition(even, sum().take(2), count())
     var (first_two, odds) = iterated(range(1, 8)).fold(split^)
     print(first_two, odds)
 
     var halves = (sum() & count()).filter_map(half_if_even)
-    var (total, accepted) = iterated(range(1, 8)).fold(halves^)
-    print(total, accepted)
+    var (half_total, accepted) = iterated(range(1, 8)).fold(halves^)
+    print(half_total, accepted)
 
     var groups = iterated(range(1, 8)).fold(group_by(remainder, totals))
     print(groups[1][0], groups[1][1])

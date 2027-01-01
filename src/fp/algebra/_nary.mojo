@@ -8,21 +8,12 @@ from fp.callables._transforms import _ValueThunk
 from fp._internal.errors import _CommonError, _ErrorCompatible
 from fp.algebra._admission import _CarrierCompatible
 
-from fp.callables.products import _OptionalCell
+from fp.callables.products import _OptionalCell, _owned_cells, _AppendTuple
 @fieldwise_init
 struct _Singleton[A: Movable & Deinitable](Unary, Copyable, Defaultable):
     comptime Arg = Self.A
     comptime Out = Tuple[Self.A]
     def call(self, var arg: Self.Arg) -> Self.Out: return (arg^,)
-@fieldwise_init
-struct _AppendTuple[B: Movable & Deinitable, *As: Movable & Deinitable](Binary, Copyable, Defaultable):
-    comptime First = Tuple[*Self.As]
-    comptime Second = Self.B
-    comptime Out = Tuple[*TypeList._Concat[Self.As.values, TypeList.Of[Trait=Movable & Deinitable, Self.B]().values]()]
-    def call(self, var first: Self.First, var second: Self.Second) -> Self.Out:
-        var joined = first^.concat((second^,))
-        comptime assert type_of(joined) == Self.Out
-        return rebind_var[Self.Out](joined^)
 struct _ProductRun[I: Applicative, V: Movable & Deinitable, *Ws: Movable & Deinitable]:
     """Consume operands once and left-associate the family combination.
 
@@ -55,12 +46,7 @@ struct _ProductRun[I: Applicative, V: Movable & Deinitable, *Ws: Movable & Deini
             return Self.step[index+1,Out,X](joined^,cells)
     @staticmethod
     def run[Out: Movable & Deinitable, X: Movable & Deinitable](var first: Self.V, var others: Tuple[*Self.Ws]) raises X -> Out:
-        comptime assert Self.Slots.all_conforms_to[Defaultable]()
-        var cells = Tuple[*Self.Slots]()
-        def store[index: Int](var value: Self.Ws[index]) {ref cells}:
-            comptime assert Self.Slots[index] == Optional[Self.Ws[index]]
-            rebind[Optional[Self.Ws[index]]](cells[index]) = Optional(value^)
-        others^.consume_elements(store)
+        var cells = _owned_cells(others^)
         comptime assert _ErrorCompatible[X, Self.I.MapError[Self.V, _Singleton[Self.I.Element[Self.V]]]]
         var start = _map_as[X, Self.I](_Singleton[Self.I.Element[Self.V]](), first^)
         return Self.step[0,Out,X](start^,cells)

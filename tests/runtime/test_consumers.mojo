@@ -1,5 +1,6 @@
 """An external ordered fold owns its state while borrowing each input."""
 
+from fp import pipeline, iterated
 from fp.iteration import Fold, fold, count, sum, partition
 from std.iter import Iterator
 from std.memory import ArcPointer
@@ -170,7 +171,36 @@ def check_routing_failures() raises:
     check("", "-", "a+b+p?a1p?b2a-b-!")
 
 
+def check_many() raises:
+    var events = ArcPointer(String())
+    var result = iterated(Pulls(events, 0)).fold(
+        Trace("a", 1, events, ""), Trace("b", 2, events, ""), Trace("c", 0, events, "")
+    )
+    assert_equal(result, (True, True, True))
+    assert_equal(events[], "a+b+c+pa1b1pb2a-b-c-")
+    var nested = pipeline(List[Int]()).fold(sum(), count() & Total(7), Total(2)).get()
+    assert_equal(nested, (0, (0, 7), 2))
+    assert_equal(fold(range(3), sum(), count()), (3, 3))
+    var many = fold(range(3), sum(), count(), sum(), count(), sum(), count(), sum(), count(), Total(6))
+    assert_equal(many[8], 9)
+
+    def fail(phase: String, expected: String) raises {events}:
+        events[] = String()
+        try:
+            _ = fold(Pulls(events, 0), sum(), Trace("b", 1, events, phase), Trace("c", 1, events, ""))
+        except error:
+            comptime assert type_of(error) == StopIteration
+            _ = error
+            events[] += "!"
+        assert_equal(events[], expected)
+
+    fail("+", "b+!")
+    fail("1", "b+c+pb1!")
+    fail("-", "b+c+pb1c1ppppb-!")
+
+
 def main() raises:
+    check_many()
     check_routes()
     check_routing_failures()
     check_limits()

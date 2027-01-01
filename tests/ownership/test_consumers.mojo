@@ -183,7 +183,22 @@ def check_operands() raises:
     assert_equal(copies[], 3)
 
 
+def flat(drops: ArcPointer[String]) raises:
+    var items = List[Token]()
+    items.append(Token(1, drops))
+    items.append(Token(2, drops))
+    var answer = fold(items^, Collect(Optional(Token(10, drops)), False),
+                      count[Token](), Collect(Optional(Token(20, drops)), True))
+    assert_equal(drops[], "1 2 ")
+    assert_equal(answer[0].value, 13)
+    assert_equal(answer[1], 2)
+    assert_equal(answer[2].value, 26)
+
+
 def main() raises:
+    var flat_drops = ArcPointer(String())
+    flat(flat_drops)
+    assert_equal(flat_drops[], "1 2 13 26 ")
     check_operands()
     var failed = ArcPointer(String())
     fail_group(failed)

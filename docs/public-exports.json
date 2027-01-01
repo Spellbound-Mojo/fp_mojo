@@ -12236,6 +12236,10 @@
       "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> Pipeline[_NativeFamily[C.Out], C.Out, Self.E] where C.Input == _FoldElement[_FoldSource[Self.I, Self.V]]:"
      },
      {
+      "sha256": "e6375e06611c86de7437a503ee1658ca00c1f15cab413174a82cd8641c4ffb7d",
+      "signature": "def fold[*Cs: Fold](deinit self, var *consumers: *Cs) raises _Together[*Cs].Error -> Pipeline[_NativeFamily[_Together[*Cs].Out], _Together[*Cs].Out, Self.E] where Cs.length >= 2:"
+     },
+     {
       "sha256": "eadb1dded0bdea8330b5661ac473f078c5d91f7954dc6bd060953a8832a72736",
       "signature": "def fold[C: BorrowCallContract & Movable & Deinitable, G: BorrowCallContract & Movable & Deinitable](deinit self, var on_ok: C, var on_err: G) raises _CommonError[C.Failure, G.Failure] -> C.Result where conforms_to(Self.V, _ResultType) and Self.V == Result[_Success[Self.V], _Failure[Self.V]] and C.Payload == _Success[Self.V] and G.Payload == _Failure[Self.V] and C.Result == G.Result and (C.Failure == Never or G.Failure == Never or C.Failure == G.Failure):"
      },
@@ -21395,6 +21399,10 @@
      {
       "sha256": "c85b3e1ed5bee78acd529bd440e5cd2cccaa686cf5b99d25c9867a53e5f45316",
       "signature": "def fold[C: Fold](deinit self, var consumer: C) raises C.Error -> C.Out where Self.Element == C.Input:"
+     },
+     {
+      "sha256": "dc986626f6c9530baea1853646b9b6852dc64a8691989eaf6afac43fa7bded3f",
+      "signature": "def fold[*Cs: Fold](deinit self, var *consumers: *Cs) raises _Together[*Cs].Error -> _Together[*Cs].Out where Cs.length >= 2:"
      }
     ],
     "fold_effect": [
@@ -22908,6 +22916,10 @@
     {
      "sha256": "b8701eedeaf1c73efe8865f970fb32a79805a57b5c9324b9eee438b3c5371067",
      "signature": "def fold[V: Movable & Deinitable, C: Fold]( var source: V, var consumer: C ) raises C.Error -> C.Out where _Source[V].Element == C.Input:"
+    },
+    {
+     "sha256": "cef187d69daed11280d99ee4393bc6b5482b803bf17406265da5fbc529c7f52f",
+     "signature": "def fold[V: Movable & Deinitable, *Cs: Fold]( var source: V, var *consumers: *Cs ) raises _Together[*Cs].Error -> _Together[*Cs].Out where Cs.length >= 2:"
     }
    ],
    "provider": "iteration/consumers"

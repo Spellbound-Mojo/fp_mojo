@@ -12,7 +12,7 @@ from fp.callables._receiver import _unary_shared_as
 from fp.callables.protocols import (UnaryContract, Unary, MutableUnary, OnceUnary,
     BinaryContract, Binary, MutableBinary, OnceBinary,
     ThunkContract, Thunk, MutableThunk, OnceThunk)
-from fp._internal.errors import _ErrorCompatible, _propagate_error
+from fp._internal.errors import _ErrorCompatible, _propagate_error, _Errors
 from std.reflection import reflect
 
 
@@ -57,9 +57,7 @@ struct _Plan[*Fs: Movable & Deinitable]:
     comptime StageError[index: Int]: Movable & Deinitable = _StageError[Self.Fs[index]]
     comptime Results = TypeList.Tabulate[Self.Fs.length, Self.StageOut[_]]()
     comptime Errors = TypeList.Tabulate[Self.Fs.length, Self.StageError[_]]()
-    comptime Inhabited[T: Movable & Deinitable, index: Int] = T != Never
-    comptime Raised = Self.Errors.FilterIdx[Self.Inhabited[_, _]]()
-    comptime Failure: Movable & Deinitable = Never if Self.Raised.length == 0 else Self.Raised[0]
+    comptime Failure = _Errors[*Self.Errors].First
     comptime Result: Movable & Deinitable = Self.Results[Self.Results.length - 1]
 
 

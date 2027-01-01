@@ -13,6 +13,13 @@ error infers it as `AnyType` and passes it on through this alias.
 """
 
 
+struct _Errors[*Es: Movable & Deinitable]:
+    """Select the first inhabited error. Each call still checks compatibility."""
+    comptime Inhabited[T: Movable & Deinitable, index: Int] = T != Never
+    comptime Raised = Self.Es.FilterIdx[Self.Inhabited[_, _]]()
+    comptime First: Movable & Deinitable = Never if Self.Raised.length == 0 else Self.Raised[0]
+
+
 comptime _CommonError[A: Movable & Deinitable, B: Movable & Deinitable] = B if A == Never else A
 
 

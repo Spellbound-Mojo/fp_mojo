@@ -144,10 +144,11 @@ pulls the next outer value.
 
 ## Get several answers from one stream
 
-Write `sum()` to describe a consumer and `fold` to run it. Join two
-consumers with `&` to get a pair. Parentheses control how the answers
-are grouped. The first example reads four integers once and returns
-their sum, count and bounds.
+Pass several consumers to `fold` to receive a flat tuple of answers.
+The first example reads four integers once and returns their sum,
+count and bounds. Use `&` when you want to treat two consumers as
+one, for example to filter both together. A pair passed as a single
+argument stays a pair in the result.
 
 <!-- example: docs/examples/composable_folds.mojo -->
 
