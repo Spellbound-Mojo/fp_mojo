@@ -15,6 +15,7 @@ standard output against `docs/examples.json`.
 
 | Example | What it shows | Where it's explained |
 |---|---|---|
+| `everyday.mojo` | Reuse a square function across indexed and eager work, then stop early | [Choose an API](../start/choosing-api.md) |
 | `pipeline_quickstart.mojo` | First fluent pipeline on Mojo 1.3 | [Welcome](../index.md#run-a-first-program) |
 | `quickstart.mojo` | Check a locally precompiled package with `pipe` | [Installation](../start/installation.md#install-the-package) |
 | `combinators.mojo` | Shared collection operations in eager and lazy chains | [1. Eager pipelines](../tutorial/pipelines.md#use-combinators-for-collection-stages) |

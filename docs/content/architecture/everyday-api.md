@@ -5,7 +5,7 @@ transforms a whole value or follows its selected family. An iterator pulls
 in order and can stop early. An indexed expression reads independent positions.
 The input owns placement. A reusable indexed job can accept its inputs later.
 
-## Implementation plan
+## Implementation passes
 
 Each pass updates the examples, signatures and callers it affects. A removal
 has one replacement spelling. No compatibility forwarding layer is planned.

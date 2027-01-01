@@ -19,10 +19,14 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 
 ## A quick taste
 
+Start with `from fp import pipeline, iterated, indexed`. Use `pipeline(x)`
+to transform a value, `iterated(xs^)` to pull items in order, or `indexed()`
+to describe reusable work over independent positions.
+[One runnable example](docs/examples/everyday.mojo) shows all three.
+
 ### Lazy streaming & pipelines
 
 ```mojo
-from fp.functions import pipe
 from fp import iterated
 
 
@@ -35,13 +39,9 @@ def sum_of_squares(var values: List[Int]) -> Int:
     )
 
 
-def report(total: Int) -> String:
-    return "sum of squares = " + String(total)
-
-
 def main():
     var values: List[Int] = [3, -1, 4, -1, 5]
-    print(pipe(values^, sum_of_squares, report))   # sum of squares = 50
+    print(sum_of_squares(values^))  # 50
 ```
 
 The filter and sum infer their types. The mapper can change the
@@ -77,7 +77,7 @@ def main() raises:
   effectful traversals.
 - **Typed errors & validation (`fp.data`):** Keep failures as stack-allocated
   `Result[T, E]` values, catch raising Mojo calls via `Capture[E]`, accumulate
-  independent errors with `par_map_n`, or attach warnings with `Ior`.
+  independent errors with `accumulate_errors().map_n`, or attach warnings with `Ior`.
 - **Exhaustive pattern matching (`fp.adt`, `fp.matching`):** Model stack sums
   (`Choice`) and heap-safe recursive trees (`Node`), matched exhaustively at
   compile time with `fp.match`, guards (`fp.when`), and `fp.rewrite`.

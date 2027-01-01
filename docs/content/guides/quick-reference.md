@@ -6,21 +6,13 @@ error contracts, and edge cases, follow the links to each package reference.
 ## Common imports
 
 ```text
-# Everyday prelude from root `fp`
-from fp import pipeline, iterated, indexed, Result, Ok, Err, Capture, map, filter, traverse
-
-# Reusable independent array work
-from fp.arrays import Above, Count, Executor, add
-
-# Exhaustive pattern matching
-import fp  # fp.match(...), fp.rewrite(...), fp.when[...]
-
-# Structured async concurrency
-from fp.effects.async_runtime import (
-    IO, Fiber, Resource, Supervisor, Runtime, IORuntimeConfig, Profile,
-    BlockingPool, Duration, TestControl, Ref, Deferred, Queue, Semaphore, run,
-)
+from fp import pipeline, iterated, indexed
 ```
+
+Add imports as you need them. `Result`, `Ok`, `Err` and `Capture` come from
+`fp`. [Composable folds](../tutorial/iteration.md#get-several-answers-from-one-stream)
+come from `fp.iteration`. Array stages and execution controls live in
+`fp.arrays`. The [API chooser](../start/choosing-api.md) shows when to use each.
 
 ## Pipelines & function composition (`fp.functions`)
 

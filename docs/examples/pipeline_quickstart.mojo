@@ -1,5 +1,5 @@
 """Let the pipeline supply the input type of a Mojo 1.3 lambda."""
-from fp.functions import pipeline
+from fp import pipeline
 from std.testing import assert_equal
 
 

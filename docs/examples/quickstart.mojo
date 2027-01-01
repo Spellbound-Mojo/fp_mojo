@@ -1,5 +1,5 @@
 """The smallest complete FP Mojo program."""
-from fp.functions import identity, pipe
+from fp.functions import pipe
 from std.testing import assert_equal
 
 def twice(var value: Int) -> Int:

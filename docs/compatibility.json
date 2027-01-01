@@ -1605,17 +1605,16 @@
     {
       "name": "Accumulating policies",
       "methods": [
-        "par_map_n",
-        "par_product_n",
+        "accumulate_errors",
         "par_sequence",
         "par_traverse"
       ],
       "status": "selected",
-      "families": "Validation policy for native Results; n-ary methods retain the source family, traversal selects Result",
+      "families": "Native Result validation. One combination restores the source family. Traversal selects Result.",
       "callbacks": "Fixed native arities 1–8 or library tuple callables. Stored n-ary thin pointers are owned and retain exact argument/result conventions. Shared callable chains are borrowed directly by par_traverse.",
       "ownership": "Consume evaluated operands, callbacks and sources; release unvisited inputs and partial output on native failure",
-      "errors": "Stored errors accumulate through an inferred ListMonoid or explicit Semigroup; native raises stop immediately",
-      "timing": "Ordered synchronous accumulation; a single n-ary operand never invokes the error combiner",
+      "errors": "Stored errors accumulate through an inferred ListMonoid or explicit Semigroup. Native errors stop immediately.",
+      "timing": "Synchronous. A single operand skips the error combiner.",
       "owner": [
         "src/fp/algebra/_nary.mojo",
         "src/fp/algebra/validation.mojo",
@@ -1631,6 +1630,27 @@
         "tests/runtime/test_context_callable_views.mojo",
         "tests/ownership/test_context_callable_views_ownership.mojo",
         "tests/compile_fail/context_callable_view_move.mojo"
+      ]
+    },
+    {
+      "name": "Concurrent products",
+      "methods": [
+        "par_map_n",
+        "par_product_n"
+      ],
+      "status": "selected",
+      "families": "Families with Parallel, including Async and its supported transformer layers",
+      "callbacks": "A native mapper or library tuple callable.",
+      "ownership": "Moves the operands into the selected parallel effect.",
+      "errors": "Failures remain in the effect.",
+      "timing": "Combines concurrent results in operand order.",
+      "owner": [
+        "src/fp/algebra/_nary.mojo",
+        "src/fp/functions/context.mojo"
+      ],
+      "evidence": [
+        "experiments/async-state-machines/tests/par_fluent.mojo",
+        "experiments/async-state-machines/tests/par_layers.mojo"
       ]
     },
     {
@@ -1679,16 +1699,17 @@
       ]
     },
     {
-      "name": "Native sequence selection",
+      "name": "Native carrier selection",
       "methods": [
-        "elements"
+        "elements",
+        "values"
       ],
       "status": "selected",
-      "families": "Native List, Array, Deque, LinkedList and NonEmptyList",
+      "families": "Array elements, Dict and StringDict values",
       "callbacks": "No callback; subsequent operations retain their family requirements.",
-      "ownership": "Moves the carrier into its native element family without copying.",
-      "errors": "Preserves the selected native error context.",
-      "timing": "No iteration or callback evaluation during selection.",
+      "ownership": "Moves the carrier into the selected family without copying its elements.",
+      "errors": "Preserves the selected callback error.",
+      "timing": "Selection performs no traversal.",
       "owner": [
         "src/fp/functions/context.mojo",
         "src/fp/algebra/collections.mojo",
@@ -1698,7 +1719,8 @@
         "docs/examples/collection_families.mojo",
         "tests/runtime/test_context_elements.mojo",
         "tests/ownership/test_context_elements_ownership.mojo",
-        "tests/compile_fail/context_elements_array_filter.mojo"
+        "tests/compile_fail/context_elements_array_filter.mojo",
+        "tests/runtime/test_context_dictionary_values.mojo"
       ]
     },
     {

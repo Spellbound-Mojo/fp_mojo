@@ -13,10 +13,20 @@ Import `pipeline`, `iterated` and `indexed` from `fp`.
 For generic floating-point maps on NuMax tensors, import the same `indexed`
 from `fp_numax` to enable its numerical overloads.
 
+## Use the same operation in different contexts
+
+<!-- example: docs/examples/everyday.mojo -->
+
+The job borrows `xs`, so the pipeline can still consume it. The brackets in
+`.map[square]()` fix the operation at compile time. The pipeline accepts
+`square` as an argument. The final search stops after the second item.
+
+## Choose a starting point and a result
+
 | What you want to do | Start with | Finish with |
 |---|---|---|
 | Transform or recover one `Result` | Direct `Result` methods (`map`, `flat_map`, `recover`, `fill`, `void`) | `get_or`, `get_or_else`, `value_or`, `to_optional`, or `raise_on_err` |
-| Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` (or `pipeline(dict^).values()`) | `.get()`, `.run(...)`, or a value terminal (`.fold`, `.get_or`, `.raise_on_err`) |
+| Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` | `.get()`, `.run(...)`, or a Result terminal (`.get_or`, `.raise_on_err`) |
 | Stream a sequence lazily without intermediate lists | `iterated(source)` | `.to_list()`, `.fold_left`, `.sum_by`, `.find`, or a `for` loop |
 | Reuse independent operations on lists | `indexed()` from `fp` | `job.run(xs)` |
 | Read a borrowed list or span directly | `indexed(xs)` | `.at(i)` |
