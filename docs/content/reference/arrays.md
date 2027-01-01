@@ -41,9 +41,9 @@ use `job^.count().run(xs)`. To reuse the same job afterwards, pass a
 |---|---|---|
 | Lists or spans | `job.run(xs)` | An owned host value |
 | NuMax tensor or view | [Numerical maps](#run-one-numerical-job-on-cpu-or-gpu) use `job.run(x)` | A tensor on the input context |
-| MAX device buffer or tile | [Queue](#continue-on-the-device) with `executor.submit(job, x)` | On the submitting stream until an explicit read |
+| Contiguous NuMax vector | [Ordered jobs and filters](#one-job-over-spans-and-tensors) use the same `run` calls as lists | Completed tensors on the input context or a host scalar |
 
-A zip stops at the shorter input. Here the second call counts positions
+A host zip stops at the shorter input. Here the second call counts positions
 over budget. Swapping the lists gives the amounts under budget.
 
 <!-- example: docs/examples/array_compare.mojo -->
@@ -74,8 +74,7 @@ every position and leaves the unused suffix intact.
 For example,
 `var job = indexed().slice(1, 9, 2).map(shift).zip_with(indexed[1](), combine)`
 defines a job without choosing storage. Use
-`job.bind(indexed(xs), indexed(ys))` for spans or
-`job.bind(resident(xs_device), resident(ys_device))` for MAX inputs.
+`job.bind(indexed(xs), indexed(ys))` for spans or lists.
 Append `.filter(test).map(project)` before binding for a guarded job.
 
 Use `drop(n)` to skip up to n positions and `take(n)` to retain up to n.
@@ -107,7 +106,7 @@ kernel, `flow(stage[shift](), stage[square]())` keeps the functions static.
 
 A custom operation needs only its function and any scalar argument.
 For instance, `indexed().map[normalize]().zip_with[combine](indexed[1]())`
-uses the same functions for scalar, SIMD and compatible MAX inputs.
+composes two numerical functions before you supply either input.
 
 A predicate accepts a scalar capture too. This example skips a header
 and counts readings strictly above a threshold.
@@ -223,92 +222,83 @@ single input from below.
 
 For a non-scalar element such as `Dual[Float64]`, specialize a unary
 map or zip at that element type and use `bind` with indexed host views.
-Direct tensor execution requires a floating element dtype.
+These generic numerical maps require a floating element dtype.
 
 ## One job over spans and tensors
 
-Import `ArrayBinding` and `Expression` from `fp.arrays`. Bind each input
-once with `Expression(indexed(span))` or, in a MAX client,
-`Expression(resident(source))`. Use two bindings of the same kind. Each
-can have its own length, element type and storage origin.
+Import `indexed` from `fp_numax` and `Above` from `fp.arrays`. To keep
+positive readings, use `var positive = indexed().filter(Above(Int32(0)))`.
+Pass an Int32 list, span or contiguous NuMax vector to `positive.run(xs)`.
+The result keeps the input order. For a tensor input the result is a new
+vector of exactly the matching length on the same context.
 
-The generic job in `tests/device/test_expression_host.mojo` takes every
-other left value starting at position one, widens it and adds an offset.
-It subtracts the corresponding right value and keeps positive differences.
-The projection can safely divide by each retained value.
+These operations accept a contiguous rank-one tensor or vector view.
+Start each job at `indexed()`. A host tensor uses the CPU and a
+device tensor uses its own GPU. Each call in this table completes before
+returning. Use `to_host()` when you want a list of the resulting values.
 
-The function takes `left: Expression[L]` and `right: Expression[R]`,
-with `L: ArrayBinding` and `R: ArrayBinding`. Its body builds
-`left^.slice(1, stop, 2).map(shift(offset)).zip_with(right^, Difference()).select(Above(Int16(0)), Transform[True](numerator))`.
-The client in `tests/device/test_expressions.mojo` describes the same
-computation with `indexed` and static functions. It binds one plan twice and compares
-host and GPU results with independent arithmetic.
+| Job | Result with tensor input |
+|---|---|
+| `indexed().filter[positive]().map[ratio]().run(x)` | A vector of projected matches. Only accepted values reach `ratio`. |
+| `indexed().filter[positive]().count().run(x)` | An `Int` on the host. A final projection can be skipped. |
+| `indexed().sum().run(x)` | An integral scalar of the input dtype. Every subset sum must fit. |
+| `indexed().combine_all[P]().run(x)` | One scalar, using the identity for an empty input |
+| `indexed().reduce[P]().run(x)` | One scalar. An empty input raises an error. |
+| `indexed().prefix[P](rows).run(x)` | Two vectors containing row totals and one prefix per position |
+| `indexed().scan[step](rows).run(seeds, x)` | Two vectors containing final states and one emission per position |
 
-The return type records the stages and borrows. For a dense result,
-`into_binding()` moves the expression to the native reader or writer.
-After `select`, a span job provides `count()` and `compact(output)`.
-A tensor job provides `enqueue_compact(ctx, work)`. This direct tensor method requires a positive length. The shared
-`enqueue` terminal also accepts empty input. Both retain the workspace
-and completion rules below. Construction never transfers data or waits.
+The tensor forms above use a single input slot. Host plans also support
+slices, zips, forks and arbitrary maps before these terminals. On tensors,
+use a completed or queued numerical map as a separate input and retain
+the original owner through completion. Tensor zips require equal shapes.
 
-Use pure shared `Unary` and `Binary` stages with the exact input types
-and no raised errors. Tensor stages must also be trivially copyable and
-destructible, implement Mojo's `DevicePassable` with `device_type` equal
-to the stage type, and be valid on the target. MAX encodes their fields at
-submission. The explicit builders below remain available when a stage is
-constructed from a different launch representation. Host jobs can still use
-ordinary `as_unary` and `as_binary` adapters.
+### Parallel algebra and ordered scans
 
-`Above(Int16(0))` and `AtLeast(Int16(0))` are shared stages for strict and
-inclusive thresholds. The typed operand fixes the input dtype. They use the
-same comparison for scalar and packed inputs. The planner can use exact
-integer bounds without invoking a stage. An ordinary user predicate remains
-opaque. For instance, counting `AtLeast(Int16.min)` needs only the input
-length. Compacting that selection still needs all its values.
+Supply your own `ParallelMonoid` as `P`. Its operation must be pure,
+non-raising and valid for every grouping of adjacent elements. The value
+type must match the tensor scalar. For example, a monoid that keeps the
+first nonzero value may regroup adjacent intervals while preserving order.
+See the `First` example in `experiments/numax/ordered.mojo`.
+
+A positive number of rows must divide the length. For a suffix, pass
+`reverse=True`. For a prefix or suffix that excludes the current item,
+also pass `exclusive=True`. Empty rows return the identity. Each scan
+needs a vector with one seed per row on the same device context. The
+carry, input and emission may have different scalar types. A reverse
+scan writes each emission at its original position. Empty rows return
+their seeds. Reductions and prefixes accept up to 2³⁰ elements and rows.
+
+For a guarded job, use pure, non-raising predicates and project only
+values that satisfy the predicate. A GPU stage must be a trivially
+copyable and destructible `DevicePassable` value with its own type as
+`device_type`. Counting skips this requirement on the unused final
+projection. The maximum input length for selection is 2³¹ − 1.
+NuMax reads the selected length to allocate the exact output.
+
+### Migrating from raw GPU submissions
+
+Replace `fp_gpu.Executor` and its upload, submit and read calls with a
+NuMax tensor on your context, `job.run(x)` and an explicit `to_host()`
+when a host copy is needed. Use `run_into` for supported static numerical
+maps and zips. The old queued workspace API, raw MAX buffers, structured
+word encodings and shared GPU forks have no public replacement. Use the
+[host executor](#inspect-host-execution) for full host plan support.
+Ordinary FP functions remain available inside your own MAX kernels.
 
 ## Shared terminals
 
-Describe the result with a value from `fp.arrays`. For example, use
-`request = Compact()` with the selection above. On a span,
-`run(job, request, output)` returns the number written. On a tensor,
-`fp_gpu.enqueue(ctx, job, request, work)` queues the writes on the supplied
-stream. A CPU context is rejected before submission. The count stays on the device. The caller owns completion and
-keeps every source, destination and workspace alive until then.
+For an already bound host expression use `run` from `fp.arrays`.
+Keep the inputs and initialized output storage disjoint. Each write
+leaves any unused suffix intact.
 
-| Request | Host arguments after the request | MAX arguments after the request |
+| Request | Arguments after the request | Result |
 |---|---|---|
-| `Count()` | None. Returns an `Int` | `work`. Writes only the count and any scratch |
-| `Compact()` | Full-capacity output list | `work`. Writes the stable prefix and count |
-| `Dense()` | Output list | Mutable output tensor |
-| `Reduction[P]()` | None. Returns the combined value | Scratch and answer buffers |
-| `Prefix[P, reverse, exclusive](rows)` | Totals and prefixes | Scratch, totals and prefixes |
-| `Scan[C, X, Y, step, reverse](rows)` | Seed expression, final carries and emissions | Seed expression and two mutable tensors for carries and emissions |
-
-The last four requests consume a dense `Expression`. Use `enqueue[Words]`
-for reduction and prefix, and `enqueue[CarryWords, OutputWords]` for scan.
-For a dense structured result, use `enqueue[Words](ctx, job, Dense(), dst)`.
-Reserve `Words.Size` consecutive words per logical item. The codec must
-describe the complete result type. Scalar output infers its own codec.
-Only the MAX submission needs word codecs. The host uses lists of native
-values. Both imports of `ParallelMonoid` refer to the same permission for
-ordered regrouping. See [parallel algebra](#parallel-algebra-and-ordered-scans)
-for the associated laws and buffer sizes.
-
-For a guarded count use `CountWorkspace[input].allocate(ctx, capacity)`
-from `fp_gpu`. Reuse it with different projection dtypes over that input.
-A compatible `CompactWorkspace[input, result]` also accepts counts.
-Compaction needs the compact workspace. Both types expose
-`.requirements(capacity)` before allocation. The `scratch` and `answer`
-fields count Int64 slots. The `output` field counts result slots and is
-zero for counts. A reduction still needs one scratch slot for its native
-descriptor even when all positions fit in one group.
-
-Count skips the final projection. Shared count and compact accept zero elements and
-write a zero length without touching output. Allocate the device workspace
-with a positive capacity even then. Reduction requires a nonempty input.
-A positive row count must divide the input length. Empty rows produce the
-identity for prefix and the seed for scan. Each output keeps its unused
-suffix. Keep the source and result storage disjoint.
+| `Count()` | None | Number of positions or matches |
+| `Compact()` | Full-capacity output list | Number written in order |
+| `Dense()` | Output list | One value per position |
+| `Reduction[P]()` | None | One value from a nonempty expression |
+| `Prefix[P](rows)` | Totals list and output list | One total per row and one prefix per position |
+| `scan[step](rows)` | Bound seeds, final states list and output list | One final state per row and one emission per position |
 
 ## Fixed-size local computations
 
@@ -319,153 +309,23 @@ read value, final state, log and computed value. No state is shared between
 positions. The captured offset is one Int32.
 
 The host uses `run(job, Dense(), output)` with a list of pairs.
-`tests/device/test_pure_arrays.mojo` uses the same expression and
-`Dense()` request with nested `ProductWords`. It compares all four
-fields and checks a short destination before the successful submission.
-
-## Native MAX submission
-
-The optional `fp_gpu` package runs independent stages over rank-one MAX
-tensors on the supplied `DeviceContext`. Use `pixi run --locked -e device`
-with `mojo -I src tests/device/test_public_arrays.mojo` on a supported GPU
-to run the complete example. For package imports, precompile `fp`, `_fp_gpu`
-and `fp_gpu` in that order, passing the package directory to each later build.
-
-Import `enqueue_into`, `enqueue_compact` and `CompactWorkspace` from `fp_gpu`.
-Use explicit device-passable operands of type `A`. A thin builder constructs
-the same pure stages from those operands on each target. No host closure or
-buffer owner needs to travel with the stage.
-
-| Call | Contract |
-|---|---|
-| `enqueue_into[A, F, build](ctx, source, args, output)` | The builder returns a total shared stage of type `F`. Every input produces one output. The destination may be longer. |
-| `CompactWorkspace[input, result].allocate(ctx, capacity)` | Allocate reusable scratch, result storage and one count. The capacity must be positive and at most 2³⁰. |
-| `enqueue_compact[A, P, F, build](ctx, source, args, work)` | The builder returns a pair of a total Boolean predicate and a guarded projection. A nonempty source must fit the workspace. |
-
-Keep the source immutable and all written storage disjoint, with a unique
-position for each write. Both calls enqueue work. Keep buffers and the
-workspace alive through completion, including after a partial submission
-failure. After synchronizing, read element zero of `work.count()` for the
-valid prefix length of `work.output()`. The rest of the buffer can contain
-results from a previous submission.
-
-## Lazy tensor expressions
-
-Import `resident` from `fp_gpu` and pass an immutable rank-one MAX tile
-or a device buffer.
-The returned `TensorExpr` retains tensor descriptors and explicit operands.
-Transformations consume their inputs. Submission borrows the expression,
-so it can feed multiple consumers. Keep every referenced buffer stable and
-disjoint from the outputs until completion.
-
-| Expression | Meaning |
-|---|---|
-| `resident(x).slice(start, stop, step)` | Take a checked half-open interval with a positive stride. Bounds and stride must fit signed 32-bit launch indices. |
-| `x^.map[A, F, build](args)` | Construct a total non-raising unary stage from device operands. A map may change the element type. |
-| `x^.zip_with[T, combine](y^)` | Apply a pure thin binary function at corresponding positions through the shorter length. |
-| `x^.pair(y^)` | Build a native pair. Nest pairs and use `fp.functions.split` to transform their fields independently. |
-| `x.enqueue_into(ctx, dst)` | Write scalar results to a disjoint rank-one tensor. |
-| `x.enqueue_rows[Encoding](ctx, dst)` | Write one complete encoded row per position. Reserve at least `len(x) * Encoding.Size` words. |
-| `x.enqueue_compact[A, P, F, build](ctx, args, work)` | Apply guarded stable compaction directly to the expression using the same workspace rules as the native call. |
-| `x^.prepare[uses, expensive](ctx, temp)` | Retain the expression for cheap or single-use work. For expensive repeated work, queue a write and return a view over the initialized prefix of `temp`. |
-
-Use `ScalarWords`, `BooleanWords`, `ProductWords`, `OptionalWords` and
-`ResultWords` for native scalar storage and recursively structured values.
-All fields of a row share one word type. Integer leaves can widen losslessly
-with the same signedness. Tagged encodings transport only active values.
-Custom `ValueCodec` implementations must preserve values losslessly and may
-never transport local references or transfer ownership between lanes.
-The public clients in `tests/device/test_expressions.mojo`,
-`test_evaluation.mojo` and `test_tree_map.mojo` show complete submissions.
-
-## Batch axes
-
-`Batch(batches, width)` describes equal-length sequences laid out one after
-another. The number of sequences must be in 1 through 65,535. Width can be
-zero and the product must fit 2³⁰ positions. A batch binds each operand with
-an explicit `BatchAxis` before mapping a binary function.
-
-| Axis | Required length | Value at sequence `i`, position `j` |
-|---|---:|---|
-| `.item` | `batches * width` | `x[i * width + j]` |
-| `.sequence` | `batches` | `x[i]` |
-| `.position` | `width` | `x[j]` |
-| `.constant` | 1 | `x[0]` |
-
-For example, `batch.vmap[.sequence, .position, T, combine](x^, y^)`
-combines one value per sequence with one value per position. Use
-`batch.axis[.sequence](x^)` to lift just one operand before composing
-other operations. Both return lazy, flattened expressions. Bindings check
-exact source lengths before pairing, even for empty sequences. Broadcast
-reads use the existing repetition views without allocating tiled copies.
-See `tests/device/test_vmap.mojo` for a composed loop example.
-
-## Parallel algebra and ordered scans
-
-Import the following operations from `fp_gpu`. The inputs are tensor
-expressions. All buffers are caller-owned. Keep written regions distinct from
-each other and from the inputs through completion. For reductions and prefixes,
-define a `ParallelMonoid` with `comptime Algebra` equal to an existing
-`fp.algebra.Monoid`. This is an explicit promise of pure, non-raising
-identity and combination operations that permit every adjacent regrouping
-within the admitted domain, including intermediate results. The runtime
-does not prove associativity or numeric bounds. Choose a lossless codec
-`C` for exactly the algebra's value type.
-
-| Call | Storage in words of type `C.Word` |
-|---|---|
-| `enqueue_reduce[P, C](ctx, source, scratch, answer)` | A nonempty input of at most 2³⁰ positions. Reserve `reduction_scratch[C](len(source))` scratch words and `C.Size` answer words. |
-| `enqueue_prefix[P, C, reverse, exclusive](ctx, source, batch, scratch, answer, output)` | Reserve `prefix_scratch[C](batch)` scratch words, `C.Size` answer words per sequence and `C.Size` output words per position. |
-
-Prefixes are inclusive and forward by default. The full reduction is always
-returned for each sequence, including the identity for width zero. These
-parallel operations require a 32-lane warp and a supported shuffle word.
-
-Use `enqueue_scan[C, Y, step, reverse](ctx, source, seeds, batch, final, output)`
-for an ordered recurrence. Each sequence starts with one seed. The non-raising
-thin step consumes a carry and an input and returns a new carry and an emitted
-value. Independent sequences may execute concurrently. The carry can depend
-on every earlier step in traversal order. Reverse scans preserve input
-positions. Supply dense rank-one tensors with dynamic row-major layouts,
-reserving `C.Size` words per final carry and `Y.Size` words per emission.
-Empty sequences return their seeds. See `tests/device/test_public_algebra.mojo`
-for a complete example using pair carries.
-
-## Submission and completion
-
-Import `Submission`, `SubmissionState`, `SubmissionReport` and
-`submit_and_wait` from `fp_gpu`. A submission supplies a native typed
-`Failure` and three borrowed methods, `validate`, `submit` and `complete`.
-Validation must not enqueue. Submission may fail after queuing a prefix.
-Completion must handle an empty queue and establish completion before returning.
-
-`submit_and_wait(job, token)` borrows the caller's job and uses the existing
-host `Resource` and `IO` implementation. After successful validation, masked
-release attempts completion once, including after cancellation or submission
-failure. It preserves both typed failures in order. A blocking native wait
-belongs on a dedicated host thread when other fibers must make progress.
-
-The report records `.unsubmitted`, `.unconfirmed` or `.completed` independently
-of the outcome. Inspect `quiescent()` before consuming `into_outcome()`.
-An inconclusive wait leaves storage owned by the caller until completion is
-established separately. The report concerns only work from this scope.
-It does not cancel device kernels or establish completion for earlier work
-on the same stream. MAX Graph retains its own stream and lifetime management.
+The device example in `tests/device/test_pure_arrays.mojo` calls
+`Local` inside MAX's elementwise traversal. The caller chooses how to
+store the four scalar fields and checks the untouched output suffix.
 
 ## Share computed results
 
 A dense length is metadata. Use `len(job)` or the host terminal
 `run(job, Count())` to inspect it without evaluating any stage. For
 guarded output, keep the count returned by `run(job, Compact(), output)`
-or the device count buffer written by compaction. Requesting a second
+or read the length of the returned NuMax vector with `size()`. Requesting a second
 count would start a fresh evaluation. Inputs can change between uses.
 
 Use `prepare[2, True](job^, Span(scratch))` from `fp.arrays` for an
 expensive host job used twice. Provide a disjoint writable span with one
 initialized slot per position. The returned expression borrows exactly
 the written prefix. A single use or a cheap job preserves the original
-expression and needs no slots. The tensor counterpart is
-`job^.into_binding().prepare[2, True](ctx, storage)` on the supplied stream.
+expression and needs no slots.
 
 ## Inspect host execution
 
@@ -542,7 +402,6 @@ explicit request, pass seeds between the request and the first slot.
 `def step(var carry: C, var item: X) -> Tuple[C, Y]`. The result has
 the same type as `Scan[C, X, Y, step](rows)`. Use
 `scan[step, reverse=True](rows)` for a right-to-left scan.
-Use explicit codecs and `enqueue` for structured device words.
 Row terminals traverse each host row in order.
 
 Here each row contains two positions. The reverse exclusive prefix gives
@@ -561,72 +420,6 @@ For a guarded job, `var n = job.run_into(output, xs)` writes matches
 in order. Provide space for every candidate before filtering. Only the
 first `n` positions change. A mutable subspan works the same way.
 Use `ex.run_into(job, output, xs)` to apply an explicit CPU override.
-
-Use `ex.read_into(result, output)` to complete a queued device result
-into a disjoint list or mutable span. A dense read needs room for the
-whole buffer. For a compact result the call returns the number of
-matches. It waits for the count and checks space for just that many
-values. If space is short, the destination stays unchanged and you
-can try again.
-
-Use `ex.submit_into(job, output, x)` on a GPU executor
-for a device buffer or writable rank-one MAX tile. The destination
-must have distinct positions. Keep all owners live on this stream
-until `finish()` succeeds, including after submission errors.
-Submission alone performs no host transfer or wait.
-
-### Continue on the device
-
-Create `var executor = Executor(ctx)` from `fp_gpu`. A raw device
-buffer or tile borrows the submitting stream from the caller. Supply
-only inputs and destinations valid on that stream. Raw tiles do not
-carry a context that FP can compare. NuMax tensors expose their
-contexts and FP checks those before dispatch.
-
-Use `var x = executor.upload(xs)` once, then
-`var y = executor.submit(job, x)`. To upload just a range, pass
-`Span(xs)[1:5]`. A dense job returns a device buffer. Pass it directly
-to another job on this stream. Inputs can mix device buffers, rank-one
-MAX tiles and explicit bindings. Keep their owners alive through completion.
-
-A fork returns two device buffers in branch order. For an expensive
-producer, the executor keeps the shared temporary through completion.
-For reductions, prefixes and scans use [typed submissions](#parallel-algebra-and-ordered-scans)
-with explicit device storage and scratch.
-
-A guarded job queues stable compaction. A guarded job ending in `count()`
-queues only membership testing. Import `resident` from `fp_gpu` and use
-`resident(result)` to feed the compacted positions or a single count
-to another job.
-`resident(result.count())` borrows the count of a compacted result.
-
-With an explicit request, a submitted `Count()` or `Compact()` returns
-a workspace. If you name it `work`,
-`resident(work.count())` can feed a one-element job directly. A single
-`Compact()` submission supplies both that count and the live prefix of
-`work.output()`. Keep the workspace alive while either consumer uses it.
-
-Use `resident(work)` after a queued compaction to read a capacity-sized
-input of optional elements. For example, a consumer of compacted Int32
-values can map a function from `Optional[Int32]` to `Int32`. Values
-past the device count are absent. No host length read is needed. Submit
-the consumer on the same stream and keep the workspace alive through
-completion.
-
-Read a result on the executor that submitted it. For example,
-`var pending = executor.submit(job, x)` queues the job.
-`var values = executor.read(pending)` explicitly requests a completed
-host result. A dense buffer yields an owned list. A submitted guarded
-count yields an Int. A submitted compaction yields an owned list of just
-the matching values. It waits for the count first, then transfers the
-valid prefix and waits again only when the count is positive.
-A raw workspace cannot be read this way because a count-only operation
-can reuse compaction storage without initializing its output.
-
-Use `executor.finish()` for completion alone. Queued submissions
-keep results on device and never fall back to a CPU after an error.
-External buffer owners must stay live and unchanged until completion.
-See `tests/device/test_chain.mojo` for a complete example.
 
 ## Host SIMD traversal
 

@@ -13,7 +13,7 @@ rules behind them, and [laws](laws.md) records the algebraic contracts.
 
 ## Packages
 
-Each public package has an `__init__.mojo` that re-exports its supported names
+Each public package under `fp` has an `__init__.mojo` that re-exports its supported names
 and contains nothing else. Import a name from the package that owns it, for
 example `from fp.data import Result`, or import everyday names from the root
 `fp` prelude (see the [API reference](../reference/index.md#root-fp-prelude)).
@@ -25,6 +25,7 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
+| [`fp_numax`](../reference/arrays.md#one-job-over-spans-and-tensors) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
@@ -84,7 +85,7 @@ The following rules keep the dependency graph acyclic:
   the library; it recognizes `Result` and `ControlFlow` through the data core.
 - Algebra does not import effects. Transformer dictionaries supply concrete
   deferred operations to algebra through its operation descriptors instead.
-- Package initializers contain only re-exports; private package initializers
+- Under `fp`, package initializers contain only re-exports and private package initializers
   are empty.
 
 ## Shared mechanisms
@@ -101,9 +102,9 @@ Higher packages compose that implementation and add only their own behavior.
 | Pinned aligned storage and initialized-slot lifetime | `adt._stack._PinnedStack` | Growing ADT and graph traversals, height-bounded matching |
 | Total lane predicate admission | `iteration._selection._check_predicate` | Both selection rule constructors |
 | Known counts, eligible searches and traversal preference | `iteration._count_dispatch`, `_indexed_count`, `_count_policy` | Equality counting and default selection strategies, with explicit strategies retaining their own choices |
-| Lossless value representation | `_fp_gpu._value_codec` and `_tagged` | Independent transport, reduction bindings and segmented prefixes |
-| Device row storage and checked word counts | `_fp_gpu._rows` | Reduction, prefix execution and workspace allocation |
-| Physical record axes | `_fp_gpu._batch` | The packed and columnar fixtures in `tests/device/test_record_fields.mojo` use ordinary batch pairing |
+| Tensor placement and context validation | `fp_numax._placement` | Numerical maps, reductions, prefixes, scans and selection |
+| Row shape, direction and scan transition | `fp.arrays._terminals` | Host jobs and tensor jobs |
+| Stable tensor indices and mask counts | NuMax `nonzero` and `count_nonzero` | `fp_numax._selection` |
 | Typed continuation invocation and program installation | `effects._async.engine._install_continuation` | Bind, recovery and masked factories |
 | Append-only Fibonacci-hashed pointer memo table and out-of-line lazy memo handle | `adt._memo` | `matching._engine`, `adt.algorithms` |
 | Compact shared `Node` and inline `Choice` representations | `adt.data` | Matching, rewriting, `Result`, `ControlFlow`, `Ior`, user code |
@@ -135,18 +136,29 @@ contracts. Flattening owns an outer/inner state machine; scans own an initial-sn
 phase. Merging these into one erased callback or an unconstrained origin
 conversion would hide the rules their correctness depends on.
 
-The independent read contracts remain separate from ordered iterator pulls.
-Count eligibility stays in the logical plan, cost preference stays in an execution
-adapter, and the native binding validates physical extents. Value encoding alone
-does not admit an operation to parallel reduction. Its algebra witness supplies
-that guarantee. Native tensor descriptors retain their types and origins through
-MAX's launch encoding.
-
-The submission experiment composes the existing resource and IO boundaries. Its
-completion report makes uncertain completion visible to the storage owner.
-That owner remains responsible for any further wait after a device failure.
 The append-only memo table and reusable generation-stamped table also retain
 separate policies because stale-value lifetime differs between them.
+
+## Tensor execution
+
+The optional `fp_numax` package extends `fp.arrays` jobs. The core library
+has no NuMax, MAX or Python dependency. The input tensor determines the
+execution context. Device operands must share that context. Unsupported
+operations fail without moving computation to the CPU.
+
+NuMax owns tensor storage, numerical maps, mapped floating sums and stable
+index packing. FP supplies the predicate and applies the projection only
+at accepted positions. A count can skip the final projection entirely.
+The native MAX launch passes a stage and its length together so even a
+stateless stage has a valid kernel argument.
+
+For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
+intervals in input order. MAX distributes independent groups and rows.
+Seeded scans use the existing FP transition sequentially within each row.
+These jobs and guarded selections complete before temporary tensors go
+out of scope. A dense unary map can return a queued tensor. See the
+[migration guide](../reference/arrays.md#migrating-from-raw-gpu-submissions)
+for the supported scalar types, storage and completion rules.
 
 ## Further reading
 

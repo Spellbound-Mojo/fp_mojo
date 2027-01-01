@@ -172,7 +172,9 @@ def module_name(path, root, *, qualified=False):
 
 def declared_imports(path):
     """Include external imports when checking the boundary between packages."""
-    source = path.read_text()
+    # A docstring can show a client importing the package that defines it.
+    # Keep indented imports in real function bodies in the dependency graph.
+    source = re.sub(r'^[ \t]*("""|\'{3}).*?\1', '', path.read_text(), flags=re.M | re.S)
     return (set(re.findall(r'^\s*from ([\w.]+) import', source, re.M)) |
             set(re.findall(r'^\s*import ([\w.]+)', source, re.M)))
 

@@ -358,7 +358,7 @@ Try `job^.count().run(xs)` after reading the values.
 It returns two and skips the addition. A count still
 needs any earlier map that a later predicate depends on. Use the
 [array reference](../reference/arrays.md) to see how to zip lists and
-use the same job with a MAX executor. Keep a stream as an iterator when
+run supported jobs on NuMax tensors. Keep a stream as an iterator when
 the order of calls or stopping after the first match matters.
 
 Next, keep success and failure as values with

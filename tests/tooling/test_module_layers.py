@@ -1,6 +1,7 @@
 """The import DAG and leaf boundaries are part of the architecture contract."""
 import re
 import sys
+import tempfile
 import unittest
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -27,6 +28,13 @@ def reachable(graph, start):
 
 
 class ModuleLayerTests(unittest.TestCase):
+    def test_example_imports_are_not_dependencies(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'example.mojo'
+            path.write_text('"""Client example.\n    from example import run\n"""\n'
+                            'def run():\n    """Run the client."""\n    import std.math\n')
+            self.assertEqual(declared_imports(path), {'std.math'})
+
     def test_native_packages_exclude_python_and_experiments(self):
         for package in ('fp', 'fp_numax'):
             for path in (ROOT / 'src' / package).rglob('*.mojo'):

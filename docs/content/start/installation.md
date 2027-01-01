@@ -24,6 +24,20 @@ Check that `mojo --version` prints `Mojo 1.3.0 (421b1046)` and that
 the program prints `42`. The optional `device` environment pairs Mojo
 1.3.0 with MAX 26.8.0.
 
+### Optional tensor jobs
+
+To use [NuMax tensors](../reference/arrays.md#one-job-over-spans-and-tensors),
+add NuMax 0.5.0 from the Mojo Forge channel to your project. Use the
+pinned environment in this checkout to try the CPU client.
+
+```sh
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run -O3 -I src experiments/numax/host.mojo
+```
+
+Import `indexed` from `fp_numax`. With precompiled packages, compile
+`fp` first, then `fp_numax` with the package directory on the import
+path. The core library keeps its original dependency set.
+
 ## Import from source { #import-from-source }
 
 Pass `-I src` when running against a checkout. The root `fp` package re-exports

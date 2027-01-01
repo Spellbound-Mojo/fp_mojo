@@ -10,8 +10,8 @@ Start with how you need to read the data.
   borrow a list or span now, or `indexed()` to supply inputs later.
 
 Import `pipeline`, `iterated` and `indexed` from `fp`.
-For generic floating-point maps on NuMax tensors, import the same `indexed`
-from `fp_numax` to enable its numerical overloads.
+For [NuMax tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors),
+import the same `indexed` from `fp_numax` to enable tensor overloads.
 
 ## Use the same operation in different contexts
 
@@ -31,7 +31,7 @@ The job borrows `xs`, so the pipeline can still consume it. The brackets in
 | Run a carry-threading loop or ordered scan as an expression | `while_loop`, `fori_loop`, or `scan` (`fp.control`) | Returns the final carry (or `(carry, outputs)` for `scan`) |
 | Reuse independent operations on lists | `indexed()` from `fp` | `job.run(xs)` |
 | Read a borrowed list or span directly | `indexed(xs)` | `.at(i)` |
-| Queue work on resident MAX tensors | `executor.submit(job, xs)` | `executor.read(result)` or `executor.finish()` |
+| Run a numerical map on a NuMax tensor | `indexed()` from `fp_numax` | `job.run(x)`, then `result.to_host()` for a host copy |
 | Catch a raising Mojo call into a `Result` | `Capture[E]` (`.args`, `.borrow`, `.mutable`, `.take`, `.kwargs`) | `.run(callback)` |
 | Keep mutable state across repeated captured calls | `Capture[E]().stateful(step, state^)` | Pass `mut_ref(owner)` to `.map` / `.traverse`; read `state()` or consume `into_state()` |
 | Store a reusable function or effect chain | `flow`, `compose`, `partial`, or `kleisli[Family]` | Pass by name directly to `pipeline`, `iterated`, or `Result` |
@@ -70,9 +70,8 @@ Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
 Start with `indexed().filter(Above(Int32(0))).map(add(Int32(5)))` for a list
 of independent Int32 values. A job can run many times with different lists.
 Call `job.run(xs)` with a list or span, or `job.run_into(out, xs)` to
-reuse output storage. NuMax numerical maps follow
-the tensor's device. With native MAX buffers, use `executor.submit(job, x)`
-and read the result explicitly.
+reuse output storage. Import `indexed` from `fp_numax` for NuMax
+tensors. Use `job.run(x)` to keep the result on the tensor's device.
 
 Use pure, repeatable operations. A plan may skip an operation, evaluate it
 again or process positions in parallel. Keep ordered effects, mutable

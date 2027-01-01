@@ -1,9 +1,22 @@
 """Optional numerical jobs over native NuMax storage.
 
-Import indexed here to extend the ordinary FP plan with FloatLike maps.
-Host inputs specialize to ordinary FP plans. A unary tensor map returns
-an owner on the input context. Keep inputs alive and unchanged until
-asynchronous device work completes.
+Import indexed here to run ordinary FP jobs on tensors. The input context
+selects CPU or GPU execution. A dense unary map queues device work. Keep
+its inputs alive and unchanged through completion. Ordered row jobs and
+guarded selections complete before returning.
+
+Example:
+    ```mojo
+    from fp.arrays import Above
+    from fp_numax import indexed
+    from numax.core.tensor import asarray
+
+    var xs: List[Int32] = [-1, 0, 1, 2, 3]
+    var positive = indexed().filter(Above(Int32(0)))
+    var x = asarray(Span(xs))
+    var kept = positive.run(x)
+    var expected = positive.run(xs)
+    ```
 """
 
 from std.sys.compile import optimization_level
@@ -311,7 +324,12 @@ __extension _Rows:
     def run[X: TensorLike](self, x: X) raises -> Self.R._Consumer[_Targets[X.dtype]].Out where (
         Self.N == _First.N and not conforms_to(Self.R, _Seeded)
     ):
-        """Complete an ordered reduction or prefix on a contiguous tensor."""
+        """Complete an ordered reduction or prefix on a contiguous vector.
+
+        A reduction returns a host scalar. For a prefix, unpack the completed
+        tensors with `var (totals, values) = job.run(x)`. Each row preserves
+        operand order, including when accumulating from the right.
+        """
         var action = self.request._resolve[_Targets[X.dtype]]()
         return rebind[downcast[type_of(action), _Action]](action).run(x)
 
@@ -320,27 +338,43 @@ __extension _Rows:
     ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
         Self.N == _First.N and conforms_to(Self.R, _Seeded)
     ):
-        """Complete each row from its seed and return final states and emissions."""
+        """Complete each row from its seed and return final states and emissions.
+
+        Use `var (final, values) = job.run(seeds, x)` with one seed per row.
+        Both vectors must be contiguous and share device placement. Empty
+        rows keep their seed. Reverse scans preserve emission positions.
+        """
         return _scan(rebind[downcast[Self.R, _Seeded]](self.request), seeds, x)
 
 
 __extension _Summing:
     def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where Self.N == _First.N:
-        """Return an exact integral total. Every subset sum must fit."""
+        """Return an exact integral total with `indexed().sum().run(x)`.
+
+        Every subset sum must fit the input dtype. An empty vector gives zero.
+        """
         _ExactSum[X.dtype].check()
         return indexed().combine_all[_ExactSum[X.dtype]]().run(x)
 
 
 __extension _Query:
     def run[X: TensorLike](self, x: X) raises -> Dynamic[_ScalarDType[Self.F.Out], 1] where Self.N == _First.N:
-        """Project matching positions in order into a completed tensor."""
+        """Project matching positions in order into a completed tensor.
+
+        For `indexed().filter[positive]().map[ratio]().run(x)`, only
+        positive entries reach `ratio`. The result stays on the input context.
+        """
         comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
         return _compact(x, self.predicate, self.projection)
 
 
 __extension _Counting:
     def run[X: TensorLike](self, x: X) raises -> Int where Self._Parent == _First.N:
-        """Count matches on the tensor's context without evaluating the final projection."""
+        """Count matches without evaluating the final projection.
+
+        Use `query^.count().run(x)` for a host Int. Counting a plain input
+        reads only its length.
+        """
         comptime if conforms_to(Self.J, _GuardChain):
             comptime G = downcast[Self.J, _GuardChain]
             comptime assert _ValidGuard[G._Test, G._Project], "selection requires matching non-raising stages"

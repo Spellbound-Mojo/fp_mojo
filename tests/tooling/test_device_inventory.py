@@ -8,10 +8,14 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 from fp_tools.cases import rejection_markers
 from module_layout import declared_imports
-from verify_device import inventory
+from verify_device import case_label, inventory
 
 
 class DeviceInventoryTests(unittest.TestCase):
+    def test_clients_have_disjoint_output_paths(self):
+        labels = [case_label(group, name, 'source', 0) for group, name in inventory()]
+        self.assertEqual(len(set(labels)), len(labels))
+
     def test_coverage_and_rejections(self):
         cases = list(inventory())
         paths = [ROOT / name for _, name in cases]

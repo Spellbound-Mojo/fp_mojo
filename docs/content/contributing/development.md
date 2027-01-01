@@ -9,7 +9,10 @@ scope and the ownership of shared mechanisms.
 
 Set up the environment as in [installation](../start/installation.md). On
 `main`, `pixi install --locked` selects **Mojo 1.3.0** (`421b1046`) and the
-optional `device` environment pairs it with MAX 26.8.0.
+optional `device` environment pairs it with MAX 26.8.0. The tensor
+clients use those same versions plus NuMax 0.5.0. Use the manifest
+under `experiments/numax` for the host, tensor, rejection and full
+device groups. The direct group also runs with just `-e device`.
 
 The tooling scripts call `pixi` and `mojo` from `PATH`, so make sure
 `$HOME/.pixi/bin` is on it. The compile-time measurement and its tooling test
@@ -54,7 +57,7 @@ output directory:
 mkdir -p .cache/native-check
 pixi run --locked mojo build --Werror -O3 -I src tests/runtime/test_array_executor.mojo -o .cache/native-check/executor
 python3 scripts/verify_native.py .cache/native-check/executor
-pixi run --locked -e device python scripts/verify_device.py --group host --jobs 4 --output .cache/native-check/host
+pixi run --locked --manifest-path experiments/numax/pixi.toml python scripts/verify_device.py --group host --jobs 4 --output .cache/native-check/host
 python3 scripts/verify_native.py .cache/native-check/host/executables/*/host-*
 ```
 
@@ -75,13 +78,18 @@ install Xcode's Metal Toolchain component if missing, and run a device client
 that rejects CPU fallback:
 
 ```sh
-pixi run -e device --locked mojo run --Werror -O3 -I src -I tests/device \
-    tests/device/test_expressions.mojo
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo run --Werror -O3 -I src experiments/numax/device.mojo
 ```
 
-To isolate a Metal link step, emit AIR with
-`mojo build --target-accelerator=apple-m2 --emit air` in the `device`
-environment.
+To check kernel compilation independently of linking and running on Metal,
+emit Apple AIR on the Linux workstation. Use a separate directory because
+Mojo writes one file per kernel.
+
+```sh
+mkdir -p .cache/air
+pixi run --locked --manifest-path experiments/numax/pixi.toml mojo build --Werror -O3 -I src \
+    --target-accelerator=apple-m2 --emit air experiments/numax/device.mojo -o .cache/air/device
+```
 
 ### Building locally for a T4
 
@@ -100,7 +108,7 @@ For compile-only device rejections on a host without a GPU, set the accelerator
 explicitly so the inferred warp width stays nonzero:
 
 ```sh
-pixi run -e device --locked python scripts/verify_device.py \
+pixi run --locked --manifest-path experiments/numax/pixi.toml python scripts/verify_device.py \
     --group rejection --target-accelerator=nvidia:sm_75 \
     --jobs 8 --output .cache/t4-rejections
 ```
@@ -114,6 +122,7 @@ actual execution separately.
 
 | Path | Contents |
 |---|---|
+| `src/fp_numax/` | Optional NuMax tensor jobs, with clients and lockfiles under `experiments/numax/` |
 | `src/fp/` | The core library, one directory per public package plus `_internal` |
 | `tests/runtime/`, `ownership/`, `laws/`, `integration/` | Programs with a `main` that assert their results |
 | `tests/benchmarks/` | Programs that time library code against hand-written loops; the suite reports them as diagnostics |

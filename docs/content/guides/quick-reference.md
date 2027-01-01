@@ -62,9 +62,9 @@ and [`fp.iteration`](../reference/iteration.md).
 
 ## Independent array jobs (`fp.arrays`)
 
-Use `job.run(xs)` for lists and spans. For optional NuMax numerical
-maps, the tensor determines the device. Use `Executor()` from `fp.arrays`
-for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
+Use `job.run(xs)` for lists and spans. Import `indexed` from
+`fp_numax` to run supported jobs on a tensor's own CPU or GPU context.
+Use `Executor()` from `fp.arrays` for host diagnostics.
 
 | Goal | Expression |
 |---|---|
@@ -82,7 +82,7 @@ for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
 | Compute per-row suffixes | `indexed().prefix[Sum, reverse=True](rows=2)` |
 | Run a seeded scan | `indexed().scan[advance](rows=2).run(seeds, xs)` |
 | Inspect placement without running | `ex.explain(job, xs)` |
-| Queue a resident job | `gpu.submit(job, x)` |
+| Read a tensor result on the host | `values.to_host()` |
 
 Use pure, non-raising stages. See [array jobs](../reference/arrays.md)
 for input lifetimes, row operations, device eligibility and queued calls.

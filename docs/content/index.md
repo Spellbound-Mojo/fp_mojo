@@ -31,8 +31,8 @@ Transform collections and values fluently with `pipeline` and zero-allocation
 <div class="card" markdown="1">
 [Reusable array jobs](reference/arrays.md)
 
-Describe independent maps, filters and zips once. Run the same job on
-host lists with scalar or SIMD execution, or pass a MAX executor for GPU work.
+Describe independent maps, filters and zips once. Run jobs on host lists
+or let a NuMax tensor select CPU or GPU execution.
 </div>
 <div class="card" markdown="1">
 [Typed errors & validation](tutorial/results.md)

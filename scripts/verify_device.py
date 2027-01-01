@@ -29,6 +29,12 @@ def inventory():
         yield 'rejection', str(path.relative_to(ROOT))
 
 
+def case_label(group, name, route, level):
+    """Keep same-named programs in different client directories distinct."""
+    path = Path(name)
+    return f'{group}-{path.parent.name}-{path.stem}-{route}-O{level}'
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -58,7 +64,7 @@ def main():
 
     def check(job):
         group, name, route, level = job
-        label = f'{group}-{Path(name).stem}-{route}-O{level}'
+        label = case_label(*job)
         errors = rejection_markers(ROOT / name)
         if bool(errors) != (group == 'rejection'):
             raise ValueError(f'Invalid rejection markers in {name}')
