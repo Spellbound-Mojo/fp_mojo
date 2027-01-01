@@ -29,7 +29,7 @@ from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
 from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
-from ._segments import _RunLengths, _Grouping
+from ._segments import _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -1208,3 +1208,16 @@ __extension Plan:
         requires `-O3`. Sorting and the completed outputs stay resident.
         """
         return _Grouping[Self.N, F, C, make](self^, key^)
+
+    def flat_map[
+        A: Movable & Deinitable, Y: Movable & Deinitable,
+        //, size: def(var A) thin -> Int32, emit: def(var A, var Int) thin -> Y,
+    ](deinit self) -> _Expansion[Self.N, A, Y, size, emit]:
+        """Expand each item into a known number of scalar results.
+
+        Use `indexed().flat_map[size, emit]().run(x)`. A pure size function
+        returns a nonnegative Int32. The pure emitter receives the input
+        and its zero-based local index. Both vector lengths must fit Int32.
+        The total is read before allocating the resident output.
+        """
+        return _Expansion[Self.N, A, Y, size, emit](self^._take())

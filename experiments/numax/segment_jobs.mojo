@@ -54,7 +54,36 @@ def route(var x: Int32) -> Result[Int64, Int32]:
     return Err(x)
 
 
+def length(var n: Int32) -> Int32:
+    return n
+
+
+def emit(var n: Int32, var i: Int) -> Int64:
+    return Int64(n) * 10 + Int64(i)
+
+
+def expansion(ctx: DeviceContext.Unknown) raises:
+    var job = indexed().flat_map[length, emit]()
+    var x = Static[.int32, 7]([0, 2, 0, 0, 1, 3, 0], ctx)
+    assert_equal(job.run(x).to_host(), [Int64(20), 21, 10, 30, 31, 32])
+    assert_equal(job.run(empty_dyn[.int32, 1](0, ctx=ctx)).size(), 0)
+    assert_equal(job.run(empty_dyn[.int32, 1](5, ctx=ctx)).size(), 0)
+    var invalid = Static[.int32, 2]([-1, 3], ctx)
+    var huge = Static[.int32, 2]([Int32.max, 1], ctx)
+    for i in range(2):
+        var refused = False
+        try:
+            if i:
+                _ = job.run(huge)
+            else:
+                _ = job.run(invalid)
+        except:
+            refused = True
+        assert_true(refused)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    expansion(ctx)
     var x = Static[.int32, 4]([-1, 3, 0, 7], ctx)
     var (yes, no) = indexed().partition(Above(Int32(0))).run(x)
     assert_equal(yes.to_host(), [Int32(3), 7])
