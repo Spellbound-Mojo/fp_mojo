@@ -2,7 +2,7 @@
 
 from fp.arrays._plan import _Contribution
 from fp.iteration._selection import _guarded, _Rule, _ValidGuard
-from fp.arrays._stages import _After, _And, _Append, _DeviceStage
+from fp.arrays._stages import _After, _And, _Append, _DeviceStage, _OnPresent
 from fp.callables._static import _StageSource
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled
@@ -52,6 +52,14 @@ __extension _After(_Prepared):
             submit(_After(a^, b^))
 
         _prepare_pair(self.first, self.second, join)
+
+
+__extension _OnPresent(_Prepared):
+    def _prepare[K: _Submit](self, submit: K) raises:
+        def wrap[G: Unary & Copyable](var stage: G) raises {imm submit}:
+            submit(_OnPresent[G, Self.filtering](stage^))
+
+        _with_operand(self.stage.copy(), wrap)
 
 
 __extension _And(_Prepared):

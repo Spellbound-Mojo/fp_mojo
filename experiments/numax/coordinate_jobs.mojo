@@ -61,8 +61,32 @@ def coordinates(ctx: DeviceContext.Unknown) raises:
         assert_equal(before.to_host(), [Int32(1), 0, 0, 5, 3, 3])
 
 
+def positive(var x: Int32) -> Optional[Int32]:
+    return Optional(x) if x > 0 else None
+
+
+def ratio(var x: Int32) -> Int32:
+    return 60 // x
+
+
+def sparse(ctx: DeviceContext.Unknown) raises:
+    from fp.functions import flow
+    var x = Static[.int32, 6]([0, 3, 5, 6, 0, -1], ctx)
+    var mapped = indexed().filter_map[positive]().map(flow(stage[ratio](), add(Int32(1))))
+    var selected = mapped^.filter(Above(Int32(12))).map(add(Int32(1)))
+    assert_equal(selected.run(x).to_host(), [Int32(22), 14])
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        assert_equal(indexed().filter_map[positive]().map[ratio]().filter(Above(Int32(10))).count().run(x), 2)
+    assert_equal(selected^.sum().run(x), Int32(36))
+    var optional = indexed().filter_map[positive]().map[ratio]().filter(Above(Int32(10)))
+    var (totals, values) = optional^.prefix[Add](2).run(x)
+    assert_equal(totals.to_host(), [Int32(32), 0])
+    assert_equal(values.to_host(), [Int32(0), 20, 32, 0, 0, 0])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     coordinates(ctx)
+    sparse(ctx)
 
 
 def main() raises:
