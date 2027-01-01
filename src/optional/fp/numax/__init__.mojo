@@ -29,6 +29,7 @@ from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
 from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._segments import _RunLengths, _Grouping
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -1185,3 +1186,25 @@ __extension _Counting:
         at least `-O1`, or `-O2` for 65,536 or more inputs.
         """
         return rebind_var[Int](_natural(self, *inputs))
+
+
+__extension Plan:
+    def run_lengths(deinit self) -> _RunLengths[Self.N]:
+        """Count adjacent equal values. Return a value vector and Int64 lengths.
+
+        Use `var (keys, sizes) = indexed().run_lengths().run(x)` on a vector.
+        Repeated values separated by a different value start another run.
+        """
+        return _RunLengths(self^)
+
+    def group_by[F: Unary & Copyable, C: Fold, //, make: def() thin -> C](
+        deinit self, var key: F,
+    ) -> _Grouping[Self.N, F, C, make]:
+        """Fold values sharing an integral key in original order.
+
+        Use `indexed().group_by[total](stage[key]()).run(x)`. The result
+        contains two vectors, first-seen keys and scalar summaries. The
+        pure factory makes a fresh non-raising consumer per key. Metal
+        requires `-O3`. Sorting and the completed outputs stay resident.
+        """
+        return _Grouping[Self.N, F, C, make](self^, key^)

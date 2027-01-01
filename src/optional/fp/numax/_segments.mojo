@@ -1,5 +1,9 @@
 """Use native stable positions and the existing row consumer for variable ranges."""
 
+from fp.arrays._jobs import Plan
+from fp.arrays._plan import _Node, _Input
+from fp.arrays._stages import _Pass
+from fp.callables.protocols import Unary
 from fp.arrays._terminals import _flag, _FoldRows
 from fp.callables._static import _ScalarFields
 from fp.iteration._sources import _IndexedView
@@ -8,10 +12,11 @@ from fp.iteration.consumers import Fold
 from numax.core import TensorLike, nonzero, argsort
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var, downcast
-from ._binding import _tile
+from ._binding import _tile, _Inputs
 from ._placement import _Context, _execute, _on_host, _vector, _MetalBelow
 from ._read import _dense
 from ._selection import _check_size
+from ._targets import _natural
 from fp.iteration._views import _Reindexed
 
 
@@ -117,3 +122,33 @@ def _group[
             return rebind_var[Out](_dense[gpu](keys.context(), result))
 
     return _execute(_on_host(keys, values), launch)
+
+
+@fieldwise_init
+struct _RunLengths[N: _Node]:
+    var plan: Plan[Self.N]
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _SegmentResult[_Inputs[*Xs].Result[Self.N], .int64]:
+        """Return the first value and Int64 length of each consecutive run."""
+        comptime d = _Inputs[*Xs].Result[Self.N]
+        comptime if Self.N == _Input[0] and Xs.length == 1:
+            return rebind_var[_SegmentResult[d, .int64]](_runs(inputs[0]))
+        else:
+            var values = rebind_var[Dynamic[d, 1]](_natural(self.plan, *inputs))
+            return _runs(values)
+
+
+@fieldwise_init
+struct _Grouping[N: _Node, F: Unary & Copyable, C: Fold, make: def() thin -> C]:
+    var plan: Plan[Self.N]
+    var key: Self.F
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _SegmentResult[
+        _ScalarDType[Self.F.Out], _ScalarDType[Self.C.Out]
+    ]:
+        """Return keys in first-seen order and the results of their independent folds."""
+        comptime K = Dynamic[_ScalarDType[Self.F.Out], 1]
+        comptime V = Dynamic[_ScalarDType[Self.F.Arg], 1]
+        var both = Plan(self.plan._producer().copy()).fork(self.key.copy(), _Pass[Self.F.Arg]())
+        var (keys, values) = rebind_var[Tuple[K, V]](_natural(both, *inputs))
+        return _group[Self.make](keys, values)
