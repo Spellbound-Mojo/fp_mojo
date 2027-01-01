@@ -126,12 +126,30 @@ def ordered(ctx: DeviceContext.Unknown) raises:
     assert_equal(rows.run(empty).size(), 0)
 
 
+def widen(var x: Int32) -> Int64:
+    return Int64(x)
+
+
+def products(ctx: DeviceContext.Unknown) raises:
+    from fp.functions import merge
+    var job = indexed().map(merge(add(Int32(1)), stage[widen]()))
+    var x = Static[.int32, 3]([0, -1, 3], ctx)
+    var (a, b) = job.run(x)
+    comptime assert type_of(a).dtype == DType.int32 and type_of(b).dtype == DType.int64
+    assert_equal(Int(a.to_host()[2]), 4)
+    assert_equal(Int(b.to_host()[1]), -1)
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    var (c, d) = job.run(empty)
+    assert_equal(c.size() + d.size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     coordinates(ctx)
     sparse(ctx)
     truth(ctx)
     axes(ctx)
     ordered(ctx)
+    products(ctx)
 
 
 def main() raises:

@@ -6,11 +6,10 @@ from fp.iteration._sources import _IndexedView
 from fp.arrays.indexed import _Pairs
 from fp.arrays._terminals import _require_slots
 from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
-from fp.iteration._properties import _ScalarDType, _NativeScalar
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
 from numax.core import TensorLike
-from numax.core.tensor import Dynamic, empty_dyn
+from ._results import _Destination, _Cell, _Storage
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
@@ -141,12 +140,11 @@ def _each_read[
 
 def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
     ctx: _Context, view: V,
-) raises -> Dynamic[_ScalarDType[V.Element], 1]:
-    comptime assert _NativeScalar[V.Element], "tensor maps require a native scalar result"
-    comptime d = _ScalarDType[V.Element]
-    var out = empty_dyn[d, 1](len(view), ctx=ctx)
-    _write[gpu](ctx, view, out)
-    return out^
+) raises -> _Storage[V.Element].Out:
+    def output[D: _Destination](var dst: D) raises {imm}:
+        _fill[gpu](ctx, view, dst)
+
+    return _Storage[V.Element].allocate(ctx, len(view), output)
 
 
 def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
@@ -154,10 +152,16 @@ def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
 ) raises:
     comptime assert V.Element == Scalar[O.dtype], "destination must match the projection"
     _require_slots(len(view), target.size())
-    var dst = _linear(target)
+    _fill[gpu](ctx, view, _Cell(_linear(target)))
+
+
+def _fill[V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool](
+    ctx: _Context, view: V, dst: D,
+) raises:
+    comptime assert V.Element == D.Value
 
     def write[T: _IndexedView](i: Int, src: T) {var dst}:
-        dst[i] = rebind_var[Scalar[O.dtype]](src._read(i))
+        dst.put(i, rebind_var[D.Value](src._read(i)))
 
     if len(view):
         _each_read[gpu](ctx, len(view), view, write)

@@ -84,3 +84,25 @@ struct _Product[A: _Columns, B: _Columns](_Columns):
 struct _Vectors(_ResultForm):
     comptime Leaf[T: Movable & Deinitable] = _Column[T]
     comptime Pair[A: AnyType, B: AnyType] = _Product[downcast[A, _Columns], downcast[B, _Columns]]
+
+
+# Only the tuple itself can inspect its variadic element types in a
+# generic result. Recover the two native dtypes without inspecting the
+# tuple's physical fields or introducing a device tuple representation.
+trait _PairResult:
+    @staticmethod
+    def _column_dtype[i: Int]() -> DType: ...
+
+
+__extension Tuple(_PairResult):
+    @staticmethod
+    def _column_dtype[i: Int]() -> DType:
+        comptime assert Self.Ts.length == 2, "mapped tensors require a scalar or a pair"
+        comptime assert _NativeScalar[Self.Ts[i]], "mapped pairs require native scalar leaves"
+        return _ScalarDType[Self.Ts[i]]
+
+
+comptime _Field[T: AnyType, i: Int] = _Column[Scalar[downcast[T, _PairResult]._column_dtype[i]()]]
+comptime _Storage[T: Movable & Deinitable] = (
+    _Column[T] if _NativeScalar[T] else _Product[_Field[T, 0], _Field[T, 1]]
+)

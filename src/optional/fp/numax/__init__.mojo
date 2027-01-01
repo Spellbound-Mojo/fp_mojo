@@ -23,6 +23,7 @@ from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer
+from ._results import _Storage
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
@@ -226,6 +227,11 @@ def _pair[L: _Branch, R: _Branch, f: _Binary, T: FloatLike](x: T, y: T) -> T:
 
 # A positional vector job may change length. Higher ranks retain every
 # extent of the first operand, including runtime and zero dimensions.
+comptime _PlanOutput[N: _Node, *Xs: TensorLike] = (
+    _Storage[_Inputs[*Xs].Element[N]].Out if Xs[0].rank == 1 else Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]
+)
+
+
 comptime _Output[d: DType, X: TensorLike] = (
     Dynamic[d, 1] if X.rank == 1 else Tensor[d, X.LayoutType]
 )
@@ -295,15 +301,16 @@ __extension Plan:
 __extension Plan(_Branch):
     def run[*Xs: TensorLike](
         self, *others: *Xs,
-    ) raises -> _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]:
+    ) raises -> _PlanOutput[Self.N, *Xs]:
         """Return a completed tensor of projected values on the input context.
 
         For example, `indexed().map[widen]().run(x)` uses the scalar type
-        returned by `widen`. Vectors accept positive strides. Higher ranks
+        returned by `widen`. A vector map returning a native pair produces
+        two separate vectors. Vectors accept positive strides. Higher ranks
         require contiguous row-major inputs of equal shape and a plan
         composed only of inputs, maps and positional zips.
         """
-        comptime Out = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
+        comptime Out = _PlanOutput[Self.N, *Xs]
         comptime if Xs[0].rank == 1:
             return rebind_var[Out](_natural(self, *others))
         else:
@@ -725,7 +732,8 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
             else:
                 # The statistics API takes a tensor. Retain the completed
                 # projection on the input context through its last use.
-                var x = self.plan.run(*inputs)
+                comptime Values = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
+                var x = rebind_var[Values](self.plan.run(*inputs))
                 return finish(x)
 
         return _execute(host, launch)

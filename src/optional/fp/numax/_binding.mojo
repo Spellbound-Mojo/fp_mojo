@@ -104,7 +104,8 @@ struct _Invoke(_Invocation):
 
 
 struct _Inputs[*Xs: TensorLike]:
-    comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Template]()].Element]
+    comptime Element[N: _Node] = N.Bound[*Self.Xs.Map[_Template]()].Element
+    comptime Result[N: _Node] = _ScalarDType[Self.Element[N]]
 
     @staticmethod
     def apply[i: Int, I: _Invocation, N: _Node, A: _Result](

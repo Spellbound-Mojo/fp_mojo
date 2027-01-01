@@ -13,11 +13,11 @@ from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
 from ._matrix import _RowShape
-from ._results import _Product, _Column, _Destination
+from ._results import _Storage, _Product, _Column
 from ._ordered import _Ordered
 from ._scan import _FoldEach
 from ._selection import _matches, _project, _count
-from ._read import _dense, _each_read
+from ._read import _dense
 from ._binding import _tile
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _map_independent
@@ -33,8 +33,8 @@ struct _Length(_Action, Defaultable):
 
 
 @fieldwise_init
-struct _Write[d: DType](_Action, Defaultable):
-    comptime Out = Dynamic[Self.d, 1]
+struct _Write[T: Movable & Deinitable](_Action, Defaultable):
+    comptime Out = _Storage[Self.T].Out
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         return rebind_var[Self.Out](_dense[gpu](ctx, view))
@@ -68,8 +68,8 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
-    comptime Storage = _Product[_Column[Self.L.Out], _Column[Self.R.Out]]
-    comptime Out = Self.Storage.Out
+    # Keep branch result types visible to generic callers before specialization.
+    comptime Out = _Product[_Column[Self.L.Out], _Column[Self.R.Out]].Out
     var left: Self.L
     var right: Self.R
 
@@ -77,7 +77,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         comptime assert V.Element == Self.L.Arg == Self.R.Arg
         comptime assert _NativeScalar[V.Element] and _NativeScalar[Self.L.Out] and _NativeScalar[Self.R.Out]
         comptime if _Evaluation[2, Self.expensive].Store:
-            var shared = _dense[gpu](ctx, view)
+            var shared = rebind_var[Dynamic[_ScalarDType[V.Element], 1]](_dense[gpu](ctx, view))
             return self._outputs[gpu](ctx, _tile(shared))
         else:
             return self._outputs[gpu](ctx, view)
@@ -91,15 +91,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
         var both = _map_independent(view.copy(), pair^)
 
-        def output[D: _Destination](var dst: D) raises {imm}:
-            def write[T: _IndexedView](i: Int, src: T) {var dst}:
-                comptime assert T.Element == D.Value
-                dst.put(i, rebind_var[D.Value](src._read(i)))
-
-            _each_read[gpu](ctx, len(view), both, write)
-            ctx.synchronize()
-
-        return Self.Storage.allocate(ctx, len(view), output)
+        return rebind_var[Self.Out](_dense[gpu](ctx, both))
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
@@ -114,7 +106,7 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
     comptime Result[M: _Node] = _Inputs[*Self.Xs].Result[M]
     comptime d = Self.Result[Self.N]
     comptime Length = _Length
-    comptime Write[M: _Node] = _Write[Self.Result[M]]
+    comptime Write[M: _Node] = _Write[_Inputs[*Self.Xs].Element[M]]
     comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
 
     @staticmethod
