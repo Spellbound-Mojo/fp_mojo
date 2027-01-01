@@ -49,8 +49,8 @@ def main() raises:
     assert_equal(prefixes.to_host(), [Int32(0), 7, 7, 0, 0, 5])
 
     # The third position of each row is never pulled.
-    var sums = indexed().fold_rows[first_two](2).run(raw)
-    assert_equal(sums.to_host(), [Int32(7), 0])
+    indexed().fold_rows[first_two](2).run_into(totals, raw)
+    assert_equal(totals.to_host(), [Int32(7), 0])
 
     # Reuse the completed prefix buffer. A short write keeps its suffix.
     indexed().take(2).map(add(Int32(1))).run_into(prefixes, raw)
@@ -75,11 +75,22 @@ def main() raises:
     var total = indexed().filter(Above(Int32(0))).map[ratio]().sum()
     assert_equal(total.run(divisors), Int64(76))
     assert_equal(shifted^.sum().run(divisors), Int64(85))
+    var buffer = Static[.int64, 6](divisors.context())
+    var written = query.run_into(buffer, divisors)
+    assert_equal(written, 3)
+    assert_equal(buffer.to_host(), [Int64(40), 24, 12, 0, 0, 0])
     var matches = query.run(divisors)
     var count = query^.count().run(divisors)
     assert_equal(matches.to_host(), [Int64(40), 24, 12])
     assert_equal(count, 3)
 
-    print("first nonzero:", first, "row totals:", totals.to_host()[0], totals.to_host()[1])
+    # Keep both axes while changing the type at each coordinate.
+    var matrix = Static[.int32, 2, 2]([2, 3, 4, 5])
+    var quotients = indexed().map[ratio]().run(matrix)
+    assert_equal(quotients.dim_at(0), 2)
+    assert_equal(quotients.dim_at(1), 2)
+    assert_equal(quotients.to_host(), [Int64(60), 40, 30, 24])
+
+    print("first nonzero:", first, "row sums:", totals.to_host()[0], totals.to_host()[1])
     print("scan finals:", finals.to_host()[0], finals.to_host()[1])
     print("guarded matches:", count, "first quotient:", matches.to_host()[0])

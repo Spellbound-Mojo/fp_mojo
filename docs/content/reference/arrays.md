@@ -21,7 +21,7 @@ from fp.arrays import (
 |---|---|
 | **Borrow a list or span for lazy positional reads** | [`indexed`](#indexed)`(xs)` (`Indexed`, `Selection`) |
 | **Build a reusable job over independent positions** | [`indexed`](#indexed)`()` (`Plan`) |
-| **Wrap a static function (with optional scalar capture) as a stage value** | [`stage`](#stage) |
+| **Wrap a static function (with an optional bound argument) as a stage value** | [`stage`](#stage) |
 | **Filter with typed scalar thresholds (`>` / `>=`)** | [`Above`](#Above), [`AtLeast`](#AtLeast) |
 | **Run a job, inspect placement, or force scalar/SIMD on CPU** | [`Executor`](#Executor), [`Report`](#Report), [`Backend`](#Backend) |
 | **Request an explicit terminal (`Count`, `Compact`, `Dense`, `Reduction`, `Prefix`, `Scan`)** | [Terminal requests](#api-terminal-requests) |
@@ -50,9 +50,12 @@ from fp.arrays import (
 - **Static functions & `stage`:** Pass pure, non-raising functions as
   compile-time parameters: `.map[transform]()`, `.filter[positive]()`,
   `.zip_with[difference](other)`, or `.map[offset_by](Int32(2))` to copy and
-  capture a scalar argument. Use `stage[offset_by](Int32(2))` to hold a stage as
-  a value, or `flow(stage[shift](), stage[square]())` to compose stages
-  statically. Dynamic closures over host storage aren't accepted here.
+  bind a second argument. That argument can be any copyable value. For
+  example, if `adjust` takes an item and a settings record, use
+  `.map[adjust](settings)`. Use `.filter[accept](settings)` for a predicate
+  or `stage[adjust](settings)` for a reusable stage. The stage stores a
+  copy and passes a copy to each call. A GPU argument also needs a
+  [device-compatible representation](numax.md#typed-maps-and-zips).
 - **Inspecting & reusing plans (`Executor`):** `job.run(xs)` and
   `ex.run(job, xs)` bind inputs the same way (use `ex.run` in generic code
   taking `J: ArrayJob`). Call `ex.explain(job, xs)` to get a `Report` (`length`,

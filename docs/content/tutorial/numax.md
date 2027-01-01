@@ -46,9 +46,11 @@ Here are four ways to use the same numerical functions.
   `combine`, writing `[9.0, 22.0, 43.0, 72.0]` into a fresh static
   tensor `out` with `zipped.run(left, right)`. `broadcast` binds a right-hand scalar `Float32(0.5)` and writes
   `[1.5, 4.5, 9.5, 16.5]` into the same buffer with `broadcast.run_into(out, left)`.
-- **Compute just the total.** `zipped.sum().run(left, right)` gives 146 and
-  `broadcast.sum().run(left)` gives 32. Each call computes contributions
-  directly in the reduction. The same jobs also work with contiguous
+- **Compute just the total.** `zipped.sum().run_into(scalar, left, right)`
+  writes 146 into a one-element tensor. The write completes on the input
+  context. Only the example's `to_host()` reads the value back. Use
+  `broadcast.sum().run(left)` to return 32 directly to the host.
+  The same jobs also work with contiguous
   vectors of runtime length. A numerical zip requires equal lengths.
 - **Dropping back with `.specialize[T]()`.** Calling `.specialize[Dual[Float64]]()`
   turns the exact same `zipped` plan into an ordinary `fp.arrays` plan over
@@ -77,8 +79,9 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   and inclusive prefixes `[0, 7, 7, 0, 0, 5]`.
 - **Fold part of each row.** `fold_rows[first_two](2)` starts a fresh
   consumer for each row. The first row contributes `0 + 7`, the second
-  `0 + 0`. Neither consumer reads the third position. The next job reuses
-  the completed prefix vector, writing just two positions and leaving
+  `0 + 0`. Neither consumer reads the third position. The fold writes
+  `[7, 0]` into the previous totals buffer. The next job reuses the
+  completed prefix vector, writing just two positions and leaving
   the other four unchanged.
 - **Per-row reverse seeded scans.** `scan[advance, reverse=True](rows=2)` runs
   each row right-to-left using one `Int32` seed per row (`[10, 20]`), `Int16`
@@ -87,7 +90,9 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
 - **Guarded vector selection.** `indexed().filter(Above(Int32(0))).map[ratio]()`
   rejects `0` and `-2` before `ratio` (`120 // x`) ever executes, returning an
   exact-length 3-element `Int64` tensor `[40, 24, 12]` on `divisors`'s context.
-  Calling `query^.count().run(divisors)` returns `3` on the host and skips
+  To reuse space, reserve one slot per candidate. Here
+  `query.run_into(buffer, divisors)` returns `3` and writes only the first
+  three of six slots. Calling `query^.count().run(divisors)` skips
   `ratio` entirely. For just the total, finish the guarded map with
   `.sum().run(divisors)`. The three quotients add up to 76 without
   allocating a vector for the matches. A shifted sum gives 85.
@@ -96,6 +101,11 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   tensor job. Both produce `[43, 27, 15]`. The iterator borrows the chain
   during collection. The tensor job takes ownership with `.map(transform^)`
   and can run again on another input.
+- **Keeping matrix coordinates.** All four divisors in the last matrix
+  are positive, so the example can map `ratio` directly. The result
+  still has two rows and two columns. Use the same approach with a zip
+  when both inputs have the same shape. See the
+  [layout rules](../reference/numax.md#typed-maps-and-zips).
 
 ## Compose FP jobs with native NuMax operations
 

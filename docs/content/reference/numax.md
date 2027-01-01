@@ -27,7 +27,9 @@ up automatically.
 | **Fused map + floating-point sum (no intermediate vector)** | `indexed().map[ndtr]().sum().run(x)` | Host scalar (reassociates; `-O2`/`-O3` on Metal) |
 | **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
 | **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
-| **Reuse storage for a typed map** | `indexed().map[widen]().run_into(out, x)` | Fills the start of a disjoint contiguous vector and completes |
+| **Reuse storage for a typed map or zip** | `indexed().map[widen]().run_into(out, x)` | Fills a disjoint contiguous vector or a matching higher-rank tensor and completes |
+| **Keep a sum on the input device** | `job.sum().run_into(total, x)` | Completes with the result in a one-element vector |
+| **Reserve space for a selection** | `var n = query.run_into(out, x)` | Writes the first `n` slots, then returns the count |
 | **Sum guarded projections** | `indexed().filter(Above(Int32(0))).map[ratio]().sum().run(x)` | Host integer in the projected dtype, with no compacted vector |
 | **Write a generic numerical map, zip, or broadcast into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint static `out` and **completes** |
 | **Fix the type for slices or `Dual` values** | `job.specialize[Float32]()` | Standard [`Plan`](arrays.md#Plan) |
@@ -114,6 +116,29 @@ Keep these composition rules in mind:
   can pass instantiated NuMax functions like `ndtr[Float32]` (or `ndtr[Pack]`
   when each element is already a SIMD pack) to ordinary `fp.arrays` plans.
 
+## Typed maps and zips
+
+A typed job can change the element type while preserving the input
+shape. For example, if `widen` returns `Int64`, then
+`indexed().map[widen]().run(x)` on a `2 × 3` matrix of `Int32` gives a
+`2 × 3` matrix of `Int64`. Each output coordinate uses that same input
+coordinate. The first tensor supplies the layout and the context.
+
+For two or more axes, use contiguous row-major tensors. Every operand
+and any destination must have the same rank and extents. A `3 × 2`
+matrix cannot substitute for a `2 × 3` matrix. Empty axes are preserved.
+Use only inputs, maps and positional zips in these plans. Slices,
+`take`, `drop`, guards and ordered terminals still require vectors.
+
+The operation can use a copyable record as a bound argument.
+`indexed().map[adjust](settings)` stores a copy of `settings` and passes
+it as the second argument to `adjust`. Use `.filter[accept](settings)`
+for a vector predicate. For GPU execution the bound value must be
+trivially copyable and destructible and implement `DevicePassable` with
+`device_type == Self`. The same rules apply to the retained components
+of a composed stage. You can pass `flow(stage[difference](), add(Int32(4)))`
+as the binary operation in `zip_with` to add four after subtracting.
+
 ## Ordered reductions, prefixes, and scans
 
 Start with rank-1 tensors or tensor views with positive strides. You can
@@ -134,18 +159,36 @@ deltas.run_into(out, x, y)         # reuse a contiguous Int64 vector
 var total = deltas^.sum().run(x, y)
 ```
 
-Pass tensors in slot order. A typed positional zip stops at the shorter
+Pass tensors in slot order. A typed vector zip stops at the shorter
 length. The numerical `FloatLike` zip above uses equal-shaped tensors.
 A slice steps through logical positions. For example, a stride-two
 view of `[3, 99, 7, 99, 5, 99]` exposes `[3, 7, 5]`. Slicing that view
 with `.slice(0, 3, 2)` gives `[3, 5]`. A strict slice checks its bounds
 against the current length. Use `take` and `drop` for clipped bounds.
 
-For a typed map, `run_into` requires a contiguous output vector on the same
-context with the projected dtype and enough slots. The write leaves any
-remaining slots unchanged. Keep the entire output disjoint from the
-physical span of every input, including gaps in a strided view. The call
-checks these conditions before writing.
+### Writing into an existing tensor
+
+Use `job.run_into(out, x)` or `job.run_into(out, x, y)` to keep the result
+on the input context. Each call completes before returning. Use contiguous
+storage with the result dtype. Keep the entire destination disjoint from
+the physical span of every input, including gaps in a strided view.
+The call validates the destination before writing.
+
+| Job | Required capacity | Result |
+|---|---|---|
+| Typed vector map or zip | At least the logical output length | Writes the output prefix |
+| Higher-rank typed map or zip | Same shape as every input | Writes the entire tensor |
+| Numerical or integral `sum`, `combine_all`, `reduce` | Exactly one vector slot | Leaves the scalar in `out` without a host read |
+| `fold_rows[make](rows)` | At least `rows` vector slots | Writes one result per row |
+| Guarded selection | At least the length before filtering | Returns the host `Int` count and writes just that many matches in order |
+
+Any unused suffix stays unchanged. For a selection, capacity is checked
+before testing the predicate. For example, three matches among six
+candidates require six slots. Use `query.run(x)` for exact allocation.
+The empty-input, arithmetic and Metal rules of each job still apply.
+Prefixes and seeded scans return two tensors through `run`.
+
+### Vector terminal results
 
 Intermediate values such as `Optional`, `Result`, a pair or a `Dual` can
 stay local to a position between maps. Only the final value written to

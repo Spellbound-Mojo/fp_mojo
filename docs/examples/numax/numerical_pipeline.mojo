@@ -32,7 +32,9 @@ def main() raises:
     var zipped = indexed().map[twice]().zip_with[combine](indexed[1]())
     var out = zipped.run(left, right)
     assert_equal(out.to_host(), [Float32(9.0), 22.0, 43.0, 72.0])
-    assert_equal(zipped.sum().run(left, right), Float32(146))
+    var scalar = Static[.float32, 1](left.context())
+    zipped.sum().run_into(scalar, left, right)
+    assert_equal(scalar.to_host(), [Float32(146)])
 
     var broadcast = indexed().map[combine](Float32(0.5))
     broadcast.run_into(out, left)

@@ -10,8 +10,8 @@ The reduction reads contributions directly, without packing the matches.
 
 - Build one logical job. Binding validates the requested positions without
   evaluating callbacks. Use the existing indexed views for independent
-  reads, including the shorter length of a positional zip. Preserve the
-  separate equal-shape contract of generic NuMax numerical zips.
+  reads, including the shorter length of a typed vector zip. Require
+  equal shapes for higher-rank jobs and generic NuMax numerical zips.
 - Keep each tensor owner borrowed through completion. Check rank, actual
   stride, residency and shared device context before submitting work.
   Use the input context for allocations. A rejected job performs no
@@ -27,7 +27,7 @@ The reduction reads contributions directly, without packing the matches.
   seeds. Apply the producer only to original positions. Never map a
   partially reduced value again.
 - Keep the [existing completion and Metal rules](../reference/numax.md).
-  New typed vector calls complete. Generic unary numerical maps stay queued.
+  Typed tensor calls complete. Generic unary numerical maps stay queued.
   NuMax and MAX own storage, submission and applicable numerical operations.
   Keep the [core Python-free](principles.md#python-free-execution) and
   independent of the tensor package.
@@ -64,12 +64,11 @@ completed scalar calls read position zero. Ordered reductions likewise
 produce a tensor of row totals before the scalar call reads its only
 element. Existing `prefix` and `scan` jobs already return resident results.
 
-A caller-owned scalar destination is feasible for a single row. To add it
-safely we would have to check its extent, dtype, writable layout, context
-and overlap with **every** input before writing. The lifetime of ordered
-scratch must extend through completion. Keeping a scalar resident saves
-the readback, but by itself gives no guarantee of asynchronous execution.
-This investigation leaves scalar calls and their completion contract intact.
+Pass 327 added `run_into` for one-element destinations. It checks the
+extent, dtype, writable layout, context and overlap with every input
+before writing. The lifetime of ordered scratch extends through completion.
+Keeping a scalar resident saves the readback. The write still completes
+before returning. Existing `run` calls keep their scalar results.
 
 On a GPU, NuMax's `count_nonzero` turns each input into an Int32 flag
 before invoking `reduce_all`. FP already produces exactly those flags.
@@ -217,9 +216,9 @@ preserved the row-major positions of static and dynamic 2 by 3 owners.
 An empty 3 by 0 output kept both extents. The checks passed on Linux and
 the A18 Pro, including Metal at both optimization levels. A general plan
 can change the length or combine differently shaped inputs. Equal total
-length alone cannot determine a unique result shape. Keep multidimensional
-numerical unary maps on NuMax and the typed jobs positional until a
-shape rule covers those cases.
+length alone cannot determine a unique result shape. Pass 328 added the
+[coordinate preservation rule](#preserving-coordinates-and-destinations)
+for the subset of typed jobs that leave every position intact.
 
 ### Reusing a scalar and writing two outputs
 
@@ -237,9 +236,8 @@ with two private probes. Both ran on Linux and the A18 Pro at `-O3`.
   check can compare each output against every input and the other output
   before either write.
 
-Keep scalar-returning reductions and the host fork contract unchanged.
-A resident scalar needs an explicit completion rule, including the empty
-identity and the lifetime of any ordered reduction scratch. The host
+The later scalar destination follows the same identity and completion
+rules as the allocating job. The separate fork question remains open. The host
 `fork[expensive=True]` promises storage for the shared producer. Two stores
 from a single local value prove that separate scalar outputs are possible,
 but they do not exercise that storage policy. Neither probe requires a
@@ -374,6 +372,48 @@ contracts. A new tensor composition should first try to express the
 operation through these owners. Keep FP independent of Python and
 accelerator libraries until the optional tensor integration is imported.
 
+### Preparing only the operations that execute
+
+`Composition.Ordered` and `_stage` supply execution order to both forward
+and reverse chains. A zip provides a local pair. Prepare a binary head
+through `Tupled`, account for any flips, then append the unary tail in
+that order. A mapped pair prepares only the changed side and forwards
+the other value. The operation still owns the decision to copy, move
+or borrow. An intermediate pair never needs a tensor of pairs.
+
+A bound stage now stores one copyable native value. Integer bounds for
+the existing quotient stage stay attached to that operation. No proof
+is inferred from a new parameter's type. On device the stage can encode
+the parameter only when it preserves its native representation. An
+unused projection disappears before that check. A retained host list
+still prevents submission.
+
+A borrowed native `Result.fold` wraps the two receivers at their actual
+origins and delegates branch selection to `fold_once`. A paired fold
+can keep reading for one child after the other has stopped. The
+first-present policy must preserve a completed answer even if another
+contribution arrives. The regression test follows a move-only answer
+through an absent contribution and a later replacement and checks
+that each payload is destroyed once.
+
+### Preserving coordinates and destinations
+
+Inputs preserve coordinates. A map inherits this property, a zip
+requires it on both sides, and a slice loses it even when its result
+happens to have the original length. At the tensor boundary, check
+every axis and validate row-major strides before borrowing linear
+tiles. The same traversal can then write a vector or a matrix. A
+`2 × 0 × 3` input keeps all three extents, and a `2 × 3` input cannot
+zip with a `3 × 2` input.
+
+The existing terminal determines both allocating and caller-owned
+writes. A reduction requires one slot. A row fold needs one per row.
+A guarded write checks the whole candidate length before evaluating
+the predicate, writes the matched prefix in order and returns its
+length. This keeps a short buffer unchanged even if only a few items
+would have matched. The allocating form still uses the exact number
+of matches. See the [destination table](../reference/numax.md#writing-into-an-existing-tensor).
+
 ### Regrouping transformed folds
 
 An input transformation can run independently on each position only
@@ -423,3 +463,51 @@ A row consumer can stop after one element, keep two different local
 states and finish with a new scalar type. NuMax's row reduction cannot
 infer that contract. MAX schedules independent rows while the ordinary
 fold driver owns the order and stopping rule inside each one.
+
+### Comparing completed sums
+
+The same numerical zip computed the sum of squared differences between
+two 65,536-element `Float32` vectors. Each input at position `i` was
+`i % 7` or `i % 5`. Both calls completed. The first returned a host
+scalar. The second wrote a previously allocated one-element tensor.
+Each path had a warm-up batch, followed by eight batches of eight calls
+with alternating order. The table gives the median per-call time across
+those batches at `-O3`.
+
+| Target | `sum().run(left, right)` | `sum().run_into(out, left, right)` |
+|---|---:|---:|
+| Linux CPU | 5.40 µs | 2.90 µs |
+| Apple A18 Pro, Metal | 380 µs | 195 µs |
+| NVIDIA Tesla T4, High-RAM Colab | 28.6 µs | 16.3 µs |
+
+Both results were checked against the same independently accumulated
+answer. Reading the resident result for verification happened after
+each timed batch. That column measures the case where the next job
+can consume the tensor directly. It excludes the host read and initial
+output allocation. Other builds or checks were running concurrently. These
+observations are diagnostic and do not define a placement policy.
+
+### Qualification for passes 315–330
+
+The Linux core package passed 1,189 program checks, 2,984 rejection
+fixtures and 127 tooling tests. The API inventory was current. The
+targeted documentation checks ran 36 core and eight NuMax example
+configurations. With the CUDA target selected, all 52 device
+rejection checks produced the expected diagnostic, including nested
+slices, retained host parameters and same-width destination mismatches.
+
+The clean Linux host run passed all 20 source and package checks with
+unchanged inputs. The same binaries, the eight NuMax example builds and
+the core executor also passed in a sandbox containing only their native
+dependencies, with no Python installation.
+
+On a High-RAM Colab Tesla T4, the Linux-built source and package clients
+both ran at `-O0` and `-O3` with fallback disabled. Each checked the actual
+device context. The native binaries ran with an empty executable search
+path. The worker used the pinned NuMax environment, and the session was
+released after verification.
+
+On the Apple A18 Pro with Xcode 27.3, the Metal source and package clients
+passed at `-O0` and `-O3`. The ARM host package passed at `-O3`. The
+low-optimization checks exercised the documented refusals for affected
+operations. The optimized runs checked the computed values.

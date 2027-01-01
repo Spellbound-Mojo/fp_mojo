@@ -161,8 +161,11 @@ at accepted positions. A count can skip the final projection entirely.
 The [typed tensor path](tensor-producers.md) binds each input as a
 borrowed indexed view. The same plan checks slices and computes zip
 lengths on both targets. MAX receives the prepared view with its tile
-and native fields, including runtime scalar captures. Even a stateless
-operation travels with its source, so it needs no zero-byte argument.
+and native fields, including bound parameter records. Only inputs, maps
+and zips preserve coordinates through an entire equal-shape plan.
+Check that property before treating contiguous tensors as linear views.
+A stateless operation travels with its source, so it needs no
+zero-byte argument.
 
 For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
 intervals in input order. MAX distributes independent groups and rows.
@@ -298,9 +301,10 @@ unary and binary adapters in `fp.callables._static`. They keep the
 function in a compile-time parameter and implement the ordinary `Unary`
 and `Binary` protocols. The same values work in an algebraic map, an
 iterator and a composition. A separate static callable trait would duplicate
-those protocols. Keep scalar binding with array range analysis. Its
-`_WithScalar` stage depends on facts from `fp.iteration`, which already
-depends on `fp.callables`.
+those protocols. The `_WithValue` stage holds one copyable parameter
+and keeps the operation static. It lives with array range analysis
+because its integer bounds depend on facts from `fp.iteration`, which
+already depends on `fp.callables`.
 
 Mojo 1.3 rejected extending a re-exported `stage` with the scalar overload
 in `fp.arrays`. Private factories in `fp.callables` let the iterator
