@@ -1,5 +1,7 @@
 """Prepare composed stages once at the native device argument boundary."""
 
+from fp.arrays._plan import _Contribution
+from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.arrays._stages import _After, _And, _Append, _DeviceStage
 from fp.callables.protocols import Unary
 from fp.functions.composition import Composition
@@ -26,16 +28,14 @@ def _with_operand[F: Unary & Copyable, K: _Submit](var stage: F, submit: K) rais
 # A projection can also occur inside a later predicate. Retain the
 # original node so _And still guards the entire right side at execution.
 def _prepare_pair[
-    F: Unary & Copyable, G: Unary & Copyable, K: _Submit, //, short_circuit: Bool,
+    F: Unary & Copyable, G: Unary & Copyable,
+    K: def[A: Unary & Copyable, B: Unary & Copyable](var A, var B) raises,
 ](
     first: F, second: G, submit: K,
 ) raises:
     def left[A: Unary & Copyable](var a: A) raises {imm}:
         def right[B: Unary & Copyable](var b: B) raises {imm}:
-            comptime if short_circuit:
-                submit(_And(a.copy(), b^))
-            else:
-                submit(_After(a.copy(), b^))
+            submit(a.copy(), b^)
 
         _with_operand(second.copy(), right)
 
@@ -44,12 +44,18 @@ def _prepare_pair[
 
 __extension _After(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
-        _prepare_pair[False](self.first, self.second, submit)
+        def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
+            submit(_After(a^, b^))
+
+        _prepare_pair(self.first, self.second, join)
 
 
 __extension _And(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
-        _prepare_pair[True](self.first, self.second, submit)
+        def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
+            submit(_And(a^, b^))
+
+        _prepare_pair(self.first, self.second, join)
 
 
 __extension Composition(_Prepared):
@@ -69,3 +75,18 @@ __extension Composition(_Prepared):
             var next = self._part[i]()
             var joined = _Append[A.Arg, A, type_of(next)].join(prefix^, next^)
             self._append[i + 1](joined^, submit)
+
+
+__extension _Contribution(_Prepared):
+    def _prepare[K: _Submit](self, submit: K) raises:
+        # Rebuild the same rule after lowering any composed arguments.
+        # The original contribution still owns the guard and identity.
+        comptime R = _Guarded[Self.Test, Self.Projection]
+        comptime assert Self.R == R
+        ref rule = rebind[R](self.rule)
+
+        def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
+            comptime assert _ValidGuard[A, B]
+            submit(_Contribution[A, B, Self.P](_guarded(a^, b^)))
+
+        _prepare_pair(rule.predicate.stage, rule.projection.stage, join)

@@ -2,7 +2,7 @@
 
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
-from fp.callables._static import _ScalarFields
+from fp.callables._static import _DeviceValue, _ScalarFields
 from fp.callables._receiver import _unary_shared_as
 from ._properties import _IntFacts, _IntTest, _as_int, _TransfersIntFacts
 
@@ -36,7 +36,7 @@ trait _LaneOp(Copyable, Deinitable, _TransfersIntFacts):
 
 @fieldwise_init
 struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Bool](
-    _LaneOp, _ScalarFields where conforms_to(F, _ScalarFields),
+    _LaneOp, _ScalarFields where _DeviceValue[F],
 ):
     """Lift an independent scalar stage without promising vector execution.
 
