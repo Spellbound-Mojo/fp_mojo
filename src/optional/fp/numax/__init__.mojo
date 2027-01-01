@@ -756,14 +756,15 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
 
 
 @fieldwise_init
-struct _MatrixPrefix[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool]:
+struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True]:
     var node: Self.N
-    comptime Action[d: DType] = _Ordered[d, Self.P, True, Self.reverse, Self.exclusive, True]
+    var axis: Int
+    comptime Action[d: DType] = _Ordered[d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, True]
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
-        """Return the vector of row totals and the matrix of prefix values."""
-        var shape = _matrix[Self.N._across[1]](1, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True)
+        """Return totals along the requested axis and any requested prefixes."""
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](shape, True, self.axis)
         return _apply[True](self.node, action, *inputs)
 
 
@@ -780,6 +781,12 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
 
 
 __extension _Query:
+    def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _MatrixOrdered[
+        Self._Terms[M], M, False, False, False
+    ]:
+        """Combine matches along an axis, substituting the identity for each miss."""
+        return self^._contributions[M]().combine_all[M](axis)
+
     def count(deinit self, axis: Int) -> _Statistic[
         _Map[_Map[Self.N, Self.P], type_of(_stage[_flag]())], "count", True
     ]:
@@ -803,7 +810,7 @@ __extension _Query:
 
     def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self,
-    ) -> _MatrixPrefix[Self._Terms[M], M, reverse, exclusive]:
+    ) -> _MatrixOrdered[Self._Terms[M], M, reverse, exclusive]:
         """Keep the matrix shape and use the monoid identity at every miss.
 
         Use `indexed().filter(positive).prefix[Add]().run(x)` to return
@@ -823,6 +830,16 @@ __extension _Query:
 
 
 __extension Plan:
+    def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _MatrixOrdered[
+        Self.N, M, False, False, False
+    ]:
+        """Return one ordered total per row (1) or column (0).
+
+        With `indexed().combine_all[First](axis=0).run(x)`, the monoid
+        sees each column from top to bottom. Empty slices give its identity.
+        """
+        return _MatrixOrdered[Self.N, M, False, False, False](self^._take(), axis)
+
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
         deinit self,
     ) -> _MatrixFold[Self.N, C, make_consumer]:
@@ -837,14 +854,14 @@ __extension Plan:
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self,
-    ) -> _MatrixPrefix[Self.N, P, reverse, exclusive]:
+    ) -> _MatrixOrdered[Self.N, P, reverse, exclusive]:
         """Compute an ordered prefix along each row of a contiguous matrix.
 
         Unpack `var (totals, values) = indexed().prefix[Add]().run(x)`.
         Each total belongs to one row. Values keep the matrix shape even
         with `reverse=True` or `exclusive=True`.
         """
-        return _MatrixPrefix[Self.N, P, reverse, exclusive](self^._take())
+        return _MatrixOrdered[Self.N, P, reverse, exclusive](self^._take(), 1)
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,

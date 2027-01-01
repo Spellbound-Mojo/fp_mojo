@@ -2,8 +2,8 @@
 
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
-from fp.algebra import SIMDSumMonoid
-from fp.arrays import ParallelMonoid, Above, add, stage
+from ordered import Add, Ordered
+from fp.arrays import Above, add, stage
 from fp.iteration import sum
 from fp.numax import indexed
 from std.sys.compile import optimization_level
@@ -20,10 +20,6 @@ def square(var x: Float32) -> Float32:
 
 def shift(var x: Int32, var y: Int32) -> Int32:
     return x - y
-
-
-struct Add(ParallelMonoid):
-    comptime Algebra = SIMDSumMonoid[.int32, 1]
 
 
 def total() -> type_of(sum[.int32, 1]()):
@@ -117,11 +113,25 @@ def axes(ctx: DeviceContext.Unknown) raises:
     assert_equal(hits.run(x, offsets).to_host(), [Int32(0), 1, 1])
 
 
+def ordered(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3]([0, 3, 5, 6, 2, -1], ctx)
+    var rows = indexed().combine_all[Ordered](axis=1)
+    var cols = indexed().combine_all[Ordered](axis=0)
+    assert_equal(rows.run(x).to_host(), [Int32(3), 6])
+    assert_equal(cols.run(x).to_host(), [Int32(6), 3, 5])
+    var sparse = indexed().filter(Above(Int32(3))).combine_all[Ordered](axis=0)
+    assert_equal(sparse.run(x).to_host(), [Int32(6), 0, 5])
+    var empty = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    assert_equal(cols.run(empty).to_host(), [Int32(0), 0, 0])
+    assert_equal(rows.run(empty).size(), 0)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     coordinates(ctx)
     sparse(ctx)
     truth(ctx)
     axes(ctx)
+    ordered(ctx)
 
 
 def main() raises:

@@ -9,6 +9,8 @@ from fp.algebra.protocols import _start_as, _combine_as
 from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed
+from fp.callables._static import _ScalarFields
 from numax.core.tensor import Dynamic, empty_dyn
 from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _each, _scalar_destination
@@ -132,10 +134,34 @@ def _ordered[
 
 
 @fieldwise_init
-struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](_Action, _Writer where not prefixes):
-    comptime Out = Tuple[Dynamic[Self.d, 1], _RowValues[Self.d, Self.matrix]] if Self.prefixes else Scalar[Self.d]
+struct _ByColumn(_IndexedView, _ScalarFields):
+    # In the transposed domain, a row is one original column.
+    comptime Element = Int
+    var rows: Int64
+    var width: Int64
+
+    def __len__(self) -> Int:
+        return Int(self.rows * self.width)
+
+    @inline(.always)
+    def _read(self, i: Int) -> Int:
+        var n = max(1, Int(self.width))
+        return (i % n) * Int(self.rows) + i // n
+
+
+struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](_Action, _Writer where not prefixes and not matrix):
+    comptime Totals = Dynamic[Self.d, 1]
+    comptime Out = Tuple[Self.Totals, _RowValues[Self.d, Self.matrix]] if Self.prefixes else (
+        Self.Totals if Self.matrix else Scalar[Self.d]
+    )
     var shape: _RowShape
     var allow_empty: Bool
+    var axis: Int
+
+    def __init__(out self, shape: _RowShape, allow_empty: Bool, axis: Int = 1):
+        self.shape = shape
+        self.allow_empty = allow_empty
+        self.axis = axis
 
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
@@ -148,11 +174,19 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare(len(view))
         var totals = empty_dyn[Self.d, 1](self.shape.rows, ctx=ctx)
+        comptime if Self.matrix and not Self.prefixes:
+            if self.axis == 0:
+                var indices = _ByColumn(Int64(self.shape.rows), Int64(width))
+                var columns = _Reindexed(view.copy(), indices^)
+                _ = _ordered[gpu, Self.d, Self.P, False](ctx, columns, self.shape.rows, width, totals)
+                return rebind_var[Self.Out](totals^)
         var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
             ctx, view, self.shape.rows, width, totals
         )
         comptime if Self.prefixes:
             return rebind_var[Self.Out]((totals^, output^))
+        elif Self.matrix:
+            return rebind_var[Self.Out](totals^)
         else:
             return rebind_var[Self.Out](totals[0])
 
