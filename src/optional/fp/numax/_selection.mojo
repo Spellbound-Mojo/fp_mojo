@@ -1,6 +1,7 @@
 """Use ordinary indexed maps for flags and selected values. NuMax packs positions."""
 
 from fp.callables.protocols import Unary
+from fp.arrays._jobs import _flag
 from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
@@ -17,10 +18,6 @@ from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _total
 from ._read import _dense, _write
-
-
-def _flag(var keep: Bool) -> Int32:
-    return Int32(Int(keep))
 
 
 def _index(var position: Int64) -> Int:

@@ -10,7 +10,8 @@ from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.algebra.instances import _OptionalElement
-from fp.algebra.monoids import _ExactSum
+from fp.algebra.monoids import _ExactSum, BoolAllMonoid, BoolAnyMonoid
+from fp.algebra.protocols import Monoid
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
@@ -74,6 +75,43 @@ struct _Rows[N: _Node, R: _RowRequest](_Runnable):
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
         return self.request._resolve[C]()
+
+
+def _flag(var keep: Bool) -> Int32:
+    return Int32(Int(keep))
+
+
+# Native Bool differs from a scalar tensor element. Reuse the count
+# representation for storage and the Boolean algebra for combination.
+struct _Flags[some: Bool](Monoid):
+    comptime Value = Int32
+
+    @staticmethod
+    def empty() -> Int32:
+        comptime if Self.some:
+            return _flag(BoolAnyMonoid.empty())
+        else:
+            return _flag(BoolAllMonoid.empty())
+
+    @staticmethod
+    def combine(var left: Int32, var right: Int32) -> Int32:
+        comptime if Self.some:
+            return _flag(BoolAnyMonoid.combine(left != 0, right != 0))
+        else:
+            return _flag(BoolAllMonoid.combine(left != 0, right != 0))
+
+
+struct _Logical[some: Bool](ParallelMonoid):
+    comptime Algebra = _Flags[Self.some]
+
+
+@fieldwise_init
+struct _Truth[N: _Node, some: Bool]:
+    var job: _Rows[_Map[Self.N, type_of(_stage[_flag]())], _CombineAll[_Logical[Self.some]]]
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Bool:
+        """Evaluate the independent predicates and return a Boolean."""
+        return self.job.run(*inputs) != 0
 
 
 @fieldwise_init
@@ -339,6 +377,57 @@ struct Plan[N: _Node](_Steps):
             Error: A slice is invalid for the supplied inputs.
         """
         return self._node._bind[*Bs](args)
+
+    def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]:
+        """Return whether a pure, total predicate accepts at least one item.
+
+        Every position may be read. An empty input gives False.
+
+        Parameters:
+            A: The element type.
+            p: A non-raising predicate valid at every position.
+
+        Returns:
+            A reusable Boolean reduction.
+
+        Examples:
+            ```mojo
+            var found = indexed().any[above_zero]().run(xs)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.map[p]()._truth[True]()
+
+    def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]:
+        """Return whether a pure, total predicate accepts every item.
+
+        Every position may be read. An empty input gives True.
+
+        Parameters:
+            A: The element type.
+            p: A non-raising predicate valid at every position.
+
+        Returns:
+            A reusable Boolean reduction.
+
+        Examples:
+            ```mojo
+            var valid = indexed().all[above_zero]().run(xs)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.map[p]()._truth[False]()
+
+    def _truth[some: Bool](deinit self) -> _Truth[Self.N, some]:
+        return _Truth[Self.N, some](self^.map[_flag]().combine_all[_Logical[some]]())
 
     def sum(deinit self) -> _Summing[Self.N]:
         """Sum integral results using the existing parallel addition algebra.

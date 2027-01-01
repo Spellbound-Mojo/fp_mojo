@@ -31,7 +31,7 @@ from ._ordered import _Ordered
 from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
@@ -869,6 +869,12 @@ __extension _Rows:
         """
         comptime R = downcast[Self.R, _Seeded]
         return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+
+
+__extension _Truth:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Bool:
+        """Complete a Boolean reduction and read its one scalar result."""
+        return self.job.run(*inputs) != 0
 
 
 __extension _Forked:

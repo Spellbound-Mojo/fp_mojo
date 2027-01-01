@@ -11914,6 +11914,18 @@
             "sha256": "14b409b541eff65a23271e948dd003816991308657444faa7376a51e7b669448"
           }
         ],
+        "any": [
+          {
+            "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]:",
+            "sha256": "68f1fdea36c7b1e494d5501f6637139a8f7818b1bfc4fb00a1cefd2bb95ef160"
+          }
+        ],
+        "all": [
+          {
+            "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]:",
+            "sha256": "38840b451cb6463c92cf01d2c2636cd2ce8affc8411b2805fec67779b6860469"
+          }
+        ],
         "sum": [
           {
             "signature": "def sum(deinit self) -> _Summing[Self.N]:",
