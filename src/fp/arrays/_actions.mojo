@@ -6,6 +6,8 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _UnaryMap
+from fp.iteration._cpu_lanes import _each_pack
+from fp.iteration._lanes import _ScalarLanes
 from fp.iteration._selection import _Guarded
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
@@ -140,13 +142,24 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         spec.scratch = Self.Policy(len(view)).required_space() * size_of[V.Element]()
         return spec^
 
-    def _outputs[B: ArrayBinding & Copyable](self, binding: B, backend: _Backend) raises -> Self.Out:
-        var a = Expression(binding.copy()).map(self.left.copy())
-        var b = Expression(binding.copy()).map(self.right.copy())
-        var first = List[Scalar[Self.A]](length=len(a), fill=0)
-        var second = List[Scalar[Self.B]](length=len(b), fill=0)
-        _write_host(a, Span(first), backend)
-        _write_host(b, Span(second), backend)
+    def _outputs[V: _IndexedView](self, view: V, backend: _Backend) -> Self.Out:
+        var first = List[Scalar[Self.A]](length=len(view), fill=0)
+        var second = List[Scalar[Self.B]](length=len(view), fill=0)
+        var a = Span(first)
+        var b = Span(second)
+        var left = _ScalarLanes[Self.L, Self.D, Self.A, True](self.left.copy())
+        var right = _ScalarLanes[Self.R, Self.D, Self.B, True](self.right.copy())
+
+        # The two output dtypes can differ. Both writers consume the
+        # same source pack and retain separate mutable span origins.
+        def write[w: Int](i: Int, x: SIMD[Self.D, w]) {imm a, imm b, imm left, imm right}:
+            a.unsafe_ptr().unsafe_store(i, left(x))
+            b.unsafe_ptr().unsafe_store(i, right(x))
+
+        if backend == .simd:
+            _each_pack[_pack_width[V, Self.D](), Self.D](view, write)
+        else:
+            _each_pack[1, Self.D](view, write)
         return (first^, second^)
 
     def host[V: _IndexedView](
@@ -154,10 +167,9 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
     ) raises -> Self.Out:
         comptime if Self.Policy.Store:
             var shared = _Write[Self.D]().host(job^, backend)
-            return self._outputs(_borrow(Span(shared)), backend)
+            return self._outputs(_borrow(Span(shared))._view, backend)
         else:
-            comptime assert conforms_to(V, Copyable)
-            return self._outputs(job._binding, backend)
+            return self._outputs(job._binding._view, backend)
 
 
 comptime _SelectionResult[compact: Bool, dtype: DType, into: Bool = False] = (

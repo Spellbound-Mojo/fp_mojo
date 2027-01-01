@@ -112,6 +112,12 @@ from fp.arrays import (
   ordered tensor reductions/prefixes/scans, guarded vector selection, and Metal
   optimization rules, see [`fp.numax`](numax.md).
 
+A plain `fork(left, right)` evaluates the producer once per position
+and gives both branches the same input. On the host a SIMD pack can
+serve both branches. The two output lists have separate storage.
+Use `fork[True](left, right)` to store the entire producer before either
+branch starts. The plain form needs no intermediate list.
+
 | Job | Natural host result | Explicit `Executor` / `run` request |
 |---|---|---|
 | Input, slice, map, zip, or filter/selection | `List` of results or matches in order | `Dense()` / `Compact()` (into output list) |

@@ -39,7 +39,7 @@ def check[expensive: Bool]() raises:
     assert_equal(plan.scratch_bytes, 12 if expensive else 0)
     assert_equal(count[], 0)
     var (a, b) = job.run(xs)
-    assert_equal(count[], 3 if expensive else 6)
+    assert_equal(count[], 3)
     a[0] = -1
     assert_equal(b[0], 6)
     assert_equal(a[2], 15)
@@ -50,13 +50,15 @@ def check[expensive: Bool]() raises:
     except:
         failed = True
     assert_true(failed)
-    assert_equal(count[], 3 if expensive else 6)
+    assert_equal(count[], 3)
 
 
 def main() raises:
     check_selection_consumers()
     check[True]()
     check[False]()
+    packed[False]()
+    packed[True]()
 
 
 def check_selection_consumers() raises:
@@ -88,3 +90,22 @@ def check_selection_consumers() raises:
         assert_equal(ex.run(chained, Count(), xs), max(0, hits - 1))
         assert_equal(reads[], hits)
         assert_equal(projections[], 0)
+
+def packed[expensive: Bool]() raises:
+    for n in [32, 33, 1027]:
+        var xs = List[Int16](length=n, fill=0)
+        for i in range(n):
+            xs[i] = Int16(i)
+        var reads = ArcPointer(Int(0))
+        var job = indexed().map(Observe(reads.copy())).fork[expensive](
+            add(Int32(1)), convert[.int32, .int16]()
+        )
+        var ex = Executor(force=Backend.simd)
+        var report = ex.explain(job, xs)
+        assert_equal(report.scratch_bytes, n * 4 if expensive else 0)
+        assert_equal(reads[], 0)
+        var (a, b) = ex.run(job, xs)
+        assert_equal(reads[], n)
+        for i in range(n):
+            assert_equal(a[i], Int32(i * 2 + 1))
+            assert_equal(b[i], Int16(i * 2))

@@ -636,3 +636,14 @@ The layout no longer reserves an alternative copy of those values
 or records a previous width. The ordered client checks a mapped
 reverse exclusive prefix on two rows of up to 1,027 values, where
 a group size of 32 requires three levels.
+
+### Shared fork inputs
+
+The host previously traversed the producer once per branch. Now the
+dense writer and the fork share the pack traversal. Both branches
+consume each loaded pack, including a scalar tail, using the existing
+lane adapters. Each output retains its native dtype and span origin.
+The [fork contract](../reference/arrays.md) still distinguishes an
+explicit materialization from a local value shared by two branches.
+Independent stages must be pure. A trace of producer reads now records
+one evaluation per position on both hosts and tensors.
