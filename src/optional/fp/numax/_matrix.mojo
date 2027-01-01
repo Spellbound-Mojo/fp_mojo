@@ -1,11 +1,12 @@
 """Bind matrix coordinates before borrowing a linear row-major view."""
 
 from numax.core import TensorLike, is_row_major
-from layout import row_major
+from layout import row_major, TileTensor
+from layout.coord import DynamicCoord
 from std.utils.coord import Coord
 from ._results import _vector_layout
 from numax.core.rowwise import sum_axis as _sum_axis
-from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
+from numax.core.tensor import Dynamic, empty_dyn, ones_dyn, ravel
 from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean, variance_axis as _moments
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
@@ -46,17 +47,17 @@ struct _RowOrder(_IndexedView, _ScalarFields, TrivialRegisterPassable, Implicitl
 struct _RowShape(ImplicitlyCopyable):
     var rows: Int
     var columns: Int
-    var axis: Int
+    var inner: Int
 
     # A vector's width depends on the bound view (including slices).
     # A matrix already knows it, even when there are no rows.
-    def __init__(out self, rows: Int, columns: Int = -1, axis: Int = 1):
+    def __init__(out self, rows: Int, columns: Int = -1, inner: Int = 1):
         self.rows = rows
         self.columns = columns
-        self.axis = axis
+        self.inner = inner
 
     def order(self, width: Int) -> _RowOrder:
-        return _RowOrder(Int64(self.rows), Int64(width), Int64(self.rows if self.axis == 0 else 1))
+        return _RowOrder(Int64(self.rows), Int64(width), Int64(self.inner))
 
     def width(self, n: Int) raises -> Int:
         if self.columns >= 0:
@@ -70,36 +71,55 @@ struct _RowShape(ImplicitlyCopyable):
         return width
 
 
-def _check_axis(axis: Int) raises:
-    if axis != 0 and axis != 1:
-        raise Error("matrix axis must be 0 or 1")
+def _sequences(axis: Int, tile: TileTensor) raises -> _RowShape:
+    # Count the dimensions on either side separately. Dividing the
+    # element count by the extent would lose the number of empty rows.
+    comptime rank = type_of(tile).LayoutType.rank
+    comptime assert rank >= 2, "expected a matrix or higher-rank tensor"
+    if axis < 0 or axis >= rank:
+        comptime if rank == 2:
+            raise Error("matrix axis must be 0 or 1")
+        else:
+            raise Error("axis outside tensor rank")
+    var rows = 1
+    var width = 0
+    var inner = 1
+    comptime for i in range(rank):
+        var n = Int(tile.dim[i]())
+        if i == axis:
+            width = n
+        else:
+            if n and max(rows, inner) > Int.max // n:
+                raise Error("axis result length overflows Int")
+            rows *= n
+            if i > axis:
+                inner *= n
+    return _RowShape(rows, width, inner)
 
 
 def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> _RowShape:
-    comptime assert Xs[0].rank == 2, "expected a matrix"
-    _check_axis(axis)
-    ref x = inputs[0]
-    _domain[broadcast](x, *inputs)
-    return _RowShape(x.dim_at(1 - axis), x.dim_at(axis), axis)
+    _domain[broadcast](inputs[0], *inputs)
+    return _sequences(axis, inputs[0].tile())
 
 
-comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]
+comptime _Dims[rank: Int] = DynamicCoord[.int64, rank]
+comptime _RowLayout[rank: Int] = type_of(row_major(_Dims[rank]()))
 
 
-comptime _RowLayout[matrix: Bool] = (
-    type_of(row_major(Coord(Int64(0), Int64(0)))) if matrix else type_of(_vector_layout(0))
-)
+def _dimensions[X: TensorLike](x: X) -> _Dims[X.rank]:
+    var dims = _Dims[X.rank]()
+    comptime for i in range(X.rank):
+        dims[i] = rebind_var[_Dims[X.rank].Ts[i]](Int64(x.dim[i]()))
+    return dims
 
 
-def _row_layout[matrix: Bool](shape: _RowShape, width: Int) -> _RowLayout[matrix]:
-    var rows = shape.rows
-    comptime if matrix:
-        var dims = Coord(Int64(rows), Int64(width))
-        if shape.axis == 0:
-            dims = Coord(Int64(width), Int64(rows))
-        return rebind_var[_RowLayout[matrix]](row_major(dims))
+def _row_layout[rank: Int](dims: _Dims[rank], n: Int) -> _RowLayout[rank]:
+    # Vector slicing changes the extent. Multidimensional consumers
+    # preserve every extent, including the positions of empty axes.
+    comptime if rank == 1:
+        return rebind_var[_RowLayout[rank]](_vector_layout(n))
     else:
-        return rebind_var[_RowLayout[matrix]](_vector_layout(rows * width))
+        return row_major(dims)
 
 
 @fieldwise_init
@@ -117,11 +137,14 @@ struct _Coordinates(_IndexedView, _ScalarFields):
         return self.order.retained(index)
 
 
-def _coordinates(axis: Int, rows: Int, columns: Int, size: Int) raises -> _Coordinates:
-    _check_axis(axis)
-    if size != (rows if axis == 1 else columns):
-        raise Error("broadcast vector must match the retained matrix axis")
-    return _Coordinates(_RowShape(size, axis=axis).order(columns if axis == 1 else rows))
+def _coordinates(axis: Int, tile: TileTensor, size: Int) raises -> _Coordinates:
+    var shape = _sequences(axis, tile)
+    if size != shape.rows:
+        comptime if type_of(tile).LayoutType.rank == 2:
+            raise Error("broadcast vector must match the retained matrix axis")
+        else:
+            raise Error("broadcast vector must match the retained axes")
+    return _Coordinates(shape.order(shape.columns))
 
 
 # A native Bool fixes tuple arity while the caller is type-checked.
@@ -131,6 +154,17 @@ comptime _Answer[paired: Bool, along: Bool, d: DType] = (
 )
 
 
+# All FP axis consumers share the same flat sequence numbers. NuMax's
+# statistic API returns its retained dimensions, unlike its tile sums.
+def _axis_vector[X: TensorLike & Deinitable](var result: X) raises -> Dynamic[X.dtype, 1]:
+    comptime if X.rank == 1:
+        return rebind_var[Dynamic[X.dtype, 1]](result^)
+    elif not X.LayoutType.all_dims_known:
+        return rebind_var[Dynamic[X.dtype, 1]](ravel(result))
+    else:
+        comptime assert False, "expected dynamic axis results"
+
+
 # Keep NuMax's public statistics layer for floating extrema. MAX alone
 # uses finite identities, which lose a slice consisting only of +inf
 # for minimum or -inf for maximum.
@@ -138,27 +172,28 @@ def _by_axis[op: StaticString, gpu: Bool, axis: Int, paired: Bool, X: TensorLike
     x: X, ddof: Int,
 ) raises -> _Answer[paired, True, X.dtype]:
     comptime Out = _Answer[paired, True, X.dtype]
-    comptime assert X.rank == 2 and is_row_major[X]
+    comptime assert X.rank >= 2 and is_row_major[X]
     comptime assert X.dtype.is_floating_point() or (op == "sum" and X.dtype.is_integral())
-    comptime assert axis >= 0 and axis < X.LayoutType.rank and X.LayoutType.rank > 1 and X.LayoutType.rank == 2
+    comptime assert axis >= 0 and axis < X.LayoutType.rank and X.LayoutType.rank > 1
     comptime if op == "sum":
         # The rowwise tile operation also accepts integral values and flags.
-        var out = empty_dyn[X.dtype, 1](x.dim_at(1 - axis), ctx=x.context())
+        var out = empty_dyn[X.dtype, 1](x.size() // x.dim_at(axis), ctx=x.context())
         _sum_axis[axis=axis, gpu=gpu](x.tile(), out.tile(), Optional(x.context()))
         return rebind_var[Out](out^)
     else:
         comptime assert X.dtype.is_floating_point()
         comptime if op == "min":
-            return rebind_var[Out](_min[axis=axis, gpu=gpu](x))
+            return rebind_var[Out](_axis_vector(_min[axis=axis, gpu=gpu](x)))
         elif op == "max":
-            return rebind_var[Out](_max[axis=axis, gpu=gpu](x))
+            return rebind_var[Out](_axis_vector(_max[axis=axis, gpu=gpu](x)))
         elif paired:
-            return rebind_var[Out](_moments[axis=axis, gpu=gpu](x, ddof))
+            var (means, variances) = _moments[axis=axis, gpu=gpu](x, ddof)
+            return rebind_var[Out]((_axis_vector(means^), _axis_vector(variances^)))
         elif op == "mean":
-            return rebind_var[Out](_mean[axis=axis, gpu=gpu](x))
+            return rebind_var[Out](_axis_vector(_mean[axis=axis, gpu=gpu](x)))
         else:
             comptime assert op == "prod"
-            return rebind_var[Out](_prod[axis=axis, gpu=gpu](x))
+            return rebind_var[Out](_axis_vector(_prod[axis=axis, gpu=gpu](x)))
 
 
 # Check the logical extent before projecting a resident intermediate.
@@ -197,12 +232,14 @@ def _statistic[op: StaticString, along: Bool, gpu: Bool, paired: Bool, X: Tensor
                     output = rebind_var[Out]((empty^, empty_dyn[X.dtype, 1](0, ctx=x.context())))
                 else:
                     output = rebind_var[Out](empty^)
-        elif axis == 0:
-            output = rebind_var[Out](_by_axis[op, gpu, 0, paired](x, ddof))
-        else:
-            output = rebind_var[Out](_by_axis[op, gpu, 1, paired](x, ddof))
-        x.context().synchronize()
-        return output^
+            x.context().synchronize()
+            return output^
+        comptime for i in range(X.rank):
+            if axis == i:
+                output = rebind_var[Out](_by_axis[op, gpu, i, paired](x, ddof))
+                x.context().synchronize()
+                return output^
+        raise Error("axis outside tensor rank")
     else:
         comptime assert X.dtype.is_floating_point(), "expected dense floating values"
         if not x.size():

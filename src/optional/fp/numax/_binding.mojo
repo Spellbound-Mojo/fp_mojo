@@ -20,7 +20,7 @@ trait _MatrixSource(_IndexedView):
 
 
 @fieldwise_init
-struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarFields, _MatrixSource where L.rank == 2):
+struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarFields, _MatrixSource where L.rank >= 2):
     comptime Element = Scalar[Self.d]
     var data: ImmTileTensor[Self.d, Self.L, Self.o]
     var size: Int64
@@ -37,7 +37,7 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
             return self.data.unsafe_ptr()[unsafe_offset=index]
 
     def _positions(self, axis: Int, n: Int) raises -> _Coordinates:
-        return _coordinates(axis, Int(self.data.dim[0]()), Int(self.data.dim[1]()), n)
+        return _coordinates(axis, self.data, n)
 
 
 def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
@@ -59,7 +59,7 @@ struct _Along[R: _Node](_Node):
         self, args: VariadicPack[False, *Bs],
     ) raises -> Expression[Self.Bound[*Bs]]:
         comptime V = downcast[Bs[0]._Source, _MatrixSource]
-        comptime assert Bs[0] == Indexed[V], "axis broadcast requires a matrix"
+        comptime assert Bs[0] == Indexed[V], "axis broadcast requires a matrix or higher-rank tensor"
         var matrix = rebind_var[Indexed[V]](args[0].copy())._into_view()
         var right = self.operand._bind[*Bs](args)
         var positions = matrix._positions(self.axis, len(right))

@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
+from ._matrix import _dimensions, _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _disjoint, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer, _resume, _Action
 from ._read import _fill
@@ -783,12 +783,12 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
 struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool, prefixes: Bool = True]:
     var node: Self.N
     var axis: Int
-    comptime Action[T: Movable & Deinitable] = _Ordered[T, Self.P, Self.prefixes, Self.reverse, Self.exclusive, True]
+    comptime Action[T: Movable & Deinitable, rank: Int] = _Ordered[T, Self.P, Self.prefixes, Self.reverse, Self.exclusive, rank]
 
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Element[Self.N]].Out:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Element[Self.N], Xs[0].rank].Out:
         """Return totals along the requested axis and any requested prefixes."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
-        var action = Self.Action[_Inputs[*Xs].Element[Self.N]](shape, True)
+        var action = Self.Action[_Inputs[*Xs].Element[Self.N], Xs[0].rank](shape, True, _dimensions(inputs[0]))
         return _apply[True](self.node, action, *inputs)
 
 
@@ -799,14 +799,14 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
 
     def run[S: TensorLike, *Xs: TensorLike](
         self, seeds: S, *inputs: *Xs,
-    ) raises -> _Outputs[Self.R, True]:
+    ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
-    ) raises -> _Outputs[Self.R, True]:
+    ) raises -> _Outputs[Self.R, Xs[0].rank]:
         """Read a pair of seed vectors and return separate scalar columns for each result."""
         var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
@@ -827,6 +827,14 @@ struct _SelectedStatistic[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op
         else:
             var request = _Statistic[_First.N, Self.op, False](indexed(), 0)
             return request.run(matches)
+
+
+# The guard owns access to a possibly partial projection. Neutral values
+# belong to the numerical reduction and make no associativity claim.
+def _factor[d: DType, product: Bool](var value: Optional[Scalar[d]]) -> Scalar[d]:
+    if value:
+        return value.take()
+    return Scalar[d](1) if product else Scalar[d](0)
 
 
 __extension _Query:
@@ -868,14 +876,21 @@ __extension _Query:
         var flags = Plan(self.parent^).map(_indicator(self.predicate^))
         return _Statistic[type_of(flags).N, "count", True](flags^, axis)
 
-    def sum(deinit self, axis: Int) -> _Statistic[Self._Terms[Self._Sum], "sum", True]:
-        """Sum integral matches in each row (1) or column (0).
+    def sum(deinit self, axis: Int) -> _Statistic[
+        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, False]]())], "sum", True
+    ]:
+        """Sum accepted scalars along an axis, using zero for each miss.
 
         Use `indexed().filter(positive).map[ratio]().sum(axis=1).run(x)`.
-        Every subset sum must fit. Misses contribute zero.
+        Integer partial sums must fit. Floating additions may regroup.
         """
-        Self._Sum.check()
-        return self^._contributions[Self._Sum]().sum(axis)
+        return self^._items().map[_factor[Self._Sum.dtype, False]]().sum(axis)
+
+    def product(deinit self, axis: Int) -> _Statistic[
+        _Map[Self._Items, type_of(_stage[_factor[Self._Sum.dtype, True]]())], "prod", True
+    ]:
+        """Multiply accepted floats with `query.product(axis=0).run(x)`. Empty slices give one."""
+        return self^._items().map[_factor[Self._Sum.dtype, True]]().product(axis)
 
     def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self, *, axis: Int = 1,
@@ -1030,7 +1045,7 @@ __extension _Rows:
         Nonempty scans on Metal require `-O3`.
         """
         comptime R = downcast[Self.R, _Seeded]
-        return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
 
     def run[A: TensorLike, B: TensorLike, *Xs: TensorLike](
         self, seeds: Tuple[A, B], *inputs: *Xs,
@@ -1039,7 +1054,7 @@ __extension _Rows:
     ):
         """Read a pair of seed vectors and return separate scalar columns for each result."""
         comptime R = downcast[Self.R, _Seeded]
-        return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+        return rebind_var[_Outputs[R]](_scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs))
 
 
 comptime _TensorMatches[d: DType, *Ys: TensorLike] = TypeList._Concat[

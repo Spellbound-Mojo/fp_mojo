@@ -106,7 +106,7 @@ def _domain[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs:
     # has its own length check when the axis is bound.
     comptime for i in range(Xs.length):
         comptime if broadcast and i == 1:
-            comptime assert O.rank == 2 and Xs[i].rank == 1, "axis broadcast requires a vector"
+            comptime assert O.rank >= 2 and Xs[i].rank == 1, "axis broadcast requires a vector"
         elif O.rank != 1 or Xs[i].rank != 1:
             _shape(target, inputs[i])
         _layout[False](inputs[i])

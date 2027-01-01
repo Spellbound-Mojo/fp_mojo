@@ -9,7 +9,9 @@ from numax.core.tensor import Dynamic, slice as _slice
 from std.builtin.rebind import rebind_var
 from ._binding import _Inputs, _run
 from ._placement import _Context, _domain, _execute, _on_host
-from ._matrix import _matrix, _RowShape, _row_layout
+from ._matrix import _matrix, _RowShape
+from layout import row_major
+from std.utils.coord import Coord
 from ._results import _Storage
 from ._read import _dense, _materialize
 from ._targets import _render
@@ -25,6 +27,7 @@ struct _Reshape[N: _Node, transpose: Bool]:
         comptime Out = Self.Out[*Xs]
         var shape = _RowShape(1)
         comptime if Self.transpose:
+            comptime assert Xs[0].rank == 2, "expected a matrix"
             shape = _matrix[Self.N._across[1]](0, *inputs)
         else:
             _domain[Self.N._across[1]](inputs[0], *inputs)
@@ -35,7 +38,7 @@ struct _Reshape[N: _Node, transpose: Bool]:
             comptime if Self.transpose:
                 # Column order is already the row-major order of the transpose.
                 var columns = _Reindexed(view.copy(), shape.order(shape.columns))
-                var layout = _row_layout[True](_RowShape(shape.rows), shape.columns)
+                var layout = row_major(Coord(Int64(shape.rows), Int64(shape.columns)))
                 return rebind_var[Out](_materialize[gpu, _Storage[V.Element]](ctx, columns, layout))
             else:
                 return rebind_var[Out](_dense[gpu](ctx, view))

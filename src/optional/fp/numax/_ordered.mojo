@@ -14,7 +14,7 @@ from fp.iteration.consumers import Fold, _Component, _StatesOf
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
 from fp.callables._static import _ScalarFields
-from ._matrix import _row_layout, _RowOrder, _RowShape, _RowLayout
+from ._matrix import _Dims, _row_layout, _RowOrder, _RowShape, _RowLayout
 from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
 from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage, _Columns, _Vectors
@@ -27,9 +27,9 @@ comptime _Group = 32
 
 def _ordered[
     V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool, P: ParallelMonoid,
-    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False,
+    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, rank: Int = 1,
     Storage: _Columns = _Storage[P.Algebra.Value],
-](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D) raises -> Storage.Output[_RowLayout[matrix]]:
+](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D, dims: _Dims[rank] = _Dims[rank]()) raises -> Storage.Output[_RowLayout[rank]]:
     _check_parallel[P]()
     var rows = shape.rows
     comptime T = downcast[P.Algebra.Value, Copyable & Deinitable]
@@ -65,11 +65,11 @@ def _ordered[
         )
 
     var (output, scratch) = _allocate_pair[Storage, Storage](
-        ctx, _row_layout[matrix](shape, width if prefixes else 0),
+        ctx, _row_layout[rank](dims, rows * width if prefixes else 0),
         _vector_layout(max(1, plan.rows * rows)), run,
     )
     _ = scratch^
-    return rebind_var[Storage.Output[_RowLayout[matrix]]](output^)
+    return rebind_var[Storage.Output[_RowLayout[rank]]](output^)
 
 
 def _levels[
@@ -167,16 +167,22 @@ def _levels[
 
 
 @fieldwise_init
-struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](
-    _Action, _Writer where not prefixes and not matrix and _NativeScalar[T],
+struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, rank: Int = 1](
+    _Action, _Writer where not prefixes and rank == 1 and _NativeScalar[T],
 ):
     comptime Storage = _Storage[Self.T]
-    comptime Prefix = Self.Storage.Output[_RowLayout[Self.matrix]]
+    comptime Prefix = Self.Storage.Output[_RowLayout[Self.rank]]
     comptime Out = Tuple[Self.Storage.Out, Self.Prefix] if Self.prefixes else (
-        Self.Storage.Out if Self.matrix else Self.T
+        Self.Storage.Out if Self.rank > 1 else Self.T
     )
     var shape: _RowShape
     var allow_empty: Bool
+    var dims: _Dims[Self.rank]
+
+    def __init__(out self, shape: _RowShape, allow_empty: Bool) where Self.rank == 1:
+        self.shape = shape
+        self.allow_empty = allow_empty
+        self.dims = _Dims[Self.rank]()
 
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
@@ -188,14 +194,14 @@ struct _Ordered[T: Movable & Deinitable, P: ParallelMonoid, prefixes: Bool, reve
         var output = Optional[Self.Prefix]()
 
         def reduce[D: _Buffer](var dst: D) raises {imm self, imm ctx, imm view, imm width, ref output}:
-            output = Optional(rebind_var[Self.Prefix](_ordered[gpu, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
-                ctx, view, self.shape, width, dst
+            output = Optional(rebind_var[Self.Prefix](_ordered[gpu, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.rank](
+                ctx, view, self.shape, width, dst, self.dims
             )))
 
         var totals = Self.Storage.allocate(ctx, _vector_layout(self.shape.rows), reduce)
         comptime if Self.prefixes:
             return rebind_var[Self.Out]((totals^, output.take()))
-        elif Self.matrix:
+        elif Self.rank > 1:
             return rebind_var[Self.Out](totals^)
         else:
             return rebind_var[Self.Out](Self.Storage.first(totals))
@@ -295,7 +301,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
                 dst.put(row, rebind_var[D.Value](value^))
 
-            if self.shape.axis == 0:
+            if self.shape.inner != 1:
                 var column = _Reindexed(view.copy(), self.shape.order(Int(width)))
                 _each_read[gpu](ctx, self.shape.rows, column, reduce_row)
             else:

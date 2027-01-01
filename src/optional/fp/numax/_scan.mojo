@@ -11,13 +11,13 @@ from fp.iteration._views import _Reindexed
 from fp.arrays._plan import _Node
 from ._binding import _run
 from ._read import _each_read
-from ._matrix import _row_layout, _RowShape, _RowLayout, _RowOrder
+from ._matrix import _dimensions, _row_layout, _RowShape, _RowLayout, _RowOrder
 from ._results import _Buffer, _Storage, _allocate_pair, _vector_layout
 from ._placement import _Context, _MetalBelow, _on_host, _vector
 
 
-comptime _Outputs[R: _Seeded, matrix: Bool = False] = Tuple[
-    _Storage[R.Carry].Out, _Storage[R.Emission].Output[_RowLayout[matrix]]
+comptime _Outputs[R: _Seeded, rank: Int = 1] = Tuple[
+    _Storage[R.Carry].Out, _Storage[R.Emission].Output[_RowLayout[rank]]
 ]
 
 
@@ -30,7 +30,7 @@ def _seed[X: TensorLike, S: TensorLike](x: X, seeds: S, shape: _RowShape) raises
 
 def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
     node: N, shape: _RowShape, seeds: S, *inputs: *Xs,
-) raises -> _Outputs[R, matrix]:
+) raises -> _Outputs[R, Xs[0].rank]:
     comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
     _seed(inputs[0], seeds, shape)
     var initial = seeds.tile()
@@ -43,7 +43,7 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
 
 def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, *Xs: TensorLike](
     node: N, shape: _RowShape, seeds: Tuple[A, B], *inputs: *Xs,
-) raises -> _Outputs[R, matrix]:
+) raises -> _Outputs[R, Xs[0].rank]:
     comptime assert R.Carry == Tuple[Scalar[A.dtype], Scalar[B.dtype]], "seed dtype must match the carry"
     _seed(inputs[0], seeds[0], shape)
     _seed(inputs[0], seeds[1], shape)
@@ -58,10 +58,12 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, A: TensorLike, B: TensorLike, *Xs:
 
 def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & DevicePassable & ImplicitlyCopyable & RegisterPassable, *Xs: TensorLike](
     node: N, shape: _RowShape, read_seed: F, *inputs: *Xs,
-) raises -> _Outputs[R, matrix]:
+) raises -> _Outputs[R, Xs[0].rank]:
+    var dims = _dimensions(inputs[0])
+
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
-    ) raises {imm read_seed, imm shape} -> _Outputs[R, matrix]:
+    ) raises {imm read_seed, imm shape, imm dims} -> _Outputs[R, Xs[0].rank]:
         comptime assert R.Input == V.Element, "input dtype must match the transition"
         var rows = shape.rows
         var width = shape.width(len(view))
@@ -93,9 +95,9 @@ def _scan_with[matrix: Bool, R: _Seeded, N: _Node, F: (def(Int) -> R.Carry) & De
                 _each_read[gpu](ctx, rows, view, scan_row)
             ctx.synchronize()
 
-        return rebind_var[_Outputs[R, matrix]](
+        return rebind_var[_Outputs[R, Xs[0].rank]](
             _allocate_pair[_Storage[R.Carry], _Storage[R.Emission]](
-                ctx, _vector_layout(rows), _row_layout[matrix](shape, width), output
+                ctx, _vector_layout(rows), _row_layout[Xs[0].rank](dims, rows * width), output
             )
         )
 

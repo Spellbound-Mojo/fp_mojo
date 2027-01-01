@@ -1,0 +1,62 @@
+"""Check retained coordinates and original emission positions beyond two axes."""
+
+from fp.arrays import Above
+from fp.numax import indexed
+from max.gpu.host import DeviceContext
+from numax.core.tensor import Static, empty_dyn
+from std.sys.compile import optimization_level
+from std.testing import assert_equal, assert_true
+from coordinate_jobs import total, shift, advance
+from ordered import Add
+
+
+def large(var x: Float32) -> Bool:
+    return x > 3
+
+
+def check(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3, 2]([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], ctx)
+    var sums = indexed().combine_all[Add](axis=1).run(x)
+    var level = Int(optimization_level) if ctx.api() == "metal" else 3
+    if level >= 1:
+        assert_equal(indexed().sum(axis=1).run(x).to_host(), sums.to_host())
+        assert_equal(indexed().filter(Above(Int32(6))).count(axis=2).run(x).to_host(), [Int32(0), 0, 0, 2, 2, 2])
+    if level >= 2:
+        var f = Static[.float32, 2, 2, 2]([1, 2, 3, 4, 5, 6, 7, 8], ctx)
+        var (means, variances) = indexed().mean_variance(axis=1).run(f)
+        assert_equal(means.to_host(), [Float32(2), 3, 6, 7])
+        assert_equal(variances.to_host(), [Float32(1), 1, 1, 1])
+        var product = indexed().filter[large]().product(axis=2).run(f)
+        assert_equal(product.to_host(), [Float32(1), 4, 30, 56])
+        assert_equal(indexed().filter[large]().sum(axis=1).run(f).to_host(), [Float32(0), 4, 12, 14])
+        assert_equal(indexed().maximum(axis=0).run(f).to_host(), [Float32(5), 6, 7, 8])
+    assert_equal(sums.to_host(), [Int32(9), 12, 27, 30])
+    var sub = indexed().zip_with[shift](indexed[1]().broadcast(axis=1))
+    var diff = sub.run(x, sums)
+    assert_equal(diff.to_host(), [Int32(-8), -10, -6, -8, -4, -6, -20, -22, -18, -20, -16, -18])
+    var (t, y) = indexed().prefix[Add](axis=1).run(x)
+    assert_equal(t.to_host(), sums.to_host())
+    assert_equal(y.to_host(), [Int32(1), 2, 4, 6, 9, 12, 7, 8, 16, 18, 27, 30])
+    assert_equal(y.dim_at(1), 3)
+    var (_, z) = indexed().prefix[Add, True, True](axis=0).run(x)
+    assert_equal(z.to_host(), [Int32(7), 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0])
+    var e = empty_dyn[.int32, 3](2, 0, 3, ctx=ctx)
+    var (zeros, empty) = indexed().prefix[Add](axis=1).run(e)
+    assert_equal(zeros.to_host(), [Int32(0), 0, 0, 0, 0, 0])
+    assert_equal(empty.dim_at(2), 3)
+    assert_equal(indexed().combine_all[Add](axis=0).run(e).size(), 0)
+    if ctx.api() != "metal" or Int(optimization_level) >= 3:
+        assert_equal(indexed().fold_rows[total](axis=2).run(x).to_host(), [Int32(3), 7, 11, 15, 19, 23])
+        var (state, out) = indexed().scan[advance](axis=1).run(sums, x)
+        assert_equal(state.to_host(), [Int32(18), 24, 54, 60])
+        assert_equal(out.to_host(), [Int32(9), 12, 10, 14, 13, 18, 27, 30, 34, 38, 43, 48])
+        assert_equal(out.dim_at(1), 3)
+
+
+def main() raises:
+    from std.sys import has_accelerator
+    comptime if has_accelerator():
+        var gpu = DeviceContext()
+        check(Static[.int32, 1](gpu).context())
+    else:
+        check(Static[.int32, 1]().context())
