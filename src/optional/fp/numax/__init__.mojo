@@ -782,7 +782,44 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 
+# Stable selection defines the population, including the denominator.
+# The completed temporary has the input context and just the accepted size.
+@fieldwise_init
+struct _SelectedStatistic[N: _Node, P: Unary & Copyable, F: Unary & Copyable, op: StaticString]:
+    var query: _Query[Self.N, Self.P, Self.F]
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Scalar[_ScalarDType[Self.F.Out]]:
+        """Reduce the accepted floating values and return one host scalar."""
+        var matches = self.query.run(*inputs)
+        comptime if Self.op == "sum":
+            comptime assert _ScalarDType[Self.F.Out].is_floating_point()
+            return indexed().map[_First._apply[...]]().sum()._result(matches)
+        else:
+            var request = _Statistic[_First.N, Self.op, False](indexed(), 0)
+            return request.run(matches)
+
+
 __extension _Query:
+    def sum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "sum"] where Self._Sum.dtype.is_floating_point():
+        """Sum accepted floating values, returning zero when none match."""
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "sum"](self^)
+
+    def product(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "prod"]:
+        """Multiply accepted floating values, returning one when none match."""
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "prod"](self^)
+
+    def mean(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "mean"]:
+        """Average accepted floating values. An empty selection raises."""
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "mean"](self^)
+
+    def minimum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "min"]:
+        """Return the least accepted floating value. An empty selection raises."""
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "min"](self^)
+
+    def maximum(deinit self) -> _SelectedStatistic[Self.N, Self.P, Self.F, "max"]:
+        """Return the greatest accepted floating value. An empty selection raises."""
+        return _SelectedStatistic[Self.N, Self.P, Self.F, "max"](self^)
+
     def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _MatrixOrdered[
         Self._Terms[M], M, False, False, False
     ]:

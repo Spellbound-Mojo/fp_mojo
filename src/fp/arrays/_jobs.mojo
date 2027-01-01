@@ -192,9 +192,8 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
 
     def sum(deinit self) -> _Rows[
         Self._Terms[Self._Sum], _CombineAll[Self._Sum],
-    ]:
+    ] where Self._Sum.dtype.is_integral():
         """Sum integral matches in their projected type. Every subset sum must fit."""
-        Self._Sum.check()
         return self^.combine_all[Self._Sum]()
 
     def combine_all[M: ParallelMonoid](deinit self) -> _Rows[

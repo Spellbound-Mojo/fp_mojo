@@ -133,34 +133,29 @@ def positive_ratio(var x: Int32) -> Optional[Float32]:
 
 
 def statistics(ctx: DeviceContext.Unknown) raises:
-    from numax.core import FloatLike
-
-    def unchanged[T: FloatLike](x: T) -> T:
-        return x.copy()
-
     var input = Static[.int32, 5]([0, 3, -2, 6, 0], ctx)
     var select = indexed().filter_map[positive_ratio]()
     var accepted = select.run(input)
     assert_true(accepted.context() == ctx)
     assert_equal(accepted.to_host(), [Float32(4), 2])
     var misses = Static[.int32, 2]([0, -3], ctx)
-    var empty = select.run(misses)
-    var total = indexed().map[unchanged]().sum()
-    assert_equal(total.run(empty), Float32(0))
-    assert_equal(indexed().product().run(empty), Float32(1))
+    assert_equal(select.run(misses).size(), 0)
+    var total = indexed().filter_map[positive_ratio]().sum()
+    assert_equal(total.run(misses), Float32(0))
+    assert_equal(indexed().filter_map[positive_ratio]().product().run(misses), Float32(1))
     var refused = False
     try:
-        _ = indexed().mean().run(empty)
+        _ = indexed().filter_map[positive_ratio]().mean().run(misses)
     except e:
         refused = "nonempty slices" in String(e)
     assert_true(refused)
     if ctx.api() == "metal" and Int(optimization_level) < 2:
         return
-    assert_equal(total.run(accepted), Float32(6))
-    assert_equal(indexed().product().run(accepted), Float32(8))
-    assert_equal(indexed().mean().run(accepted), Float32(3))
-    assert_equal(indexed().minimum().run(accepted), Float32(2))
-    assert_equal(indexed().maximum().run(accepted), Float32(4))
+    assert_equal(total.run(input), Float32(6))
+    assert_equal(indexed().filter_map[positive_ratio]().product().run(input), Float32(8))
+    assert_equal(indexed().filter_map[positive_ratio]().mean().run(input), Float32(3))
+    assert_equal(indexed().filter_map[positive_ratio]().minimum().run(input), Float32(2))
+    assert_equal(indexed().filter_map[positive_ratio]().maximum().run(input), Float32(4))
 
 
 def check(ctx: DeviceContext.Unknown) raises:

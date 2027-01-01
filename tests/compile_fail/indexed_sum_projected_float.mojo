@@ -1,4 +1,4 @@
-# error: indexed sum requires an integral result
+# error: invalid call to 'sum': violated constraint
 from fp import indexed
 
 def positive(var x: Int32) -> Bool:
