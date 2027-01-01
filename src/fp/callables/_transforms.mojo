@@ -1,5 +1,6 @@
 """Element transformations shared by eager families and lazy adapters."""
 from std.builtin.rebind import downcast, rebind_var
+from ._static import _ScalarFields
 from .protocols import UnaryContract, Unary, MutableUnary, OnceUnary, BorrowCallable, BorrowCallContract, BorrowOnceCallable, ThunkContract, OnceThunk, Binary
 from .invoke import invoke_borrowed, call_once, call_repeated, RepeatableThunk
 from ._receiver import _borrow_once_as, _borrow_repeated_as, _RepeatableBorrow, _MutableBorrow
@@ -18,7 +19,7 @@ struct _ValueThunk[T: Movable & Deinitable](OnceThunk, Copyable where conforms_t
 
 
 @fieldwise_init
-struct _Pair[A: Movable & Deinitable, B: Movable & Deinitable](Binary, Copyable, Defaultable):
+struct _Pair[A: Movable & Deinitable, B: Movable & Deinitable](Binary, _ScalarFields, Defaultable):
     comptime First = Self.A
     comptime Second = Self.B
     comptime Out = Tuple[Self.A, Self.B]
@@ -46,7 +47,7 @@ struct _KeepOperand[A: Movable & Deinitable, B: Movable & Deinitable, left: Bool
 
 
 @fieldwise_init
-struct _Duplicate[A: Copyable & Deinitable](Unary, Copyable, Defaultable):
+struct _Duplicate[A: Copyable & Deinitable](Unary, _ScalarFields, Defaultable):
     """Give the left branch one explicit copy and the right branch the original."""
     comptime Arg = Self.A
     comptime Out = Tuple[Self.A, Self.A]
