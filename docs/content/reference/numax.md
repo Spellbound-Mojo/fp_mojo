@@ -33,9 +33,14 @@ up automatically.
 | **Compute row means and variances** | `indexed().mean_variance(axis=1).run(x)` | Two completed vectors from one reduction |
 | **Count by column** | `indexed().filter(Above(Int32(0))).count(axis=0).run(x)` | One resident `Int32` per column |
 | **Combine in order** | `indexed().combine_all[P](axis=1).run(x)` | One total per row, including the identity for an empty row |
+| **Number positions** | `indexed().map_with_index[label]().run(x)` | Tensor of values computed from each flat index and item |
+| **Test by row** | `indexed().all[positive](axis=1).run(x)` | One resident `Int32` flag per row |
+| **Find the first match** | `indexed().find(Above(Int32(0))).run(x)` | Optional host scalar |
+| **Keep the leading matches** | `indexed().take_while[positive]().run(x)` | Completed vector on the input context |
+| **Average accepted values** | `indexed().filter_map[positive_ratio]().mean().run(x)` | Host scalar, raises on no matches |
 | **Test a vector** | `indexed().any[positive]().run(x)` or `.all[positive]().run(x)` | Host `Bool` after completion |
 | **Sum matrix rows** | `indexed().sum(axis=1).run(x)` | One scalar per row, on the input context |
-| **Project two outputs** | `indexed().fork(left, right).run(x)` | Two completed vectors with independent dtypes |
+| **Project two outputs** | `indexed().fork(left, right).run(x)` | Two completed tensors with independent dtypes |
 | **Keep present results** | `indexed().filter_map[positive_ratio]().run(x)` | Vector of payloads in input order |
 | **Reuse storage for a typed map or zip** | `indexed().map[widen]().run_into(out, x)` | Fills a disjoint contiguous vector or a matching higher-rank tensor and completes |
 | **Keep a sum on the input device** | `job.sum().run_into(total, x)` | Completes with the result in a one-element vector |
@@ -155,9 +160,15 @@ destination also has zero elements.
 
 Use [axis broadcast](#reuse-an-axis-result) to zip a matrix with one
 value per row or column. Slices, `take`, `drop`, compacted selections,
-singleton operands and forks require vectors. You can filter a matrix
-before a [row fold or prefix](#fold-matching-values-together) or an
+and singleton operands require vectors. You can filter a matrix
+before a [row fold, scan or prefix](#fold-matching-values-together) or an
 [axis reduction](#matrix-reductions-and-rows) and keep the original coordinates.
+
+Use `indexed().map_with_index[label]().run(x)` when `label` needs
+an `Int` position and the item. Matrix positions run from zero in
+row-major order. A slice before the map starts a new numbering. A
+slice afterwards preserves the numbers already assigned. A strided
+vector uses logical positions, independent of its storage stride.
 
 The operation can use a copyable record as a bound argument.
 `indexed().map[adjust](settings)` stores a copy of `settings` and passes
@@ -218,7 +229,7 @@ exactly one right value even for an empty left input. Omitting
 `.broadcast()` keeps the ordinary shortest-vector zip and yields `[-9]`.
 The same job accepts lists and spans.
 
-### Produce two vectors
+### Produce two tensors
 
 Use `var (a, b) = indexed().fork(left, right).run(x)` to apply two
 stages to the same scalar at each position. Each output uses the
@@ -226,11 +237,12 @@ matching stage's dtype. The pair is local to the operation. For an
 expensive shared producer, `plan.fork[True](left, right)` first stores
 its values once in a separate tensor. Both calls complete before return.
 
-A vector map can also return a native pair. For instance,
+A typed map can also return a native pair. For instance,
 `var (a, b) = indexed().map(merge(left, right)).run(x)` uses
 `merge` from `fp.functions`. Both fields must be native scalar tensor
-elements. Each position writes one value to each vector. Nested mapped
-pairs and matrix pair outputs are outside this contract. Mojo 1.3
+elements. Each position writes one value to each output tensor.
+Both outputs preserve the matrix shape, including zero extents. A
+nested mapped tuple cannot be materialized directly. Mojo 1.3
 can resolve a mapped pair's field types late in specialization.
 If a generic caller needs to match each output to a specific scalar
 type before then, use `fork` to keep both branch types visible.
@@ -422,7 +434,7 @@ below have the following results.
 
 Counts skip unused final projections. They use a resident `Int32`
 per slice, so the length of the reduced dimension must fit `Int32`.
-Guarded sums require integral outputs and every partial sum must fit.
+Guarded axis sums require integral outputs and every partial sum must fit.
 A miss contributes zero to a sum or the monoid identity to
 `combine_all`. An ordered total can regroup adjacent intervals while
 keeping their order, top to bottom for axis 0 and left to right for
@@ -509,6 +521,32 @@ NuMax reads a bare tensor directly. A generic vector product can fuse
 its contributions. Other projected statistics first complete a temporary
 tensor on the same context. No matrix statistic reads a host scalar.
 
+## First matches and prefix cuts
+
+On a vector `x` containing `[5, 3, 0, 7]` and a predicate `positive`
+that tests `x > 0`, these calls have different results.
+
+| Job | Result |
+|---|---|
+| `indexed().find[positive]().run(x)` | A present `5` |
+| `indexed().take_while[positive]().run(x)` | A vector containing `[5, 3]` |
+| `indexed().drop_while[positive]().run(x)` | A vector containing `[0, 7]` |
+
+Use `.find_map[f]()` to select the first present result of an optional
+function. Each operation also accepts a reusable stage. The predicate
+or optional function must be pure, total and repeatable. A reduction
+can test all positions and the winner can be evaluated again. Searches
+complete and return an optional host scalar. No match gives `None`.
+Prefix cuts complete and return a vector on the original context.
+Both searches and cuts use the ordered reduction limit of 2³⁰ positions.
+If every item matches, taking keeps the whole vector and dropping
+leaves an empty one.
+
+Use `indexed().reduce_optional[P]().run(x)` for a possibly empty
+ordered reduction. It uses the same `ParallelMonoid` witness as
+`reduce[P]()`. A zero-length vector gives `None`. An identity result
+from a nonempty vector is present. Invalid slices still raise.
+
 ## Guarded selection and counts
 
 Use `indexed().any[positive]().run(x)` or `indexed().all[positive]().run(x)`
@@ -518,6 +556,26 @@ object with `indexed().any(Above(Int32(0))).run(x)` or the corresponding
 elements. The predicate must be pure,
 non-raising and defined for every input. Every element may be tested.
 Empty vectors give `False` for `any` and `True` for `all`.
+
+Use `.any[positive](axis=1)` or `.all(Above(Int32(0)), axis=0)`
+on a matrix. Each result stays on the input context as an `Int32`
+vector of zeros and ones. Axis 1 tests each row and axis 0 tests each
+column. An empty slice gives zero for `any` and one for `all`.
+
+A guarded scan preserves every position. For example,
+`indexed().filter(p).map[f]().scan[step]().run(seeds, matrix)`
+passes `Optional(f(x))` on a match and `None` on a miss. The step
+returns both the next carry and the emission. For a vector, supply
+the number of rows to `.scan[step](rows)`. The ordinary seed, reverse
+traversal and Metal optimization requirements apply.
+
+For a floating projection, `.sum()`, `.product()`, `.minimum()`,
+`.maximum()` and `.mean()` first compact accepted values into a temporary
+vector on the same context. The existing NuMax reduction then returns
+a host scalar. For example, `[4, 2]` accepted from five positions gives
+a mean of 3. An empty selection gives zero for sum and one for product.
+Minimum, maximum and mean require a nonempty selection. The floating
+reduction can reassociate terms. Guarded axis sums remain integral.
 
 Filter a rank-1 vector and project only the accepted elements in
 input order:

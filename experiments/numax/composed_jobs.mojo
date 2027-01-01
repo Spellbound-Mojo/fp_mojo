@@ -37,6 +37,15 @@ def positions(ctx: DeviceContext.Unknown) raises:
     var matrix = Static[.int32, 2, 2]([1, 2, 3, 4], ctx)
     var tagged = indexed().map_with_index(stage[label]())
     assert_equal(tagged.run(matrix).to_host(), [Int32(1), 12, 23, 34])
+    # Number a view whose physical stride differs from its logical step.
+    from layout import TileTensor
+    from layout.layout import Layout
+    from std.utils.coord import Coord
+    from numax.core import TensorView
+    var tile = x.tile()
+    var every_other = TensorView(TileTensor(tile.unsafe_ptr(), Layout(Coord(3), Coord(2))), ctx)
+    assert_equal(tagged.run(every_other).to_host(), [Int32(6), 18, 30])
+    assert_equal(indexed().find(Above(Int32(6))).run(every_other), Optional(Int32(8)))
 
 
 def widen(var x: Int32) -> Int64:
@@ -85,6 +94,12 @@ def truth(ctx: DeviceContext.Unknown) raises:
     assert_equal(by_row.run(no_cols).to_host(), [Int32(0), 0])
     assert_equal(by_row.run(no_rows).size(), 0)
     assert_equal(by_col.run(no_cols).size(), 0)
+    var invalid = False
+    try:
+        _ = indexed().any[pos](axis=2).run(no_cols)
+    except e:
+        invalid = "matrix axis" in String(e)
+    assert_true(invalid)
 
 
 def advance(var carry: Int32, var item: Optional[Int32]) -> Tuple[Int32, Int32]:
@@ -142,6 +157,7 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     assert_equal(select.run(misses).size(), 0)
     var total = indexed().filter_map[positive_ratio]().sum()
     assert_equal(total.run(misses), Float32(0))
+    assert_equal(total.run(empty_dyn[.int32, 1](0, ctx=ctx)), Float32(0))
     assert_equal(indexed().filter_map[positive_ratio]().product().run(misses), Float32(1))
     var refused = False
     try:
@@ -150,6 +166,12 @@ def statistics(ctx: DeviceContext.Unknown) raises:
         refused = "nonempty slices" in String(e)
     assert_true(refused)
     if ctx.api() == "metal" and Int(optimization_level) < 2:
+        refused = False
+        try:
+            _ = total.run(input)
+        except e:
+            refused = "-O2" in String(e)
+        assert_true(refused)
         return
     assert_equal(total.run(input), Float32(6))
     assert_equal(indexed().filter_map[positive_ratio]().product().run(input), Float32(8))
@@ -165,6 +187,7 @@ def searches(ctx: DeviceContext.Unknown) raises:
     var find = indexed().find(Above(Int32(0)))
     var first = indexed().find_map[positive_ratio]()
     assert_equal(find.run(x), Optional(Int32(3)))
+    assert_equal(indexed().find(Above(Int32(-1))).run(x), Optional(Int32(0)))
     assert_equal(find.run(x), find.run(Span(values)))
     assert_equal(first.run(x), Optional(Float32(4)))
     assert_equal(first.run(x), first.run(values))

@@ -69,6 +69,18 @@ from fp.arrays import (
   or `stage[adjust](settings)` for a reusable stage. The stage stores a
   copy and passes a copy to each call. A GPU argument also needs a
   [device-compatible representation](numax.md#typed-maps-and-zips).
+- **Logical positions.** `.map_with_index[f]()` and
+  `.map_with_index(stage[f]())` pass a zero-based `Int` and the item to
+  `f`. On `[6, 7, 8]`, dropping the first value before numbering gives
+  `(0, 7)` and `(1, 8)`. Dropping it afterwards gives `(1, 7)` and
+  `(2, 8)`. The operation needs no index array.
+- **First matches and prefix cuts.** Use `.find[p]()` for the first
+  accepted item or `.find_map[f]()` for the first present projection.
+  Use `.take_while[p]()` for the leading run of matches and
+  `.drop_while[p]()` for everything from the first miss. All four accept
+  a stage object, for example `.find(Above(Int32(0)))`. These jobs may
+  test every item and revisit the winner. Use a pure, repeatable, total
+  function. Choose the iterator operations when demand must stop early.
 - **Inspecting & reusing plans (`Executor`):** `job.run(xs)` and
   `ex.run(job, xs)` bind inputs the same way (use `ex.run` in generic code
   taking `J: ArrayJob`). Call `ex.explain(job, xs)` to get a `Report` (`length`,
@@ -88,7 +100,8 @@ from fp.arrays import (
   emission types from `def step(var carry: C, var item: X) -> Tuple[C, Y]` and
   borrows `seeds` via `job.run(seeds, xs)`. Rejected positions in guarded plans
   never call later maps or projections, and `.count()` skips unused final
-  projections.
+  projections. A guarded scan passes an `Optional` to the step at
+  every position. The step decides how a miss affects both outputs.
 - **Folding rows.** `.fold_rows[make](rows)` calls a zero-argument factory
   once for each equal-length row. After a filter or `filter_map`, a fold
   visits only matches within the original row. A prefix keeps every
@@ -124,6 +137,9 @@ branch starts. The plain form needs no intermediate list.
 | Fork | Two independent `List`s | — |
 | `.count()` on dense or guarded plan | Length or match count (`Int`) | `Count()` |
 | `.sum()` / `.combine_all[P]()` | Scalar (`0` or identity when empty) | — |
+| `.find[p]()` / `.find_map[f]()` | First result or `None` | — |
+| `.take_while[p]()` / `.drop_while[p]()` | Retained values in order | — |
+| `.reduce_optional[P]()` | Ordered result or `None` for empty input | — |
 | `.reduce[P]()` | One combined value (nonempty) | `Reduction[P]()` |
 | `.fold_rows[make](rows)` | List of results in row order | — |
 | `.prefix[P, reverse, exclusive](rows)` | `(totals, prefixes)` | `Prefix[P](rows)` |

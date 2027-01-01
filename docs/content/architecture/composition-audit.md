@@ -6,7 +6,10 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** Reusable predicates and static functions share a
+**Current result.** [Indexed search](#positions-and-optional-results)
+uses a virtual range, an ordinary zip and an ordered reduction.
+Matrix maps and forks share their product writer. Guarded scans and
+statistics reuse existing consumers. Reusable predicates and static functions share a
 [Boolean job](#1-share-predicate-decisions-before-selecting-a-terminal).
 Eligible [row folds](#2-derive-reductions-from-eligible-folds) can use
 the existing ordered tree with explicit permission. The
@@ -28,14 +31,14 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 386, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 397, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
-functions and 904 qualified methods. The **1,163 operation names** have
-4,607 signature entries at 4,573 distinct source locations. Re-exports of
+functions and 910 qualified methods. The **1,169 operation names** have
+4,618 signature entries at 4,584 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **1,833 entries across 101 operation names** whose
+The table groups the **1,844 entries across 107 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -47,7 +50,7 @@ One entry may specialize to several execution paths.
 | `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
 | Free `iteration.partition` | 1 | 7 |
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
-| [Methods declared on `arrays.Plan`](#indexed-jobs) | 19 | 26 |
+| [Methods declared on `arrays.Plan`](#indexed-jobs) | 25 | 37 |
 
 The inventory includes trait requirements. It excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
@@ -307,7 +310,7 @@ Preserving the answer does not license an extra callback.
 
 ## Indexed jobs
 
-The 19 methods declared directly on `arrays.Plan` have 26 signatures.
+The 25 methods declared directly on `arrays.Plan` have 37 signatures.
 An ordinary typed plan binds to indexed views. The tensor extension
 borrows tiles on the input context. Both use the same node for a
 logical operation. A numerical `FloatLike`
@@ -319,12 +322,41 @@ scalar type.
 | `bind`, `run_into` | 2 | Bind the node or delegate to the host executor. Tensor destinations use extension methods. |
 | `take`, `drop`, `slice` | 3 | Build `_Slice`. A strict slice checks its own domain even when a later operation discards everything. |
 | `map`, `zip_with`, `broadcast` | 6 | Build `_Map` or `_Zip`, adapt a static callback or mark the right operand as a singleton. |
+| `map_with_index` | 2 | Zip logical positions with the bound view. |
+| `find`, `find_map`, `take_while`, `drop_while` | 8 | Reduce to the first accepted or rejected position, then project or slice. |
+| `reduce_optional` | 1 | Check the bound length and request an ordinary reduction only when nonempty. |
 | `filter`, `filter_map` | 3 | Build `_Query` with a predicate and projection, or adapt a static optional stage first. |
 | `any`, `all`, `sum` | 5 | Map a predicate to flags and combine with Boolean algebra, or bind the integral addition algebra when the dtype is known. |
 | `combine_all`, `reduce`, `prefix`, `fold_rows`, `scan` | 5 | Store a request with `_Rows`. The target supplies the concrete consumer when the job runs. |
 | `fork` | 2 | Choose the default sharing policy or record both branches and an explicit storage choice. |
 
-### One guard, three uses
+### Positions and optional results
+
+`_WithIndex` binds the parent first. An indexed stride from zero to
+its length supplies the left operand of a zip. A preceding slice
+renumbers the view. A later slice selects positions in the numbered
+view. Both use the same domain checks and neither allocates indices.
+
+A search maps each decision to its logical position or the identity
+`Int64.max`. The ordinary ordered reduction takes the minimum. The
+first accepted position answers `find` and `find_map`. The first
+rejected position supplies the boundary for `take_while` and
+`drop_while`. The identity lies outside every valid domain, so the
+ordinary clipping rule also handles an all-matching prefix.
+
+`_when_present` delays the final read. A missing match needs no
+projection and an empty optional reduction needs no algebra value.
+A present match projects one position through the existing map
+and slice. An optional reduction uses the checked length of the
+original view and the same `reduce` job as a nonempty vector. Only
+the reusable descriptors are copied. Inputs stay borrowed.
+
+On tensors these jobs read a position or a final scalar on the host.
+A cut returns a new vector on the input context. The first position in
+logical order wins, even if the reduction evaluates every predicate.
+The [iterator stopping contract](#the-stopping-contract) stays separate.
+
+### How guarded consumers handle a miss
 
 Consider the checked example in `experiments/numax/coordinate_jobs.mojo`.
 From `[[0, 3, 5], [6, 0, -1]]`, keep positive values, compute `60 // x`
@@ -335,6 +367,8 @@ A zero must never reach division.
 |---|---|---|
 | Membership | The predicate and every preceding projection it needs. A final map can be erased after validation. | A false flag. Column counts are `[0, 1, 1]`. |
 | Accepted values | A guarded read from `_Query._items` for a row fold. Stable compaction separately finds positions before projecting. | No consumer step. A row with no matches still starts and finishes its consumer. |
+| Seeded scan | `_Query._items` supplies the same optional read to the ordinary scan. | The step receives `None` and decides both outputs. |
+| Floating statistic | Stable selection supplies a resident vector to the NuMax reduction. | The denominator excludes the rejected item. |
 | One contribution at every coordinate | `_Query._contributions` maps a guarded read into the selected monoid. | The identity. An inclusive sum prefix keeps the previous total at that position. |
 
 The optional stage stays intact through `_OnPresent` and `_NextRead`.
@@ -358,7 +392,7 @@ can justify a per-row shortcut.
 | Ordinary row folds | `_FoldRows._at` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
 | Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. Axis 0 reindexes reads by column. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
-| Pair outputs | Vector maps and forks share `_dense` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each native scalar has its own resident vector. A fork marked expensive still stores its shared input once. |
+| Pair outputs | Maps and forks share `_render`, `_materialize` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
 | Joint statistics | `mean_variance` requests both outputs of NuMax's Welford reduction. The averages can feed an ordinary broadcast zip. | Check the divisor and empty slices. A projected reduction can still need a resident intermediate. |
 
 The [runnable tensor example](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection)
@@ -470,7 +504,7 @@ the direct field borrow that preserves captured values on Metal.
 ### 4. Derive result storage from product structure once
 
 `_Vectors` supplies scalar columns and pairs of columns for consumers,
-forks and mapped results. A fork gives `_dense` its known storage directly.
+forks and mapped results. A fork gives `_materialize` its known storage directly.
 The expensive form stores the shared producer once before evaluating
 the branches. Each column retains its own mutable origin.
 
@@ -536,10 +570,11 @@ construction to an earlier time.
 
 ## Next unification targets
 
-- **Trace one more product boundary.** Determine whether a known
-  `merge` can pass its two branch types all the way to `_dense` as a
-  fork does. Require generic callers to unpack the result before
-  specialization. Reject a second family of product writers.
+- **Preserve product structure across a generic call.** Keep a
+  [matrix pair](../reference/numax.md#produce-two-tensors) usable
+  before specialization. Only extend a nested product when its
+  structure reaches the existing field writer and the caller can
+  still unpack ordinary pairs.
 - **Compare owned and borrowed matching.** Trace flat matching and
   selective recovery through one decision table. A rejected branch
   must neither consume a retained subject nor construct an unused error.
@@ -715,3 +750,65 @@ Keep variable-length expansion and dictionary grouping separate. A
 stable `flat_map` needs segment sizes and a scatter contract. A grouped
 consumer needs a key representation, state ownership and an ordering
 rule. Neither follows from a position map alone.
+
+
+## Results of passes 390–398
+
+The [array reference](../reference/arrays.md) covers shared calls.
+The [tensor reference](../reference/numax.md) gives their placement,
+completion and optimization requirements. The new examples in
+`experiments/numax/composed_jobs.mojo` use the public interfaces.
+
+- **Positions and searches.** A virtual zip supplies coordinates to
+  user callbacks and the first-position reduction. Four search and cut
+  operations share that reduction. Dense length and ordinary reduction
+  supply the optional total.
+- **Products.** The field writer accepts the output layout separately
+  from the product structure. Scalar pairs from a map and both fork
+  policies now preserve matrix shape and empty axes. Nested row-fold
+  results still work. In a Mojo 1.3 probe a recursive output type
+  worked for a concrete tuple but prevented existing callers from
+  unpacking and reading the two separate tensors. The mapped result
+  contract therefore remains a scalar or a pair of native scalars.
+  Parallel product reductions still need readable intermediate
+  columns and lawful regrouping. Structured scans would also need
+  compatible seeds, carries and emissions.
+- **Guards.** Axis truth uses the Boolean flag monoids. Guarded scans
+  pass the existing optional read to the ordinary recurrence. Floating
+  statistics reuse stable selection and a NuMax reduction. The
+  temporary holds just the accepted population. Integer sums continue
+  to use identity contributions without compaction.
+
+Across these changes the library adds **no traversal loop or device
+kernel**. A composition can still require several operations. In
+particular, a successful tensor search reduces positions before
+reading the winning projection. A guarded floating mean compacts the
+input before reducing it. Neither operation promises fusion.
+
+### Cost and verification
+
+From `acc6951` through `dfe63c6`, `git diff --shortstat` on `src`
+reports 657 insertions and 79 deletions. The net increase of 578 lines
+includes 265 docstring lines, 84 other blank lines, 10 comment lines
+and 219 lines of declarations or implementation. The count treats a
+whole triple-quoted docstring as documentation, including its examples
+and blank lines. The core adds six method names and eleven signatures.
+The optional tensor extension is outside that declaration count.
+
+With Mojo 1.3.0 and the locked NuMax 0.5.0 environment, the checks
+covered the following cases.
+
+- The standalone core package passed 1,189 runtime checks, 2,987
+  expected compilation failures and 127 tooling tests. Both updated
+  array examples ran from source and bytecode at `-O0` and `-O3`.
+- Ten Linux tensor clients passed the Python-free execution check.
+  Eight CUDA builds targeted `sm_75` from source and bytecode. The
+  device checks rejected all 84 invalid configurations as expected.
+  NVIDIA execution was outside this qualification.
+- The M2 Max ran the composition client at all four optimization
+  levels, including the expected low-optimization Metal scan error.
+  The packaged ARM and Metal regression clients passed. Additional
+  cases at `-O1`, `-O2` and `-O3` covered a physical stride, an empty
+  floating selection, invalid axes and a zero-valued first match.
+  The expanded Linux client also ran at `-O0` and `-O3` from both
+  source and bytecode and cross-compiled for CUDA.
