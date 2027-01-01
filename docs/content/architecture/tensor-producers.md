@@ -137,3 +137,41 @@ outside the timed region. After one warm-up batch per path, eight batches
 of eight calls alternated which path ran first. The median uses each
 batch's mean time per call. The comparison applies when only the total
 is needed. A caller that also needs the matches can reuse them.
+
+## Composition and device compatibility
+
+**A composed operation is device-compatible when its executed components are device-compatible and its representation preserves their native guarantees.**
+
+Apply the rule at the point of use. A count can skip the last projection.
+A later filter on its result needs that projection. A pair passed between
+two functions in one thread has different storage requirements from a pair
+stored in a tensor. Keep the original order, ownership, origins, scalar
+types and error behavior in all three cases.
+
+FP describes the job and decides what the answer means. NuMax owns tensors
+and compatible numerical collectives. MAX owns device submission. Keep
+the same CPU and GPU expressions, with Python-free execution and no
+implicit copy, retry or host fallback.
+
+### Implementation plan for passes 302–314
+
+| Pass | Work | Acceptance check |
+|---|---|---|
+| 302 | Separate logical result selection from the host scan seed borrow. Trace every consumer of the natural job result. | Precompile the independent core. Keep the original seed origin and terminal result types. |
+| 303 | Resolve tensor and host requests from the same job. Keep storage allocation and execution with each target. | Compare dense, length, filtered, empty and ordered results. Type-check skipped projections without encoding them. |
+| 304 | Exercise local composite values between typed maps. | Test optional, result, pair and differentiable values with scalar inputs and outputs. No intermediate tensor or custom encoding. |
+| 305 | Propagate the field encoder through callable adapters when the stored fields qualify. Audit partial application and composition. | Verify operand order, captures, nested adapters, unchanged receiver modes and rejection of used host state. |
+| 306 | Share validation and the NuMax contribution interface for mapped floating totals. | Keep the existing arithmetic, empty identity, completion and Metal checks. |
+| 307 | Extend floating totals to a zip and a bound right scalar, including following maps. | Compare with explicit scalar answers on both sides of the two-pass boundary. Exercise an uneven tail, distinct inputs and a nontrivial scalar. Avoid a mapped vector. |
+| 308 | Investigate the other NuMax reduction monoids. | Check identities, ordering, exceptional floating values and the public arithmetic contract before choosing an interface. |
+| 309 | Let a typed dense job fill a reusable tensor destination. | Share the allocating traversal. Check dtype, capacity, placement and disjointness before writing. Preserve any suffix. |
+| 310 | Test dynamic shapes and borrowed strided views. | Compare logical indexing with tile access. Distinguish contiguous storage requirements of collectives from independent reads. |
+| 311 | Investigate shape-preserving multidimensional maps. | Test static and dynamic matrices, zero extents and layout. Preserve the meaning of positional slices and zips. |
+| 312 | Run an ordinary fold independently for each row. | Construct fresh state per row. Check empty rows, early stopping before the next read, local pairs and scalar results. Preserve sequential effects within a row. |
+| 313 | Investigate resident scalar destinations and separate scalar outputs. | Account for readback, overlap with every operand, scratch lifetime and completion. Retain the scalar storage contract. |
+| 314 | Qualify the shared API, update examples, review duplication and measure completed calls. | Test Linux, one available Apple silicon GPU and a High-RAM T4. Exercise source and precompiled clients at both optimization levels, including expected refusals. |
+
+Investigations may establish a narrower useful boundary. Record the
+evidence before committing to new public operations. Keep arbitrary folds
+sequential within a row and require an explicit algebraic law for parallel
+regrouping.
