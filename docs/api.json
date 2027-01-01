@@ -21181,6 +21181,82 @@
       "summary": "Record an independent transformation."
      }
     ],
+    "map_with_index": [
+     {
+      "args": [],
+      "description": "A preceding slice starts at zero. A following slice retains the\noriginal positions. Matrices use flat row-major positions.",
+      "error": "",
+      "example": {
+       "code": "var numbered = indexed().drop(1).map_with_index[label]()\nassert_equal(numbered.run(xs), [Int32(3), 10, 27])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input item type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Output item type.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Pure function of position and item.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var Int, var A) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable plan with the current shape.",
+       "type": "Plan[_WithIndex[Self.N, type_of(_stage[f]())]]"
+      },
+      "signature": "def map_with_index[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var Int, var A) thin -> Y, ](deinit self) -> Plan[_WithIndex[Self.N, type_of(_stage[f]())]]",
+      "summary": "Map a function of the zero-based logical position and value."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Pure stage taking an Int position and the current value.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var tagged = indexed().map_with_index(stage[label]())\nassert_equal(tagged.run(xs), [Int32(-1), 13, 20, 37])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Copyable binary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable plan with the current shape.",
+       "type": "Plan[_WithIndex[Self.N, F]]"
+      },
+      "signature": "def map_with_index[F: Binary & Copyable](deinit self, var stage: F) -> Plan[_WithIndex[Self.N, F]]",
+      "summary": "Apply a binary stage to each position and item without storing indices."
+     }
+    ],
     "prefix": [
      {
       "args": [

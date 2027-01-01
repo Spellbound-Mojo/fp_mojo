@@ -3,6 +3,10 @@ from fp.iteration import sum, count
 from std.testing import assert_equal
 
 
+def label(var i: Int, var x: Int32) -> Int32:
+    return Int32(i) * 10 + x
+
+
 def shift(var x: Int32, var offset: Int32) -> Int32:
     return x + offset
 
@@ -57,3 +61,9 @@ def main() raises:
 
     var kept = indexed().filter_map[positive]()
     assert_equal(kept.run(xs), [Int32(3), 7])
+
+    var numbered = indexed().drop(1).map_with_index[label]()
+    assert_equal(numbered.run(xs), [Int32(3), 10, 27])
+
+    var tagged = indexed().map_with_index(stage[label]())
+    assert_equal(tagged.run(xs), [Int32(-1), 13, 20, 37])

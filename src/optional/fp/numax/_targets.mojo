@@ -55,6 +55,21 @@ struct _Write[T: Movable & Deinitable](_Dense, Defaultable):
         return _materialize[gpu, Self.Storage](ctx, view, layout)
 
 
+comptime _Rendering[J: ArrayJob, *Xs: TensorLike] = downcast[J._Default[_Targets[J._Parent, *Xs]], _Dense]
+comptime _DenseOutput[J: ArrayJob, *Xs: TensorLike] = (
+    _Rendering[J, *Xs].Out if Xs[0].rank == 1 else _Rendering[J, *Xs].Storage.Output[Xs[0].LayoutType]
+)
+
+
+def _render[J: ArrayJob, *Xs: TensorLike](job: J, *inputs: *Xs) raises -> _DenseOutput[J, *Xs]:
+    comptime Out = _DenseOutput[J, *Xs]
+    comptime if Xs[0].rank == 1:
+        return rebind_var[Out](_natural(job, *inputs))
+    else:
+        var action = job._natural[_Targets[J._Parent, *Xs]]()
+        return rebind_var[Out](_shaped(job._producer(), rebind[_Rendering[J, *Xs]](action), *inputs))
+
+
 def _shaped[N: _Node, A: _Dense, *Xs: TensorLike](
     node: N, action: A, *inputs: *Xs,
 ) raises -> A.Storage.Output[Xs[0].LayoutType]:

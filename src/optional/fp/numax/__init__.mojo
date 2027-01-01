@@ -23,13 +23,12 @@ from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer
-from ._results import _Storage
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
-from ._targets import _apply, _Targets, _natural, _into, _Length, _Write, _shaped
+from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
 from ._selection import _check_size
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -242,9 +241,7 @@ def _pair[L: _Branch, R: _Branch, f: _Binary, T: FloatLike](x: T, y: T) -> T:
 
 # A positional vector job may change length. Higher ranks retain every
 # extent of the first operand, including runtime and zero dimensions.
-comptime _PlanOutput[N: _Node, *Xs: TensorLike] = (
-    _Storage[_Inputs[*Xs].Element[N]].Out if Xs[0].rank == 1 else Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]
-)
+comptime _PlanOutput[N: _Node, *Xs: TensorLike] = _DenseOutput[Plan[N], *Xs]
 
 
 comptime _Output[d: DType, X: TensorLike] = (
@@ -310,17 +307,12 @@ __extension Plan(_Branch):
         """Return a completed tensor of projected values on the input context.
 
         For example, `indexed().map[widen]().run(x)` uses the scalar type
-        returned by `widen`. A vector map returning a native pair produces
-        two separate vectors. Vectors accept positive strides. Higher ranks
+        returned by `widen`. A map returning a native pair produces
+        two separate tensors. Vectors accept positive strides. Higher ranks
         require contiguous row-major inputs of equal shape and a plan
         composed only of inputs, maps and positional zips.
         """
-        comptime Out = _PlanOutput[Self.N, *Xs]
-        comptime if Xs[0].rank == 1:
-            return rebind_var[Out](_natural(self, *others))
-        else:
-            var write = _Write[_Inputs[*Xs].Element[Self.N]]()
-            return rebind_var[Out](_shaped(self._producer(), write, *others))
+        return _render(self, *others)
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
         """Fill a disjoint tensor on the input context.
@@ -932,14 +924,14 @@ __extension _Truth:
 
 
 __extension _Forked:
-    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self._Default[_Targets[Self.N, *Xs]].Out:
-        """Return two completed vectors, each with its own scalar type.
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _DenseOutput[Self, *Xs]:
+        """Return two completed tensors, each with its own scalar type.
 
         For example, `var (a, b) = indexed().fork(left, right).run(x)`
         reads each position once for both branches. With `fork[True]`,
         the shared producer is stored once on the input context first.
         """
-        return _natural(self, *inputs)
+        return _render(self, *inputs)
 
 
 __extension _Summing:

@@ -18,7 +18,7 @@ from ._terminals import (
 )
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
-from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution
+from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution, _WithIndex
 from ._actions import _Write
 from ._execution import _Arguments, _Evaluate, Report
 
@@ -614,6 +614,56 @@ struct Plan[N: _Node](_Steps):
             A plan with the stage appended.
         """
         return Plan(_Map(self._node^, stage^))
+
+    def map_with_index[
+        A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var Int, var A) thin -> Y,
+    ](deinit self) -> Plan[_WithIndex[Self.N, type_of(_stage[f]())]]:
+        """Map a function of the zero-based logical position and value.
+
+        A preceding slice starts at zero. A following slice retains the
+        original positions. Matrices use flat row-major positions.
+
+        Parameters:
+            A: Input item type.
+            Y: Output item type.
+            f: Pure function of position and item.
+
+        Returns:
+            A reusable plan with the current shape.
+
+        Examples:
+            ```mojo
+            var numbered = indexed().drop(1).map_with_index[label]()
+            assert_equal(numbered.run(xs), [Int32(3), 10, 27])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.map_with_index(_stage[f]())
+
+    def map_with_index[F: Binary & Copyable](deinit self, var stage: F) -> Plan[_WithIndex[Self.N, F]]:
+        """Apply a binary stage to each position and item without storing indices.
+
+        Parameters:
+            F: Copyable binary stage type.
+
+        Args:
+            stage: Pure stage taking an Int position and the current value.
+
+        Returns:
+            A reusable plan with the current shape.
+
+        Examples:
+            ```mojo
+            var tagged = indexed().map_with_index(stage[label]())
+            assert_equal(tagged.run(xs), [Int32(-1), 13, 20, 37])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return Plan(_WithIndex(self._node^, stage^))
 
     def filter_map[
         A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B],

@@ -11994,6 +11994,16 @@
             "sha256": "0d59161b7e025c38d1093d9e9938b3f5a45007980b144f5d35524d2d5550c5d4"
           }
         ],
+        "map_with_index": [
+          {
+            "signature": "def map_with_index[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var Int, var A) thin -> Y, ](deinit self) -> Plan[_WithIndex[Self.N, type_of(_stage[f]())]]:",
+            "sha256": "fc5544f563a2105629dd99492b6f55a326dac5cfc9e54113e581d087e85ec0aa"
+          },
+          {
+            "signature": "def map_with_index[F: Binary & Copyable](deinit self, var stage: F) -> Plan[_WithIndex[Self.N, F]]:",
+            "sha256": "99e456b59e96ed80a8b914a01d8d597967154c63bd0348119bc1bcb5ca78190a"
+          }
+        ],
         "filter_map": [
           {
             "signature": "def filter_map[ A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B], ](deinit self) -> _OptionalQuery[Self.N, type_of(_stage[f]()), B]:",

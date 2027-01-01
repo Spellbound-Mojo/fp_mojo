@@ -2,8 +2,7 @@
 
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, asarray, empty_dyn
-from fp.arrays import Plan, stage, add, Above
-from fp.arrays._plan import _WithIndex
+from fp.arrays import stage, add, Above
 from fp.numax import indexed
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
@@ -20,23 +19,23 @@ def subtract(var x: Int32, var y: Int32) -> Int32:
 def positions(ctx: DeviceContext.Unknown) raises:
     var xs: List[Int32] = [6, 7, 8, 9, 10]
     var x = asarray(Span(xs), ctx)
-    var after = Plan(_WithIndex(indexed().slice(1, 5, 2)._take(), stage[label]()))
+    var after = indexed().slice(1, 5, 2).map_with_index[label]()
     var expected: List[Int32] = [7, 19]
     assert_equal(after.run(xs), expected)
     assert_equal(after.run(Span(xs)), expected)
     assert_equal(after.run(x).to_host(), expected)
-    var before = Plan(_WithIndex(indexed()._take(), stage[label]())).slice(1, 5, 2)
+    var before = indexed().map_with_index(stage[label]()).slice(1, 5, 2)
     assert_equal(before.run(x).to_host(), [Int32(17), 39])
     var ys: List[Int32] = [3, 1]
     var y = asarray(Span(ys), ctx)
     var zip = indexed().zip_with[subtract](indexed[1]())
-    var both = Plan(_WithIndex(zip^._take(), stage[label]())).map(add(Int32(2)))
+    var both = zip^.map_with_index[label]().map(add(Int32(2)))
     assert_equal(both.run(xs, ys), [Int32(5), 18])
     assert_equal(both.run(x, y).to_host(), [Int32(5), 18])
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     assert_equal(both.run(x, empty).size(), 0)
     var matrix = Static[.int32, 2, 2]([1, 2, 3, 4], ctx)
-    var tagged = Plan(_WithIndex(indexed()._take(), stage[label]()))
+    var tagged = indexed().map_with_index(stage[label]())
     assert_equal(tagged.run(matrix).to_host(), [Int32(1), 12, 23, 34])
 
 
@@ -45,25 +44,21 @@ def widen(var x: Int32) -> Int64:
 
 
 def columns[store: Bool](ctx: DeviceContext.Unknown) raises:
-    from fp.numax._targets import _shaped, _Targets
     from fp.functions import merge
     var matrix = Static[.int32, 2, 2]([1, 2, 3, 4], ctx)
     var job = indexed().map(add(Int32(2))).fork[store](stage[widen](), add(Int32(-1)))
-    comptime Targets = _Targets[type_of(job)._Parent, type_of(matrix)]
-    var pair = job._natural[Targets]()
-    var (a, b) = _shaped(job._producer(), pair, matrix)
+    var (a, b) = job.run(matrix)
     assert_equal(a.to_host(), [Int64(6), 8, 10, 12])
     assert_equal(b.to_host(), [Int32(2), 3, 4, 5])
     assert_equal(a.dim_at(0), 2)
     assert_equal(b.dim_at(1), 2)
     assert_true(a.context() == ctx and b.context() == ctx)
     var empty = empty_dyn[.int32, 2](0, 3, ctx=ctx)
-    var (c, d) = _shaped(job._producer(), pair, empty)
+    var (c, d) = job.run(empty)
     assert_equal(c.dim_at(1), 3)
     assert_equal(d.dim_at(0), 0)
     var mapped = indexed().map(merge(stage[widen](), add(Int32(-1))))
-    var write = mapped._natural[_Targets[type_of(mapped)._Parent, type_of(matrix)]]()
-    var (wide, narrow) = _shaped(mapped._producer(), write, matrix)
+    var (wide, narrow) = mapped.run(matrix)
     from selection import expect_values
     var left: List[Int64] = [2, 4, 6, 8]
     var right: List[Int32] = [0, 1, 2, 3]
