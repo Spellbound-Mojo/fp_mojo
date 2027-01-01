@@ -1,0 +1,12 @@
+# error: tensor stages must be DevicePassable
+from fp.arrays import add
+from fp.numax import indexed
+from max.gpu.host import DeviceContext
+from numax.core.tensor import Static
+from selection import HostOnly
+
+
+def main() raises:
+    var x = Static[.int32, 3](DeviceContext())
+    var offsets: List[Int32] = [1]
+    _ = indexed().fork[True](add(Int32(1)), HostOnly(offsets^)).run(x)
