@@ -13,10 +13,10 @@ from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
 from fp.callables._static import _ScalarFields
 from numax.core.tensor import Dynamic, empty_dyn
-from ._matrix import _row_buffer, _RowShape, _RowValues
-from ._placement import _linear, _Context, _each, _scalar_destination, _MetalBelow
+from ._matrix import _row_layout, _RowLayout, _RowShape, _RowValues
+from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
-from ._results import _vector_layout, _Buffer, _Destination, _Cell, _Columns, _Vectors
+from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _Columns, _Vectors
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
 
@@ -40,20 +40,40 @@ def _ordered[
         known = _known_total[P](view, rows)
         if known:
             width = 0
-    var plan = LevelLayout[_Group, _MaxPositions](width)
-    var output = _row_buffer[d, matrix](ctx, rows, width if prefixes else 0)
-    var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
-    var dst = _linear(output)
-    var work = scratch.tile()
-    var stride = plan.rows
-
     if width == 0:
         var value = rebind_var[T](known.take()) if known else Terms.empty()
 
         def fill[w: Int, alignment: Int = 1](pos: Coord) {var sums, var value}:
-            sums.put(Int(pos[0]), rebind_var[D.Value](value))
+            sums.put(Int(pos[0]), rebind_var[D.Value](value.copy()))
 
         _each[gpu](ctx, rows, fill)
+    var plan = LevelLayout[_Group, _MaxPositions](width)
+    comptime Storage = _Storage[T]
+
+    def run[O: _Buffer, W: _Buffer](var dst: O, var work: W) raises {imm}:
+        _levels[gpu, T, P, prefixes, reverse, exclusive](
+            ctx, view, rows, width, sums, plan, dst, work
+        )
+
+    var (output, scratch) = _allocate_pair[Storage, Storage](
+        ctx, _row_layout[matrix](rows, width if prefixes else 0),
+        _vector_layout(max(1, plan.rows * rows)), run,
+    )
+    _ = scratch^
+    return rebind_var[_RowValues[d, matrix]](output^)
+
+
+def _levels[
+    V: _IndexedView & Copyable, D: _Destination, O: _Buffer, W: _Buffer,
+    //, gpu: Bool, T: Copyable & Deinitable, P: ParallelMonoid,
+    prefixes: Bool, reverse: Bool, exclusive: Bool,
+](
+    ctx: _Context, view: V, rows: Int, width: Int, sums: D,
+    plan: LevelLayout[_Group, _MaxPositions], dst: O, work: W,
+) raises:
+    comptime Terms = _OrderedTerms[P, T, reverse]
+    comptime assert T == D.Value == O.Value == W.Value
+    var stride = plan.rows
     # Each group summarizes a contiguous interval. Higher levels
     # replace the finished group totals with inclusive prefixes.
     for level in range(len(plan)):
@@ -83,20 +103,20 @@ def _ordered[
                 comptime if conforms_to(A, _IndexedView):
                     var at = row * width + _position[reverse](i, width)
                     ref inputs = rebind[downcast[A, _IndexedView]](src)
-                    var next = Terms.join(acc, rebind_var[T](inputs._read(at)))
+                    var next = Terms.join(acc.copy(), rebind_var[T](inputs._read(at)))
                     comptime if prefixes:
-                        dst[at] = acc if exclusive else next
-                    acc = next
+                        dst.put(at, rebind_var[O.Value](acc.copy() if exclusive else next.copy()))
+                    acc = next^
                 else:
                     comptime assert A == NoneType
                     var k = base + offset + i
-                    acc = Terms.join(acc, work[k])
+                    acc = Terms.join(acc^, rebind_var[T](work.get(k)))
                     comptime if prefixes:
-                        work[k] = acc
+                        work.put(k, rebind_var[W.Value](acc.copy()))
             if groups == 1:
-                sums.put(row, rebind_var[D.Value](acc))
+                sums.put(row, rebind_var[D.Value](acc^))
             else:
-                work[base + Int(target) + group] = acc
+                work.put(base + Int(target) + group, rebind_var[W.Value](acc^))
 
         var tasks = Int(groups) * rows
         if level == 0:
@@ -125,18 +145,16 @@ def _ordered[
                 var group = i // _Group
                 if group:
                     var base = row * stride
-                    var before = work[base + target + group - 1]
+                    var before = rebind_var[T](work.get(base + target + group - 1))
                     if source < 0:
                         var at = row * width + _position[reverse](i, width)
-                        dst[at] = Terms.join(before, dst[at])
+                        dst.put(at, rebind_var[O.Value](Terms.join(before^, rebind_var[T](dst.get(at)))))
                     else:
                         var k = base + source + i
-                        work[k] = Terms.join(before, work[k])
+                        work.put(k, rebind_var[W.Value](Terms.join(before^, rebind_var[T](work.get(k)))))
 
             _each[gpu](ctx, count * rows, distribute)
     ctx.synchronize()
-    _ = scratch^
-    return output^
 
 
 @fieldwise_init

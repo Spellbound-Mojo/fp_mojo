@@ -66,16 +66,6 @@ def _row_layout[matrix: Bool](rows: Int, width: Int) -> _RowLayout[matrix]:
         return rebind_var[_RowLayout[matrix]](_vector_layout(rows * width))
 
 
-def _row_buffer[d: DType, matrix: Bool](
-    ctx: _Context, rows: Int, width: Int,
-) raises -> _RowValues[d, matrix]:
-    comptime Out = _RowValues[d, matrix]
-    comptime if matrix:
-        return rebind_var[Out](empty_dyn[d, 2](rows, width, ctx=ctx))
-    else:
-        return rebind_var[Out](empty_dyn[d, 1](rows * width, ctx=ctx))
-
-
 @fieldwise_init
 struct _Coordinates(_IndexedView, _ScalarFields):
     # The matrix is contiguous. Only the coordinate left after reducing
