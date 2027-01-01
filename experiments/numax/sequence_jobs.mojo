@@ -141,37 +141,6 @@ def endpoints(ctx: DeviceContext.Unknown) raises:
     assert_true(not found.run(empty))
 
 
-def segments(ctx: DeviceContext.Unknown) raises:
-    from fp.numax._segments import _runs
-    var x = Static[.int32, 7]([4, 4, 2, 4, 5, 5, 5], ctx)
-    var (keys, lengths) = _runs(x)
-    assert_equal(keys.to_host(), [Int32(4), 2, 4, 5])
-    assert_equal(lengths.to_host(), [Int64(2), 1, 1, 3])
-    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
-    var (a, b) = _runs(empty)
-    assert_equal(a.size() + b.size(), 0)
-    var equal = empty_dyn[.int32, 1](1031, ctx=ctx)
-    var (c, d) = _runs(equal)
-    assert_equal(c.to_host(), [Int32(0)])
-    assert_equal(d.to_host(), [Int64(1031)])
-
-
-def groups(ctx: DeviceContext.Unknown) raises:
-    from fp.numax._segments import _group
-    from coordinate_jobs import total
-    from std.sys.compile import optimization_level
-    if ctx.api() == "metal" and Int(optimization_level) < 3:
-        return
-    var x = Static[.int32, 7]([4, 4, 2, 4, 5, 5, 5], ctx)
-    var y = Static[.int32, 7]([1, 2, 3, 4, 5, 6, 7], ctx)
-    var (keys, sums) = _group[total](x, y)
-    assert_equal(keys.to_host(), [Int32(4), 2, 5])
-    assert_equal(sums.to_host(), [Int32(7), 3, 18])
-    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
-    var (a, b) = _group[total](empty, empty)
-    assert_equal(a.size() + b.size(), 0)
-
-
 def both(var state: Tuple[Int32, Int64], var x: Int32) -> Tuple[Tuple[Int32, Int64], Tuple[Int64, Int32]]:
     var a = state[0] + x
     var b = state[1] + Int64(a)
@@ -239,8 +208,6 @@ def summaries(ctx: DeviceContext.Unknown) raises:
 def check(ctx: DeviceContext.Unknown) raises:
     summaries(ctx)
     products(ctx)
-    groups(ctx)
-    segments(ctx)
     endpoints(ctx)
     joining(ctx)
     axes(ctx)

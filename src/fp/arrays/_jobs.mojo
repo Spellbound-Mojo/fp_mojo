@@ -19,6 +19,7 @@ from ._terminals import (
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
 from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Join, _Contribution, _WithIndex
+from fp.data._result import Result as _Outcome
 from fp.functions.tupled import Tupled, tupled
 from ._actions import _Write
 from ._execution import _Arguments, _Evaluate, Report
@@ -464,6 +465,39 @@ struct _Cut[N: _Node, P: Unary & Copyable, keep: Bool]:
 
 comptime _OptionalQuery[N: _Node, F: Unary & Copyable, T: Movable & Deinitable] = _Query[
     N, _After[F, type_of(_stage[_present[T]]())], _After[F, type_of(_stage[_payload[T]]())],
+]
+
+
+def _invert(var value: Bool) -> Bool:
+    return not value
+
+
+def _ok[Y: Movable & Deinitable, E: Movable & Deinitable](var value: _Outcome[Y, E]) -> Optional[Y]:
+    return value^.to_optional()
+
+
+def _err[Y: Movable & Deinitable, E: Movable & Deinitable](var value: _Outcome[Y, E]) -> Optional[E]:
+    return value^.swap().to_optional()
+
+
+@fieldwise_init
+struct _Partition[L: ArrayJob, R: ArrayJob]:
+    var left: Self.L
+    var right: Self.R
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Tuple[
+        Self.L._Default[_Arguments[*Xs]].Out, Self.R._Default[_Arguments[*Xs]].Out
+    ]:
+        var executor = Executor()
+        return (executor.run(self.left, *inputs), executor.run(self.right, *inputs))
+
+
+comptime _Split[N: _Node, P: Unary & Copyable] = _Partition[
+    _Query[N, P, _Pass[P.Arg]], _Query[N, _After[P, type_of(_stage[_invert]())], _Pass[P.Arg]]
+]
+comptime _Routed[N: _Node, F: Unary & Copyable, Y: Movable & Deinitable, E: Movable & Deinitable] = _Partition[
+    _OptionalQuery[N, _After[F, type_of(_stage[_ok[Y, E]]())], Y],
+    _OptionalQuery[N, _After[F, type_of(_stage[_err[Y, E]]())], E],
 ]
 
 
@@ -959,6 +993,87 @@ struct Plan[N: _Node](_Steps):
             `docs/examples/array_job.mojo`
         """
         return _Extreme[Self.N, F, True](self^._take(), key^)
+
+    def partition[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Split[Self.N, type_of(_stage[p]())]:
+        """Collect matches and misses in their original order.
+
+        Parameters:
+            A: Input scalar.
+            p: A pure, total predicate that can be repeated.
+
+        Returns:
+            A pair of stable selections, matches first.
+
+        Examples:
+            ```mojo
+            var split = indexed().partition[above_zero]()
+            var (yes, no) = split.run(xs)
+            assert_equal(yes, [Int32(3), 7])
+            assert_equal(no, [Int32(-1), 0])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.partition(_stage[p]())
+
+    def partition[P: Unary & Copyable](deinit self, var predicate: P) -> _Split[Self.N, P]:
+        """Partition with two complementary selections. The test can run twice.
+
+        Parameters:
+            P: The reusable stage type.
+
+        Args:
+            predicate: A pure, total predicate.
+
+        Returns:
+            A pair of stable selections, matches first.
+
+        Examples:
+            ```mojo
+            var split_again = indexed().partition(Above(Int32(0)))
+            var (yes_again, _) = split_again.run(xs)
+            assert_equal(yes_again, yes)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        var accepted = Plan(self._node.copy()).filter(predicate.copy())
+        var rejected = self^.filter(_After(predicate^, _stage[_invert]()))
+        return _Partition(accepted^, rejected^)
+
+    def partition_map[
+        A: Movable & Deinitable, Y: Movable & Deinitable, E: Movable & Deinitable,
+        //, route: def(var A) thin -> _Outcome[Y, E],
+    ](deinit self) -> _Routed[Self.N, type_of(_stage[route]()), Y, E]:
+        """Collect the Ok and Err payloads of a repeated, pure classification.
+
+        Parameters:
+            A: Input scalar.
+            Y: Success scalar.
+            E: Error scalar.
+            route: The classifier. It can run more than once for an item.
+
+        Returns:
+            Separate success and error sequences, each in input order.
+
+        Examples:
+            ```mojo
+            var routed = indexed().partition_map[route]()
+            var (accepted, rejected) = routed.run(xs)
+            assert_equal(accepted, [Int64(3), 7])
+            assert_equal(rejected, [Int32(-1), 0])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        var yes = Plan(self._node.copy()).filter_map(_After(_stage[route](), _stage[_ok[Y, E]]()))
+        var no = self^.filter_map(_After(_stage[route](), _stage[_err[Y, E]]()))
+        return _Partition(yes^, no^)
 
     def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
         deinit self,

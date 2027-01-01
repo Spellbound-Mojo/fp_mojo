@@ -32,6 +32,7 @@ def inventory():
     yield 'tensor', 'experiments/numax/coordinate_jobs.mojo'
     yield 'tensor', 'experiments/numax/composed_jobs.mojo'
     yield 'tensor', 'experiments/numax/sequence_jobs.mojo'
+    yield 'tensor', 'experiments/numax/segment_jobs.mojo'
     for path in sorted((ROOT / 'tests/device/rejections').glob('*.mojo')):
         yield 'rejection', str(path.relative_to(ROOT))
 

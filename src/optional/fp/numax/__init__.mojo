@@ -32,7 +32,7 @@ from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _Dens
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Cut, _MaybeTotal, _when_present, _Following
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Pick, _Endpoint, _Empty, _Extreme, _Partition, _Cut, _MaybeTotal, _when_present, _Following
 from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
@@ -1071,6 +1071,17 @@ __extension _Pick:
             return one[0]
 
         return _when_present(self._present(), read)
+
+
+__extension _Partition:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Tuple[
+        Self.L._Default[_Targets[Self.L._Parent, *Xs]].Out,
+        Self.R._Default[_Targets[Self.R._Parent, *Xs]].Out,
+    ]:
+        """Return the two completed, stable vectors on the input context."""
+        comptime A = Self.L._Default[_Targets[Self.L._Parent, *Xs]].Out
+        comptime B = Self.R._Default[_Targets[Self.R._Parent, *Xs]].Out
+        return (rebind_var[A](_natural(self.left, *inputs)), rebind_var[B](_natural(self.right, *inputs)))
 
 
 __extension _Extreme:

@@ -1,3 +1,4 @@
+from fp.data import Result, Ok, Err
 from fp.arrays import Above, add, indexed, stage
 from fp.iteration import sum, count
 from array_rows import Sum
@@ -38,6 +39,12 @@ def double(var x: Int32) -> Int32:
 
 def magnitude(var x: Int32) -> Int32:
     return x if x >= 0 else -x
+
+
+def route(var x: Int32) -> Result[Int64, Int32]:
+    if x > 0:
+        return Ok(Int64(x))
+    return Err(x)
 
 
 def main() raises:
@@ -160,3 +167,17 @@ def main() raises:
 
     var max_by_stage = indexed().max_by(stage[magnitude]())
     assert_equal(max_by_stage.run(xs), Optional(Int32(7)))
+
+    var split = indexed().partition[above_zero]()
+    var (yes, no) = split.run(xs)
+    assert_equal(yes, [Int32(3), 7])
+    assert_equal(no, [Int32(-1), 0])
+
+    var split_again = indexed().partition(Above(Int32(0)))
+    var (yes_again, _) = split_again.run(xs)
+    assert_equal(yes_again, yes)
+
+    var routed = indexed().partition_map[route]()
+    var (accepted, rejected) = routed.run(xs)
+    assert_equal(accepted, [Int64(3), 7])
+    assert_equal(rejected, [Int32(-1), 0])
