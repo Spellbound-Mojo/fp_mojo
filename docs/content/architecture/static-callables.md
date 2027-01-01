@@ -1,16 +1,10 @@
-# Static callable API plan
+# Static callable API
 
-Write a transformation once, reuse it on a lazy iterator or a guarded
-tensor, and let the input determine where it runs. When a function is
-known at compile time, you should also be able to name it directly on
-the iterator method, as you can on an array plan.
+Write a transformation once and reuse it on a lazy iterator or a guarded
+tensor. When a function is known at compile time, you can name it on
+the iterator method, just as you can on an array plan.
 
-**This plan is a proposal.** The [inference experiments](overview.md#how-mojo-infers-a-callback)
-and [GPU checks](overview.md#where-a-composition-crosses-the-device-boundary)
-established feasibility. The right column below describes the proposed
-API. The middle column works today.
-
-| Task | Available today | Proposed |
+| Task | Explicit steps | Short form or reusable value |
 |---|---|---|
 | Transform each item | `it.map(stage[twice]())` | `it.map[twice]()` |
 | Produce running totals | `it.scan_left(0, stage[add]())` | `it.scan_left[add](0)` |
@@ -18,11 +12,10 @@ API. The middle column works today.
 | Apply two steps after a tensor guard | `query.map[ratio]().map[shift](offset).run(x)` | `query.map(transform^).run(x)` |
 
 In the last row, `query` already filters out zero and negative values.
-`transform` is an ordinary
-`flow(stage[ratio](), stage[shift](offset))`. You can already pass that
-value to an iterator. The tensor change lets you use the same definition
-without spelling out the steps again. Keep consecutive maps as the
-shortest way to write a one-off job.
+Define `transform` with `flow(stage[ratio](), stage[shift](offset))`.
+Pass the same transformation to a lazy iterator and a tensor job as in
+the [NuMax tutorial](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection).
+For a one-off job, consecutive maps are often shorter.
 
 ## One rule for choosing a call
 
@@ -42,11 +35,11 @@ Shared access alone cannot establish purity. Device computations still
 require pure, non-allocating, non-raising functions and device-compatible
 inputs. Keep FP execution [Python-free](principles.md#python-free-execution).
 
-## Implementation sequence
+## Implementation plan and acceptance checks
 
-Start with composition because it removes a reason to write two versions
-of a job. Passes 287 and 288 can proceed independently of tensor support.
-Keep each pass separately reviewable, with its tests and documentation.
+These passes implement the [inference](overview.md#how-mojo-infers-a-callback)
+and [device](overview.md#where-a-composition-crosses-the-device-boundary)
+findings. The iterator methods depend only on the core library.
 
 ### Pass 286 — Accept a composed final projection
 
@@ -62,8 +55,9 @@ contracts, without a list of known functions or dtypes.
    the public `Composition` representation intact.
 2. Read stages in execution order through `Composition._stage[i]()`.
    Reuse the array guard chain's projection composition and identity
-   checks. Let `_After` store the individual fields and use ordinary
-   `flow` inside the kernel. Keep the original job reusable.
+   checks. Let `_After` store the individual fields and borrow them
+   through `_apply_independent` inside the kernel. Keep the original job
+   reusable.
 3. Submit the resulting projection through the existing selection path.
    NuMax still packs matching indices and MAX still launches the work.
    Keep the same context, completion and transfer rules. Add no per-stage
@@ -115,9 +109,9 @@ and give each new method a tested example.
 
 ### Pass 289 — Preserve guards when the chain continues
 
-Check whether pass 286 also handles a composition inside a longer
-guarded plan. When needed, extend the same conversion to the projection
-fields that `_GuardChain` has already combined. Keep `_And` responsible
+Reuse the conversion from pass 286 inside longer plans. Prepare only
+the fields that require conversion and preserve each pair of operations
+that `_GuardChain` has already combined. Keep `_And` responsible
 for short-circuiting. Never move a projection across a predicate.
 
 | Plan after the first guard | What must execute |
@@ -155,9 +149,9 @@ tables and replace the experimental guidance once each feature ships.
   Confirm Python-free execution and compare submissions with the
   equivalent sequence of maps.
 
-## Limits of this proposal
+## Scope
 
-The proposed public additions are three iterator overloads and wider
+The public additions are three iterator overloads and wider
 acceptance of guarded tensor projections. Keep the existing behavior of
 dense tensor operations, closures, runtime pointers, mutable-only and
 consuming-only callbacks. Leave borrowing predicates such as iterator

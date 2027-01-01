@@ -296,8 +296,8 @@ those protocols. Keep scalar binding with array range analysis. Its
 depends on `fp.callables`.
 
 Mojo 1.3 rejected extending a re-exported `stage` with the scalar overload
-in `fp.arrays`. In a prototype, private factories in `fp.callables` let
-the iterator and array methods share construction while `fp.arrays` kept
+in `fp.arrays`. Private factories in `fp.callables` let the iterator
+and array methods share construction while `fp.arrays` keeps
 its public overloads together.
 
 ### How Mojo infers a callback
@@ -315,14 +315,12 @@ stored thin pointer. Passing a runtime parameter to `stage[f]()` failed
 even in an always-inlined function. Keep explicit support for runtime
 pointers, captured state and typed errors.
 
-**Syntax experiment.** In a separate build, `Iter.map[twice]()`,
-`Iter.scan_left[add](seed)` and `Iter.zip_with[sub](other)` forwarded to
-their existing methods with `stage[fn]()`. The resulting iterator types
-matched exactly. The experiment accepted move-only inputs, preserved the
-seed on empty input and rejected a raising mapper, a captured function
-and a mismatched step. These spellings are candidates for a future API.
-For now, use `iterated(xs^).map(stage[twice]())`. Array plans already
-support `.map[twice]()`.
+For functions known at compile time, use `it.map[twice]()`,
+`it.scan_left[add](seed)` or `it.zip_with[sub](other)`. Each method
+constructs the same stage as `stage[fn]()` and forwards to the usual
+callable overload. The iterator types, pull order, ownership and
+lifetimes match the explicit forms. See the
+[static callable API](static-callables.md) for the checks and examples.
 
 ### When a Metal kernel needs a static stage
 
@@ -338,8 +336,8 @@ T4 at `-O3`. At lower levels, Apple's linker crashed in some cases.
 | Lazy `map` | Link failed | Link failed | Passed | Passed |
 | Lazy `scan_left` | Link failed | Link failed | Link failed | Passed |
 
-For a known pure function, `stage[add]()` lets you run
-`iterated(range(4)).scan_left(x, stage[add]()).sum()` even at `-O0`.
+For a known pure function you can use
+`iterated(range(4)).scan_left[add](x).sum()` even at `-O0`.
 All six checks passed at that level with static stages, as did
 `flow(stage[twice](), stage[increment]())`. A separate Mojo control that
 stored a function in an `Optional` still crashed the linker at `-O3`.
@@ -373,26 +371,29 @@ even though the emitted Apple intermediate representation still contained
 an indirect call. Check the result on the device.
 
 **At tensor submission**, `fp.numax` also needs to encode the stage as
-a kernel argument. A single `flow` of two static stages failed the
-`DevicePassable` check for a guarded projection. The native field encoder
-could encode each stage individually but rejected the tuple inside
-`Composition`. Consecutive `.map` calls already solve this problem.
-`_GuardChain` stores the projections in separate fields of `_After`,
-which builds an ordinary `flow` over borrowed stages inside the kernel.
+a kernel argument. The native field encoder rejects the tuple inside
+`Composition`. For a guarded GPU projection, the integration reads
+each stage in execution order and uses the same pairwise construction
+as consecutive maps. The resulting `_After` stores each field separately.
+Both projections and predicates borrow those fields through
+`iteration._views._apply_independent`.
 
-An isolated prototype walked a shared unary composition in execution
-order and appended each eligible stage to the same guarded plan before
-one `run`. Forward and reverse order, four stages, runtime scalar values
-and a guarded `Int32` to `Int64` division passed on the A18 Pro and T4.
-Keep this conversion at the tensor boundary if adopted. Require trivial,
-device-encodable stages and preserve the guard before each projection.
-Copying a mutable or consuming callback could change its behavior.
+This borrowing boundary matters on Metal. On the A18 Pro at `-O0`,
+constructing a `flow` over pointers to the two fields inside the kernel
+lost a runtime offset. Both consecutive maps and a stored composition
+returned `[120, 40, 17]` where the offset of three required
+`[123, 43, 20]`. Invoking the shared stages directly through the indexed
+helper preserved positive and negative offsets at `-O0` and `-O3` without
+copying the stages per item.
+
+The conversion happens only when preparing a GPU operand. It leaves
+the original job reusable and preserves each `_And` short circuit.
+Counting skips the final projection entirely. If a later filter depends
+on the projection, the transformation stays inside that filter's guard.
+See [guarded tensor selection](../reference/numax.md#guarded-selection-and-counts).
 
 ### What to verify next
 
-- **API simplification.** Follow the [static callable API plan](static-callables.md)
-  to reuse a composition in a guarded tensor job and shorten iterator calls
-  for functions known at compile time.
 - **Callbacks.** Recheck the native optional, direct field and static
   stage on an M2 Max with Xcode's Metal toolchain. Compare the completed
   outputs as well as compilation.

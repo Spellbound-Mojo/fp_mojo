@@ -103,7 +103,7 @@ nav:
   - Architecture:
       - Overview: architecture/overview.md
       - Design principles: architecture/principles.md
-      - Static callable API plan: architecture/static-callables.md
+      - Static callable API: architecture/static-callables.md
       - Laws: architecture/laws.md
   - Contributing:
       - Development: contributing/development.md

@@ -5,6 +5,7 @@ from max.gpu.host import DeviceContext
 from std.utils.coord import Coord
 from max.algorithm import elementwise
 from std.testing import assert_equal, assert_true
+from fp.iteration import iterated
 from fp.control import fori_loop, while_loop
 
 
@@ -73,10 +74,43 @@ def check[dtype: DType, early: Bool](ctx: DeviceContext) raises:
             assert_equal(actual[n], T(-1))
 
 
+def twice(var x: Int) -> Int:
+    return 2 * x
+
+
+def subtract(var x: Int, var y: Int) -> Int:
+    return x - y
+
+
+def add(var x: Int, var y: Int) -> Int:
+    return x + y
+
+
+def check_iterators(ctx: DeviceContext) raises:
+    comptime n = 129
+    var output = ctx.enqueue_create_buffer[DType.int64](n)
+    var dst = TileTensor(output, row_major[n]())
+
+    def apply[w: Int, alignment: Int = 1](coord: Coord) {var dst}:
+        var i = Int(coord[0])
+        var left = iterated(range(6)).map[twice]()
+        var differences = left^.zip_with[subtract](range(4))
+        dst[i] = Int64(differences^.scan_left[add](i).sum())
+
+    elementwise[1](apply, Coord(n), ctx)
+    ctx.synchronize()
+    with output.map_to_host() as mapped:
+        var actual = TileTensor(mapped, row_major[n]())
+        for i in range(n):
+            # Differences 0, 1, 2, 3 yield offsets 0, 0, 1, 3, 6.
+            assert_equal(actual[i], Int64(5 * i + 10))
+
+
 def main() raises:
     var ctx = DeviceContext()
     if ctx.api() == "cpu":
         raise Error("loop mapping requires a GPU")
+    check_iterators(ctx)
     assert_true(expected(0, 2, True) != expected(0, 2, False))
     comptime for mode in range(2):
         check[.int16, mode == 1](ctx)

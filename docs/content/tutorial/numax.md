@@ -78,6 +78,11 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   exact-length 3-element `Int64` tensor `[40, 24, 12]` on `divisors`'s context.
   Calling `query^.count().run(divisors)` returns `3` on the host and skips
   `ratio` entirely.
+- **Reusing a transformation.** The example passes
+  `flow(stage[ratio](), add(Int64(3)))` to both an iterator and a guarded
+  tensor job. Both produce `[43, 27, 15]`. The iterator borrows the chain
+  during collection. The tensor job takes ownership with `.map(transform^)`
+  and can run again on another input.
 
 ## Compose FP jobs with native NuMax operations
 

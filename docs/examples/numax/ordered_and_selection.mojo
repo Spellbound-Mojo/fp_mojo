@@ -2,7 +2,9 @@
 from std.testing import assert_equal
 from numax.core.tensor import Static, asarray
 from fp.algebra import Monoid
-from fp.arrays import Above, ParallelMonoid
+from fp.arrays import Above, ParallelMonoid, add, stage
+from fp.functions import flow
+from fp.iteration import iterated
 from fp.numax import indexed
 
 
@@ -51,7 +53,12 @@ def main() raises:
 
     # 3. Guarded vector selection: rejected zeros never reach `ratio`.
     var div_vals: List[Int32] = [0, 3, -2, 5, 0, 10]
+    var transform = flow(stage[ratio](), add(Int64(3)))
+    var host = iterated(div_vals.copy()).filter(lambda x: x > 0).map(transform).to_list()
     var divisors = asarray(div_vals^)
+    var shifted = indexed().filter(Above(Int32(0))).map(transform^)
+    assert_equal(shifted.run(divisors).to_host(), host)
+    assert_equal(host, [Int64(43), 27, 15])
     var query = indexed().filter(Above(Int32(0))).map[ratio]()
     var matches = query.run(divisors)
     var count = query^.count().run(divisors)

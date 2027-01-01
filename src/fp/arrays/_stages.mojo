@@ -3,8 +3,7 @@
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from fp._internal.native_collections import _TrivialArrayElement
-from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
-from fp.functions.composition import flow
+from fp.iteration._views import _apply_independent
 from fp.functions.pipeline import identity
 from fp.callables._identity import Identity
 from fp.callables.protocols import Unary
@@ -150,8 +149,6 @@ comptime _DeviceStage[F: Unary & Copyable] = (
 struct _After[F: Unary & Copyable, G: Unary & Copyable](
     Unary, Copyable, _ScalarFields where _DeviceStage[F] and _DeviceStage[G],
 ):
-    # MAX encodes the two original fields. Construct the ordinary flow
-    # from shared receivers at the point of use, never encode pointers.
     comptime Arg = Self.F.Arg
     comptime Out = Self.G.Out
     var first: Self.F
@@ -159,10 +156,10 @@ struct _After[F: Unary & Copyable, G: Unary & Copyable](
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:
-        comptime assert Self.F.Out == Self.G.Arg and Self.F.Error == Never and Self.G.Error == Never
-        var chain = flow(_SharedUnaryRef(Pointer(to=self.first)), _SharedUnaryRef(Pointer(to=self.second)))
-        comptime assert type_of(chain).Error == Never and type_of(chain).Out == Self.Out
-        return _unary_shared_as[Never](chain, x^)
+        # Borrow the fields directly. On Metal at -O0, building a flow of
+        # pointer views here lost scalar captures. Indexed invocation keeps
+        # the same shared receivers without copying either stage.
+        return _apply_independent(self.second, _apply_independent(self.first, x^))
 
 
 @fieldwise_init
@@ -178,12 +175,10 @@ struct _And[P: Unary & Copyable, Q: Unary & Copyable](
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Bool:
-        comptime assert Self.P.Arg == Self.Arg and Self.Q.Arg == Self.Arg
         comptime assert Self.P.Out == Bool and Self.Q.Out == Bool
-        comptime assert Self.P.Error == Never and Self.Q.Error == Never
-        if not rebind_var[Bool](_unary_shared_as[Never](self.first, rebind_var[Self.P.Arg](x))):
+        if not rebind_var[Bool](_apply_independent(self.first, x)):
             return False
-        return rebind_var[Bool](_unary_shared_as[Never](self.second, rebind_var[Self.Q.Arg](x)))
+        return rebind_var[Bool](_apply_independent(self.second, x))
 
 
 # Guarded plans and composed tensor arguments concatenate the same pair

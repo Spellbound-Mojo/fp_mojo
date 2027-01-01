@@ -28,6 +28,7 @@ up automatically.
 | **Write a unary map, zip, or broadcast scalar into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint static `out` and **completes** |
 | **Drop back to a standard `fp.arrays` plan (filters, slices, `Dual`)** | `job.specialize[Float32]()` | Standard [`Plan`](arrays.md#Plan) |
 | **Filter and project a contiguous vector in order** | `indexed().filter(Above(Int32(0))).map[ratio]().run(x)` | Exact-length vector on `x`'s context (completed) |
+| **Reuse a unary `flow` or `compose` after a guard** | [`indexed().filter(p).map(transform^).run(x)`](#guarded-selection-and-counts) | Completed tensor on the input context |
 | **Count matches without running the final projection** | `indexed().filter(Above(Int32(0))).map[ratio]().count().run(x)` | Host `Int` (skips `ratio`) |
 | **Exact integer sum over a contiguous vector** | `indexed().sum().run(x)` | Integral scalar of `x`'s dtype |
 | **Ordered monoid reduction (empty allowed vs. nonempty)** | `indexed().combine_all[P]().run(x)` / `.reduce[P]().run(x)` | Host scalar (`reduce` raises on empty) |
