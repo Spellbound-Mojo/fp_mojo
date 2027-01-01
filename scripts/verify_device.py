@@ -29,6 +29,7 @@ def inventory():
         yield 'host', name
     yield 'tensor', 'experiments/numax/device.mojo'
     yield 'tensor', 'experiments/numax/resident.mojo'
+    yield 'tensor', 'experiments/numax/composition.mojo'
     for path in sorted((ROOT / 'tests/device/rejections').glob('*.mojo')):
         yield 'rejection', str(path.relative_to(ROOT))
 

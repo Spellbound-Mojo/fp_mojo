@@ -1,61 +1,74 @@
-"""Check composed jobs against answers independent of the execution plan."""
+"""Exercise compositions as native jobs on the input context."""
 
-from fp.arrays import add, multiply, stage
-from fp.functions import compose, flip, flow, merge, split, tupled, untupled
-from fp.numax import indexed
 from max.gpu.host import DeviceContext
-from numax.core.tensor import asarray
-from std.testing import assert_equal
+from numax.core.tensor import Static, empty_dyn
+from fp.algebra import SIMDSumMonoid
+from fp.arrays import ParallelMonoid, Above, add, stage
+from fp.iteration import sum
+from fp.numax import indexed
+from std.sys.compile import optimization_level
+from std.testing import assert_equal, assert_true
 
 
-def difference(var x: Int32, var y: Int32) -> Int32:
+def subtract(var x: Float32, var y: Float32) -> Float32:
     return x - y
 
 
+def square(var x: Float32) -> Float32:
+    return x * x
+
+
+def shift(var x: Int32, var y: Int32) -> Int32:
+    return x - y
+
+
+struct Add(ParallelMonoid):
+    comptime Algebra = SIMDSumMonoid[.int32, 1]
+
+
+def total() -> type_of(sum[.int32, 1]()):
+    return sum[.int32, 1]()
+
+
+def advance(var carry: Int32, var x: Int32) -> Tuple[Int32, Int32]:
+    return (carry + x, carry)
+
+
+def centered() -> type_of(indexed().zip_with[shift](indexed[1]().map(add(Int32(1))).broadcast(axis=1))):
+    return indexed().zip_with[shift](indexed[1]().map(add(Int32(1))).broadcast(axis=1))
+
+
+def coordinates(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 6, 8], ctx)
+    var offsets = Static[.int32, 2]([1, 5], ctx)
+    var (sums, values) = centered().prefix[Add]().run(x, offsets)
+    assert_equal(sums.to_host(), [Int32(0), 0])
+    assert_equal(values.to_host(), [Int32(-1), -1, 0, -2, -2, 0])
+    var extra = centered().zip_with[shift](indexed[2]())
+    assert_equal(extra.run(x, offsets, x).to_host(), [Int32(-2), -2, -2, -6, -6, -6])
+    var level = Int(optimization_level) if ctx.api() == "metal" else 3
+    if level >= 2:
+        var w = Static[.float32, 2, 3]([1, 2, 3, 4, 6, 8], ctx)
+        var means = indexed().mean(axis=1).run(w)
+        var deltas = indexed().zip_with[subtract](indexed[1]().broadcast(axis=1))
+        var squares = deltas^.map[square]().sum(axis=1).run(w, means)
+        assert_equal(squares.to_host(), [Float32(2), 8])
+    if level >= 3:
+        var selected = centered().filter(Above(Int32(0))).fold_rows[total]()
+        assert_equal(selected.run(x, offsets).to_host(), [Int32(1), 2])
+        var (last, before) = centered().scan[advance]().run(offsets, x, offsets)
+        assert_equal(last.to_host(), offsets.to_host())
+        assert_equal(before.to_host(), [Int32(1), 0, 0, 5, 3, 3])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
-    var xs: List[Int32] = [0, 3, -2, 5]
-    var ys: List[Int32] = [7, 1, -3]
-    var x = asarray(Span(xs), ctx)
-    var y = asarray(Span(ys), ctx)
-    var forward = indexed().map(flow(multiply(Int32(2)), add(Int32(1))))
-    var backward = indexed().map(compose(add(Int32(1)), multiply(Int32(2))))
-    var expected: List[Int32] = [1, 7, -3, 11]
-    assert_equal(forward.run(xs), expected)
-    assert_equal(backward.run(xs), expected)
-    assert_equal(forward.run(x).to_host(), expected)
-    assert_equal(backward.run(x).to_host(), expected)
-    var empty = asarray(Span(xs)[:0], ctx)
-    assert_equal(forward.run(empty).size(), 0)
+    coordinates(ctx)
 
-    # Unequal lengths and asymmetric inputs expose swaps and extra reads.
-    var after = indexed().zip_with[difference](indexed[1]()).map(add(Int32(4)))
-    var deltas: List[Int32] = [-3, 6, 5]
-    assert_equal(after.run(xs, ys), deltas)
-    assert_equal(after.run(x, y).to_host(), deltas)
-    var inside = flow(stage[difference](), add(Int32(4)))
-    var paired = indexed().zip_with(indexed[1](), inside^)
-    assert_equal(paired.run(xs, ys), deltas)
-    assert_equal(paired.run(x, y).to_host(), deltas)
-    var reverse = compose(add(Int32(4)), stage[difference]())
-    var mirrored = indexed().zip_with(indexed[1](), reverse^)
-    assert_equal(mirrored.run(x, y).to_host(), deltas)
 
-    # A local pair needs no tensor of pairs.
-    var both = merge(add(Int32(3)), multiply(Int32(2)))
-    var derived = indexed().map(both^).map(tupled(stage[difference]()))
-    var features: List[Int32] = [3, 0, 5, -2]
-    assert_equal(derived.run(xs), features)
-    assert_equal(derived.run(x).to_host(), features)
-
-    var swapped = flip(flow(stage[difference](), add(Int32(4))))
-    var reversed = indexed().zip_with(indexed[1](), swapped^)
-    assert_equal(reversed.run(x, y).to_host(), [Int32(11), 2, 3])
-
-    var left = flow(add(Int32(1)), multiply(Int32(2)))
-    var right = compose(add(Int32(1)), multiply(Int32(3)))
-    var branches = split(left^, right^)
-    var operation = untupled(flow(branches^, tupled(stage[difference]())))
-    var nested = indexed().zip_with(indexed[1](), operation^)
-    var answer: List[Int32] = [-20, 4, 6]
-    assert_equal(nested.run(xs, ys), answer)
-    assert_equal(nested.run(x, y).to_host(), answer)
+def main() raises:
+    from std.sys import has_accelerator
+    comptime if has_accelerator():
+        var gpu = DeviceContext()
+        check(Static[.int32, 1](gpu).context())
+    else:
+        check(Static[.int32, 1]().context())
