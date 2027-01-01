@@ -1,7 +1,7 @@
 """Describe a computation once and run it against the supplied inputs."""
 
 from std.builtin.rebind import downcast, rebind_var
-from fp.iteration._properties import _NativeScalar
+from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
@@ -265,6 +265,29 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
         return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
+
+
+comptime _HostMatches[d: DType, *Ys: Sized & Movable & Deinitable] = TypeList._Concat[
+    TypeList.Of[Trait=Sized & Movable & Deinitable, List[Scalar[d]]]().values, Ys.values,
+]()
+
+
+@fieldwise_init
+struct _Following[N: _Node, P: Unary & Copyable, F: Unary & Copyable, J: ArrayJob]:
+    var query: _Query[Self.N, Self.P, Self.F]
+    var job: Self.J
+
+    # Slot zero becomes the selected sequence. Keep every later slot at
+    # its original index even if the predicate also uses that slot.
+    comptime _D = _ScalarDType[Self.F.Out]
+
+    def run[X: Sized & Movable & Deinitable, *Ys: Sized & Movable & Deinitable](
+        self, x: X, *others: *Ys,
+    ) raises -> Self.J._Default[_Arguments[*_HostMatches[Self._D, *Ys]]].Out:
+        """Run the next job on the ordered matches and remaining slots."""
+        var values = self.query.run(x, *others)
+        var executor = Executor()
+        return executor.run(self.job, values, *others)
 
 
 comptime _Positions[N: _Node, P: Unary & Copyable, hit: Bool] = _Rows[

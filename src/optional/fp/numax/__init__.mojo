@@ -22,17 +22,17 @@ Example:
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
-from ._binding import _Inputs, _run, _Along, _Writer
+from ._binding import _Inputs, _run, _Along, _Writer, _resume, _Action
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
 from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
-from ._selection import _check_size
+from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut, _MaybeTotal, _when_present
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut, _MaybeTotal, _when_present, _Following
 from fp.arrays._terminals import _Indicator, _indicator, _Logical, _LeastPosition
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
@@ -999,6 +999,38 @@ __extension _Rows:
         """
         comptime R = downcast[Self.R, _Seeded]
         return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+
+
+comptime _TensorMatches[d: DType, *Ys: TensorLike] = TypeList._Concat[
+    TypeList.Of[Trait=TensorLike, Dynamic[d, 1]]().values, Ys.values,
+]()
+
+
+__extension _Following:
+    def run[X: TensorLike, *Ys: TensorLike](
+        self, x: X, *others: *Ys,
+    ) raises -> Self.J._Default[_Targets[Self.J._Parent, *_TensorMatches[Self._D, *Ys]]].Out:
+        """Bind a view of matching positions to the downstream vector job."""
+        type_of(self.query)._check_membership()
+        comptime Target = _Targets[Self.J._Parent, *_TensorMatches[Self._D, *Ys]]
+        comptime Out = Self.J._Default[Target].Out
+        var action = self.job._natural[Target]()
+        comptime A = downcast[type_of(action), _Action]
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: _Context, view: V,
+        ) raises {imm} -> Out:
+            var matches = _matches[gpu](ctx, view, self.query.predicate)
+
+            def follow[B: _IndexedView & Copyable](var selected: B) raises {imm} -> Out:
+                def finish[W: _IndexedView & Copyable](var bound: W) raises {imm} -> Out:
+                    return rebind_var[Out](rebind[A](action).run[gpu, W](ctx, bound))
+
+                return _resume(self.job._producer(), selected^, finish, x, *others)
+
+            return _selected(view, matches, self.query.projection, follow)
+
+        return _run[False](self.query._producer(), consume, x, *others)
 
 
 __extension _MaybeTotal:

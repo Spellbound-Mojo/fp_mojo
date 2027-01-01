@@ -120,6 +120,16 @@ struct _Inputs[*Xs: TensorLike]:
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 
+# Bind a selected view directly into slot zero. Keep its true origins
+# through the final use, just like the ordinary input tile borrows.
+def _resume[
+    R: Movable & Deinitable, K: def[A: _IndexedView & Copyable](var A) raises -> R,
+    N: _Node, V: _IndexedView & Copyable, *Xs: TensorLike,
+](node: N, var selected: V, var use: K, *inputs: *Xs) raises -> R:
+    var first = Indexed(selected^)
+    return _Inputs[*Xs].apply[1](_Slot(_Invoke(), Pointer(to=first)), node, _Use(use^), *inputs)
+
+
 trait _Action(_Result):
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out: ...
 
