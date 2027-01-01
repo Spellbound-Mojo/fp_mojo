@@ -6,8 +6,6 @@ from fp._internal.native_collections import _TrivialArrayElement
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.callables._scan import _Carry
 from fp._internal.loops import _indexed
-from fp.algebra._accumulation import _Combine
-from fp.algebra.protocols import _start_as, _combine_as
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration._cpu_lanes import _write_map
 from fp.iteration._lanes import _Keep
@@ -23,7 +21,7 @@ from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
-from ._terminals import _known_total
+from ._terminals import _OrderedTerms, _known_total
 from .indexed import Indexed, Selection, _borrow
 
 
@@ -179,25 +177,16 @@ def run[V: _IndexedView, P: ParallelMonoid, reverse: Bool, exclusive: Bool](
     comptime assert _TrivialArrayElement[V.Element], "prefix snapshots must be unobservable"
     var width = _validate_rows(len(job), request.rows, len(final), len(output))
 
-    comptime K = _Combine[P.Algebra]
+    comptime Terms = _OrderedTerms[P, V.Element, reverse]
 
     def identity(row: Int, out state: _Carry[V.Element]):
-        comptime assert K.Error == Never
-        state = _Carry(rebind_var[V.Element](_start_as[Never, K]()))
-
-    def combine(var acc: V.Element, var item: V.Element) -> V.Element:
-        comptime assert K.Error == Never
-        # The signature proves that the view and algebra share one type.
-        var a = rebind_var[K.Acc](acc^)
-        var x = rebind_var[K.Item](item^)
-        var next = _combine_as[Never, K](x^, a^) if reverse else _combine_as[Never, K](a^, x^)
-        return rebind_var[V.Element](next^)
+        state = _Carry(Terms.empty())
 
     def prefix(var acc: V.Element, var item: V.Element) -> Tuple[V.Element, V.Element]:
         comptime if exclusive:
-            return (combine(acc.copy(), item^), acc^)
+            return (Terms.join(acc.copy(), item^), acc^)
         else:
-            var total = combine(acc^, item^)
+            var total = Terms.join(acc^, item^)
             return (total.copy(), total^)
 
     _scan_rows[reverse, V.Element, prefix](job._binding._view, request.rows, width, identity, final, output)

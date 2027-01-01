@@ -4,7 +4,8 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._views import _Pointwise, _UnaryMap
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
-from fp.algebra.protocols import Monoid
+from fp.algebra.protocols import Monoid, _start_as, _combine_as
+from fp.algebra._accumulation import _Combine
 from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid
 from fp.iteration._selection import _guarded, _ValidGuard
 from fp.iteration._properties import _FactInteger, _NativeScalar
@@ -16,6 +17,27 @@ from fp.iteration.adapters import map, filter_map
 from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf, _Transformed
 from fp.iteration.reductions import _Monoidal
 from fp.iteration._sources import _IndexedView
+
+
+# Reverse traversal changes which side receives the new item. All
+# targets still combine adjacent values in original input order.
+struct _OrderedTerms[P: ParallelMonoid, T: Movable & Deinitable, reverse: Bool = False]:
+    comptime K = _Combine[Self.P.Algebra]
+
+    @staticmethod
+    def empty() -> Self.T:
+        comptime assert Self.K.Error == Never and Self.K.Acc == Self.T
+        return rebind_var[Self.T](_start_as[Never, Self.K]())
+
+    @staticmethod
+    def join(var acc: Self.T, var item: Self.T) -> Self.T:
+        comptime assert Self.K.Error == Never and Self.K.Acc == Self.T
+        var a = rebind_var[Self.K.Acc](acc^)
+        var x = rebind_var[Self.K.Acc](item^)
+        comptime if Self.reverse:
+            return rebind_var[Self.T](_combine_as[Never, Self.K](x^, a^))
+        else:
+            return rebind_var[Self.T](_combine_as[Never, Self.K](a^, x^))
 
 
 # Evidence belongs to the final map, and only to its own algebra. Another

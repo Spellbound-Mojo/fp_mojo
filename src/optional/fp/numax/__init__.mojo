@@ -28,10 +28,10 @@ from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
-from ._ordered import _Ordered
+from ._ordered import _Ordered, _FoldEach
 from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._selection import _check_size
-from ._scan import _scan, _Outputs, _FoldEach
+from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
 from fp.arrays._terminals import _Indicator, _indicator

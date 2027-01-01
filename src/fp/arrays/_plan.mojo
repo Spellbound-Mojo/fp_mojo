@@ -9,10 +9,8 @@ from fp.iteration._views import _Stride, _Reindexed, _apply_independent
 from .indexed import Indexed
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
-from fp.algebra.protocols import _start_as
-from fp.algebra._accumulation import _Combine
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
-from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms
+from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms, _OrderedTerms
 from ._expression import ArrayBinding, Expression
 
 
@@ -179,13 +177,14 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
     # this dense view without collecting or counting matches.
     comptime Arg = Self.R.Arg
     comptime Out = Self.P.Algebra.Value
+    comptime Terms = _OrderedTerms[Self.P, Self.Out]
     var rule: Self.R
 
     def _known[M: ParallelMonoid, V: _IndexedView](self, source: V, rows: Int) -> Optional[M.Algebra.Value]:
         comptime if M == Self.P and conforms_to(Self.R, _SelectionRule):
             ref rule = rebind[downcast[Self.R, _SelectionRule]](self.rule)
             if _Membership.for_view(source, rule).rejects_all():
-                return Optional(rebind_var[M.Algebra.Value](Self._empty()))
+                return Optional(rebind_var[M.Algebra.Value](Self.Terms.empty()))
         return None
 
     @inline(.always)
@@ -195,13 +194,7 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
         var selected = rebind_var[Optional[Self.Out]](_apply_independent(self.rule, x^))
         if selected:
             return selected.take()
-        return Self._empty()
-
-    @staticmethod
-    def _empty() -> Self.Out:
-        comptime K = _Combine[Self.P.Algebra]
-        comptime assert K.Error == Never
-        return rebind_var[Self.Out](_start_as[Never, K]())
+        return Self.Terms.empty()
 
 
 # A job describes its natural consumer without depending on the actions

@@ -14,8 +14,7 @@ from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
 from ._matrix import _RowShape
 from ._results import _Storage, _PairOf
-from ._ordered import _Ordered
-from ._scan import _FoldEach
+from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count
 from ._read import _dense
 from ._binding import _tile
