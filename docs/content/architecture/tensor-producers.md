@@ -602,9 +602,19 @@ directly from the original input. Empty results always return early.
 For a small `Int32` client with a user-defined positive predicate and
 a guarded division, Mojo 1.3 at `-O0` targeting `sm_75` emitted 18 PTX
 entry points instead of 19. GNU `size` reported 73,232 fewer text bytes
-for both the source and precompiled clients. These are measurements of
-that client. Wall time also varied under concurrent builds, so these
-counts say more about specialization than elapsed compilation time.
+for both the source and precompiled clients. Cold builds used a fresh
+`MODULAR_CACHE_DIR` for each client, one compiler worker and the same
+`x86-64-v3` host target.
+
+| Client | PTX entries before → after | Text bytes before → after | One cold build before → after |
+|---|---|---|---|
+| Source | 19 → 18 | 1,782,394 → 1,709,162 | 24.57 s → 25.07 s |
+| Precompiled | 19 → 18 | 1,782,420 → 1,709,188 | 28.14 s → 27.09 s |
+
+Both binaries lost the same unreachable kernel. The builds ran under
+concurrent load and their times moved in opposite directions. These
+measurements establish a code size reduction for this client. They do
+not establish a compile time improvement.
 
 ### Borrowed operands and matrix axes
 
@@ -656,3 +666,31 @@ values can recompute the optional at a retained position, so this
 operation relies on the same purity and repeatability rule as other
 indexed stages. Iterator callbacks with effects keep their own
 single-pass traversal.
+
+### Qualification for passes 331–344
+
+The reference [array job](../reference/arrays.md) exercises singleton
+operands and optional results on lists. The [NuMax tutorial](../tutorial/numax.md)
+uses a one-element tensor as the right operand of a second job. The
+new `experiments/numax/resident.mojo` client also checks matching shapes,
+empty dimensions, invalid seeds and axes, local optionals, both fork
+policies and mixed output dtypes. The device inventory runs this
+client separately from the larger vector suite.
+
+- **Linux CPU.** Mojo 1.3 passed 1,189 core cases, 2,984 expected
+  compiler rejections, 127 tooling tests and 64 device rejection checks.
+  The native clients and the updated example programs ran from source
+  and precompiled packages at `-O0` and `-O3`. Bubblewrap checks ran
+  the executables with their native dependencies and no Python runtime.
+- **Apple silicon.** The A18 Pro ran the new Metal client from source
+  and precompiled bytecode at `-O3`. The M2 Max ran it from both at
+  `-O0` and from bytecode at `-O1` and `-O2`. These runs include the
+  expected errors for operations below their safe optimization level.
+  The M2 Max also passed the full Metal vector suite from source and
+  bytecode at `-O0`, the bytecode suite at `-O3` and the ARM CPU client
+  at `-O3`.
+- **NVIDIA.** Linux cross-compiled with `--target-accelerator=nvidia:sm_75`
+  and `--target-cpu=x86-64-v3`. A High-RAM Tesla T4 executed ten native
+  binaries. Both tensor clients passed from source and bytecode at
+  `-O0` and `-O3`. The other two runs checked a 65,539-column axis
+  reduction and a guarded division with an opaque predicate.
