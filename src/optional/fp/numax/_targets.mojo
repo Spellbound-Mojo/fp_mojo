@@ -48,12 +48,12 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         comptime if Self.compact:
-            var matches = _matches[gpu](ctx, view, self.predicate, self.projection)
+            var matches = _matches[gpu](ctx, view, self.predicate)
             var result = empty_dyn[_ScalarDType[Self.F.Out], 1](matches.size, ctx=ctx)
             _project[gpu](ctx, view, matches, self.projection, result)
             return rebind_var[Self.Out](result^)
         else:
-            return _count[gpu](ctx, view, self.predicate, self.projection)
+            return _count[gpu](ctx, view, self.predicate)
 
     def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
         self, ctx: _Context, view: V, mut out: O,
@@ -61,7 +61,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
         comptime assert Self.compact
         # As for a host span, reserve the worst case before testing any item.
         _require_slots(len(view), out.size())
-        var matches = _matches[gpu](ctx, view, self.predicate, self.projection)
+        var matches = _matches[gpu](ctx, view, self.predicate)
         _project[gpu](ctx, view, matches, self.projection, out)
         return matches.size
 

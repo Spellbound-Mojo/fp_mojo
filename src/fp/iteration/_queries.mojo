@@ -45,9 +45,7 @@ trait _SelectionStrategy:
     @staticmethod
     @inline(.always)
     def _membership(positions: _Selection[Self.Source, Self.Rule]) -> _Membership:
-        return _Membership.for_rule(
-            len(positions), positions.operands, _facts(positions.source)
-        )
+        return _Membership.for_view(positions.source, positions.operands)
 
     @staticmethod
     @inline(.always)

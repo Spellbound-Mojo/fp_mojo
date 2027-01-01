@@ -33,7 +33,7 @@ from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._selection import _check_size
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _flag
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Indicator, _indicator
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
@@ -813,7 +813,7 @@ __extension _Query:
         return self^._contributions[M]().combine_all[M](axis)
 
     def count(deinit self, axis: Int) -> _Statistic[
-        _Map[_Map[Self.N, Self.P], type_of(_stage[_flag]())], "count", True
+        _Map[Self.N, _Indicator[Self.P]], "count", True
     ]:
         """Count matches by row (1) or column (0) without the final projection.
 
@@ -821,7 +821,7 @@ __extension _Query:
         resident Int32 count per row. The reduced extent must fit Int32.
         """
         Self._check_membership()
-        var flags = Plan(self.parent^).map(self.predicate^).map[_flag]()
+        var flags = Plan(self.parent^).map(_indicator(self.predicate^))
         return _Statistic[type_of(flags).N, "count", True](flags^, axis)
 
     def sum(deinit self, axis: Int) -> _Statistic[Self._Terms[Self._Sum], "sum", True]:

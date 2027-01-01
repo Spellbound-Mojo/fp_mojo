@@ -4,7 +4,10 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._properties import _NativeScalar
 from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
-from fp.iteration._sources import _SpanView
+from fp.iteration._sources import _SpanView, _IndexedView
+from fp.iteration._properties import _FactInteger
+from fp.iteration._lanes import _HasTest
+from fp.iteration._selection_plan import _Membership
 from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
@@ -79,6 +82,32 @@ struct _Rows[N: _Node, R: _RowRequest](_Runnable):
 
 def _flag(var keep: Bool) -> Int32:
     return Int32(Int(keep))
+
+
+comptime _Indicator[P: Unary & Copyable] = _After[P, type_of(_stage[_flag]())]
+
+
+def _indicator[P: Unary & Copyable](var predicate: P) -> _Indicator[P]:
+    comptime assert P.Error == Never and P.Out == Bool, "expected a total Boolean predicate"
+    return _After(predicate^, _stage[_flag]())
+
+
+# Only test the predicate. Its projection cannot affect membership and
+# need not be encoded, copied or evaluated to prove a count.
+comptime _CanProve[V: _IndexedView, P: Unary] = (
+    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
+)
+
+
+def _known_count[V: _IndexedView, P: Unary & Copyable](view: V, predicate: P) -> Optional[Int]:
+    if not len(view):
+        return Optional(0)
+    comptime if _CanProve[V, P]:
+        comptime assert _ValidGuard[P, _Pass[P.Arg]]
+        var rule = _guarded(predicate.copy(), _Pass[P.Arg]())
+        return _Membership.for_view(view, rule).count()
+    else:
+        return None
 
 
 # Native Bool differs from a scalar tensor element. Reuse the count

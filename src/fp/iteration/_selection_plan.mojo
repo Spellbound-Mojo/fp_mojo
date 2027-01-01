@@ -2,6 +2,8 @@
 
 from ._exact_addition import _ExactAddition
 from ._properties import _FactInteger, _IntFacts, _IntTest, _as_int
+from ._sources import _IndexedView
+from ._view_facts import _facts
 from ._selection import _SelectionRule
 
 
@@ -19,6 +21,11 @@ struct _Membership(Copyable):
     var length: Int
     var facts: _IntFacts
     var test: Optional[_IntTest]
+
+    @staticmethod
+    def for_view[V: _IndexedView, R: _SelectionRule](view: V, rule: R) -> Self:
+        comptime assert V.Element == Scalar[R.Input]
+        return Self.for_rule(len(view), rule, _facts(view))
 
     @staticmethod
     @inline(.always)
