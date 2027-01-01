@@ -343,10 +343,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertIn('fp.arrays', graph['fp.numax'])
         self.assertIn('numax.core.functional', graph['fp.numax'])
         self.assertIn('numax.core.rowwise', graph['fp.numax'])
-        for client in ('_selection', '_ordered', '_scan'):
+        for client in ('_selection', '_ordered', '_scan', '_shapes', '_segments'):
             module = 'fp.numax.' + client
             self.assertIn('fp.numax._placement', graph[module])
-            self.assertIn('numax.core.tensor', graph[module])
+            self.assertIn('numax.core.tensor', reachable(graph, module))
+        for client in ('_ordered', '_scan'):
+            self.assertIn('fp.numax._results', graph['fp.numax.' + client])
+        self.assertIn('numax.core', graph['fp.numax._results'])
         self.assertIn('fp.arrays.terminals', graph['fp.numax._scan'])
         self.assertIn('fp._internal.loops', reachable(graph, 'fp.numax._scan'))
         self.assertIn('fp.iteration._views', graph['fp.numax._selection'])

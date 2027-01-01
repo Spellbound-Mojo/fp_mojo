@@ -15,9 +15,9 @@ from ._sources import (
     _PackView, _IndexedView, _check_slice, _in_domain,
 )
 from ._properties import (
-    _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _TransfersIntFacts, _forget,
+    _NativeScalar, _ScalarDType, _HasIntFacts, _IntFacts, _stride_facts, _FactInteger, _as_int, _TransfersIntFacts, _forget,
 )
-from ._view_facts import _facts
+from ._view_facts import _facts, _int_at
 
 
 trait _PairedPacks(_IndexedView):
@@ -263,22 +263,11 @@ struct _Reindexed[V: _IndexedView, I: _IndexedView, recheck: Bool = False](
         var position = self.positions.at(index)
         if not position:
             return None
-        return self.source.at(Self._position(position.unsafe_take()))
-
-    @staticmethod
-    @inline(.always)
-    def _position(var value: Self.I.Element) -> Int:
-        # Native permutation buffers use fixed-width positions. Their
-        # producer validates the extent before constructing this view.
-        comptime if Self.I.Element == Int64:
-            return Int(rebind_var[Int64](value^))
-        else:
-            comptime assert Self.I.Element == Int
-            return rebind_var[Int](value^)
+        return self.source.at(_as_int(position.unsafe_take()))
 
     @inline(.always)
     def _read(self, index: Int) -> Self.Element:
-        var position = Self._position(self.positions._read(index))
+        var position = _int_at(self.positions, index)
         # A read-only Span does not freeze its List owner. A stale gather
         # must never forward an invalid position to an unchecked read.
         # Generated strides and repetitions need no dynamic check.

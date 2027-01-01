@@ -31,8 +31,7 @@ def _ordered[
     var rows = shape.rows
     comptime T = downcast[P.Algebra.Value, Copyable & Deinitable]
     comptime Terms = _OrderedTerms[P, T, reverse]
-    comptime assert V.Element == P.Algebra.Value, "monoid value must match the tensor dtype"
-    comptime assert D.Value == T
+    comptime assert V.Element == P.Algebra.Value and D.Value == T, "monoid value must match the tensor dtype"
 
     # A proven constant result fills the same slots as an empty row.
     var known = Optional[P.Algebra.Value]()

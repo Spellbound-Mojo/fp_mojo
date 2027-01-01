@@ -30,7 +30,8 @@ comptime _FactInteger[T: AnyType] = (
 
 @inline(.always)
 def _as_int[T: Movable & Deinitable](var x: T) -> Int:
-    comptime assert _FactInteger[T]
+    # Reading an index needs only a lossless conversion. Proofs about
+    # arithmetic on an entire sequence still require _FactInteger.
     comptime dtype = _ScalarDType[T]
     comptime assert T == Scalar[dtype] and dtype.is_integral()
     comptime assert size_of[Scalar[dtype]]() < size_of[Int]() or (
