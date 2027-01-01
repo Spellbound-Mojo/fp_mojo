@@ -6,6 +6,7 @@ from fp.arrays import Above, stage
 from fp.data import Result, Ok, Err
 from fp.numax import indexed
 from fp.iteration import sum
+from std.utils.numerics import nan
 from std.testing import assert_equal, assert_true
 
 
@@ -31,6 +32,16 @@ def first_pair() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
 
 
+def label(var x: Int32) -> Float32:
+    if x == 1:
+        return -0.0
+    if x == 2:
+        return 0.0
+    if x == 3:
+        return nan[.float32]()
+    return -0.5
+
+
 def groups(ctx: DeviceContext.Unknown) raises:
     from coordinate_jobs import total
     from std.sys.compile import optimization_level
@@ -44,6 +55,13 @@ def groups(ctx: DeviceContext.Unknown) raises:
             refused = True
         assert_true(refused)
         return
+    var mixed = Static[.int32, 7]([1, 3, 4, 2, 5, 3, 6], ctx)
+    var (floating, parts) = indexed().group_by[first_pair](stage[label]()).run(mixed)
+    assert_equal(parts.to_host(), [Int32(3), 3, 9, 3])
+    var names = floating.to_host()
+    assert_equal(names[0], Float32(0))
+    assert_equal(names[2], Float32(-0.5))
+    assert_true(names[1] != names[1] and names[3] != names[3])
     var (keys, sums) = job.run(x)
     assert_equal(keys.to_host(), [Int32(4), 2, 5])
     assert_equal(sums.to_host(), [Int32(127), 23, 168])

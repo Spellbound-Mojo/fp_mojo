@@ -111,6 +111,11 @@ def _stable_order[K: TensorLike, //, gpu: Bool](keys: K) raises -> Dynamic[.int6
         def before(i: Int64, j: Int64) {imm tile} -> Bool:
             var x = tile[Int(i)]
             var y = tile[Int(j)]
+            # NaNs compare unequal at a run boundary. Put them last
+            # just as NuMax does so they cannot split a numeric group.
+            comptime if K.dtype.is_floating_point():
+                if x != x or y != y:
+                    return x == x or (y != y and i < j)
             return x < y or (x == y and i < j)
 
         sort(order, before)
@@ -123,7 +128,6 @@ comptime _GroupStorage[d: DType, C: Fold] = _Product[_Column[Scalar[d]], _FoldSt
 def _group[
     C: Fold, K: TensorLike, V: TensorLike, //, make: def() thin -> C,
 ](keys: K, values: V) raises -> _GroupStorage[K.dtype, C].Out:
-    comptime assert K.dtype.is_integral(), "grouping requires integral keys"
     comptime assert C.Input == Scalar[V.dtype], "group input must match the values"
     _FoldRows[C, make]._check()
     _vector(keys)

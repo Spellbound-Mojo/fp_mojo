@@ -1436,11 +1436,12 @@ __extension Plan:
     def group_by[F: Unary & Copyable, C: Fold, //, make: def() thin -> C](
         deinit self, var key: F,
     ) -> _Grouping[Self.N, F, C, make]:
-        """Fold values sharing an integral key in original order.
+        """Fold values sharing a numeric key in original order.
 
         Use `indexed().group_by[total](stage[key]()).run(x)`. The result
-        contains two vectors, first-seen keys and one tensor per summary field. The
-        pure factory makes a fresh non-raising consumer per key. Metal
+        contains first-seen keys and one tensor per summary field. Signed
+        zeros group together. Each NaN forms its own group. The pure
+        factory makes a fresh non-raising consumer per key. Metal
         requires `-O3`. Sorting and the completed outputs stay resident.
         """
         return _Grouping[Self.N, F, C, make](self^, key^)
