@@ -21495,8 +21495,8 @@
       "description": "",
       "error": "",
       "example": {
-       "code": "var fold_map_static = indexed().fold_map[Sum, double]()\nassert_equal(fold_map_static.run(xs), Int32(18))",
-       "path": "docs/examples/array_job.mojo"
+       "code": "var fold_map_static = indexed().fold_map[Sum, square]()\nassert_equal(fold_map_static.run(xs), Int32(30))",
+       "path": "docs/examples/array_rows.mojo"
       },
       "parameters": [
        {
@@ -21550,8 +21550,8 @@
       "description": "",
       "error": "",
       "example": {
-       "code": "var fold_map_stage = indexed().fold_map[Sum](stage[double]())\nassert_equal(fold_map_stage.run(xs), Int32(18))",
-       "path": "docs/examples/array_job.mojo"
+       "code": "var fold_map_stage = indexed().fold_map[Sum](stage[square]())\nassert_equal(fold_map_stage.run(xs), Int32(30))",
+       "path": "docs/examples/array_rows.mojo"
       },
       "parameters": [
        {

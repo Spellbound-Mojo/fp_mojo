@@ -1,6 +1,6 @@
 from std.testing import assert_equal
 from fp.algebra import SIMDSumMonoid
-from fp.arrays import ParallelMonoid, indexed
+from fp.arrays import ParallelMonoid, indexed, stage
 
 
 struct Sum(ParallelMonoid):
@@ -10,6 +10,10 @@ struct Sum(ParallelMonoid):
 
 def advance(var carry: Int32, var item: Int32) -> Tuple[Int32, Int16]:
     return (carry + item, Int16(carry))
+
+
+def square(var x: Int32) -> Int32:
+    return x * x
 
 
 def main() raises:
@@ -24,3 +28,9 @@ def main() raises:
     var job = indexed().scan[advance](rows=2)
     var (finals, before) = job.run(seeds, xs)
     print(finals[1], before[2], before[3])
+
+    var fold_map_static = indexed().fold_map[Sum, square]()
+    assert_equal(fold_map_static.run(xs), Int32(30))
+
+    var fold_map_stage = indexed().fold_map[Sum](stage[square]())
+    assert_equal(fold_map_stage.run(xs), Int32(30))

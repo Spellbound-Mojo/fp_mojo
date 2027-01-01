@@ -1,7 +1,6 @@
 from fp.data import Result, Ok, Err
 from fp.arrays import Above, add, indexed, stage
 from fp.iteration import sum, count
-from array_rows import Sum
 from std.testing import assert_equal
 
 
@@ -149,12 +148,6 @@ def main() raises:
 
     var sum_by_stage = indexed().sum_by(stage[double]())
     assert_equal(sum_by_stage.run(xs), Int32(18))
-
-    var fold_map_static = indexed().fold_map[Sum, double]()
-    assert_equal(fold_map_static.run(xs), Int32(18))
-
-    var fold_map_stage = indexed().fold_map[Sum](stage[double]())
-    assert_equal(fold_map_stage.run(xs), Int32(18))
 
     var min_by_static = indexed().min_by[magnitude]()
     assert_equal(min_by_static.run(xs), Optional(Int32(0)))

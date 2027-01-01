@@ -859,12 +859,12 @@ struct Plan[N: _Node](_Steps):
 
         Examples:
             ```mojo
-            var fold_map_static = indexed().fold_map[Sum, double]()
-            assert_equal(fold_map_static.run(xs), Int32(18))
+            var fold_map_static = indexed().fold_map[Sum, square]()
+            assert_equal(fold_map_static.run(xs), Int32(30))
             ```
 
         See also:
-            `docs/examples/array_job.mojo`
+            `docs/examples/array_rows.mojo`
         """
         return self^.fold_map[M](_stage[f]())
 
@@ -883,12 +883,12 @@ struct Plan[N: _Node](_Steps):
 
         Examples:
             ```mojo
-            var fold_map_stage = indexed().fold_map[Sum](stage[double]())
-            assert_equal(fold_map_stage.run(xs), Int32(18))
+            var fold_map_stage = indexed().fold_map[Sum](stage[square]())
+            assert_equal(fold_map_stage.run(xs), Int32(30))
             ```
 
         See also:
-            `docs/examples/array_job.mojo`
+            `docs/examples/array_rows.mojo`
         """
         return self^.map(operation^).combine_all[M]()
 
