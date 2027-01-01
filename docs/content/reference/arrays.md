@@ -50,6 +50,11 @@ from fp.arrays import (
 - **One right value.** For `indexed().zip_with[shift](indexed[1]().broadcast())`,
   the second input must supply exactly one value. The result has the
   first input's length. This also works with [an existing tensor result](numax.md#reuse-a-one-element-result).
+- **Boolean queries.** Use `indexed().any[above_zero]().run(xs)` to check
+  whether any item is positive. Use `.all[above_zero]()` for every item.
+  On empty inputs these return `False` and `True`, respectively. A pure,
+  total predicate may run at every position. Use [iteration](iteration.md)
+  when later reads must stop after the answer is known.
 - **Optional results.** Use `indexed().filter_map[positive]()` if `positive`
   returns an `Optional` scalar. It keeps present values in order. A
   matching position can be evaluated again. When a predicate alone

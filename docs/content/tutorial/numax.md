@@ -121,7 +121,10 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
 - **Normalize each row.** For weights `[[1, 3], [4, 4]]`, first reduce
   axis 1. Use `indexed[1]().broadcast(axis=1)` to pass the two totals
   directly to a typed zip. The result is `[[0.25, 0.75], [0.5, 0.5]]`.
-  The example also checks the row means `[2, 4]`. See
+  The example then calls `mean_variance(axis=1)` once to get row means
+  `[2, 4]` and population variances `[1, 0]`. It broadcasts the means
+  directly, subtracts them, squares the deviations and sums each row.
+  The result `[2, 0]` equals the variances times the row length. See
   [Reuse an axis result](../reference/numax.md#reuse-an-axis-result).
 
 ## Compose FP jobs with native NuMax operations

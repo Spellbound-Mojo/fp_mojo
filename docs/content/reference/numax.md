@@ -30,6 +30,10 @@ up automatically.
 | **Use a resident singleton** | `indexed().zip_with[delta](indexed[1]().broadcast()).run(x, total)` | Vector with the length of `x` |
 | **Compute a floating statistic** | `indexed().mean().run(x)` or `indexed().maximum(axis=1).run(x)` | Host scalar for a vector, resident vector for a matrix axis |
 | **Reuse one value per row** | `indexed().zip_with[normalize](indexed[1]().broadcast(axis=1)).run(x, totals)` | Completed matrix on the input context |
+| **Compute row means and variances** | `indexed().mean_variance(axis=1).run(x)` | Two completed vectors from one reduction |
+| **Count by column** | `indexed().filter(Above(Int32(0))).count(axis=0).run(x)` | One resident `Int32` per column |
+| **Combine in order** | `indexed().combine_all[P](axis=1).run(x)` | One total per row, including the identity for an empty row |
+| **Test a vector** | `indexed().any[positive]().run(x)` or `.all[positive]().run(x)` | Host `Bool` after completion |
 | **Sum matrix rows** | `indexed().sum(axis=1).run(x)` | One scalar per row, on the input context |
 | **Project two outputs** | `indexed().fork(left, right).run(x)` | Two completed vectors with independent dtypes |
 | **Keep present results** | `indexed().filter_map[positive_ratio]().run(x)` | Vector of payloads in input order |
@@ -152,8 +156,8 @@ destination also has zero elements.
 Use [axis broadcast](#reuse-an-axis-result) to zip a matrix with one
 value per row or column. Slices, `take`, `drop`, compacted selections,
 singleton operands and forks require vectors. You can filter a matrix
-before a [row fold or prefix](#fold-matching-values-together) and keep
-the original row boundaries.
+before a [row fold or prefix](#fold-matching-values-together) or an
+[axis reduction](#matrix-reductions-and-rows) and keep the original coordinates.
 
 The operation can use a copyable record as a bound argument.
 `indexed().map[adjust](settings)` stores a copy of `settings` and passes
@@ -221,6 +225,15 @@ stages to the same scalar at each position. Each output uses the
 matching stage's dtype. The pair is local to the operation. For an
 expensive shared producer, `plan.fork[True](left, right)` first stores
 its values once in a separate tensor. Both calls complete before return.
+
+A vector map can also return a native pair. For instance,
+`var (a, b) = indexed().map(merge(left, right)).run(x)` uses
+`merge` from `fp.functions`. Both fields must be native scalar tensor
+elements. Each position writes one value to each vector. Nested mapped
+pairs and matrix pair outputs are outside this contract. Mojo 1.3
+can resolve a mapped pair's field types late in specialization.
+If a generic caller needs to match each output to a specific scalar
+type before then, use `fork` to keep both branch types visible.
 
 ### Writing into an existing tensor
 
@@ -369,6 +382,24 @@ on the floating version of this matrix.
 Reducing each row of a `3 × 0` matrix gives three zeros.
 Reducing each row of a `0 × 3` matrix gives an empty vector.
 
+A filter preserves the original coordinates through these reductions.
+For `x = [[1, 2, 3], [4, 5, 6]]` and `p = Above(Int32(3))`, the jobs
+below have the following results.
+
+| Job | Result |
+|---|---|
+| `indexed().filter(p).count(axis=0).run(x)` | Column counts `[1, 1, 1]` |
+| `indexed().filter(p).sum(axis=1).run(x)` | Row sums `[0, 15]` |
+| `indexed().filter(p).combine_all[OrderedFirst](axis=1).run(x)` | First nonzero matches `[0, 4]` with identity zero |
+
+Counts skip unused final projections. They use a resident `Int32`
+per slice, so the length of the reduced dimension must fit `Int32`.
+Guarded sums require integral outputs and every partial sum must fit.
+A miss contributes zero to a sum or the monoid identity to
+`combine_all`. An ordered total can regroup adjacent intervals while
+keeping their order, top to bottom for axis 0 and left to right for
+axis 1. It allocates no prefix matrix.
+
 Omit the row count on a matrix to work along its last dimension.
 
 | Job | Result |
@@ -402,12 +433,25 @@ Axis 0 uses one per column. The vector length must match the retained dimension
 even for an empty matrix. Use the matrix in slot 0 and the vector in
 slot 1. Typed maps can precede the zip on either operand or follow it.
 The zip reads the vector directly. It never allocates an expanded matrix.
+Continue with a map, another positional zip, a guard, a reduction or
+a row operation. Keep slot 1 exclusively for the vector. Use a new
+slot for an additional positional matrix.
+
+For example, the following computation reuses row means to calculate
+the sum of squared deviations. The [runnable example](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection)
+defines `subtract` and `square`.
+
+```text
+var (means, variances) = indexed().mean_variance(axis=1).run(weights)
+var deviations = indexed().zip_with[subtract](indexed[1]().broadcast(axis=1))
+var squared = deviations^.map[square]().sum(axis=1).run(weights, means)
+```
 
 ### Floating statistics
 
 Use a contiguous floating vector or a contiguous row-major floating
 matrix. Omit the axis for a vector to return a host scalar. Pass an
-axis for a matrix to get a completed vector on the same context.
+axis for a matrix to get a completed vector per result on the same context.
 These calls also accept a typed projection with floating output or a
 generic numerical map, zip or scalar broadcast.
 
@@ -417,9 +461,17 @@ generic numerical map, zip or scalar broadcast.
 | `.minimum()` or `.minimum(axis=1)` | Raises | Smallest value, including infinities |
 | `.maximum()` or `.maximum(axis=1)` | Raises | Largest value, including infinities |
 | `.mean()` or `.mean(axis=1)` | Raises | NuMax's Welford reduction in the input dtype |
+| `.mean_variance(axis=1, ddof=0)` | Raises | Two vectors from one NuMax Welford traversal |
+
+For a finite floating matrix, unpack the means first and variances
+second. For `[[1, 3], [4, 4]]`, the row means are `[2, 4]`. The
+population variances are `[1, 0]`. Set `ddof=1` to get sample variances
+`[2, 0]`. The divisor is the slice length minus `ddof`. A negative
+correction or a nonpositive divisor for any output slice raises
+before launch.
 
 For example, the row means of `[[1, 2, 3], [4, 5, 6]]` are `[2, 5]`.
-An axis with no output slices returns an empty vector for every operation.
+With no output slices, each returned vector is empty.
 Pass values without NaNs for extrema. FP does no preliminary NaN scan
 and makes no guarantee about NaN propagation or the sign of tied zeros.
 Use finite inputs for means. Floating reductions can round differently
@@ -430,6 +482,11 @@ its contributions. Other projected statistics first complete a temporary
 tensor on the same context. No matrix statistic reads a host scalar.
 
 ## Guarded selection and counts
+
+Use `indexed().any[positive]().run(x)` or `indexed().all[positive]().run(x)`
+to test a vector and read one Boolean. The predicate must be pure,
+non-raising and defined for every input. Every element may be tested.
+Empty vectors give `False` for `any` and `True` for `all`.
 
 Filter a rank-1 vector and project only the accepted elements in
 input order:
@@ -454,7 +511,9 @@ returning `Optional(120 // Int64(x))` for positive `Int32` values and
 `None` otherwise gives `[40, 24, 12]` on `[0, 3, -2, 5, 0, 10]`.
 The optional is local. A count checks presence. Compaction can repeat
 the function on accepted positions. A direct row fold, sum or prefix
-uses the original optional stage once per read. Use a pure repeatable stage.
+uses the original optional stage once per read, including through
+later maps and filters. A miss skips all later stages. Use a pure
+repeatable stage.
 If testing membership is cheaper than computing the result, separate
 `.filter(...).map(...)` calls let a count skip the expensive part.
 
@@ -517,8 +576,8 @@ clear error instead of returning wrong answers:
 
 | Operation on Metal GPU | Minimum optimization flag | Behavior below minimum |
 |---|---|---|
-| Nonempty matrix `.sum(axis=0)` or `.sum(axis=1)` | `-O1` | Raises `nonempty matrix sum on Metal requires at least -O1` |
-| Nonempty floating product, minimum, maximum or mean | `-O2` | Raises before submitting the reduction |
+| Nonempty matrix sum or guarded axis count | `-O1` | Raises `nonempty matrix sum on Metal requires at least -O1` |
+| Nonempty floating product, minimum, maximum, mean or joint mean and variance | `-O2` | Raises before submitting the reduction |
 | Nonempty floating `.sum().run(x)` or `.sum(x)` | `-O2` (or `-O3`) | Raises `NuMax sum on Metal requires -O2 or -O3` |
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |

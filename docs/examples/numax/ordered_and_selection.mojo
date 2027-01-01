@@ -55,6 +55,14 @@ def positive_ratio(var x: Int32) -> Optional[Int64]:
     return None
 
 
+def subtract(var value: Float32, var center: Float32) -> Float32:
+    return value - center
+
+
+def square(var value: Float32) -> Float32:
+    return value * value
+
+
 def main() raises:
     # 1. Ordered reduction and per-row prefix with a non-commutative ParallelMonoid.
     var raw_vals: List[Int32] = [0, 7, 3, 0, 0, 5]
@@ -143,7 +151,17 @@ def main() raises:
     var sums = indexed().sum(axis=1).run(weights)
     var fractions = indexed().zip_with[normalize](indexed[1]().broadcast(axis=1))
     assert_equal(fractions.run(weights, sums).to_host(), [Float32(0.25), 0.75, 0.5, 0.5])
-    assert_equal(indexed().mean(axis=1).run(weights).to_host(), [Float32(2), 4])
+    var (means, variances) = indexed().mean_variance(axis=1).run(weights)
+    var deviations = indexed().zip_with[subtract](indexed[1]().broadcast(axis=1))
+    var squared = deviations^.map[square]().sum(axis=1).run(weights, means)
+    assert_equal(means.to_host(), [Float32(2), 4])
+    assert_equal(variances.to_host(), [Float32(1), 0])
+    assert_equal(squared.to_host(), [Float32(2), 0])
+
+    var hits = indexed().filter(Above(Int32(3))).count(axis=0).run(matrix)
+    assert_equal(hits.to_host(), [Int32(1), 1])
+    var firsts = indexed().combine_all[OrderedFirst](axis=1).run(matrix)
+    assert_equal(firsts.to_host(), [Int32(2), 4])
 
     print("first nonzero:", first, "row sums:", totals.to_host()[0], totals.to_host()[1])
     print("scan finals:", finals.to_host()[0], finals.to_host()[1])

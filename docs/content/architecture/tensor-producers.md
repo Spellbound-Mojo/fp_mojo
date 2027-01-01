@@ -1001,3 +1001,26 @@ updated client agreed. The CUDA executable includes device code.
 
 This measures the compiled client. It does not establish a runtime
 speedup or account for the cost of new jobs absent from that client.
+
+### Qualification for passes 361–376
+
+- **Core.** The precompiled package passed 1,189 runtime programs
+  and 2,984 expected compile failures, both with zero audit failures.
+  The 127 tooling tests, generated API check, array docstring check
+  and 24 array example runs passed. The example runs cover six
+  programs from source and bytecode at `-O0` and `-O3`.
+- **Linux.** Both source and bytecode builds passed the new coordinate
+  client at `-O0` and `-O3`, plus the host and resident clients and
+  both NuMax examples at `-O3`. All twelve clients ran in Bubblewrap
+  without Python. All 84 device rejection checks passed against the
+  CUDA target.
+- **Apple M2 Max.** The coordinate client passed on Metal from
+  source at `-O0` and `-O3` and from bytecode at all four optimization
+  levels. It checks the low-optimization errors for joint statistics.
+  The resident client passed from source and bytecode at `-O3`.
+  The device and ARM CPU clients passed from bytecode at `-O3`.
+- **NVIDIA Tesla T4.** The eight locally cross-compiled clients
+  passed on a High-RAM worker. The coordinate client used source
+  and bytecode at `-O0` and `-O3`. The device and resident clients
+  used both forms at `-O3`. For future passes, follow the
+  [machine selection guidance](../contributing/development.md#choosing-a-machine).

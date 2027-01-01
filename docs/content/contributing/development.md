@@ -52,8 +52,14 @@ tooling does this for you).
 Keep the working tree and routine compilation on the Linux workstation.
 Use the same source snapshot and lockfiles for each comparison. Keep remote
 jobs in isolated directories so they leave other checkouts and builds alone.
-For GPU qualification use one available Apple silicon Mac (prefer the
-A18 Pro, with the M2 as an alternative) and a High-RAM Colab T4.
+For routine GPU changes, run on one available Apple silicon Mac.
+Prefer the A18 Pro and use the M2 when convenient. A successful Metal
+run is sufficient for a routine pass. Skip Colab in that case.
+
+Use a High-RAM Colab T4 for CUDA-specific changes, NVIDIA performance
+measurements, release qualification or an explicit request. Record
+Metal execution, CUDA cross-compilation and CUDA execution separately.
+A Metal run cannot establish how the CUDA compiler or driver behaves.
 
 | Work | Where to run it | What to verify |
 |---|---|---|
