@@ -5,6 +5,8 @@ from numax.core.rowwise import sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
+from fp.callables._static import _ScalarFields
+from fp.iteration._sources import _IndexedView
 from ._placement import _layout, _shape, _Context
 
 
@@ -66,3 +68,28 @@ def _row_buffer[d: DType, matrix: Bool](
         return rebind_var[Out](empty_dyn[d, 2](rows, width, ctx=ctx))
     else:
         return rebind_var[Out](empty_dyn[d, 1](rows * width, ctx=ctx))
+
+
+@fieldwise_init
+struct _Coordinates(_IndexedView, _ScalarFields):
+    # The matrix is contiguous. Only the coordinate left after reducing
+    # the specified axis indexes the right vector.
+    comptime Element = Int
+    var size: Int64
+    var width: Int64
+    var per_row: Bool
+
+    def __len__(self) -> Int:
+        return Int(self.size)
+
+    @inline(.always)
+    def _read(self, index: Int) -> Int:
+        return index // Int(self.width) if self.per_row else index % Int(self.width)
+
+
+def _coordinates[X: TensorLike, Y: TensorLike](axis: Int, x: X, y: Y) raises -> _Coordinates:
+    comptime assert Y.rank == 1, "axis broadcast requires a vector"
+    var shape = _matrix(axis, x)
+    if y.size() != shape.rows:
+        raise Error("broadcast vector must match the retained matrix axis")
+    return _Coordinates(Int64(x.size()), Int64(max(1, x.dim_at(1))), axis == 1)

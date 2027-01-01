@@ -22,7 +22,7 @@ Example:
 from std.sys import simd_width_of
 from ._matrix import _matrix, _axis_total, _RowShape
 from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
-from ._binding import _Inputs, _run, _Writer
+from ._binding import _Inputs, _bind_inputs, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
@@ -32,11 +32,11 @@ from ._targets import _apply, _Targets, _natural, _into
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
-from fp.arrays._stages import _Fluent
-from fp.callables.protocols import Unary
+from fp.arrays._stages import _Fluent, _StaticMaps, stage as _stage
+from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
-from fp.arrays._plan import _Node
+from fp.arrays._plan import _Node, _Zip, _Map
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
@@ -194,6 +194,88 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
+def _matrix_values[broadcast: Bool, N: _Node, *Xs: TensorLike](
+    node: N, axis: Int, *inputs: *Xs,
+) raises -> Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]:
+    ref x = inputs[0]
+    _layout[False](x)
+    var result = Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType](x.tile().layout, x.context())
+    _write_plan[broadcast](node, axis, result, *inputs)
+    return result^
+
+
+def _write_plan[broadcast: Bool, N: _Node, O: TensorLike, *Xs: TensorLike](
+    node: N, axis: Int, mut output: O, *inputs: *Xs,
+) raises:
+    _destination[broadcast](output, *inputs)
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V,
+    ) raises {mut output}:
+        _write_vector[gpu](ctx, view, output)
+
+    _bind_inputs[True, broadcast](node, consume, axis, *inputs)
+
+
+@fieldwise_init
+struct _Across[N: _Node]:
+    var plan: Plan[Self.N]
+    var axis: Int
+
+    def _parts(deinit self) -> Tuple[Plan[Self.N], Int]:
+        return (self.plan^, self.axis)
+
+
+@fieldwise_init
+struct _MatrixZip[N: _Node](_StaticMaps):
+    var plan: Plan[Self.N]
+    var axis: Int
+    comptime _Mapped[F: Unary & Copyable] = _MatrixZip[_Map[Self.N, F]]
+
+    def _static_map[F: Unary & Copyable](deinit self, var op: F) -> Self._Mapped[F]:
+        return self^.map(op^)
+
+    def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]:
+        """Map the local result of the matrix zip before writing."""
+        var axis = self.axis
+        return _MatrixZip(self.plan^.map(stage^), axis)
+
+    def run[X: TensorLike, Y: TensorLike](
+        self, x: X, y: Y,
+    ) raises -> Tensor[_Inputs[X, Y].Result[Self.N], X.LayoutType]:
+        """Combine a matrix with the vector on its retained axis and complete."""
+        return _matrix_values[True](self.plan._producer(), self.axis, x, y)
+
+    def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](self, mut out: O, x: X, y: Y) raises:
+        """Write the matrix zip into disjoint storage and complete."""
+        _write_plan[True](self.plan._producer(), self.axis, out, x, y)
+
+
+__extension Plan:
+    def broadcast(deinit self, axis: Int) -> _Across[Self.N]:
+        """Repeat a vector along the indicated matrix axis.
+
+        Use `indexed[1]().broadcast(axis=1)` for one value per row,
+        or axis zero for one value per column. The vector must have
+        the length of the retained axis, even for an empty matrix.
+        """
+        return _Across(self^, axis)
+
+    def zip_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
+        R: _Node, //, f: def(var A, var B) thin -> Y,
+    ](deinit self, var other: _Across[R]) -> _MatrixZip[_Zip[Self.N, R, type_of(_stage[f]())]]:
+        """Use a typed binary function with an axis broadcast."""
+        return self^.zip_with(other^, _stage[f]())
+
+    def zip_with[R: _Node, F: Binary & Copyable](
+        deinit self, var other: _Across[R], var stage: F,
+    ) -> _MatrixZip[_Zip[Self.N, R, F]]:
+        """Use a typed binary stage with an axis broadcast."""
+        var (right, axis) = other^._parts()
+        return _MatrixZip(self^.zip_with(right^, stage^), axis)
+
+
 # Mojo 1.3 looks up these overloads on the Plan extension itself. Keep
 # the same thin entry points on mapped operands. _binary owns both
 # operand checks and constructs the only binary representation.
@@ -212,11 +294,7 @@ __extension Plan(_Branch):
         comptime if Xs[0].rank == 1:
             return rebind_var[Out](_natural(self, *others))
         else:
-            ref x = others[0]
-            _layout[False](x)
-            var result = Out(x.tile().layout, x.context())
-            self.run_into(result, *others)
-            return result^
+            return rebind_var[Out](_matrix_values[False](self._producer(), 0, *others))
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
         """Fill a disjoint tensor on the input context.
@@ -226,14 +304,7 @@ __extension Plan(_Branch):
         before returning. A contiguous vector can have an unused suffix.
         Higher ranks require an exact shape match.
         """
-        _destination(output, *inputs)
-
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {mut output}:
-            _write_vector[gpu](ctx, view, output)
-
-        _run[True](self._producer(), consume, *inputs)
+        _write_plan[False](self._producer(), 0, output, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():

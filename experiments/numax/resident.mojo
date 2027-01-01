@@ -88,6 +88,33 @@ def singleton(ctx: DeviceContext.Unknown) raises:
     assert_equal(job^.sum().run(x, total), Int32(-22))
 
 
+def coordinate_zip(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
+    var y = Static[.int32, 2]([1, 4], ctx)
+    var z = Static[.int32, 3]([1, 2, 3], ctx)
+    var rows = indexed().zip_with[shift](indexed[1]().broadcast(axis=1))
+    var cols = indexed().zip_with(indexed[1]().broadcast(axis=0), stage[shift]()).map[widen]()
+    var result = rows.run(x, y)
+    var expected: List[Int32] = [0, 1, 2, 0, 1, 2]
+    assert_equal(result.to_host(), expected)
+    assert_equal(cols.run(x, z).to_host(), [Int64(0), 0, 0, 6, 6, 6])
+    var rejected = False
+    try:
+        rows.run_into(result, x, z)
+    except e:
+        rejected = "retained" in String(e)
+    assert_true(rejected)
+    assert_equal(result.to_host(), expected)
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    assert_equal(rows.run(empty, y).size(), 0)
+    rejected = False
+    try:
+        _ = indexed().zip_with[shift](indexed[1]().broadcast(axis=2)).run(x, y)
+    except e:
+        rejected = "axis" in String(e)
+    assert_true(rejected)
+
+
 def axes(ctx: DeviceContext.Unknown) raises:
     var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
     var bad = False
@@ -277,6 +304,7 @@ def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
     singleton(ctx)
     axes(ctx)
+    coordinate_zip(ctx)
     rows(ctx)
     forks[False](ctx)
     forks[True](ctx)

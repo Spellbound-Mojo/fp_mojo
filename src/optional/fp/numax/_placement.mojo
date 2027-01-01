@@ -101,7 +101,7 @@ def _linear[X: TensorLike](ref x: X) -> TileTensor[X.dtype, _Linear[X.LayoutType
         return rebind_var[TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]](flat)
 
 
-def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
+def _destination[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
     _ = _on_host(target, *inputs)
     _layout[True](target)
     # Separate TensorView values may refer to the same storage. Compare
@@ -110,7 +110,9 @@ def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises
         ref x = inputs[i]
         # A zero-element destination still has a shape. For example,
         # (0, n) and (n, 0) have different row counts.
-        comptime if O.rank != 1 or Xs[i].rank != 1:
+        comptime if broadcast and i == 1:
+            comptime assert O.rank == 2 and Xs[i].rank == 1
+        elif O.rank != 1 or Xs[i].rank != 1:
             _shape(target, x)
         _layout[False](x)
         if target.size() and x.size():
@@ -164,7 +166,7 @@ def _floating_sum[O: AnyType, X: TensorLike, F: _TileContribution[X.dtype], *Oth
     comptime if not read:
         comptime T = downcast[O, TensorLike]
         comptime assert T.dtype == X.dtype, "destination must match the reduction"
-        _destination(rebind[T](result), x, *others)
+        _destination[False](rebind[T](result), x, *others)
         _scalar_destination(rebind[T](result))
 
     def launch[gpu: Bool]() raises {imm x, imm contribute, mut result}:

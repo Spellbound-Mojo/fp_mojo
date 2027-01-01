@@ -8,6 +8,8 @@ from fp.arrays._plan import _Node
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
+from fp.iteration._views import _Reindexed
+from ._matrix import _coordinates
 from layout import ImmTileTensor, TensorLayout
 from numax.core import TensorLike
 from std.builtin.rebind import downcast, rebind_var
@@ -102,6 +104,15 @@ def _run[
     K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
     N: _Node, *Xs: TensorLike,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
+    return _bind_inputs[dense, False](node, use, 0, *inputs)
+
+
+def _bind_inputs[
+    dense: Bool, broadcast: Bool,
+    R: Movable & Deinitable,
+    K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
+    N: _Node, *Xs: TensorLike,
+](node: N, use: K, axis: Int, *inputs: *Xs) raises -> R:
     comptime for i in range(Xs.length):
         comptime if Xs[i].rank != 1:
             comptime assert dense, "expected a vector"
@@ -115,4 +126,11 @@ def _run[
 
         return _execute(host, launch)
 
-    return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)
+    comptime if broadcast:
+        comptime assert Xs.length == 2
+        var positions = _coordinates(axis, inputs[0], inputs[1])
+        var right = Indexed(_Reindexed(_tile(inputs[1]), positions^))
+        var invoke = _Invoke()
+        return invoke.invoke(node, _Use(consume), Indexed(_tile(inputs[0])), right)
+    else:
+        return _Inputs[*Xs].apply[0](_Invoke(), node, _Use(consume), *inputs)

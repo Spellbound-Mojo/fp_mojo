@@ -163,7 +163,7 @@ def _apply[dense: Bool, N: _Node, A: _Action, *Xs: TensorLike](
 def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
     job: J, mut out: O, *inputs: *Xs,
 ) raises -> Int:
-    _destination(out, *inputs)
+    _destination[False](out, *inputs)
     var action = job._natural[_Targets[J._Parent, *Xs]]()
     comptime A = downcast[type_of(action), _Writer]
 
