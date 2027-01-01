@@ -196,3 +196,27 @@ returned 4 in either order. Both retained the first sign when comparing
 positive and negative zero. These outcomes need an explicit policy for
 missing values, ties and empty input before exposing a general extrema
 operation. Keep the existing ordered consumers and numerical sum separate.
+
+### Logical positions and physical layout
+
+A tile knows its physical stride. The typed reader asks for a logical
+position exactly once. A six-element owner containing `[3, 99, 7, 99, 5, 99]`
+with a stride-two view gives `[3, 7, 5]`. Taking every second position in
+that view and summing gives 8. The output overlap check includes the last
+physical element even if the job drops some positions. Numerical
+collectives retain their stronger contiguous input requirement.
+
+Generic numerical zip and broadcast jobs use NuMax's numerical map for
+static owners. For a runtime vector length they can bind the inferred
+scalar type and use the typed traversal. Check equal lengths before this
+conversion. Otherwise the positional zip would truncate the longer input.
+
+A matrix probe used scoped flat views of contiguous input and output tiles
+inside one call. Mapping `2 * Int64(x) + 1` over six successive integers
+preserved the row-major positions of static and dynamic 2 by 3 owners.
+An empty 3 by 0 output kept both extents. The checks passed on Linux and
+the A18 Pro, including Metal at both optimization levels. A general plan
+can change the length or combine differently shaped inputs. Equal total
+length alone cannot determine a unique result shape. Keep multidimensional
+numerical unary maps on NuMax and the typed jobs positional until a
+shape rule covers those cases.
