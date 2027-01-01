@@ -351,10 +351,10 @@ __extension _Rows:
         """
         return _rows(self._producer(), self.request, *inputs)
 
-    def run[S: TensorLike, X: TensorLike](
-        self, seeds: S, x: X,
+    def run[S: TensorLike, *Xs: TensorLike](
+        self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[downcast[Self.R, _Seeded]] where (
-        Self.N == _First.N and conforms_to(Self.R, _Seeded)
+        conforms_to(Self.R, _Seeded)
     ):
         """Complete each row from its seed and return final states and emissions.
 
@@ -363,7 +363,7 @@ __extension _Rows:
         rows keep their seed. Reverse scans preserve emission positions.
         Nonempty scans on Metal require `-O3`.
         """
-        return _scan(rebind[downcast[Self.R, _Seeded]](self.request), seeds, x)
+        return _scan(self._producer(), rebind[downcast[Self.R, _Seeded]](self.request), seeds, *inputs)
 
 
 __extension _Summing:

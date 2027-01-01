@@ -9,7 +9,7 @@ from numax.core.tensor import asarray
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
 from selection import HostOnly, ratio, Shift, expect_values
-from ordered import Ordered
+from ordered import Add, Ordered, advance
 
 
 struct Greatest(Monoid):
@@ -68,6 +68,7 @@ def check(ctx: DeviceContext.Unknown) raises:
         assert_equal(largest.run(x), Int32(10) if n == 5 else Int32.min)
 
     positions(ctx)
+    rows(ctx)
 
 
 def difference(var x: Int64, var y: Int16) -> Int64:
@@ -101,3 +102,33 @@ def positions(ctx: DeviceContext.Unknown) raises:
     var total = zip^.sum()
     assert_equal(total.run(x, y), Int64(3))
     assert_equal(total.run(x, y), total.run(values, offsets))
+
+
+def narrow(var x: Int32) -> Int16:
+    return Int16(x)
+
+
+def rows(ctx: DeviceContext.Unknown) raises:
+    var seeds: List[Int32] = [100, -3]
+    var initial = asarray(Span(seeds), ctx)
+    for n in [0, 66]:
+        var xs = List[Int32](length=n, fill=1)
+        var x = asarray(Span(xs), ctx)
+        var prefix = indexed().map(add(Int32(2))).prefix[Add, True, True](2)
+        var (totals, parts) = prefix.run(x)
+        var (expected, values) = prefix.run(xs)
+        expect_values(totals.to_host(), rebind[List[Int32]](expected))
+        expect_values(parts.to_host(), rebind[List[Int32]](values))
+        var scan = indexed().map(add(Int32(2))).map[narrow]().scan[advance, True](2)
+        if n and ctx.api() == "metal" and Int(optimization_level) < 3:
+            var rejected = False
+            try:
+                _ = scan.run(initial, x)
+            except e:
+                rejected = "-O3" in String(e)
+            assert_true(rejected)
+        else:
+            var (final, emissions) = scan.run(initial, x)
+            var (states, reference) = scan.run(seeds, xs)
+            expect_values(final.to_host(), rebind[List[Int32]](states))
+            expect_values(emissions.to_host(), rebind[List[Float32]](reference))
