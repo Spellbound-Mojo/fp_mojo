@@ -11,6 +11,7 @@ from local_values import check as check_local
 from composition import check as check_composition
 from parameters import check as check_parameters
 from destinations import check as check_destinations
+from shapes import check as check_shapes
 
 
 def main() raises:
@@ -24,6 +25,7 @@ def main() raises:
     check_composition(sample.context())
     check_parameters(sample.context())
     check_destinations(sample.context())
+    check_shapes(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()

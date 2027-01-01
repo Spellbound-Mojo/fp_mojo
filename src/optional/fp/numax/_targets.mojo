@@ -101,7 +101,7 @@ def _natural[J: ArrayJob, *Xs: TensorLike](
     ) raises {imm action} -> A.Out:
         return rebind[A](action).run[gpu, V](ctx, view)
 
-    return rebind_var[J._Default[Target].Out](_run(job._producer(), consume, *inputs))
+    return rebind_var[J._Default[Target].Out](_run[False](job._producer(), consume, *inputs))
 
 
 def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
@@ -116,4 +116,4 @@ def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
     ) raises {imm action, mut out} -> Int:
         return rebind[A](action).write[gpu, V, O](ctx, view, out)
 
-    return _run(job._producer(), consume, *inputs)
+    return _run[False](job._producer(), consume, *inputs)

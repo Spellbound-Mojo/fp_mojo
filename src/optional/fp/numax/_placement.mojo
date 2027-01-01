@@ -1,6 +1,6 @@
 """Establish a single execution context before borrowing or launching."""
 
-from layout import TileTensor
+from layout import TileTensor, TensorLayout, row_major
 from std.sys import has_accelerator
 from std.sys.compile import optimization_level
 from std.sys.defines import is_defined
@@ -67,25 +67,61 @@ def _equal_vectors[X: TensorLike, Y: TensorLike](left: X, right: Y) raises:
         raise Error("numerical zip requires equal lengths")
 
 
+def _shape[X: TensorLike, Y: TensorLike](x: X, y: Y) raises:
+    comptime assert X.rank == Y.rank, "expected equal tensor ranks"
+    comptime for i in range(X.rank):
+        if x.dim[i]() != y.dim[i]():
+            raise Error("expected equal tensor shapes")
+
+
+def _layout[X: TensorLike, //, output: Bool](x: X) raises:
+    comptime if X.rank == 1:
+        _vector[output](x)
+    else:
+        comptime assert X.rank > 1, "expected a vector or higher-rank tensor"
+        if x.size():
+            var stride = 1
+            for axis in range(X.rank - 1, -1, -1):
+                var n = x.dim_at(axis)
+                if n > 1 and x.stride_at(axis) != stride:
+                    raise Error("expected a contiguous row-major tensor")
+                stride *= n
+
+
+comptime _Linear[L: TensorLayout] = L if L.rank == 1 else type_of(row_major(Coord(0)))
+
+
+def _linear[X: TensorLike](ref x: X) -> TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]:
+    # Only a checked contiguous layout can discard its axes. Keep the
+    # original borrow, including its mutability, and every vector stride.
+    comptime if X.rank == 1:
+        return rebind_var[TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]](x.tile())
+    else:
+        var flat = TileTensor(x.tile().unsafe_ptr(), row_major(Coord(x.size())))
+        return rebind_var[TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]](flat)
+
+
 def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
     _ = _on_host(target, *inputs)
-    _vector(target)
+    _layout[True](target)
     # Separate TensorView values may refer to the same storage. Compare
     # byte distances, since a map may change the element width.
     if target.size():
-        var start = UInt(target.tile().ptr_at_offset(Coord(0)))
+        var start = UInt(target.tile().unsafe_ptr())
         comptime for i in range(Xs.length):
             ref x = inputs[i]
-            _vector[False](x)
+            comptime if O.rank != 1 or Xs[i].rank != 1:
+                _shape(target, x)
+            _layout[False](x)
             if x.size():
-                var src = UInt(x.tile().ptr_at_offset(Coord(0)))
+                var src = UInt(x.tile().unsafe_ptr())
                 # Include gaps when reserving the physical span. Compare
                 # element offsets without forming an end pointer.
                 var overlap = (
                     (src - start) // UInt(size_of[Scalar[O.dtype]]()) < UInt(target.size())
                     if start <= src else
                     (start - src) // UInt(size_of[Scalar[Xs[i].dtype]]())
-                    <= UInt(x.size() - 1) * UInt(max(1, x.stride_at(0)))
+                    <= UInt(x.size() - 1) * UInt(max(1, x.stride_at(0)) if Xs[i].rank == 1 else 1)
                 )
                 if overlap:
                     raise Error("destination must be disjoint from every input")

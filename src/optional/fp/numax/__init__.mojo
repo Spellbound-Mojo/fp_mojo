@@ -2,7 +2,7 @@
 
 Import indexed here to run ordinary FP jobs on tensors. The input context
 selects CPU or GPU execution. A generic FloatLike unary map queues device work. Keep
-its inputs alive and unchanged through completion. Typed vector jobs and
+its inputs alive and unchanged through completion. Typed tensor jobs and
 guarded selections complete before returning.
 
 Example:
@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors
+from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout
 from ._binding import _Inputs, _run, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
@@ -136,26 +136,44 @@ def _pair[L: _Branch, R: _Branch, f: _Binary, T: FloatLike](x: T, y: T) -> T:
     return f[T](L._apply[T](x), R._apply[T](y))
 
 
+# A positional vector job may change length. Higher ranks retain every
+# extent of the first operand, including runtime and zero dimensions.
+comptime _Output[d: DType, X: TensorLike] = (
+    Dynamic[d, 1] if X.rank == 1 else Tensor[d, X.LayoutType]
+)
+
+
 # Mojo 1.3 looks up these overloads on the Plan extension itself. Keep
 # the same thin entry points on mapped operands. _binary owns both
 # operand checks and constructs the only binary representation.
 __extension Plan(_Branch):
     def run[*Xs: TensorLike](
         self, *others: *Xs,
-    ) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
-        """Return a completed vector of projected values on the input context.
+    ) raises -> _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]:
+        """Return a completed tensor of projected values on the input context.
 
         For example, `indexed().map[widen]().run(x)` uses the scalar type
-        returned by `widen`. Use vectors with positive strides.
+        returned by `widen`. Vectors accept positive strides. Higher ranks
+        require contiguous row-major inputs of equal shape and a plan
+        composed only of inputs, maps and positional zips.
         """
-        return _natural(self, *others)
+        comptime Out = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
+        comptime if Xs[0].rank == 1:
+            return rebind_var[Out](_natural(self, *others))
+        else:
+            ref x = others[0]
+            _layout[False](x)
+            var result = Out(x.tile().layout, x.context())
+            self.run_into(result, *others)
+            return result^
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
-        """Fill a disjoint vector on the input context and preserve any unused suffix.
+        """Fill a disjoint tensor on the input context.
 
         With `indexed().map[widen]().run_into(out, x)`, the destination
         element type must match the result of `widen`. The write completes
-        before returning. The output must be contiguous.
+        before returning. A contiguous vector can have an unused suffix.
+        Higher ranks require an exact shape match.
         """
         _destination(output, *inputs)
 
@@ -164,7 +182,7 @@ __extension Plan(_Branch):
         ) raises {mut output}:
             _write_vector[gpu](ctx, view, output)
 
-        _run(self._producer(), consume, *inputs)
+        _run[True](self._producer(), consume, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():

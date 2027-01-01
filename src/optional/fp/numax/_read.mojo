@@ -15,7 +15,7 @@ from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
 from ._operand import _with_operand
-from ._placement import _Context, _each
+from ._placement import _Context, _each, _linear
 from std.utils.coord import Coord
 
 
@@ -154,7 +154,7 @@ def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
 ) raises:
     comptime assert V.Element == Scalar[O.dtype], "destination must match the projection"
     _require_slots(len(view), target.size())
-    var dst = target.tile()
+    var dst = _linear(target)
 
     def write[T: _IndexedView](i: Int, src: T) {var dst}:
         dst[i] = rebind_var[Scalar[O.dtype]](src._read(i))

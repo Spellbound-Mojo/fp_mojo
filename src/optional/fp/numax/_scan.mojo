@@ -69,7 +69,7 @@ def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
         ctx.synchronize()
         return (rebind_var[Dynamic[_ScalarDType[R.Carry], 1]](final^), output^)
 
-    return _run(node, consume, *inputs)
+    return _run[False](node, consume, *inputs)
 
 
 @fieldwise_init

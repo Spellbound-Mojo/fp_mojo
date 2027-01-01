@@ -1,4 +1,4 @@
-"""Borrow rank-one tensor slots through the ordinary indexed expression."""
+"""Borrow tensor slots through the ordinary indexed expression."""
 
 from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
@@ -11,7 +11,7 @@ from fp.iteration._sources import _IndexedView
 from layout import ImmTileTensor, TensorLayout
 from numax.core import TensorLike
 from std.builtin.rebind import downcast, rebind_var
-from ._placement import _Context, _execute, _on_host, _vector
+from ._placement import _Context, _execute, _on_host, _layout, _linear, _Linear
 
 
 @fieldwise_init
@@ -28,14 +28,14 @@ struct _Tile[d: DType, L: TensorLayout, o: ImmOrigin](_IndexedView, _ScalarField
         return self.data[index]
 
 
-def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, X.LayoutType, o]:
-    return _Tile(x.tile(), Int64(x.size()))
+def _tile[o: ImmOrigin, X: TensorLike](ref[o] x: X) -> _Tile[X.dtype, _Linear[X.LayoutType], o]:
+    return _Tile(_linear(x), Int64(x.size()))
 
 
 # Only result type inference uses a static origin. The reader itself is
 # always constructed at the actual borrow of each argument below.
 comptime _Template[X: TensorLike]: ArrayBinding & Copyable = Indexed[
-    _Tile[X.dtype, X.LayoutType, ImmStaticOrigin]
+    _Tile[X.dtype, _Linear[X.LayoutType], ImmStaticOrigin]
 ]
 
 
@@ -80,7 +80,7 @@ struct _Inputs[*Xs: TensorLike]:
             return operation.invoke(node, action)
         else:
             ref x = args[i]
-            _vector[False](x)
+            _layout[False](x)
             var item = Indexed(_tile(x))
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
@@ -97,10 +97,15 @@ trait _Writer(_Action):
 
 
 def _run[
+    dense: Bool,
     R: Movable & Deinitable,
     K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,
     N: _Node, *Xs: TensorLike,
 ](node: N, use: K, *inputs: *Xs) raises -> R:
+    comptime for i in range(Xs.length):
+        comptime if Xs[i].rank != 1:
+            comptime assert dense, "expected a vector"
+            comptime assert N._pointwise, "multidimensional jobs must preserve positions"
     var host = _on_host(*inputs)
     var ctx = inputs[0].context()
 

@@ -26,6 +26,9 @@ def _end(domain: _Stride) -> Int:
 trait _Node(Movable, Deinitable):
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
     comptime Root: _Node
+    # Does every input position keep its original coordinates? Equal
+    # lengths alone cannot prove this after a positional restriction.
+    comptime _pointwise: Bool = False
 
     def _window[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs],
@@ -40,6 +43,7 @@ trait _Node(Movable, Deinitable):
 
 @fieldwise_init
 struct _Input[index: Int](_Node):
+    comptime _pointwise = True
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
@@ -79,6 +83,7 @@ struct _Slice[N: _Node](_Node):
 
 @fieldwise_init
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
+    comptime _pointwise = Self.N._pointwise
     comptime Root = _Map[Self.N.Root, Self.F]
     # Mojo defers equality of thin functions in public binding types.
     # Keep their native view concrete. A static identity inlines to a
@@ -110,6 +115,7 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
 
 @fieldwise_init
 struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
+    comptime _pointwise = Self.N._pointwise and Self.R._pointwise
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Self.N.Bound[*Bs].Zipped[Self.R.Bound[*Bs], Self.F]
     var left: Self.N
