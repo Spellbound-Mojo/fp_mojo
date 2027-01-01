@@ -1,6 +1,6 @@
 """Apply the plan's sequential transition independently across rows."""
 
-from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _width
+from fp.arrays._terminals import _FoldRows, _RowSink, _Seeded, _position, _width, _require_slots
 from fp._internal.loops import _indexed
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
@@ -9,7 +9,7 @@ from std.builtin.rebind import rebind_var
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.arrays._plan import _Node
-from ._binding import _Action, _run
+from ._binding import _Writer, _run
 from ._read import _each_read
 from ._placement import _Context, _MetalBelow, _on_host, _vector
 
@@ -73,26 +73,43 @@ def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
 
 
 @fieldwise_init
-struct _FoldEach[C: Fold, make: def() thin -> C](_Action, _RowSink):
+struct _FoldEach[C: Fold, make: def() thin -> C](_Writer, _RowSink):
     comptime d = _ScalarDType[Self.C.Out]
     comptime Out = Dynamic[Self.d, 1]
     var rows: Int
 
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
-        var rows = self.rows
-        var width = Int64(_width(len(view), rows))
+    def _prepare[gpu: Bool](self, n: Int) raises -> Int64:
+        var width = _width(n, self.rows)
         # At O0 Metal can skip the fold and at O1/O2 the linker can
         # fail on its kernel. Even empty rows must call start and finish.
         comptime if _MetalBelow[gpu, 3]:
             raise Error("tensor row fold on Metal requires -O3")
-        else:
-            var result = empty_dyn[Self.d, 1](rows, ctx=ctx)
+        return Int64(width)
+
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+        var width = self._prepare[gpu](len(view))
+        var result = empty_dyn[Self.d, 1](self.rows, ctx=ctx)
+        self._fill[gpu](ctx, view, width, result)
+        return result^
+
+    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
+        self, ctx: _Context, view: V, mut out: O,
+    ) raises -> Int:
+        var width = self._prepare[gpu](len(view))
+        _require_slots(self.rows, out.size())
+        self._fill[gpu](ctx, view, width, out)
+        return self.rows
+
+    def _fill[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
+        self, ctx: _Context, view: V, width: Int64, mut result: O,
+    ) raises:
+        comptime assert O.dtype == Self.d, "destination must match the consumer result"
+        comptime if not _MetalBelow[gpu, 3]:
             var dst = result.tile()
 
             def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
-                dst[row] = rebind_var[Scalar[Self.d]](value^)
+                dst[row] = rebind_var[Scalar[O.dtype]](value^)
 
-            _each_read[gpu](ctx, rows, view, reduce_row)
+            _each_read[gpu](ctx, self.rows, view, reduce_row)
             ctx.synchronize()
-            return result^

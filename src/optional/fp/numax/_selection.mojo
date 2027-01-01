@@ -11,10 +11,11 @@ from fp.iteration._view_facts import _facts
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic
+from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
 from ._placement import _Context, _MetalBelow, _sum
-from ._read import _dense
+from ._read import _dense, _write
 
 
 def _flag(var keep: Bool) -> Int32:
@@ -69,19 +70,22 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable,
     return Int(_sum[gpu](mask, identity))
 
 
-def _compact[
-    V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool,
-](
-    ctx: _Context, view: V, predicate: P, projection: F,
-) raises -> Dynamic[_ScalarDType[F.Out], 1]:
-    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
-    comptime assert V.Element == F.Arg and F.Error == Never
+def _indices[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
+    ctx: _Context, view: V, predicate: P,
+) raises -> Dynamic[.int64, 1]:
     _check_size(len(view))
     var mask = _mask[gpu](ctx, view, predicate)
-    var indices = nonzero[gpu=gpu](mask)
+    return nonzero[gpu=gpu](mask)
+
+
+def _project[
+    V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, //, gpu: Bool,
+](ctx: _Context, view: V, indices: Dynamic[.int64, 1], projection: F, mut out: O) raises:
+    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
+    comptime assert V.Element == F.Arg and F.Error == Never
     # NuMax guarantees in-range ascending positions. Reindex before
     # applying the projection so rejected inputs never reach it.
     var positions = _map_independent(_tile(indices), _stage[_index]())
     var selected = _Reindexed(view.copy(), positions^)
     var projected = _map_independent(selected^, projection.copy())
-    return rebind_var[Dynamic[_ScalarDType[F.Out], 1]](_dense[gpu](ctx, projected))
+    _write[gpu](ctx, projected, out)

@@ -14,6 +14,7 @@ from producers import check as check_producers
 from local_values import check as check_local
 from composition import check as check_composition
 from parameters import check as check_parameters
+from destinations import check as check_destinations
 
 
 def power[T: FloatLike](re: T, im: T) -> T:
@@ -76,6 +77,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     check_local(device.context())
     check_composition(device.context())
     check_parameters(device.context())
+    check_destinations(device.context())
     var seeds = Static[.int32, 2]([1, 2])
     var items = Static[.int16, 2]([3, 4], ctx)
     var mixed = False

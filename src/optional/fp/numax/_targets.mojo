@@ -1,20 +1,20 @@
 """Resolve the same natural result as the host job on borrowed tensor inputs."""
 
 from fp.arrays._plan import ArrayJob, _Natural, _Node
-from fp.arrays._terminals import Reduction, Prefix, Compact, _GuardRequest
+from fp.arrays._terminals import Reduction, Prefix, Compact, _GuardRequest, _require_slots
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._properties import _ScalarDType
 from fp.iteration._sources import _IndexedView
 from fp.callables.protocols import Unary
 from fp.iteration.consumers import Fold
 from numax.core import TensorLike
-from numax.core.tensor import Dynamic
+from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import downcast, rebind_var
-from ._binding import _run, _Inputs, _Action
-from ._placement import _Context
+from ._binding import _run, _Inputs, _Action, _Writer
+from ._placement import _Context, _destination
 from ._ordered import _Ordered
 from ._scan import _FoldEach
-from ._selection import _compact, _count
+from ._selection import _indices, _project, _count
 from ._read import _dense
 
 
@@ -35,16 +35,29 @@ struct _Write[d: DType](_Action, Defaultable):
 
 
 @fieldwise_init
-struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action):
+struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action, _Writer where compact):
     comptime Out = Dynamic[_ScalarDType[Self.F.Out], 1] if Self.compact else Int
     var predicate: Self.P
     var projection: Self.F
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         comptime if Self.compact:
-            return _compact[gpu](ctx, view, self.predicate, self.projection)
+            var indices = _indices[gpu](ctx, view, self.predicate)
+            var result = empty_dyn[_ScalarDType[Self.F.Out], 1](indices.size(), ctx=ctx)
+            _project[gpu](ctx, view, indices, self.projection, result)
+            return rebind_var[Self.Out](result^)
         else:
             return _count[gpu](ctx, view, self.predicate, self.projection)
+
+    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
+        self, ctx: _Context, view: V, mut out: O,
+    ) raises -> Int:
+        comptime assert Self.compact
+        # As for a host span, reserve the worst case before testing any item.
+        _require_slots(len(view), out.size())
+        var indices = _indices[gpu](ctx, view, self.predicate)
+        _project[gpu](ctx, view, indices, self.projection, out)
+        return indices.size()
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural):
@@ -89,3 +102,18 @@ def _natural[J: ArrayJob, *Xs: TensorLike](
         return rebind[A](action).run[gpu, V](ctx, view)
 
     return rebind_var[J._Default[Target].Out](_run(job._producer(), consume, *inputs))
+
+
+def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
+    job: J, mut out: O, *inputs: *Xs,
+) raises -> Int:
+    _destination(out, *inputs)
+    var action = job._natural[_Targets[J._Parent, *Xs]]()
+    comptime A = downcast[type_of(action), _Writer]
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V,
+    ) raises {imm action, mut out} -> Int:
+        return rebind[A](action).write[gpu, V, O](ctx, view, out)
+
+    return _run(job._producer(), consume, *inputs)

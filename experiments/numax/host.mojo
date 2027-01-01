@@ -10,6 +10,7 @@ from producers import check as check_producers
 from local_values import check as check_local
 from composition import check as check_composition
 from parameters import check as check_parameters
+from destinations import check as check_destinations
 
 
 def main() raises:
@@ -22,6 +23,7 @@ def main() raises:
     check_local(sample.context())
     check_composition(sample.context())
     check_parameters(sample.context())
+    check_destinations(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()

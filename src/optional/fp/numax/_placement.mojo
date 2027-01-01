@@ -1,5 +1,6 @@
 """Establish a single execution context before borrowing or launching."""
 
+from layout import TileTensor
 from std.sys import has_accelerator
 from std.sys.compile import optimization_level
 from std.sys.defines import is_defined
@@ -7,7 +8,7 @@ from std.sys.info import CompilationTarget, size_of
 from numax.core import TensorLike
 from numax.core.rowwise import RowCoord, reduce_all
 from numax.core.tensor import Static
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
 from std.utils.coord import Coord
@@ -110,23 +111,39 @@ comptime _TileContribution[d: DType] = (
 ) & ImplicitlyCopyable & RegisterPassable
 
 
-def _floating_sum[X: TensorLike, F: _TileContribution[X.dtype], *Others: TensorLike](
-    x: X, contribute: F, *others: *Others,
-) raises -> Scalar[X.dtype]:
-    # The contribution can capture a second tile or scalar. All paths
-    # use the same contiguous traversal and reassociation contract.
-    def launch[gpu: Bool]() raises {imm x, imm contribute} -> Scalar[X.dtype]:
-        _vector(x)
-        # NuMax can return zero for a nonempty sum on Metal at O0 and
-        # for a two-pass sum at O1. Never submit the affected operation.
+def _scalar_destination[O: TensorLike](target: O) raises:
+    if target.size() != 1:
+        raise Error("scalar reduction requires exactly one output slot")
+
+
+def _floating_sum[O: AnyType, X: TensorLike, F: _TileContribution[X.dtype], *Others: TensorLike](
+    mut result: O, x: X, contribute: F, *others: *Others,
+) raises:
+    # Keep the host scalar and resident routes on the same contribution.
+    # Only a scalar return needs the temporary and the read of slot zero.
+    comptime read = O == Scalar[X.dtype]
+    var host = _on_host(x, *others)
+    _vector(x)
+    comptime if not read:
+        comptime T = downcast[O, TensorLike]
+        comptime assert T.dtype == X.dtype, "destination must match the reduction"
+        _destination(rebind[T](result), x, *others)
+        _scalar_destination(rebind[T](result))
+
+    def launch[gpu: Bool]() raises {imm x, imm contribute, mut result}:
         comptime if _MetalBelow[gpu, 2]:
             if x.size():
                 raise Error("NuMax sum on Metal requires -O2 or -O3")
-            return Scalar[X.dtype](0)
+        comptime if read:
+            ref scalar = rebind[Scalar[X.dtype]](result)
+            scalar = _sum[gpu](x, contribute)
         else:
-            return _sum[gpu](x, contribute)
+            comptime T = downcast[O, TensorLike]
+            comptime assert T.dtype == X.dtype
+            _sum_into[gpu](rebind[T](result), x, contribute)
+            x.context().synchronize()
 
-    return _execute(_on_host(x, *others), launch)
+    _execute(host, launch)
 
 
 def _sum[
@@ -140,7 +157,24 @@ def _sum[
         return Scalar[X.dtype](0)
     var ctx = x.context()
     var out = Static[X.dtype, 1](ctx)
-    reduce_all[monoid="sum", gpu=gpu](
-        x.tile(), out.tile(), contribute, x.size(), Optional(ctx)
-    )
+    _sum_into[gpu](out, x, contribute)
     return out[0]
+
+
+def _sum_into[
+    O: TensorLike, X: TensorLike, F: _TileContribution[X.dtype], //, gpu: Bool,
+](mut out: O, x: X, contribute: F) raises where O.dtype == X.dtype:
+    comptime assert X.dtype == O.dtype
+    var ctx = x.context()
+    if not x.size():
+        var dst = out.tile()
+
+        def zero[w: Int, alignment: Int = 1](pos: Coord) {var dst}:
+            dst[0] = 0
+
+        _each[gpu](ctx, 1, zero)
+        return
+    reduce_all[monoid="sum", gpu=gpu](
+        x.tile(), rebind_var[TileTensor[X.dtype, O.LayoutType, origin_of(out)]](out.tile()),
+        contribute, x.size(), Optional(ctx)
+    )

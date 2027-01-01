@@ -1,4 +1,4 @@
-"""Ordered scalar monoids over contiguous NuMax vectors."""
+"""Ordered scalar monoids over indexed NuMax vectors."""
 
 from fp.arrays._terminals import _width, _position
 from fp.arrays.terminals import _require_reduction
@@ -10,27 +10,27 @@ from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
 from numax.core.tensor import Dynamic, empty_dyn
-from ._placement import _Context, _each
+from ._placement import _Context, _each, _scalar_destination
 from ._read import _each_read
-from ._binding import _Action
+from ._binding import _Action, _Writer
+from numax.core import TensorLike
+from layout import TileTensor
 
 
 comptime _Group = 32
 
 
 def _ordered[
-    V: _IndexedView & Copyable, //, gpu: Bool, d: DType, P: ParallelMonoid,
+    V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool, d: DType, P: ParallelMonoid,
     prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
-](ctx: _Context, view: V, rows: Int) raises -> Tuple[Dynamic[d, 1], Dynamic[d, 1]]:
+](ctx: _Context, view: V, rows: Int, width: Int, mut totals: O) raises -> Dynamic[d, 1]:
     _check_parallel[P]()
     comptime T = Scalar[d]
     comptime K = _Combine[P.Algebra]
     comptime assert K.Acc == T, "monoid value must match the tensor dtype"
     comptime assert K.Error == Never
     comptime assert V.Element == T
-    var width = _width(len(view), rows)
-    if len(view) > _MaxPositions or rows > _MaxPositions:
-        raise Error("ordered tensor exceeds the supported range")
+    comptime assert O.dtype == d, "destination must match the reduction"
 
     def identity() -> T:
         return rebind_var[T](_start_as[Never, K]())
@@ -44,10 +44,9 @@ def _ordered[
             return rebind_var[T](_combine_as[Never, K](a^, b^))
 
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
-    var totals = empty_dyn[d, 1](rows, ctx=ctx)
     var output = empty_dyn[d, 1](len(view) if prefixes else 0, ctx=ctx)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
-    var sums = totals.tile()
+    var sums = rebind_var[TileTensor[d, O.LayoutType, origin_of(totals)]](totals.tile())
     var dst = output.tile()
     var work = scratch.tile()
     var stride = plan.rows
@@ -125,20 +124,39 @@ def _ordered[
             _each[gpu](ctx, count * rows, distribute)
     ctx.synchronize()
     _ = scratch^
-    return (totals^, output^)
+    return output^
 
 
 @fieldwise_init
-struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False](_Action):
+struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False](_Action, _Writer where not prefixes):
     comptime Out = Tuple[Dynamic[Self.d, 1], Dynamic[Self.d, 1]] if Self.prefixes else Scalar[Self.d]
     var rows: Int
     var allow_empty: Bool
 
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+    def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
-            _require_reduction(len(view))
-        var result = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive](ctx, view, self.rows)
+            _require_reduction(n)
+        var width = _width(n, self.rows)
+        if n > _MaxPositions or self.rows > _MaxPositions:
+            raise Error("ordered tensor exceeds the supported range")
+        return width
+
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+        var width = self._prepare(len(view))
+        var totals = empty_dyn[Self.d, 1](self.rows, ctx=ctx)
+        var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive](
+            ctx, view, self.rows, width, totals
+        )
         comptime if Self.prefixes:
-            return rebind_var[Self.Out](result^)
+            return rebind_var[Self.Out]((totals^, output^))
         else:
-            return rebind_var[Self.Out](result[0][0])
+            return rebind_var[Self.Out](totals[0])
+
+    def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
+        self, ctx: _Context, view: V, mut out: O,
+    ) raises -> Int:
+        comptime assert not Self.prefixes
+        var width = self._prepare(len(view))
+        _scalar_destination(out)
+        _ = _ordered[gpu, Self.d, Self.P, False](ctx, view, self.rows, width, out)
+        return 1
