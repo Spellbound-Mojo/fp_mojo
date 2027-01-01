@@ -53,24 +53,6 @@ def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises ->
     return _RowShape(x.dim_at(1 - axis), x.dim_at(axis))
 
 
-def _axis_total[X: TensorLike, //, gpu: Bool](
-    x: X, axis: Int, rows: Int, width: Int,
-) raises -> Dynamic[X.dtype, 1]:
-    comptime assert X.dtype.is_floating_point() or X.dtype.is_integral()
-    # NuMax takes a static axis and requires a row-major tile at that rank.
-    comptime assert is_row_major[X] and 1 < X.LayoutType.rank and 0 < X.LayoutType.rank
-    var ctx = x.context()
-    # NuMax zero-initializes, including the identity for empty slices.
-    var out = empty_dyn[X.dtype, 1](rows, ctx=ctx)
-    if rows and width:
-        if axis == 0:
-            _sum_axis[axis=0, gpu=gpu](x.tile(), out.tile(), Optional(ctx))
-        else:
-            _sum_axis[axis=1, gpu=gpu](x.tile(), out.tile(), Optional(ctx))
-    ctx.synchronize()
-    return out^
-
-
 comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]
 
 
@@ -122,19 +104,27 @@ def _by_axis[op: StaticString, gpu: Bool, axis: Int, paired: Bool, X: TensorLike
     x: X, ddof: Int,
 ) raises -> _Answer[paired, True, X.dtype]:
     comptime Out = _Answer[paired, True, X.dtype]
-    comptime assert X.rank == 2 and is_row_major[X] and X.dtype.is_floating_point()
+    comptime assert X.rank == 2 and is_row_major[X]
+    comptime assert X.dtype.is_floating_point() or (op == "sum" and X.dtype.is_integral())
     comptime assert axis >= 0 and axis < X.LayoutType.rank and X.LayoutType.rank > 1 and X.LayoutType.rank == 2
-    comptime if op == "min":
-        return rebind_var[Out](_min[axis=axis, gpu=gpu](x))
-    elif op == "max":
-        return rebind_var[Out](_max[axis=axis, gpu=gpu](x))
-    elif paired:
-        return rebind_var[Out](_moments[axis=axis, gpu=gpu](x, ddof))
-    elif op == "mean":
-        return rebind_var[Out](_mean[axis=axis, gpu=gpu](x))
+    comptime if op == "sum":
+        # The rowwise tile operation also accepts integral values and flags.
+        var out = empty_dyn[X.dtype, 1](x.dim_at(1 - axis), ctx=x.context())
+        _sum_axis[axis=axis, gpu=gpu](x.tile(), out.tile(), Optional(x.context()))
+        return rebind_var[Out](out^)
     else:
-        comptime assert op == "prod"
-        return rebind_var[Out](_prod[axis=axis, gpu=gpu](x))
+        comptime assert X.dtype.is_floating_point()
+        comptime if op == "min":
+            return rebind_var[Out](_min[axis=axis, gpu=gpu](x))
+        elif op == "max":
+            return rebind_var[Out](_max[axis=axis, gpu=gpu](x))
+        elif paired:
+            return rebind_var[Out](_moments[axis=axis, gpu=gpu](x, ddof))
+        elif op == "mean":
+            return rebind_var[Out](_mean[axis=axis, gpu=gpu](x))
+        else:
+            comptime assert op == "prod"
+            return rebind_var[Out](_prod[axis=axis, gpu=gpu](x))
 
 
 # Check the logical extent before projecting a resident intermediate.
@@ -156,42 +146,42 @@ def _statistic[op: StaticString, along: Bool, gpu: Bool, paired: Bool, X: Tensor
     x: X, axis: Int, shape: _RowShape, ddof: Int,
 ) raises -> _Answer[paired, along, X.dtype]:
     comptime Out = _Answer[paired, along, X.dtype]
-    comptime if op == "sum":
-        # The typed matrix sum also admits exact integral inputs.
-        return rebind_var[Out](_axis_total[gpu](x, axis, shape.rows, shape.columns))
-    else:
-        comptime assert is_row_major[X] and X.dtype.is_floating_point(), "expected dense floating values"
-        comptime if not along and op != "prod":
-            if shape.rows and not x.size():
-                raise Error("statistic requires nonempty slices")
-        comptime if along:
-            var output: Out
-            if not shape.rows:
-                var empty = empty_dyn[X.dtype, 1](0, ctx=x.context())
+    comptime assert is_row_major[X]
+    comptime assert X.dtype.is_floating_point() or (op == "sum" and X.dtype.is_integral()), "expected dense floating values"
+    comptime if along:
+        var output: Out
+        if not shape.rows or not shape.columns:
+            comptime if op == "prod":
+                output = rebind_var[Out](ones_dyn[X.dtype, 1](shape.rows, ctx=x.context()))
+            else:
+                comptime if op != "sum":
+                    if shape.rows:
+                        raise Error("statistic requires nonempty slices")
+                # NuMax initializes these slots to zero, the empty sum.
+                var empty = empty_dyn[X.dtype, 1](shape.rows, ctx=x.context())
                 comptime if paired:
                     output = rebind_var[Out]((empty^, empty_dyn[X.dtype, 1](0, ctx=x.context())))
                 else:
                     output = rebind_var[Out](empty^)
-            elif not shape.columns:
-                comptime if op == "prod":
-                    output = rebind_var[Out](ones_dyn[X.dtype, 1](shape.rows, ctx=x.context()))
-                else:
-                    raise Error("statistic requires nonempty slices")
-            elif axis == 0:
-                output = rebind_var[Out](_by_axis[op, gpu, 0, paired](x, ddof))
-            else:
-                output = rebind_var[Out](_by_axis[op, gpu, 1, paired](x, ddof))
-            x.context().synchronize()
-            return rebind_var[Out](output^)
+        elif axis == 0:
+            output = rebind_var[Out](_by_axis[op, gpu, 0, paired](x, ddof))
         else:
-            comptime if op == "min":
-                return rebind_var[Out](_min[gpu=gpu](x))
-            elif op == "max":
-                return rebind_var[Out](_max[gpu=gpu](x))
-            elif op == "mean":
-                return rebind_var[Out](_mean[gpu=gpu](x))
+            output = rebind_var[Out](_by_axis[op, gpu, 1, paired](x, ddof))
+        x.context().synchronize()
+        return output^
+    else:
+        comptime assert X.dtype.is_floating_point(), "expected dense floating values"
+        if not x.size():
+            comptime if op == "prod":
+                return rebind_var[Out](Scalar[X.dtype](1))
             else:
-                comptime assert op == "prod"
-                if not x.size():
-                    return rebind_var[Out](Scalar[X.dtype](1))
-                return rebind_var[Out](_prod[gpu=gpu](x))
+                raise Error("statistic requires nonempty slices")
+        comptime if op == "min":
+            return rebind_var[Out](_min[gpu=gpu](x))
+        elif op == "max":
+            return rebind_var[Out](_max[gpu=gpu](x))
+        elif op == "mean":
+            return rebind_var[Out](_mean[gpu=gpu](x))
+        else:
+            comptime assert op == "prod"
+            return rebind_var[Out](_prod[gpu=gpu](x))

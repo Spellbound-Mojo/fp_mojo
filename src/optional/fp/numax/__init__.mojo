@@ -89,6 +89,12 @@ trait _Specializable(_Fluent, Copyable):
         """Use the predicate's scalar type for a numerical map followed by a guard."""
         return rebind_var[Self._Filtered[P]](self.specialize[downcast[P.Arg, FloatLike]]().filter(predicate^))
 
+    def sum(self) -> _Floating[Self, "sum"]:
+        """Sum a mapped vector, zip or broadcast without storing the mapped values."""
+        comptime if conforms_to(Self, _Branch):
+            downcast[Self, _Branch]._require[_First]()
+        return _Floating[Self, "sum"](self.copy())
+
     def sum(self, axis: Int) -> _Inferred[Self, "sum", True]:
         """Infer the scalar type from a matrix and sum along the requested axis."""
         return _Inferred[Self, "sum", True](self.copy(), axis)
@@ -412,11 +418,6 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch):
 
         return _execute(_on_host(x), launch)
 
-    def sum(self) -> _Floating[Self, "sum"]:
-        """Build a reassociated sum for a floating vector, as in `score.sum().run(x)`."""
-        Self._require[_First]()
-        return _Floating[Self, "sum"](self.copy())
-
     def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
         """Sum a mapped vector with reassociation. Return one host scalar.
 
@@ -470,14 +471,6 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
     def map[g: _Unary](self) -> _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture]:
         """Compose inside the binary traversal and retain any right scalar."""
         return _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture](self.value.copy())
-
-    def sum(self) -> _Floating[Self, "sum"]:
-        """Sum numerical pairs or a broadcast without storing a mapped vector.
-
-        Use `paired.sum().run(left, right)` for equal-length floating
-        vectors or `scaled.sum().run(x)` for a bound scalar.
-        """
-        return _Floating[Self, "sum"](self.copy())
 
     comptime _Capture = Self.Capture
     comptime _Zip = Self.Capture == NoneType
