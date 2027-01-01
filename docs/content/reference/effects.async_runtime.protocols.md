@@ -33,11 +33,17 @@ machines, see the [Async runtime guide](../guides/async-runtime.md) and
 
 1. `poll` runs synchronously on a worker thread and must return promptly without
    blocking the OS thread.
-2. Return `Step.done(...)` when finished, `Step.yield_now()` to re-queue
-   cooperatively, or `Step.wait(Wait...)` to park until a timer, signal, or
-   readiness event fires.
+2. Return `Step.ready(outcome)` when finished. Use `Step.pending(Wait())` to
+   yield and stay runnable, or `Step.pending(wait)` with a deadline or signal
+   to suspend until the next wake.
 3. For `ScopedMachine`, the runtime lends a fresh immutable reference to the
    acquired resource on every `poll`, so your state machine never has to store a
    dangling pointer across suspension points.
+
+## Yield and release a resource
+
+The first poll yields. The next poll returns 21. The body doubles it, and cleanup signals that the scope has released the resource.
+
+<!-- example: docs/examples/async_machine.mojo -->
 
 <!-- api: effects.async_runtime.protocols -->

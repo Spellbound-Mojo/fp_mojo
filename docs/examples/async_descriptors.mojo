@@ -4,7 +4,7 @@ from std.sys.info import platform_map
 from fp.callables import OnceUnary
 from fp.effects import Outcome
 from fp.effects.async_runtime import IO, Duration, run
-from fp.effects.async_runtime.protocols import await_readable
+from fp.effects.async_runtime.protocols import await_readable, await_writable
 
 comptime F_SETFL: Int32 = 4
 comptime O_NONBLOCK = Int32(platform_map[T=Int, "O_NONBLOCK", linux=0o4000, macos=0x0004]())
@@ -56,6 +56,9 @@ def main() raises:
     # fcntl is variadic in C: two fixed arguments, then the flags, which ARM64
     # macOS passes differently from a fixed argument.
     _ = external_call["fcntl", Int32, num_fixed_args=2](read_end, F_SETFL, O_NONBLOCK)
+    _ = external_call["fcntl", Int32, num_fixed_args=2](write_end, F_SETFL, O_NONBLOCK)
+    var writable = await_writable[Int](RawFileDescriptor(write_end))
+    _ = value(run(writable^))
 
     # The reader parks in the poller until the writer's byte arrives; it
     # does not poll on a timer. The caller keeps both ends open until the IO ends.

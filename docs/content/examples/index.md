@@ -48,6 +48,7 @@ standard output against `docs/examples.json`.
 | `iteration_generic.mojo` | Returning `map` and `scan_left` adapters from generic functions | [2. Folds and lazy iteration](../tutorial/iteration.md#return-adapters-from-generic-functions) |
 | `iteration_filtering_generic.mojo` | Returning filtering adapters from generic functions | [2. Folds and lazy iteration](../tutorial/iteration.md#return-filtering-adapters) |
 | `terminal_generic.mojo` | Generic terminal wrappers keeping exact callback errors | [2. Folds and lazy iteration](../tutorial/iteration.md#generic-terminal-calls) |
+| `scan_errors.mojo` | Handle scan failures | [fp.control](../reference/control-flow.md#handle-scan-failures) |
 | `control_flow.mojo` | `while_loop`, `fori_loop`, and carry/output `scan` | [fp.control](../reference/control-flow.md#write-loops-and-a-scan-as-expressions) |
 
 ## Independent array jobs
@@ -88,6 +89,7 @@ standard output against `docs/examples.json`.
 | `traffic_light.mojo` | Compare native tuple patterns with guards and multi-subject `fp.match` | [4. Algebraic data and pattern matching](../tutorial/matching.md#several-values-at-once) |
 | `foundations.mojo` | Callbacks, folds, typed errors, and stack-allocated `Choice` | [5. Algebraic data types stored in place](../tutorial/choices.md#store-a-value-in-a-choice) |
 | `optional.mojo` | Exhaustive matching over `Optional` and `Result` with guards | [5. Algebraic data types stored in place](../tutorial/choices.md#match-result-optional-and-controlflow) |
+| `graph_traversal.mojo` | Count shared children | [fp.adt](../reference/adt.md#count-shared-children) |
 | `expression.mojo` | Structural recursion, `Next` short-circuiting, and bottom-up `fp.rewrite` | [6. Inductive data types](../tutorial/recursion.md#evaluate-render-and-simplify-an-expression) |
 | `file_tree.mojo` | Recursive `List` and `Optional` children in `Node` | [6. Inductive data types](../tutorial/recursion.md#lists-and-optional-children) |
 
@@ -122,6 +124,7 @@ standard output against `docs/examples.json`.
 |---|---|---|
 | `io_program_first.mojo` | Deferred `IO` construction vs. execution | [12. Programs with IO](../tutorial/io.md#describe-a-program-before-running-it) |
 | `io_program_cleanup.mojo` | Finalization on success, failure, and cancellation | [12. Programs with IO](../tutorial/io.md#run-cleanup-whatever-the-outcome) |
+| `async_machine.mojo` | Yield and release a resource | [fp.effects.async_runtime.protocols](../reference/effects.async_runtime.protocols.md#yield-and-release-a-resource) |
 | `async_iteration.mojo` | Stack-safe `tail_rec_m` loop inside async `IO` | [12. Programs with IO](../tutorial/io.md#iterate-with-an-asynchronous-step) |
 | `async_callback_timeout.mojo` | Bridge callback APIs with `IO.async` and cancellation withdrawal | [12. Programs with IO](../tutorial/io.md#wrap-a-callback-based-api) |
 | `fibers_unjoined.mojo` | Unjoined fiber failure reporting | [13. Concurrency with fibers](../tutorial/fibers.md#report-a-failure-that-nobody-joins) |

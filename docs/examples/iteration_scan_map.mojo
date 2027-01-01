@@ -1,5 +1,5 @@
 """A move-only running state with independent text outputs."""
-from fp.iteration import iterated
+from fp.iteration import iterated, map_accumulate
 from fp.functions import partial
 
 
@@ -30,7 +30,7 @@ def main():
     var price = partial(priced, 3)
     print("prices:", iterated(range(1,4)).scan_map(0, price).to_list())
     print("reused:", iterated(range(1,3)).scan_map(10, price).to_list())
-    var accumulated = iterated(range(1,4)).map_accumulate(0, price)
+    var accumulated = map_accumulate(range(1, 4), 0, price)
     print("final total:", accumulated[0])
     print("collected:", accumulated[1])
     print("moved:", iterated(range(1,3)).scan_map(0, price^).to_list())

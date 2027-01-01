@@ -23,7 +23,7 @@ class DocumentationContractTests(unittest.TestCase):
         result = docs_contract.audit_docs()
         self.assertEqual(result['exports'], 569)
         self.assertEqual(result['modules'], 13)
-        self.assertEqual(result['examples'], 149)
+        self.assertEqual(result['examples'], 152)
 
     def test_relocated_identity_keeps_its_public_reference(self):
         rendered = docs_contract.package_page('functions', 'reference/functions.md')

@@ -446,6 +446,15 @@
     },
     "docs/examples/running_contexts.mojo": {
       "stdout": "free run: none\nruntime.run: runtime(work_stealing(2))\neval_on(compute): runtime(work_stealing(2))\neval_on(files): blocking_pool, then none\nnested: blocking_pool, then runtime(work_stealing(2))\nstart_on: 505550\nbackground_on: blocking_pool\n"
+    },
+    "docs/examples/scan_errors.mojo": {
+      "stdout": "1\n3\n"
+    },
+    "docs/examples/graph_traversal.mojo": {
+      "stdout": "2 3 7\n"
+    },
+    "docs/examples/async_machine.mojo": {
+      "stdout": "42\n"
     }
   },
   "version": 1

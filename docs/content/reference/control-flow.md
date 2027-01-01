@@ -59,4 +59,10 @@ stateful library bodies—both moved (`body^`) and kept alive (`fori_loop_mut` /
   adapters—pass by name with `_mut` (or `mut_ref(...)`) to inspect state
   afterward, or pass a temporary/moved value when the loop owns it.
 
+## Handle scan failures
+
+Check the length before interpreting a step error. The first call is short by one item. The second has the right length but runs three units over budget.
+
+<!-- example: docs/examples/scan_errors.mojo -->
+
 <!-- api: control -->

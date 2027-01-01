@@ -52,4 +52,10 @@ so native stack usage stays bounded.
 
 <!-- example: docs/examples/file_tree.mojo -->
 
+## Count shared children
+
+A visit follows each edge. A memoized fold can reuse a child’s answer and still count it once per edge.
+
+<!-- example: docs/examples/graph_traversal.mojo -->
+
 <!-- api: adt -->
