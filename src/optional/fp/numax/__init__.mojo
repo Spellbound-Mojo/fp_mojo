@@ -1299,14 +1299,26 @@ __extension Plan:
 
         Use `indexed().map[f]().flatten().run(x)` for a contiguous tensor.
         """
-        return _Reshape[Self.N, False](self^._take())
+        return _Reshape[Self.N, False](self^._take(), List[Int]())
 
     def transpose(deinit self) -> _Reshape[Self.N, True]:
         """Transpose a contiguous matrix, preserving original input coordinates.
 
         Use `indexed().transpose().run(x)` to obtain an owned matrix.
         """
-        return _Reshape[Self.N, True](self^._take())
+        return self^.permute(1, 0)
+
+    def permute(deinit self, *axes: Int) -> _Reshape[Self.N, True]:
+        """Reorder the axes of a contiguous tensor and complete on its context.
+
+        For a tensor with shape (2, 3, 4), `indexed().permute(2, 0, 1).run(x)`
+        has shape (4, 2, 3). Name each zero-based input axis exactly once.
+        A mapped index still refers to its original input position.
+        """
+        var order = List[Int](capacity=len(axes))
+        for axis in axes:
+            order.append(axis)
+        return _Reshape[Self.N, True](self^._take(), order^)
 
     def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> _AxisSlice[Self.N]:
         """Select an interval of a multidimensional tensor along one axis.

@@ -9,41 +9,78 @@ from numax.core.tensor import Dynamic, slice as _slice
 from std.builtin.rebind import rebind_var
 from ._binding import _Inputs, _run
 from ._placement import _Context, _domain, _execute, _on_host
-from ._matrix import _matrix, _RowShape
+from ._matrix import _Dims
+from fp.callables._static import _ScalarFields
 from layout import row_major
-from std.utils.coord import Coord
 from ._results import _Storage
 from ._read import _dense, _materialize
 from ._targets import _render
 
 
+# NuMax 0.5's arbitrary permutation calls a host-only transpose. Keep
+# the projection in the same independent read as the coordinate change.
+struct _Permutation[rank: Int](_IndexedView, _ScalarFields):
+    comptime Element = Int
+    var dims: _Dims[Self.rank]
+    var strides: _Dims[Self.rank]
+    var size: Int64
+
+    def __init__[X: TensorLike](out self, x: X, axes: List[Int]) raises:
+        if len(axes) != Self.rank:
+            raise Error("expected one entry per tensor axis")
+        self.size = Int64(x.size())
+        self.dims = _Dims[Self.rank]()
+        self.strides = _Dims[Self.rank]()
+        var seen = List[Bool](length=Self.rank, fill=False)
+        comptime for i in range(Self.rank):
+            var axis = axes[i]
+            if axis < 0 or axis >= Self.rank or seen[axis]:
+                raise Error("expected a permutation of tensor axes")
+            seen[axis] = True
+            comptime T = _Dims[Self.rank].Ts[i]
+            self.dims[i] = rebind_var[T](Int64(x.dim_at(axis)))
+            self.strides[i] = rebind_var[T](Int64(x.stride_at(axis)))
+
+    def __len__(self) -> Int:
+        return Int(self.size)
+
+    @inline(.always)
+    def _read(self, i: Int) -> Int:
+        var index = i
+        var offset = 0
+        comptime for i in range(Self.rank - 1, -1, -1):
+            var (prefix, at) = divmod(index, Int(rebind_var[Int64](self.dims[i])))
+            offset += at * Int(rebind_var[Int64](self.strides[i]))
+            index = prefix
+        return offset
+
+
 @fieldwise_init
-struct _Reshape[N: _Node, transpose: Bool]:
+struct _Reshape[N: _Node, reorder: Bool]:
     var node: Self.N
-    comptime Out[*Xs: TensorLike] = Dynamic[_Inputs[*Xs].Result[Self.N], 2 if Self.transpose else 1]
+    var axes: List[Int]
+    comptime Out[*Xs: TensorLike] = Dynamic[_Inputs[*Xs].Result[Self.N], Xs[0].rank if Self.reorder else 1]
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Out[*Xs]:
-        """Complete an owned transpose or row-major vector on the input context."""
+        """Complete an owned permutation or row-major vector on the input context."""
         comptime Out = Self.Out[*Xs]
-        var shape = _RowShape(1)
-        comptime if Self.transpose:
-            comptime assert Xs[0].rank == 2, "expected a matrix"
-            shape = _matrix[Self.N._across[1]](0, *inputs)
-        else:
-            _domain[Self.N._across[1]](inputs[0], *inputs)
+        _domain[Self.N._across[1]](inputs[0], *inputs)
+        comptime if Self.reorder:
+            comptime assert Xs[0].rank >= 2, "permute requires a matrix or higher-rank tensor"
+            var order = _Permutation[Xs[0].rank](inputs[0], self.axes)
 
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {imm shape} -> Out:
-            comptime if Self.transpose:
-                # Column order is already the row-major order of the transpose.
-                var columns = _Reindexed(view.copy(), shape.order(shape.columns))
-                var layout = row_major(Coord(Int64(shape.rows), Int64(shape.columns)))
-                return rebind_var[Out](_materialize[gpu, _Storage[V.Element]](ctx, columns, layout))
-            else:
+            def permute[gpu: Bool, V: _IndexedView & Copyable](
+                ctx: _Context, view: V,
+            ) raises {imm order} -> Out:
+                var positions = _Reindexed(view.copy(), order.copy())
+                return rebind_var[Out](_materialize[gpu, _Storage[V.Element]](ctx, positions, row_major(order.dims)))
+
+            return _run[True](self.node, permute, *inputs)
+        else:
+            def flatten[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises -> Out:
                 return rebind_var[Out](_dense[gpu](ctx, view))
 
-        return _run[True](self.node, consume, *inputs)
+            return _run[True](self.node, flatten, *inputs)
 
 
 @fieldwise_init

@@ -17,6 +17,17 @@ def large(var x: Float32) -> Bool:
 def check(ctx: DeviceContext.Unknown) raises:
     var x = Static[.int32, 2, 3, 2]([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], ctx)
     var sums = indexed().combine_all[Add](axis=1).run(x)
+    var rotated = indexed().permute(2, 0, 1).run(x)
+    assert_equal(rotated.to_host(), [Int32(1), 3, 5, 7, 9, 11, 2, 4, 6, 8, 10, 12])
+    assert_equal(rotated.dim_at(2), 3)
+    assert_equal(indexed().permute(1, 2, 0).run(rotated).to_host(), x.to_host())
+    for axes in [[0, 1, 1], [0, 3, 1], [0, -1, 1]]:
+        var refused = False
+        try:
+            _ = indexed().permute(axes[0], axes[1], axes[2]).run(x)
+        except:
+            refused = True
+        assert_true(refused)
     var level = Int(optimization_level) if ctx.api() == "metal" else 3
     if level >= 1:
         assert_equal(indexed().sum(axis=1).run(x).to_host(), sums.to_host())
