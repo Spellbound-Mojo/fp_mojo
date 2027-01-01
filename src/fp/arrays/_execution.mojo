@@ -10,7 +10,7 @@ from fp.iteration._selection import _ValidGuard
 from fp.iteration._placement import _Backend, _Decision, _Exclusion
 from ._expression import ArrayBinding, Expression
 from ._plan import _Node, ArrayJob, _Natural
-from ._terminals import _Seeded, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
+from ._terminals import _Seeded, _SeedTargets, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
 from .indexed import Indexed, _borrow
 from ._stages import _Pass
 from ._actions import _HostAction, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
@@ -177,7 +177,7 @@ __extension Span(_SpanInput):
 
 # Natural and explicit requests construct their typed actions here. Keep
 # that resolution outside both the plan and its physical consumers.
-struct _Arguments[*Xs: Movable & Deinitable](_Natural):
+struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets):
     comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Host]()].Element]
     comptime Bound[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
