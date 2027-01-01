@@ -1,23 +1,17 @@
 # Support and limitations
 
 This page lists supported platforms, major capabilities, and practical compiler
-or API boundaries that affect how you write FP Mojo code. For the compiler
-internals behind these boundaries, see
-[Native Mojo boundaries](../architecture/native-boundaries.md).
+or API boundaries that affect how you write FP Mojo code.
 
 ## Platforms and compiler versions
 
-The examples on `main` use **Mojo 1.3.0** (`421b1046`). The
-[Linux x86-64 checkpoint](../contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-covers commit `65be9ce`. All 24,694 checks passed across source and
-precompiled imports, O0 and O3, and both async runtime profiles.
-This includes the [Mojo 1.3 changes](../architecture/mojo-13.md) and the
-[iterator refactor](../architecture/architecture-consolidation.md#phase-8-review-performance-and-qualify-the-result).
-The [focused T4 checks](../architecture/architecture-consolidation.md#phase-7-consolidate-owners-and-prove-extensibility)
-cover the optional backend. macOS arm64 and overnight load require separate
-qualification.
+FP Mojo on `main` targets **Mojo 1.3.0** (`421b1046`) on **Linux x86-64** and
+**macOS arm64** (host runtime and async `Runtime` / `BlockingPool`). The
+optional `device` environment pairs Mojo 1.3.0 with MAX 26.8.0.
 
-See [Mojo compatibility](../guides/compatibility.md) for version migration notes.
+See [Installation](../start/installation.md) to set up the locked environment
+and [Ownership and errors](../start/ownership.md#choosing-lambda-annotations)
+for Mojo 1.3 lambda annotation rules.
 
 ## Capability overview
 
@@ -46,6 +40,14 @@ See [Mojo compatibility](../guides/compatibility.md) for version migration notes
   `Semaphore`, unbounded and bounded `par_traverse` / `par_traverse_n`,
   work-stealing and current-thread profiles, and virtual-time `TestControl`
   (see [Async runtime guide](async-runtime.md#run-a-collection-concurrently)).
+- **Independent array jobs (`fp.arrays`):** Reusable `indexed()` plans over
+  independent positions, borrowed spans (`Indexed`, `Selection`), scalar/SIMD
+  host execution and inspection (`Executor`, `Report`), and shared terminals
+  (`Count`, `Compact`, `Dense`, `Reduction`, `Prefix`, `Scan`).
+- **Functional control flow (`fp.control`):** Carry-threading `while_loop`,
+  `fori_loop`, `_mut` variants for stateful library bodies, carry/output `scan`
+  (forward and reverse), and compile-time loop unrolling (`unroll=0` or fixed
+  chunk factors).
 - **Exhaustive pattern matching & DAGs:** `Choice`, `Node`, `InductiveUnion`,
   `GraphView`/`GraphScratch`, `fp.match`, `fp.when`, and `fp.rewrite`.
 
@@ -62,7 +64,8 @@ See [Mojo compatibility](../guides/compatibility.md) for version migration notes
 | **Named/defaulted params** | Library operations don't bind named or defaulted parameters of a passed function. | Wrap the call in a short closure. |
 | **Capture arguments** | `Capture[E]` binds up to 8 owned positional args, or up to 3 mixed `borrow`/`mutable`/`take` args plus a homogeneous `kwargs` pack. | Wrap other call shapes in a zero-argument closure passed to `Capture[E]().run(...)`. |
 | **Async `IO` callbacks** | `IO` cannot store capturing native closures (since fibers can suspend across scheduler steps). | Pass plain functions or owned library callable structs. |
-| **Mutating owned captures in closures** | Raising closures that mutate an owned capture can lose updates at `-O3` on Mojo 1.2/1.3. | Borrow the variable with `{mut x}`, use a mutable library callable (`MutableUnary` / `Capture.stateful`), or mark the closure `@always_inline`. |
+| **Mutating owned captures in closures** | Raising closures that mutate an owned capture can lose updates at `-O3` on Mojo 1.3. | Borrow the variable with `{mut x}`, use a mutable library callable (`MutableUnary` / `Capture.stateful`), or mark the closure `@always_inline`. |
+| **Generic adapter composition** | A single generic factory that combines `map` and `scan_left` (or drops standard `T`/`U`/`A` callback parameter names) can lose callback metadata during Mojo specialization. | Keep generic adapter factories separate and compose them at a concrete call site; use [`fp.algebra.contracts`](../reference/algebra.contracts.md) for generic algebra wrappers. |
 | **Deferred Reader/State callbacks** | Deferred recipes borrow native closures until `.run(...)` finishes. | Keep the closure alive until `.run(...)`, or pass an owned library callable (`as_unary(f^)`). |
 | **Raising deferred `.run(...)`** | A raising deferred computation's typed error cannot propagate out of a plain untyped `raises` function directly. | Catch it with `try`/`except`, where it keeps its exact typed error. |
 | **`State` traversal & `local`** | `State` traversal requires a base whose carrier keeps one type across steps; `local` rejects results that borrow the temporary environment. | Keep return values owned or independent of the scoped environment. |

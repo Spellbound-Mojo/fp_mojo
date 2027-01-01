@@ -58,9 +58,8 @@ works, then explain the choices and limits that matter.
 - Vary sentences to fit their subject. Avoid repeating a stock opening on every
   page or turning every explanation into a list of bold claims. Keep an example's
   walkthrough focused on what its values and callbacks actually do.
-- Keep proofs, compiler workarounds and benchmark evidence in the architecture
-  pages. Preserve assumptions, measurement conditions and the meaning of each
-  ratio.
+- Keep deep implementation details in `architecture/` or contributor notes, and
+  keep end-user pages focused on contracts, examples, and practical limits.
 
 Organize a page around what its reader needs:
 
@@ -78,16 +77,15 @@ claim, such as "Transform only the active branch", rather than "Example" or
 
 ## Where decisions go
 
-- A package's contract and the reasons for its design go in its architecture
-  chapter.
-- Compiler limitations go in [native Mojo boundaries](../architecture/native-boundaries.md).
-- Measurements go in [performance](../architecture/performance.md); the
-  workflows that produce them go in [development](development.md) or
-  [benchmarks](benchmarks.md).
-- What is supported today and what is planned goes in
-  [support and limitations](../guides/status.md).
-- Describe current behavior, and label any historical measurement with its
-  setup.
+- Package layout, shared owners, design principles, and algebraic laws live in
+  [Architecture](../architecture/overview.md).
+- Supported platforms, capabilities, and practical compiler limits live in
+  [Support and limitations](../guides/status.md) and
+  [Troubleshooting](../guides/troubleshooting.md).
+- Build, test, and benchmark workflows live in [Development](development.md)
+  and [Benchmarks](benchmarks.md).
+- Describe current behavior rather than keeping historical migration diaries in
+  user-facing documentation.
 
 ## Where things live
 

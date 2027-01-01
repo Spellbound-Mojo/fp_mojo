@@ -18,7 +18,7 @@ import subprocess
 from .runtime import ROOT, inputs, sha
 
 FORMAT_VERSION = 1
-DIRECTORY = ROOT / 'docs/content/architecture/evidence'
+DIRECTORY = ROOT / 'docs/evidence'
 KINDS = ('qualification', 'stress', 'documentation-examples')
 HOST_KEYS = ('compiler', 'platform', 'machine', 'cpu')
 _HEX = re.compile(r'[0-9a-f]{64}')
@@ -26,7 +26,7 @@ _COMMIT = re.compile(r'[0-9a-f]{40}')
 _LABEL = re.compile(r'[a-z0-9][a-z0-9-]{0,79}')
 
 
-EVIDENCE_PREFIX = 'docs/content/architecture/evidence/'
+EVIDENCE_PREFIX = 'docs/evidence/'
 
 
 def run_inputs(snapshot):

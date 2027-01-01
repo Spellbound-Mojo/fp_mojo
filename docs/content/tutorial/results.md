@@ -270,8 +270,9 @@ These native handlers are passed directly, and their return types determine
 the next Result types. `raise_on_err()` finishes the example with its String.
 Use `kleisli` when you need to build and reuse a composed callback; it is not
 required to pass a single function. See [function composition](../reference/functions.md)
-for reusable chains and the [native boundary reference](../architecture/native-boundaries.md)
-for generic forwarding and compiler-specific restrictions.
+for reusable chains, [Generic wrappers](../guides/generic-wrappers.md) for
+generic forwarding, and [Support and limitations](../guides/status.md) for
+compiler boundaries.
 
 ## Keep raised errors raised
 

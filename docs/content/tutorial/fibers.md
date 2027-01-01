@@ -255,8 +255,7 @@ not.
 Both checks are heuristics, not proofs. They cannot see values captured
 inside a closure, `Dict` values, or the payloads of `Variant`, `Tuple` and
 `OwnedPointer`. The [async runtime guide](../guides/async-runtime.md#share-state-across-threads)
-states the full contract. The [payload thread safety](../architecture/async-thread-safety.md)
-page explains the check and audits the runtime's own shared structures.
+states the full thread-safety contract.
 
 ## Write concurrent code generic over the family
 

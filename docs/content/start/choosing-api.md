@@ -28,6 +28,7 @@ The job borrows `xs`, so the pipeline can still consume it. The brackets in
 | Transform or recover one `Result` | Direct `Result` methods (`map`, `flat_map`, `recover`, `fill`, `void`) | `get_or`, `get_or_else`, `value_or`, `to_optional`, or `raise_on_err` |
 | Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` | `.get()`, `.run(...)`, or a Result terminal (`.get_or`, `.raise_on_err`) |
 | Stream a sequence lazily without intermediate lists | `iterated(source)` | `.to_list()`, `.fold_left`, `.sum_by`, `.find`, or a `for` loop |
+| Run a carry-threading loop or ordered scan as an expression | `while_loop`, `fori_loop`, or `scan` (`fp.control`) | Returns the final carry (or `(carry, outputs)` for `scan`) |
 | Reuse independent operations on lists | `indexed()` from `fp` | `job.run(xs)` |
 | Read a borrowed list or span directly | `indexed(xs)` | `.at(i)` |
 | Queue work on resident MAX tensors | `executor.submit(job, xs)` | `executor.read(result)` or `executor.finish()` |

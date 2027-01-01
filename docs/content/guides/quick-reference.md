@@ -87,6 +87,19 @@ for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
 Use pure, non-raising stages. See [array jobs](../reference/arrays.md)
 for input lifetimes, row operations, device eligibility and queued calls.
 
+## Functional loops & scans (`fp.control`)
+
+| Task | Call |
+|---|---|
+| Repeat while a predicate holds, returning final carry | `while_loop(cond, body, init)` |
+| Loop over `[lower, upper)` threading a carry | `fori_loop(lower, upper, body, init)` |
+| Thread a carry across a sequence and collect outputs | `var (carry, outs) = scan(step, init, xs^)` |
+| Reverse scan (outputs kept in original positions) | `scan(step, init, xs^, reverse=True)` |
+| Unroll a statically bounded loop completely | `fori_loop[0, 8, unroll=0](body, init)` |
+| Keep a named mutable library body's state after the loop | `while_loop_mut(cond, body, init)` / `fori_loop_mut(lo, hi, body, init)` |
+
+See [`fp.control`](../reference/control-flow.md).
+
 ## Errors, validation & native capture (`fp.data`)
 
 | Task | Call |

@@ -157,10 +157,8 @@ diagnostic. Reusing a computation also requires an explicit copy when its type
 supports one; a consumed computation cannot be run again.
 
 For other transformer combinations and their result shapes, see
-[fp.effects](../reference/effects.md). The
-[algebra reference](../reference/algebra.md) describes the shared operations,
-and the [architecture chapter](../architecture/algebra.md) explains how
-deferred computations preserve their types, ownership and origins.
+[fp.effects](../reference/effects.md), and see
+[fp.algebra](../reference/algebra.md) for the shared operations.
 
 ## Where to go next
 

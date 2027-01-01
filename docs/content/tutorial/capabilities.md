@@ -232,9 +232,7 @@ because the selection's `GetAvailable` constraint is false. It also rejects a
 generic helper that calls an operation without forwarding its admission
 predicate, such as `get[C]()` without `where C.GetAvailable`; the
 [effects reference](../reference/effects.md#program-against-a-selected-state)
-lists each capability's predicates, and the
-[architecture chapter](../architecture/algebra.md#environment-capabilities)
-explains the checks.
+lists each capability's predicates.
 
 Next, [Programs with IO](io.md) describes native side effects as recipes and
 runs them at a host boundary.

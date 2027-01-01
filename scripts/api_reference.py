@@ -205,7 +205,19 @@ PACKAGE_LAYOUT = {
     },
     'arrays': {
         'core_types': ['Plan', 'Indexed', 'Selection'],
+        'type_groups': [
+            ('Execution & inspection', ['Executor', 'Report', 'Backend', 'Exclusion']),
+            ('Terminal requests', ['Count', 'Compact', 'Dense', 'Reduction', 'Prefix', 'Scan']),
+            ('Shared bindings, jobs & stages', ['Expression', 'ArrayBinding', 'ArrayJob', 'ParallelMonoid', 'Above', 'AtLeast']),
+        ],
         'key_functions': ['indexed'],
+        'function_groups': [
+            ('Execution & stage builders', ['run', 'prepare', 'stage', 'scan']),
+            ('Built-in elementwise operations', [
+                'add', 'subtract', 'multiply', 'square', 'square_root',
+                'absolute', 'convert', 'positive_quotient',
+            ]),
+        ],
     },
     'iteration': {
         'core_types': ['Iter', 'Fold'],
@@ -241,7 +253,7 @@ PACKAGE_LAYOUT = {
             ]),
             ('Searching & querying', [
                 'find', 'find_map', 'any', 'all', 'contains', 'count', 'count_where',
-                'first', 'last', 'is_empty', 'min_by', 'max_by',
+                'first', 'last', 'is_empty', 'minimum', 'maximum', 'min_by', 'max_by',
                 'minimum_by_non_empty', 'maximum_by_non_empty',
             ]),
             ('Collecting & side effects', ['collect_list', 'to_non_empty_list', 'for_each']),

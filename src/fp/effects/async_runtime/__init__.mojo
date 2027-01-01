@@ -1,6 +1,6 @@
 """Pure-Mojo async IO with Cats Effect vocabulary and structured concurrency.
 
-It targets Mojo 1.2 on Linux x86-64 and macOS arm64. An
+It targets Mojo 1.3 on Linux x86-64 and macOS arm64. An
 `IO[T, E]` describes asynchronous work producing T or failing with the exact
 domain error E; it runs once, when a host drives it. Methods and Pipeline
 compose IO values, and `Async[E]` is their family for tail_rec_m, traversal and

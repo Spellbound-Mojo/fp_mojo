@@ -13,9 +13,8 @@ preserving Mojo's native ownership (`var`, `ref`, `mut`) and exact typed errors.
 
 > The examples use **Mojo 1.3.0** on `main`. Follow the
 > [source checkout instructions](docs/content/start/installation.md#work-from-a-checkout)
-> to run them. The [Mojo 1.3 qualification](docs/content/contributing/development.md#stable-mojo-13-checkpoint-on-linux-x86-64)
-> covers Linux x86-64 at `65be9ce`. See [Support and limitations](docs/content/guides/status.md)
-> for other targets.
+> to run them, and see [Support and limitations](docs/content/guides/status.md)
+> for supported platforms and compiler boundaries.
 
 ## A quick taste
 
@@ -73,8 +72,14 @@ def main() raises:
   and `partial`s with `pipeline`, `pipe`, `flow`, `compose`, and `kleisli` with
   automatic container/effect inference and exact raised error types.
 - **Zero-allocation lazy iteration (`fp.iteration`):** Pull elements on demand
-  with `iterated(...)`, folds, reductions, scans, `partition`, `align`, and
-  effectful traversals.
+  with `iterated(...)`, composable folds (`Fold`, `&`, `group_by`), reductions,
+  scans, `partition`, `align`, and effectful traversals.
+- **Independent array jobs (`fp.arrays`):** Define reusable plans over
+  independent positions with `indexed()`, run them on host lists/spans with
+  scalar or SIMD execution, or inspect placement with `Executor`.
+- **Functional loops & scans (`fp.control`):** Express carry-threading loops
+  (`while_loop`, `fori_loop`) and ordered `scan`s as expressions without
+  mutating local state, with optional compile-time unrolling.
 - **Typed errors & validation (`fp.data`):** Keep failures as stack-allocated
   `Result[T, E]` values, catch raising Mojo calls via `Capture[E]`, accumulate
   independent errors with `accumulate_errors().map_n`, or attach warnings with `Ior`.
@@ -134,14 +139,17 @@ pixi run -e docs docs-serve
 | Package | Purpose |
 |---|---|
 | `fp.functions` | `pipeline`, `pipe`, `flow`, `compose`, `partial`, `kleisli` |
-| `fp.iteration` | Lazy `iterated(...)` chains, folds, scans, `partition`, `align`, effectful traversals |
+| `fp.iteration` | Lazy `iterated(...)` chains, composable folds, scans, `partition`, `align`, effectful traversals |
+| `fp.arrays` | Reusable `indexed()` jobs, borrowed spans, host SIMD execution, and `Executor` placement |
 | `fp.data` | `Result`, `Ok`, `Err`, `Capture`, `NonEmptyList`, `Ior`, `ControlFlow` |
 | `fp.control` | Functional `while_loop`, `fori_loop`, and carry/output `scan` |
 | `fp.adt` | `Choice`, `Node`, `Cases`, `Data`, `Indirect`, `Owned`, `GraphView`/`GraphScratch` |
 | `fp.matching` | `fp.match`, `fp.rewrite`, `fp.when`, `Next` |
 | `fp.effects.async_runtime` | Async `IO`, `Fiber`, `Supervisor`, `Resource`, `Runtime`, `TestControl`, `Ref`, `Deferred`, `Queue`, `Semaphore` |
+| `fp.effects.async_runtime.protocols` | Low-level cooperative `Machine`, `ScopedMachine`, and `CleanupMachine` traits |
 | `fp.effects` | `Reader`, `State`, `Writer`, transformers (`ResultT`, `StateT`, `WriterT`, `OptionalT`), MTL capabilities, sync `IO` |
 | `fp.algebra` | `Functor`, `Applicative`, `Monad`, `Traversable`, `Monoid`, `par_traverse_n`, `tail_rec_m` |
+| `fp.algebra.contracts` | Compile-time operation contracts (`MapContract`, `TraverseContract`, …) for generic wrappers |
 | `fp.callables` | Callable protocols, `as_unary`, `as_binary`, `shared_ref`, `mut_ref` |
 
 ## Development & verification

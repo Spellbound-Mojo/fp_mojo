@@ -498,10 +498,9 @@ from zero, and keep SIMD lanes separate. Custom numeric types can use
 
 Array mapping fills the destination directly. Array terminals that move the
 owning cursor still buffer the input in a temporary List to preserve ownership
-on Mojo 1.3. This costs O(N) temporary storage even for searches. Other new
-reductions do not construct an intermediate mapped container. See the
-[architecture chapter](../architecture/functions.md#derived-combinators) for
-the shared implementations and the
+on Mojo 1.3. This costs O(N) temporary storage even for searches. Other
+reductions do not construct an intermediate mapped container. See
+[shared mechanisms](../architecture/overview.md#shared-mechanisms) and the
 [iteration reference](iteration.md) for native source contracts.
 
 ## Combine and inspect effects
@@ -623,8 +622,8 @@ They retain the target's accumulator carrier and one element at a time;
 branching targets may allocate and grow their outputs. Pipeline Array sources
 first move into O(N) temporary List storage, including when a predicate stops
 early. Custom eager Monad families with a stable carrier inherit the shared
-driver; deferred families provide the fold hooks described in the
-[architecture](../architecture/algebra.md#dependent-folds-and-conditions).
+driver; deferred families supply their own fold hooks through their `Monad`
+instance.
 
 For generic native forwarding, keep the signature's parameter names and
 provide the payload equality as evidence. A binary fold uses `A`, `B`, `R`,

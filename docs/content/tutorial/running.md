@@ -324,14 +324,8 @@ that includes an `eval_on` region is exact only up to the region's end.
 This is the last tutorial chapter. The
 [async runtime guide](../guides/async-runtime.md) covers the rest of the
 runtime as tasks and decisions: generic programs over the capability
-dictionaries, the provider matrix against Cats Effect, the full comparison of
-the two profiles, and the measured responsiveness of each. The architecture
-pages explain how the runtime meets its contracts:
-[explicit async state machines](../architecture/async-state-machines.md),
-[async fibers](../architecture/async-fibers.md),
-[wake-driven execution](../architecture/async-scheduler.md), including the
-work-stealing pool, blocking hand-off and execution contexts, and
-[payload thread safety](../architecture/async-thread-safety.md). For every
-operation's exact signature, ownership and errors, see the
+dictionaries, the Cats Effect mapping, the full comparison of the two runtime
+profiles, thread safety, and custom cooperative machines. For every operation's
+exact signature, ownership and errors, see the
 [fp.effects.async_runtime reference](../reference/effects.async_runtime.md)
 and its [protocols](../reference/effects.async_runtime.protocols.md).

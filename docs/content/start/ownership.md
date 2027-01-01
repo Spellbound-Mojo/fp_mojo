@@ -148,6 +148,37 @@ two-branch folds), every raising participant must share one common error type
 (or raise `Never`). Map distinct error types explicitly (for example, into a
 sum type) when you want to combine them.
 
+## Choosing lambda annotations { #choosing-lambda-annotations }
+
+On Mojo 1.3, you can pass inline lambdas directly to FP Mojo operations and
+omit whichever types the enclosing call already fixes:
+
+| Operation | Inline lambda | What you can omit |
+|---|---|---|
+| Eager or lazy `filter` / `filter_not` (non-capturing) | `lambda x: x > 0` | Input type and `-> Bool` |
+| Lazy `filter` capturing a local variable | `lambda (x) {imm k}: x > k` | Input type and `-> Bool` |
+| Eager `pipeline(...).filter` capturing a local variable | `lambda (x: Int) {imm k} -> Bool: x > k` | Keep both types and capture list |
+| `pipeline(...).then` or `map` (eager or lazy) | `lambda (x) -> Int: x * x` | Input type (keep `-> Out` because the stage can change the type) |
+| Non-raising `fold_left` with same accumulator and element type | `lambda a, b: a + b` | Input types and return type (name input types when accumulator differs) |
+| Unseeded `reduce` | `lambda a, b: a + b` | Omit both sides or specify both (partial annotations are ambiguous) |
+| `while_loop` body | `lambda x: 2 * x` | Input type and return type (the initial carry fixes both) |
+| Direct `Result.map` / `Result.flat_map`, `fori_loop`, `scan` | `lambda (x: Int) -> Int: ...` | Keep both input and return types |
+| `fp.match` clauses | `lambda (x: CaseType) -> Out: ...` | Keep the case type (it selects the constructor) |
+
+For a chain, pick annotations per stage:
+
+```text
+(
+    iterated(xs^)
+    .filter(lambda x: x > 0)
+    .map(lambda (x) -> Int: x * x)
+    .fold_left(0, lambda a, b: a + b)
+)
+```
+
+Use a named function when its name clarifies intent or when several call sites
+share it.
+
 ## Generic callbacks & SIMD predicates
 
 - Accumulator, element, input, and output types can all differ freely.

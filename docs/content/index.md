@@ -75,7 +75,7 @@ run this program from the repository root:
 
 The lambda doubles `21` and `.get()` returns `42`. Mojo infers the type of
 `x` from the pipeline. Keep `-> Int` here because a stage can change the
-type of the value. See [which lambda types you can omit](architecture/mojo-13.md#how-to-choose-the-annotations).
+type of the value. See [choosing lambda annotations](start/ownership.md#choosing-lambda-annotations).
 
 Use `.then(...)` for the whole value and `.map(...)` or `.filter(...)` for
 elements inside a `List`, `Optional`, or `Result`. Mojo infers the error type
@@ -89,7 +89,8 @@ once before the first raising closure.
 | Look up everyday syntax on one page | [Quick reference](guides/quick-reference.md) |
 | Pick the right API for a task | [Choose an API](start/choosing-api.md) |
 | Learn step by step through 14 runnable lessons | [Tutorials](tutorial/index.md) |
-| Understand borrowing, moves, and error channels | [Ownership and errors](start/ownership.md) |
+| Understand borrowing, moves, lambdas, and error channels | [Ownership and errors](start/ownership.md) |
+| Write functional loops and carry/output scans | [fp.control](reference/control-flow.md) |
 | Write async fibers, resources, and `TestControl` tests | [Async runtime guide](guides/async-runtime.md) |
 | Look up a package, struct, or function | [API reference](reference/index.md) |
 | Browse the verified example programs | [Example gallery](examples/index.md) |

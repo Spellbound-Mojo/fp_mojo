@@ -12,9 +12,8 @@ Changing one requires an explicit design decision and updated documentation.
    The multithreaded runtime pools use public Mojo FFI for POSIX thread
    management qualified on 64-bit Linux and macOS arm64; core functional operations
    require no foreign runtime.
-   Its [thread ownership contract](algebra.md#fibers-and-shared-coordination)
-   and [payload thread safety](async-thread-safety.md)
-   are explicit, narrowly scoped boundaries.
+   Its [payload thread-safety contract](../guides/async-runtime.md#share-state-across-threads)
+   is an explicit, narrowly scoped boundary.
 2. **Add the smallest missing piece.** When a native capability covers part of
    a contract, add only the missing adapter or specialization, reuse native
    control flow, ownership and storage, and state the exact gap it fills.
@@ -26,7 +25,7 @@ Changing one requires an explicit design decision and updated documentation.
 4. **Accept native limits.** The library does not emulate another language's
    features where Mojo cannot express them. For example, `partial` binds a
    positional prefix of a plain function, and keyword binding is a native
-   closure (see [functions](functions.md#partial-application)).
+   closure (see [`partial`](../reference/functions.md#bind-leading-arguments-with-partial)).
 5. **No compiler or standard-library changes.** Work that requires modifying
    Mojo itself is outside the project.
 
@@ -47,8 +46,7 @@ experiment. None of those tools may be necessary to execute a library job.
 Use the public native Mojo and MAX operations that preserve the job's
 contract. If a MAX feature requires Python, leave that feature unsupported.
 Do not build a replacement graph compiler, fusion pass or kernel to recover
-it. The [MAX integration contract](max-integration.md#responsibilities)
-defines what the native adapters may do.
+it.
 
 ## One implementation per concept
 
@@ -81,7 +79,7 @@ purity and termination assumptions (see [laws](laws.md)).
 
 The library makes no general zero-overhead claim. Each performance statement
 names the operation, the compiler, the optimization level and how it was
-measured ([performance](performance.md)). Compile time is a cost like run time
+measured. Compile time is a cost like run time
 and is [measured cold](../contributing/benchmarks.md#measuring-compile-time).
 
 ## Scope
@@ -120,5 +118,4 @@ Each checkout pins one exact compiler through Pixi. See the
 [checkout instructions](../start/installation.md#work-from-a-checkout) for the
 branch pins. The supported range grows only after the full verification gates pass on
 a new compiler. Checking a newer compiler for new features or breakage never
-silently changes the compiler used to qualify a release. The upgrade procedure is
-in [native Mojo boundaries](native-boundaries.md#upgrading-the-compiler).
+silently changes the compiler used to qualify a release.

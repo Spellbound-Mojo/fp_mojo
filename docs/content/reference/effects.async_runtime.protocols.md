@@ -15,8 +15,8 @@ from fp.effects.async_runtime.protocols import (
 ```
 
 For background on how the cooperative state-machine engine drives custom
-machines, see the [Async runtime guide](../guides/async-runtime.md) and
-[Explicit async state machines](../architecture/async-state-machines.md).
+machines, see the
+[Async runtime guide](../guides/async-runtime.md#extension-and-accelerator-boundary).
 
 ## Quick lookup
 

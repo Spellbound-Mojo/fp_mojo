@@ -9,39 +9,14 @@ asynchronous concurrency.
 Shared mechanisms have one implementation: packages delegate invocation, data
 storage, iteration and error propagation to their respective owners. This page
 maps those dependencies; the [design principles](principles.md) explain the
-rules behind them.
-
-The [array fusion and GPU compatibility plan](array-fusion.md) describes
-how indexed computations could share element operations with sequential
-iteration while keeping device execution explicit.
-The [GPU execution and MAX compatibility plan](gpu-compatibility.md)
-extends that work to control flow, structured data and host effects.
-It tracks native MAX execution and MAX Graph integration separately.
-The [shared contracts and execution boundaries plan](abstraction-refactors.md)
-tracks the subsequent consolidation of capability checks, value encoding,
-storage, execution policy and asynchronous ownership.
-The [GPU programming model and MAX integration plan](gpu-programming-model.md)
-tracks six phases, from reusable callables and a public indexed API to
-structured control flow and Graph integration.
-The [current MAX integration contract](max-integration.md) defines the boundary
-between functional operations, native execution and optional adapters.
-The [unified computation and backend selection plan](unified-computation.md)
-describes how to write one indexed job and choose scalar CPU, SIMD or MAX
-execution when the inputs and requested result are known. All paths follow
-the [Python-free execution requirement](principles.md#python-free-execution).
-The Python MAX Graph clients in earlier plans are experiments.
-The [traversal and accumulation plan](compositional-traversal.md) traces
-how shared execution mechanisms serve collections, effects and arrays.
-The [composable folds plan](composable-folds.md) extends the same
-traversal to consumers with independent stopping conditions.
+rules behind them, and [laws](laws.md) records the algebraic contracts.
 
 ## Packages
 
 Each public package has an `__init__.mojo` that re-exports its supported names
 and contains nothing else. Import a name from the package that owns it, for
-example `from fp.data import Result`. The package root `fp` re-exports only
-`match`, `rewrite` and `when` from `fp.matching`, so `import fp` is enough to
-write `fp.match(...)`.
+example `from fp.data import Result`, or import everyday names from the root
+`fp` prelude (see the [API reference](../reference/index.md#root-fp-prelude)).
 
 | Package | Responsibility | Modules |
 |---|---|---|
@@ -49,13 +24,13 @@ write `fp.match(...)`.
 | `fp.functions` | Eager pipelines, function composition, argument flipping and partial application | `pipeline`, `_stages`, `composition`, `flipped`, `partial` |
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
-| [`fp.arrays`](../reference/arrays.md) | Independent indexed expressions over borrowed spans and guarded selection | `indexed` |
+| [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
 | `fp.algebra.contracts` | Operation contracts (`MapContract` and others) for generic wrappers | Re-exports from the algebra modules that own each operation |
 | `fp.effects` | Reader, State and Writer computations and the OptionalT, ResultT, ReaderT, StateT and WriterT transformers | `protocols`, `reader`, `state`, `writer`, `layers`, `operations`, `_adapt` |
-| `fp.effects.async_runtime` and `.protocols` | Pure-Mojo async `IO`, structured ownership, cooperative host driving and extension contracts | Public exports over canonical `_async` owners; [state-machine architecture](async-state-machines.md) |
+| `fp.effects.async_runtime` and `.protocols` | Pure-Mojo async `IO`, structured ownership, cooperative host driving and extension contracts | Public exports over canonical `_async` owners |
 | `fp.matching` | `match` over data values, `Optional` and tuples, `rewrite` over `Node` values, `when` guards and `Next` | `matcher`, `clauses`, `_engine`, `_inline` |
 
 `fp._internal.errors` checks error compatibility and propagates errors without
@@ -173,38 +148,9 @@ That owner remains responsible for any further wait after a device failure.
 The append-only memo table and reusable generation-stamped table also retain
 separate policies because stale-value lifetime differs between them.
 
-## Explanation of behaviors
+## Further reading
 
-The [API reference](../reference/index.md) states each operation's contract.
-The architecture chapters explain its implementation and the reasons for the
-design:
-
-- [Callables and invocation](callables.md): the call boundary every
-  higher-order operation shares.
-- [Functions and partial application](functions.md): pipelines, composition,
-  `flip` and `partial`.
-- [Iteration](iteration.md): lazy adapters, folds and the terminal driver.
-- [Result, Optional and ControlFlow](data.md): typed outcomes and error bridges.
-- [Algebraic data and matching](matching.md): declared data, shared and
-  in-place values, and matching.
-- [Algebra and effects](algebra.md): algebraic interfaces, instance dictionaries,
-  and monad transformers.
-- [Async state machines](async-state-machines.md): pure-Mojo suspension, cancellation,
-  and scoped resource lifecycles.
-- [Async composition](async-composition.md): iterative run loop, frame stack, and child
-  lifecycles.
-- [Wake-driven execution](async-scheduler.md): task registries, cooperative queues,
-  and host driver loops.
-- [Async fibers](async-fibers.md): concurrent child tasks, join claims, and zero-allocation
-  frame loops.
-- [Resumable coordination](async-coordination.md): `Ref`, `Deferred`, `Queue`, and `Semaphore`.
-- [Structured races and timeouts](async-racing.md): first-terminal and cancellation-aware racing.
-- [Async finalization and lexical masking](async-finalization.md): `guarantee`, `on_cancel`,
-  `uncancelable`, and `Poll`.
-- [Async payload thread safety](async-thread-safety.md): work-stealing pool transferability
-  and shared state.
-- [Async overnight qualification](async-qualification.md): sustained stress protocols,
-  RSS memory plateaus, and verification evidence.
-- [Laws](laws.md), [performance](performance.md),
-  [native Mojo boundaries](native-boundaries.md) and
-  [verification](verification.md).
+- [Design principles](principles.md): native Mojo rules, Python-free execution, ownership and scope.
+- [Laws](laws.md): algebraic equations, assumptions and law test locations.
+- [API reference](../reference/index.md): public contracts, signatures and examples for every package.
+- [Async runtime guide](../guides/async-runtime.md): cooperative state machines, work-stealing scheduling, thread safety and extension protocols.

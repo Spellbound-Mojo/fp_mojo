@@ -21,7 +21,7 @@ compare your call with the [Quick reference](quick-reference.md) and
 | `a copied value is required` / cannot implicitly copy `List` | Collections and move-only values are consumed by pipelines and folds. Transfer ownership with `values^`, borrow an iterator with `iter(values)`, or copy explicitly with `values.copy()`. |
 | Incompatible native error | Two callbacks (or a callback and `.raising[E]()`) raise different error types. Map errors into one common type `E`, or declare `.raising[E]()` before raising closures. |
 | `cannot call function that may raise '...Error' in context that supports an error type of 'Error'` | Running a raising deferred `Reader` or `State` action inside a plain `raises` function can fail to reduce the error alias. Wrap the `.run(...)` call in `try`/`except`, where the caught error keeps its exact type. |
-| `invalid redefinition of 'def(...)'` across modules | Two modules define same-named structs and spell the same function type over them. Give the structs distinct names (see [known compiler defects](../architecture/native-boundaries.md#known-compiler-defects)). |
+| `invalid redefinition of 'def(...)'` across modules | Two modules define same-named structs and spell the same function type over them. Give the structs distinct names. |
 | `pipe: stage N should take X, return Y and raise …` | Stage `N` (0-indexed in execution order) doesn't match the previous stage's output or error type. Align the types or switch to `pipeline(x).then(...)`. |
 | `pipe: stage N must take one argument` | Mixing plain functions with closures/library callables in `pipe`/`flow`/`compose`. Wrap plain functions with `as_unary(...)`, or use `pipeline(x).then(...)` directly. |
 | `no matching function in call to 'match'` | A `fp.match` clause captures variables or has the wrong parameter count. Pass extra data with `context=...` and give every clause one parameter per subject (plus `context` if used). |
@@ -34,7 +34,7 @@ compare your call with the [Quick reference](quick-reference.md) and
 | `partial` rejects the target function | `partial` supports plain functions with up to 8 bound positional args and no `mut`/`var` remaining params. Write a short native closure instead (see [`partial`](../reference/functions.md#partial)). |
 | `O0` works, `O3` loses updates in a closure capture | A known Mojo optimization issue with raising closures mutating an owned capture. Borrow with `{mut state}`, use a `MutableUnary`/`Capture.stateful` callable, or mark the closure `@always_inline`. |
 | `constraint failed: OS threads are qualified only on 64-bit Linux and macOS` | `run`, `Runtime`, and `BlockingPool` require 64-bit Linux or macOS. On other targets, test async logic with `TestControl`. |
-| `constraint failed: cannot erase '...': it reaches a 'Pointer' field ... not ThreadTransferable` | Payloads crossing async worker threads must own their data safely or conform to `ThreadTransferable` (see [async thread safety](../architecture/async-thread-safety.md)). |
+| `constraint failed: cannot erase '...': it reaches a 'Pointer' field ... not ThreadTransferable` | Payloads crossing async worker threads must own their data safely or conform to `ThreadTransferable` (see [Share state across threads](async-runtime.md#share-state-across-threads)). |
 | `cannot infer type parameter` in `traverse` | Pass `traverse(collection^, fn)` without explicit type brackets, or check that `fn` returns a recognized effect (`Optional`, `Result`, `List`, `Reader`, `State`, `Writer`, `IO`). |
 | `Result.fold` with two raising branches fails to compile | Both handlers must raise the exact same error type (or one must raise `Never`). In a generic wrapper with error params `X` and `Y`, add `where X == Never or Y == Never or X == Y`. |
 | First build is slow, later builds are fast | Mojo caches compiled generics in `MODULAR_CACHE_DIR`. Measure cold compile times with an empty cache dir (see [Benchmarks](../contributing/benchmarks.md)). |
@@ -52,5 +52,5 @@ compare your call with the [Quick reference](quick-reference.md) and
 - **Reporting a compiler crash or hang:** A compiler crash or timeout is never a
   valid rejection. Save a minimal reproducer with the Mojo version, optimization
   level (`-O0` vs `-O3`), platform, and full stderr. See
-  [Native Mojo boundaries](../architecture/native-boundaries.md) for known
-  compiler constraints and workarounds.
+  [Support and limitations](status.md) for known compiler boundaries and
+  workarounds.

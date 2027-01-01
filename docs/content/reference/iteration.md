@@ -58,7 +58,7 @@ type from `xs`. A mapper can change that type, so write its result, as in
 accumulator has the element type, `.fold_left(0, lambda a, b: a + b)`
 works on integers and returns `0` for an empty iterator.
 
-See the [sum of squares example](../architecture/mojo-13.md#how-to-choose-the-annotations)
+See [choosing lambda annotations](../start/ownership.md#choosing-lambda-annotations)
 for all three methods in one chain.
 
 ## Prefixes, indexed mapping, and consuming terminals { #prefixes-indexed-mapping-and-consuming-terminals }
@@ -120,8 +120,8 @@ identity:
 - **Branching (`partition`, `partition_map`, `unzip`):** Splits one source into
   two independent lazy iterators. You always choose an explicit buffering policy:
   `Unbounded()` buffers arbitrarily, while `BoundedFail(capacity)` yields
-  `Result[Value, BufferLimitExceeded]` on overflow. Close or drop an unused
-  branch to release its backlog early. See [lazy branching](../architecture/iteration.md#lazy-branching-with-explicit-buffering).
+  `Result[Value, BufferLimitExceeded]` when the lagging branch exceeds `capacity`
+  buffered elements. Close or drop an unused branch to release its backlog early.
 
 <!-- example: docs/examples/iteration_branching.mojo -->
 

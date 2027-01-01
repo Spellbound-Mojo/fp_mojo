@@ -6,7 +6,7 @@ audits it first; nothing is written unless every check passes:
     pixi run python scripts/retain_evidence.py --kind qualification \
         --bundle .cache/pass14-gate-pool --label pass14-gate-pool
 
-Commit the summary written under docs/content/architecture/evidence/.
+Commit the summary written under docs/evidence/.
 """
 import argparse
 from pathlib import Path

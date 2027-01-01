@@ -63,6 +63,6 @@ An ordinary native `enum` or `union` counts as **one whole subject** in
 `fp.match`. A clause can borrow `Change` and use native `match` to read
 `.outage(code)`. A clause taking `Int` cannot select that case directly.
 Use `Choice` when clauses need to select individual constructors through
-`SumView`. See [native sums and ownership](../architecture/mojo-13.md#phase-5-native-sums).
+`SumView` (see [Choosing a representation](adt.md#choosing-a-representation)).
 
 <!-- api: matching -->

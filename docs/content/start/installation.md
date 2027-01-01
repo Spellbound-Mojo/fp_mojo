@@ -1,12 +1,12 @@
 # Installation and first run
 
 Install [Pixi](https://pixi.sh) and use the source checkout on `main`.
-Its locked environment selects **Mojo 1.3.0** and includes the latest
-[lambda examples](../architecture/mojo-13.md). You can also
+Its locked environment selects **Mojo 1.3.0** and supports concise
+[lambda annotations](ownership.md#choosing-lambda-annotations). You can also
 [precompile the library](#install-the-package) from this checkout.
 
-See [Support and limitations](../guides/status.md) and
-[Mojo compatibility](../guides/compatibility.md) for platform details.
+See [Support and limitations](../guides/status.md) for supported platforms and
+compiler boundaries.
 
 ## Work from a checkout
 

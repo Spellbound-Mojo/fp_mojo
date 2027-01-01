@@ -51,8 +51,8 @@ positive values. Use `filter_not` with the same predicate to keep zero and
 negative values. Mojo infers both types for a noncapturing, non-raising
 predicate. If you capture a threshold, write
 `.filter(lambda (x: Int) {imm k} -> Bool: x > k)`. See
-[eager lambda inference](../architecture/mojo-13.md#phase-2-eager-pipelines)
-for examples and limits.
+[choosing lambda annotations](../start/ownership.md#choosing-lambda-annotations)
+for the full summary across operations.
 
 **Native errors (`.raising[E]()`):** A raising plain function selects its own
 error type automatically when none is selected yet. Before passing a raising

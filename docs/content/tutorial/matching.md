@@ -87,6 +87,6 @@ the match raises that type unchanged; the first raise stops the match. The
 [job router](application.md#route-commands-with-guarded-clauses) dispatches
 through guarded clauses that raise a typed error.
 
-The [architecture chapter](../architecture/matching.md) explains how coverage
-is checked. Next, store non-recursive algebraic data types [in place](choices.md)
-and match `Result` and `Optional` with the same clause syntax.
+See [`fp.matching`](../reference/matching.md) for the complete reference. Next,
+store non-recursive algebraic data types [in place](choices.md) and match
+`Result` and `Optional` with the same clause syntax.

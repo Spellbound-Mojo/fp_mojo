@@ -231,8 +231,6 @@ On Mojo 1.3 at O3, a factory that returns a fold with a native
 result mapper can fail to compile. For a named function `inc`,
 import `as_unary` from `fp.callables` and write
 `sum().map(as_unary(inc)).filter(even)` inside the factory.
-[The verification notes](../architecture/composable-folds.md#group-factories-that-map-a-final-answer)
-cover the affected calls.
 
 ### Choose a consumer
 
@@ -294,8 +292,8 @@ use.
 On the pinned compiler, keep the `T`/`U` and `A`/`T` callback parameter names
 and the minimal constraints shown here. Separate wrappers compose at a concrete
 call site, but a single generic factory that combines a map and a scan loses
-callback metadata in Mojo, so keep them in separate wrappers. See
-[native Mojo boundaries](../architecture/native-boundaries.md#generic-code).
+callback metadata in Mojo, so keep them in separate wrappers (see
+[Support and limitations](../guides/status.md)).
 
 ## Return filtering adapters
 
@@ -320,8 +318,9 @@ source stays available.
 - `FlatMapIterator` keeps the returned inner iterator's origins and ownership
   until that inner iterator is exhausted or abandoned.
 
-See [native Mojo boundaries](../architecture/native-boundaries.md#generic-code)
-for the constraints behind this spelling.
+See [Support and limitations](../guides/status.md) and the
+[Generic wrappers guide](../guides/generic-wrappers.md) for generic forwarding
+guidelines.
 
 ## Generic terminal calls
 

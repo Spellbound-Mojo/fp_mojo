@@ -19,7 +19,7 @@ calls should be isolated using `IO.blocking` or `IO.interruptible` to run on a
 dedicated worker thread pool (see [run blocking calls](#run-blocking-calls)).
 The runtime operates without compiler coroutines or language-level hooks, relying
 entirely on pure Mojo ownership semantics, atomic memory ordering, and cooperative
-state machines. For upgrading earlier codebases, see the [migration guide](async-migration.md).
+state machines.
 
 Import application types from `fp.effects.async_runtime`, preferably as `ar`
 when the synchronous `fp.effects.IO` family is also in scope. Custom leaf and
@@ -447,9 +447,7 @@ By default fibers run in parallel on the work-stealing profile
 [run programs on a runtime](#run-programs-on-a-runtime)), where a fiber can
 park on one worker and resume on another, and values also cross threads
 through blocking calls and `Completion.complete`. The contract below holds
-for every program, on both profiles. The
-[payload thread safety](../architecture/async-thread-safety.md) page has the
-research and the audit of the runtime's own structures.
+for every program, on both profiles.
 
 **What must be transferable.** Every value the runtime owns on a program's
 behalf may move to another thread, be used there, and be destroyed there:
@@ -971,48 +969,6 @@ test under `TestControl`, see readiness at the next poll or tick.
 
 <!-- example: docs/examples/async_descriptors.mojo -->
 
-## Responsiveness
-
-How quickly the runtime reacts, measured on both profiles at O3 on the 4-core
-Linux x86-64 development host, with the pool at four workers, at commit
-`335a667`. The 1-minute load average was 1.0 to 1.4, from these measurements
-alone. Three values in a cell are the median, 90th percentile and maximum of
-200 samples. `experiments/async-state-machines/probes/responsiveness.mojo`
-measures cancellation and the one-way wake on the build's default profile, so
-it was built twice, with `-D FP_ASYNC_PROFILE=current_thread` and
-`=work_stealing`. Timer lateness (200 sleeps), idle CPU (the median of five
-runs) and the round trip are the `sleep`, `idle` and `rtt` cases of
-`probes/profile_compare.mojo`.
-
-| Measurement | Current thread | Work-stealing pool |
-|---|---|---|
-| Cancel a busy fiber: its steps after the request (two transitions each) | 0, 0, 0 | 40, 52, 113 |
-| Cancel a busy fiber: wall time of `fiber.cancel()` | 4.7, 5.7, 23 µs | 6.7, 8.4, 26 µs |
-| Cancel a parked fiber: wall time of `fiber.cancel()` | 5.3, 5.7, 11 µs | 7.1, 11, 295 µs |
-| One-way foreign wake of a parked program | 122, 171, 280 µs | 132, 195, 379 µs |
-| Foreign completion round trip, completer spinning | 7.6 µs | 7.9 µs |
-| 1 ms sleep lateness, median and 90th percentile | 101, 170 µs | 120, 201 µs |
-| Process CPU of an idle 2 s `run` | 0.21 ms | 0.54 ms |
-
-- **Cancellation in transitions.** On the current thread the canceler runs
-  only between the busy fiber's slices, so the fiber observes the request at
-  its next checkpoint: no step runs after it. A fiber that never yields
-  delays its owner by up to one slice, `auto_yield_threshold` transitions
-  (1,024 by default). On the pool the canceler and the fiber run at once, and
-  the fiber takes 40 steps, about 80 transitions, to see the request; with
-  `cancelation_check_threshold = 1` it checks at every bind.
-- **Wakes from other threads** go through the poller's self-pipe. On this
-  virtual machine, returning from `poll()` costs about 0.1 ms, the same on
-  both profiles, which is also what a timer is late by. When the program has
-  not parked yet, the round trip is about 8 µs.
-- **Idle.** Neither profile spins. The pool uses about 0.3 ms more CPU per
-  idle 2 s, as the scheduler's
-  [profile comparison](../architecture/async-scheduler.md#profiles-compared)
-  also measured.
-
-These are local diagnostics, not service-level objectives. Shared host load
-moves the tails.
-
 ## Known limits
 
 - **Two qualified platforms.** Linux x86-64 and macOS arm64 are qualified. OS
@@ -1020,23 +976,15 @@ moves the tails.
   threaded runtime has not been qualified. Pool and blocking threads get glibc's
   default stack on Linux and 8 MiB on macOS, whose own default for secondary
   threads is 512 KiB.
-- **Thread safety verification.** The pool's correctness rests on the
-  [ordering audit](../architecture/async-thread-safety.md#memory-ordering-audit),
-  comprehensive multi-threaded stress clients, and soak tests.
 - **Held coordination locks poll.** A fiber that finds a `Ref`, `Deferred`,
   `Queue` or `Semaphore` locked by a fiber on another worker is rescheduled
-  at once and tries again, so waiting workers busy-poll. Under heavy
-  contention the pool burns CPU for serialized work: 16 fibers on one `Ref`
-  used about 3.9 cores for 1 core of work. Keep callbacks under a lock short.
-  A wait queue that wakes one waiter cut that CPU about fourfold but lowered
-  throughput at every callback length, so it was not adopted
-  ([held coordination locks](../architecture/async-scheduler.md#held-coordination-locks)).
+  at once and tries again, so waiting workers busy-poll. Keep callbacks under
+  a lock short.
 - **Fire-and-forget is not provided.** Every `run` holds a copy of its
   `Runtime`, so the last copy is dropped only after every program completed.
   `eval_on` regions, the one kind of program nobody waits for, each hold a
   copy until they finish, and give it up only after leaving the runtime's
-  registry, so the last copy never finds a live program. A future public call
-  that starts a program without waiting for it must keep that rule.
+  registry, so the last copy never finds a live program.
 - **Execution contexts are separate roots.** A region's children are drained
   when the region ends, and a caller's `Fiber`, `Supervisor` or `Poll`
   captured inside a region is not detected at compile time
@@ -1046,19 +994,13 @@ moves the tails.
   although Cats provides `Parallel` for `Kleisli` and `WriterT`. Through
   `OptionalT` and `ResultT`, an absent value or a stored error does not stop
   the other elements, unlike the sequential `traverse`.
-- **Fibers that cede to each other cost about twice as much on the pool**
-  as on the current thread: a pair that cedes to each other takes about
-  36 µs against 18 µs. A ceding fiber goes back to its worker's queue, where
-  a second entry wakes another worker. The runtime notifies immediately to preserve
-  fair scheduling and low wake latency
-  ([ceding pairs](../architecture/async-scheduler.md#ceding-pairs-and-notification-policy)).
-  Fibers that hand work to each other without ceding, and joins, cost the
-  same on both profiles. For code dominated by ceding hand-offs, use
-  `Profile.current_thread()`, or hand off through a `Deferred` or `Queue`.
+- **Ceding pairs on the pool.** Fibers that repeatedly `cede` to each other
+  incur cross-worker wake overhead on the work-stealing pool. For code
+  dominated by ceding hand-offs, use `Profile.current_thread()`, or hand off
+  through a `Deferred` or `Queue`.
 - **Replay is current-thread only.** The work-stealing pool's order comes from
-  real threads; stress and soaks cover it instead.
-- **Allocation pooling is not adopted**; see the
-  [comparison with the foundation](../architecture/async-qualification.md#comparison-with-the-foundation).
+  real threads; use `TestControl` for deterministic seeded exploration and
+  replay.
 
 ## Cats and Cats Effect mapping
 
@@ -1109,12 +1051,6 @@ waiter fairness promise. Public type parameters and documented metadata are
 supported; compiler type spellings, storage, ABI, allocation counts, and
 compilation complexity are not stability promises.
 
-### Migrating from recipes
-
-Earlier previews exposed one typed recipe per operation; every operation now
-returns `IO`. The [migration guide](async-migration.md#from-typed-recipes-to-io)
-maps each recipe to its replacement.
-
 ## Extension and accelerator boundary
 
 A custom `Machine` declares `Value` and `Error`, then returns `Step.ready` or
@@ -1127,18 +1063,9 @@ internal.
 
 A terminal step certifies that entered work and cleanup finished, or ownership
 transferred into the result. Device submission alone is not completion.
-Future accelerator leaves can retain buffers and access rights, batch external
-work, and report readiness through the host. They must perform their own device
-synchronization and drain in-flight work before release. This architecture has
-no identified fundamental obstacle to host GPU orchestration; GPU execution and
-foreign-thread completion bridges are not implemented or qualified here.
+Custom accelerator leaves must retain their own buffers and access rights,
+perform device synchronization, and drain in-flight work before release.
 
-Focused source/package checks at O0/O3 cover the runtime on Linux x86-64 and
-macOS arm64. The completed
-[overnight qualification](../architecture/async-qualification.md#overnight-results)
-on Linux x86-64 adds twelve one-hour stress cases, retained-storage checks, and
-separate local performance measurements.
-
-For architectural details on execution state machines, fiber scheduling, and
-thread safety contracts, see [explicit async state machines](../architecture/async-state-machines.md)
-and [wake-driven execution](../architecture/async-scheduler.md).
+See [`fp.effects.async_runtime`](../reference/effects.async_runtime.md) and
+[`fp.effects.async_runtime.protocols`](../reference/effects.async_runtime.protocols.md)
+for the complete API reference.

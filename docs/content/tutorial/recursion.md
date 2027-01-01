@@ -64,11 +64,10 @@ stored, so it prints `latest@` without following the shortcut.
 
 A `Node` can refer only to values that already exist, and it never changes, so
 every value is a finite acyclic graph. Structural recursion evaluates children
-of the current value; `Next` must continue with a value of smaller height.
-These rules make the matching traversal terminate. A clause's own loops or
-additional matches remain ordinary Mojo code. See
-[guarantees and their sources](../architecture/matching.md#guarantees-and-their-sources)
-for the termination argument and the runtime check on `Next`.
+of the current value; `Next` checks at runtime that the returned node has
+strictly smaller height and aborts otherwise. These rules make the matching
+traversal terminate. A clause's own loops or additional matches remain ordinary
+Mojo code.
 
 The next chapter combines these pieces in a
 [configuration processor](application.md).

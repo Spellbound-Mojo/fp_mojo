@@ -46,6 +46,21 @@ directly from the root `fp` prelude (see
 | [`fp.algebra.contracts`](algebra.contracts.md) | Compile-time operation contracts (`MapContract`, `TraverseContract`, etc.) for writing [generic wrappers](../guides/generic-wrappers.md) |
 | [Combinators reference](combinators.md) | Side-by-side guide to named collection and effect combinators shared by `Pipeline`, `Iter`, and `fp.iteration` |
 
+## Root `fp` prelude
+
+Import everyday names from `fp` directly without naming subpackages (`from fp import ...`). Every symbol is the same declaration as in its owning package:
+
+| Source package | Re-exported names |
+|---|---|
+| [`fp.functions`](functions.md) | `pipeline`, `flow`, `partial` |
+| [`fp.arrays`](arrays.md) | `indexed` |
+| [`fp.iteration`](iteration.md) | `iterated`, `fold_map`, `combine_all`, `sum_by`, `find_map` |
+| [`fp.data`](data.md) | `Result`, `Ok`, `Err`, `Capture` |
+| [`fp.algebra`](algebra.md) | `map`, `filter`, `flat_map`, `traverse`, `sequence`, `StringMonoid`, `ListMonoid`, `IntSumMonoid`, `IntProductMonoid`, `Accumulate`, `ValidationFamily` |
+| [`fp.matching`](matching.md) | `match`, `when`, `rewrite` |
+
+Root `map` and `filter` are eager (`fp.algebra`); for lazy zero-allocation streaming, use `iterated(source).map(...)` or [`fp.iteration`](iteration.md).
+
 ## Reading signatures
 
 Rendered signatures hide internal compiler plumbing so you can focus on how to

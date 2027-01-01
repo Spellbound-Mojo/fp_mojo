@@ -40,7 +40,7 @@ For lazy folds and scans over iterators and collections, see the
   updates a counter or moves non-copyable values, borrow the state with
   `{mut state}`, use a `MutableUnary` / `MutableBinary` library callable, or
   mark an owning closure `@always_inline` (see
-  [known compiler defects](../architecture/native-boundaries.md#known-compiler-defects)).
+  [Troubleshooting](../guides/troubleshooting.md#symptoms)).
 
 ## Write loops and a scan as expressions { #write-loops-and-a-scan-as-expressions }
 

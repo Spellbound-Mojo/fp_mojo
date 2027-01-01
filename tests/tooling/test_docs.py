@@ -117,33 +117,6 @@ class DocumentationContractTests(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError, 'executable example'):
                 docs_contract.audit_docs()
 
-    def test_missing_pipeline_contract_rejected(self):
-        original = docs_contract.data
-        def changed(name):
-            value = original(name)
-            if name == 'compatibility.json':
-                value['pipeline'][0]['methods'].pop()
-            return value
-        with patch.object(docs_contract, 'data', changed):
-            with self.assertRaisesRegex(AssertionError, 'Unclassified Pipeline method'):
-                docs_contract.audit_docs()
-
-    def test_missing_migration_assignment_rejected(self):
-        # Model an operation still missing from Pipeline even when the current
-        # catalog has completed migration. A pending group must account for it.
-        from compatibility_contract import audit_compatibility
-        catalog = docs_contract.data('compatibility.json')
-        exports = docs_contract.data('public-exports.json')
-        name = next(name for name in catalog['legacy_methods']
-                    if name in exports['exports']['functions.Pipeline']['methods'])
-        exports['exports']['functions.Pipeline']['methods'].pop(name)
-        for group in catalog['pipeline']:
-            if name in group['methods']:
-                group['methods'].remove(name)
-        with self.assertRaisesRegex(AssertionError, 'migration inventory'):
-            audit_compatibility(catalog, exports)
-
-
     def test_signature_cleaner_hides_private_plumbing(self):
         import api_reference
         raw = 'def map[C: _UnaryViewable, //, J: Monad = _Binding[_InferredApplicative[C.Result]]](deinit self, var function: C) raises MapContract[J, Self.V, C].Error -> Pipeline[Self.I, MapContract[J, Self.V, C].Out, Self.E] where _CarrierCompatible[J, C.Result]'

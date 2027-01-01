@@ -1,7 +1,27 @@
 # fp.arrays
 
-Import `indexed` from `fp.arrays`. Pass the input now to read selected
-positions, or later to reuse a job.
+Import `indexed` from `fp.arrays` (or from the root `fp` prelude). Pass the
+input now to read selected positions, or later to reuse a job across inputs.
+
+```text
+from fp.arrays import (
+    indexed, stage, run, prepare, scan,
+    Executor, Backend, Count, Compact, Dense, Reduction, Prefix, Scan,
+    Above, AtLeast, ParallelMonoid,
+)
+```
+
+## Quick lookup
+
+| What you want to do | Use |
+|---|---|
+| Borrow a list or span for lazy positional reads | [`indexed`](#indexed)`(xs)` (`Indexed`, `Selection`) |
+| Build a reusable job over independent positions | [`indexed`](#indexed)`()` (`Plan`) |
+| Wrap a static function (with optional scalar capture) as a stage value | [`stage`](#stage) |
+| Filter with typed scalar thresholds (`>` / `>=`) | [`Above`](#Above), [`AtLeast`](#AtLeast) |
+| Run a job on lists/spans, inspect placement, or override scalar/SIMD | [`Executor`](#Executor), [`Report`](#Report), [`Backend`](#Backend) |
+| Request an explicit terminal (`Count`, `Compact`, `Dense`, `Reduction`, `Prefix`, `Scan`) | [Terminal requests](#api-terminal-requests) |
+| Apply built-in arithmetic & math stages (`add`, `multiply`, `square`, `convert`, …) | [Built-in elementwise operations](#api-built-in-elementwise-operations) |
 
 | When the input is available | Example | Result |
 |---|---|---|
@@ -117,10 +137,8 @@ describes the upper tail in cumulative probabilities. Pass this job
 to `ex.run` or use `Count()` to request only its size. FP imports
 remain unchanged.
 
-See [the optional native client](../architecture/unified-computation.md#89-optional-numerical-client)
-for a pinned environment. Its host example shows how to apply
-`ndtr[Pack]` when each input is already a native SIMD value. Ordinary
-`ndtr[Float32]` jobs keep their scalar callback.
+When each input is already a native SIMD pack, `ndtr[Pack]` applies directly
+while ordinary `ndtr[Float32]` jobs keep their scalar callback.
 
 The GPU example uses `indexed().map[twice]().run(x)` to scale two rows of
 logits, calls NuMax `softmax` along the last axis and writes percentages
@@ -205,13 +223,7 @@ single input from below.
 
 For a non-scalar element such as `Dual[Float64]`, specialize a unary
 map or zip at that element type and use `bind` with indexed host views.
-The `transformed` example in `experiments/numax/host.mojo` checks both
-values and derivatives. Direct tensor execution requires a floating
-element dtype.
-
-See [the numerical plan design](../architecture/unified-computation.md#numerical-plans-over-numax-tensors)
-for the supported signatures and [the pinned client](../architecture/unified-computation.md#89-optional-numerical-client)
-for build instructions.
+Direct tensor execution requires a floating element dtype.
 
 ## One job over spans and tensors
 
@@ -310,8 +322,6 @@ The host uses `run(job, Dense(), output)` with a list of pairs.
 `tests/device/test_pure_arrays.mojo` uses the same expression and
 `Dense()` request with nested `ProductWords`. It compares all four
 fields and checks a short destination before the successful submission.
-The [device qualification](../architecture/unified-computation.md#8-qualify-additional-pure-computations)
-lists the tested specializations.
 
 ## Native MAX submission
 
@@ -617,39 +627,6 @@ Use `executor.finish()` for completion alone. Queued submissions
 keep results on device and never fall back to a CPU after an error.
 External buffer owners must stay live and unchanged until completion.
 See `tests/device/test_chain.mojo` for a complete example.
-
-## Migrating to indexed
-
-| Earlier call | Current call |
-|---|---|
-| `slot()` or `slot[1]()` | `indexed()` or `indexed[1]()` from the same package |
-| `ex.run(job, source(xs))` | `job.run(xs)` or `ex.run(job, xs)` when using a CPU override |
-| `Expression(indexed(Span(xs))).map(stage[f]())` for a positional read | `indexed(xs).map[f]()` |
-| `plan.select(p, f)` or `indexed(xs).select(p, f)` | `plan.filter(p).map(f)` or `indexed(xs).filter(p).map(f)` |
-| `Selection[V, R]` | Infer the selection type or write `Selection[V, P, F]` with the predicate and projection types. |
-| Explicit type arguments on executor row requests | Use `ex.run(plan, request, xs)` or `ex.explain(plan, request, xs)`. For scans insert the seeds before `xs`. |
-| `ex.run(plan, Dense(), xs)` or `ex.run(query, Compact(), xs)` | Omit the output request. The same applies to `ex.explain`. |
-| `E: Execution` as a host executor parameter | Accept `Executor` directly. Generic jobs can still use `J: ArrayJob`. |
-| `fp_gpu.tensor(tile)` | `fp_gpu.resident(tile)` for a read-only tile, or pass the tile directly to `submit`. |
-| `executor.submit(job, Dense(), x)` | `executor.submit(job, x)` |
-| `ArraySource` as an input parameter | Accept the actual list or span, preserving its origin. |
-
-The generic `Expression.select` operation, `Count()` on a reusable plan, and low-level
-`Dense()` and `Compact()` requests retain their separate uses. For example,
-`ex.run(job, Count(), xs)` lets you keep the original job to compute values
-later. Use `Expression` for a helper that takes a generic `ArrayBinding` or
-for typed terminals that require a bound expression.
-
-## Migrating from automatic placement
-
-| Earlier code | Current equivalent |
-|---|---|
-| `fp_gpu.Executor(ctx).run` on host data | Use `job.run(xs)` on the host. For the GPU, explicitly upload, submit and read using the same executor. |
-| `source(xs, mirror)` | Pass either the current host input to `run` or the device buffer to `submit`. |
-| `execute` with paired host and device buffers | Use MAX copies and `submit_into` with a disjoint destination. |
-| `stage[fn, name="app.fn"]()` | Use `stage[fn]()` or the direct `.map[fn]()` spelling. |
-| `Costs`, `Tuning`, `EstimateSource`, `calibrate` and estimate fields | Remove the configuration. Measure explicitly in application benchmarks. |
-| `Backend.device` or GPU placement reports | Choose resident storage and submit on its stream. Host reports describe CPU execution only. |
 
 ## Host SIMD traversal
 
