@@ -25,9 +25,9 @@ from ._binding import _run, _Inputs
 from max.gpu.host import DeviceContext
 from ._read import _dense
 from fp.iteration._sources import _IndexedView
-from ._ordered import _Targets, _Action
+from ._ordered import _Targets, _rows
 from ._scan import _scan, _Outputs
-from fp.arrays._terminals import _Seeded
+from fp.arrays._terminals import _Seeded, _CombineAll
 from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
 from fp.arrays._stages import _GuardChain
 from fp.iteration._selection import _ValidGuard
@@ -338,8 +338,10 @@ struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Co
 
 
 __extension _Rows:
-    def run[X: TensorLike](self, x: X) raises -> Self.R._Consumer[_Targets[X.dtype]].Out where (
-        Self.N == _First.N and not conforms_to(Self.R, _Seeded)
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.R._Consumer[
+        _Targets[_Inputs[*Xs].Result[Self.N]]
+    ].Out where (
+        not conforms_to(Self.R, _Seeded)
     ):
         """Complete an ordered reduction or prefix on a contiguous vector.
 
@@ -347,8 +349,7 @@ __extension _Rows:
         tensors with `var (totals, values) = job.run(x)`. Each row preserves
         operand order, including when accumulating from the right.
         """
-        var action = self.request._resolve[_Targets[X.dtype]]()
-        return rebind[downcast[type_of(action), _Action]](action).run(x)
+        return _rows(self._producer(), self.request, *inputs)
 
     def run[S: TensorLike, X: TensorLike](
         self, seeds: S, x: X,
@@ -366,13 +367,14 @@ __extension _Rows:
 
 
 __extension _Summing:
-    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where Self.N == _First.N:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Scalar[_Inputs[*Xs].Result[Self.N]]:
         """Return an exact integral total with `indexed().sum().run(x)`.
 
-        Every subset sum must fit the input dtype. An empty vector gives zero.
+        Every subset sum must fit the projected dtype. An empty vector gives zero.
         """
-        _ExactSum[X.dtype].check()
-        return indexed().combine_all[_ExactSum[X.dtype]]().run(x)
+        comptime M = _ExactSum[_Inputs[*Xs].Result[Self.N]]
+        M.check()
+        return _rows(self._producer(), _CombineAll[M](), *inputs)
 
 
 __extension _Query:
