@@ -4,10 +4,12 @@ from fp.callables._static import _ScalarFields
 from fp.callables.protocols import Unary
 from fp.iteration._sources import _IndexedView
 from fp.arrays.indexed import _Pairs
+from fp.arrays._terminals import _require_slots
 from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _ZipView, _map_independent
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
+from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
@@ -143,12 +145,20 @@ def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
     comptime assert _NativeScalar[V.Element], "tensor maps require a native scalar result"
     comptime d = _ScalarDType[V.Element]
     var out = empty_dyn[d, 1](len(view), ctx=ctx)
-    var dst = out.tile()
+    _write[gpu](ctx, view, out)
+    return out^
+
+
+def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
+    ctx: _Context, view: V, mut target: O,
+) raises:
+    comptime assert V.Element == Scalar[O.dtype], "destination must match the projection"
+    _require_slots(len(view), target.size())
+    var dst = target.tile()
 
     def write[T: _IndexedView](i: Int, src: T) {var dst}:
-        dst[i] = rebind_var[Scalar[d]](src._read(i))
+        dst[i] = rebind_var[Scalar[O.dtype]](src._read(i))
 
     if len(view):
         _each_read[gpu](ctx, len(view), view, write)
         ctx.synchronize()
-    return out^

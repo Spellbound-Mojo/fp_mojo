@@ -20,8 +20,10 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _floating_sum, _vector
-from ._binding import _Inputs
+from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context
+from ._binding import _Inputs, _run
+from ._read import _write as _write_vector
+from fp.iteration._sources import _IndexedView
 from ._targets import _Targets, _natural
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded
@@ -147,6 +149,22 @@ __extension Plan(_Branch):
         returned by `widen`. All inputs must be contiguous vectors.
         """
         return _natural(self, *others)
+
+    def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
+        """Fill a disjoint vector on the input context and preserve any unused suffix.
+
+        With `indexed().map[widen]().run_into(out, x)`, the destination
+        element type must match the result of `widen`. The write completes
+        before returning. Every input and the output must be contiguous.
+        """
+        _destination(output, *inputs)
+
+        def consume[gpu: Bool, V: _IndexedView & Copyable](
+            ctx: _Context, view: V,
+        ) raises {mut output}:
+            _write_vector[gpu](ctx, view, output)
+
+        _run(self._producer(), consume, *inputs)
 
     @staticmethod
     def _require[Root: AnyType]():

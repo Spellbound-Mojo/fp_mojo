@@ -5,6 +5,7 @@ from fp.arrays import Above, ParallelMonoid, add, stage
 from fp.functions import flow
 from fp.numax import indexed
 from max.gpu.host import DeviceContext
+from numax.core import TensorView
 from numax.core.tensor import asarray
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
@@ -68,6 +69,7 @@ def check(ctx: DeviceContext.Unknown) raises:
         assert_equal(largest.run(x), Int32(10) if n == 5 else Int32.min)
 
     positions(ctx)
+    destinations(ctx)
     rows(ctx)
 
 
@@ -132,3 +134,34 @@ def rows(ctx: DeviceContext.Unknown) raises:
             var (states, reference) = scan.run(seeds, xs)
             expect_values(final.to_host(), rebind[List[Int32]](states))
             expect_values(emissions.to_host(), rebind[List[Float32]](reference))
+
+
+def destinations(ctx: DeviceContext.Unknown) raises:
+    var values: List[Int32] = [3, 5, -1, 7]
+    var x = asarray(Span(values), ctx)
+    var data: List[Int64] = [-1, -2, -3, -4]
+    var out = asarray(Span(data), ctx)
+    var job = indexed().drop(1).map[widen]()
+    job.run_into(out, x)
+    assert_equal(out.to_host(), [Int64(10), -2, 14, -4])
+    var small = asarray(Span(data)[:2], ctx)
+    var short = False
+    try:
+        job.run_into(small, x)
+    except e:
+        short = "too short" in String(e)
+    assert_true(short)
+    assert_equal(small.to_host(), [Int64(-1), -2])
+    job.run_into(small, asarray(Span(values)[:0], ctx))
+    assert_equal(small.to_host(), [Int64(-1), -2])
+
+    # Distinct descriptors can still share the same storage.
+    var a = TensorView(x.tile(), x.context())
+    var b = TensorView(x.tile(), x.context())
+    var aliased = False
+    try:
+        indexed().map(add(Int32(2))).run_into(a, b)
+    except e:
+        aliased = "disjoint" in String(e)
+    assert_true(aliased)
+    assert_equal(x.to_host(), values)

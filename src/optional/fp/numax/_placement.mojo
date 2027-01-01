@@ -3,7 +3,7 @@
 from std.sys import has_accelerator
 from std.sys.compile import optimization_level
 from std.sys.defines import is_defined
-from std.sys.info import CompilationTarget
+from std.sys.info import CompilationTarget, size_of
 from numax.core import TensorLike
 from numax.core.rowwise import RowCoord, reduce_all
 from numax.core.tensor import Static
@@ -54,6 +54,27 @@ def _vector[X: TensorLike](x: X) raises:
     comptime assert X.rank == 1, "expected a vector"
     if x.size() > 1 and x.stride_at(0) != 1:
         raise Error("expected a contiguous vector")
+
+
+def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
+    _ = _on_host(target, *inputs)
+    _vector(target)
+    # Separate TensorView values may refer to the same storage. Compare
+    # byte distances, since a map may change the element width.
+    if target.size():
+        var start = UInt(target.tile().ptr_at_offset(Coord(0)))
+        comptime for i in range(Xs.length):
+            ref x = inputs[i]
+            _vector(x)
+            if x.size():
+                var src = UInt(x.tile().ptr_at_offset(Coord(0)))
+                var overlap = (
+                    src - start < UInt(target.size()) * UInt(size_of[Scalar[O.dtype]]())
+                    if start <= src else
+                    start - src < UInt(x.size()) * UInt(size_of[Scalar[Xs[i].dtype]]())
+                )
+                if overlap:
+                    raise Error("destination must be disjoint from every input")
 
 
 def _each[

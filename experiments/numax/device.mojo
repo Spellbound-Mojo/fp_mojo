@@ -95,6 +95,13 @@ def check_residency(ctx: DeviceContext[]) raises:
     var output = full[DType.float32, 17](-1, ctx)
     var untouched = List[Float32](length=17, fill=-1)
     var job = indexed().map[ndtr]()
+    var misplaced = False
+    try:
+        indexed().map[twice[Float32]]().run_into(output, host)
+    except e:
+        misplaced = "context" in String(e)
+    assert_true(misplaced)
+    assert_equal(output.to_host(), untouched)
     var on_cpu = job.run(host)
     assert_true(on_cpu.on_host())
     var failed = False
