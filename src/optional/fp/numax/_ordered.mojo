@@ -40,7 +40,7 @@ def _ordered[
         known = _known_total[P](view, rows)
         if known:
             width = 0
-    var plan = LevelLayout[_Group, _MaxPositions, False](width)
+    var plan = LevelLayout[_Group, _MaxPositions](width)
     var output = _row_buffer[d, matrix](ctx, rows, width if prefixes else 0)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
     var dst = _linear(output)
@@ -66,25 +66,29 @@ def _ordered[
         var pitch = Int64(stride)
         var extent = Int64(width)
 
-        def local[A: _IndexedView](task: Int, src: A) {var}:
+        # Only level zero needs the original view and its device encoder.
+        # Subsequent levels operate on disjoint groups in scratch.
+        @inline(.always)
+        def local[A: AnyType](task: Int, src: A) {var}:
             var count = Int(active)
             var width = Int(extent)
             var stride = Int(pitch)
             var ngroups = Int(groups)
             var offset = Int(source)
-            var row = task // ngroups
-            var group = task % ngroups
+            var row, group = divmod(task, ngroups)
             var base = row * stride
             var acc = Terms.empty()
             var start = group * _Group
             for i in range(start, min(count, start + _Group)):
-                if offset < 0:
+                comptime if conforms_to(A, _IndexedView):
                     var at = row * width + _position[reverse](i, width)
-                    var next = Terms.join(acc, rebind_var[T](src._read(at)))
+                    ref inputs = rebind[downcast[A, _IndexedView]](src)
+                    var next = Terms.join(acc, rebind_var[T](inputs._read(at)))
                     comptime if prefixes:
                         dst[at] = acc if exclusive else next
                     acc = next
                 else:
+                    comptime assert A == NoneType
                     var k = base + offset + i
                     acc = Terms.join(acc, work[k])
                     comptime if prefixes:
@@ -94,7 +98,17 @@ def _ordered[
             else:
                 work[base + Int(target) + group] = acc
 
-        _each_read[gpu](ctx, Int(groups) * rows, view, local)
+        var tasks = Int(groups) * rows
+        if level == 0:
+            def leaf[A: _IndexedView](task: Int, src: A) {var local}:
+                local(task, src)
+
+            _each_read[gpu](ctx, tasks, view, leaf)
+        else:
+            def parent[w: Int, alignment: Int = 1](pos: Coord) {var local}:
+                local[NoneType](Int(pos[0]), None)
+
+            _each[gpu](ctx, tasks, parent)
 
     comptime if prefixes:
         # Propagate the preceding group's inclusive total to each

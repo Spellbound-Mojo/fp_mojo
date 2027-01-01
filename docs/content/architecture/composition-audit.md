@@ -618,3 +618,21 @@ cover a different revision.
   resident and device clients cross-compiled from source and bytecode
   at `-O3` for `sm_75` and `x86-64-v3`. These passes did not run on
   NVIDIA hardware.
+
+## Removing remaining duplication after pass 388
+
+### Ordered tensor levels
+
+Only the first level submits the indexed producer. Each higher level
+uses MAX elementwise over group summaries in scratch. They share the
+same ordered combination and final destination. The distinction is
+visible at compile time, so the parent launch carries neither the
+input view nor its stages. This removes repeated argument preparation.
+The earlier loop already skipped input reads at higher levels.
+
+Both totals and prefixes reserve one scratch slot per non-root
+group. The prefix output itself holds the per-position values.
+The layout no longer reserves an alternative copy of those values
+or records a previous width. The ordered client checks a mapped
+reverse exclusive prefix on two rows of up to 1,027 values, where
+a group size of 32 requires three levels.

@@ -14,7 +14,6 @@ struct Level(Copyable):
     var count: Int
     var groups: Int
     var source: Int
-    var previous: Int
     var target: Int
 
 
@@ -30,11 +29,11 @@ def _depth[width: Int](n: Int) -> Int:
     return depth
 
 
-struct LevelLayout[width: Int, limit: Int, prefixes: Bool](Sized):
+struct LevelLayout[width: Int, limit: Int](Sized):
     """Reserve disjoint rows for each level, with no heap allocation.
 
-    A reduction stores one row per group, except for the final answer.
-    A scan stores one prefix per input at each level, including the root.
+    Totals and prefixes both use one slot per non-root group. The
+    caller writes per-input prefixes and the final answer directly.
     Offsets fit in signed 32-bit indices, including all intermediate rows.
     """
     comptime Depth = _depth[Self.width](Self.limit)
@@ -45,25 +44,19 @@ struct LevelLayout[width: Int, limit: Int, prefixes: Bool](Sized):
     def __init__(out self, n: Int):
         comptime assert 0 < Self.limit <= _MaxPositions
         debug_assert(0 <= n <= Self.limit)
-        self.levels = Array[Level, Self.Depth](fill=Level(0, 0, 0, 0, 0))
+        self.levels = Array[Level, Self.Depth](fill=Level(0, 0, 0, 0))
         self.depth = 0
         self.rows = 0
         var count = n
         var source = -1
-        var previous = 0
         while count:
             var groups = ceildiv(count, Self.width)
-            self.levels[self.depth] = Level(count, groups, source, previous, self.rows)
+            self.levels[self.depth] = Level(count, groups, source, self.rows)
             self.depth += 1
-            previous = count
             source = self.rows
-            comptime if Self.prefixes:
-                self.rows += count
-            else:
-                if groups > 1:
-                    self.rows += groups
             if groups == 1:
                 break
+            self.rows += groups
             count = groups
 
     def __len__(self) -> Int:

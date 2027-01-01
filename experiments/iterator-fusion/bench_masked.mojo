@@ -82,11 +82,10 @@ def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
                         print(name, data.upper, data.count, width, ns)
 
 
-def check_levels[prefixes: Bool](n: Int) raises:
+def check_levels(n: Int) raises:
     # Check the device-independent launch layout with integer division
     # at each boundary, including an empty input and a single warp.
-    var plan = LevelLayout[32, Limit, prefixes](n)
-    var previous = 0
+    var plan = LevelLayout[32, Limit](n)
     var source = -1
     var count = n
     var used = 0
@@ -97,14 +96,10 @@ def check_levels[prefixes: Bool](n: Int) raises:
         var groups = 1 + (count - 1) // 32
         assert_equal(level.count, count)
         assert_equal(level.groups, groups)
-        assert_equal(level.previous, previous)
         assert_equal(level.source, source)
         assert_equal(level.target, used)
-        previous = count
         source = used
-        if prefixes:
-            used += count
-        elif groups > 1:
+        if groups > 1:
             used += groups
         count = groups if groups > 1 else 0
         i += 1
@@ -114,10 +109,8 @@ def check_levels[prefixes: Bool](n: Int) raises:
 
 def main() raises:
     for n in [0, 1, 2, 31, 32, 33, 1023, 1024, 1025, 32767, 32768, 32769, Limit - 1, Limit]:
-        check_levels[False](n)
-        check_levels[True](n)
-    assert_equal(LevelLayout[32, Limit, False](Limit).rows, 33824)
-    assert_equal(LevelLayout[32, Limit, True](Limit).rows, 1082400)
+        check_levels(n)
+    assert_equal(LevelLayout[32, Limit](Limit).rows, 33824)
     var repeats = Int(String(argv()[1])) if len(argv()) > 1 else 1
     assert_true(1 <= repeats <= 9)
     print("Int64 lanes", simd_width_of[DType.int64]())

@@ -62,6 +62,13 @@ def check(ctx: DeviceContext.Unknown) raises:
             var parallel = indexed().fold_rows[first, parallel=Ordered](2)
             assert_equal(parallel.run(x).to_host(), parallel.run(xs))
         assert_equal(indexed().sum().run(x), total)
+        # At width 1027 there are two further levels. Neither can
+        # apply a captured map again to an intermediate group total.
+        var shifted = indexed().map(add(Int32(3))).prefix[Add, True, True](2)
+        var (totals, suffixes) = shifted.run(x)
+        var (reference, expected) = shifted.run(xs)
+        assert_equal(totals.to_host(), reference)
+        assert_equal(suffixes.to_host(), expected)
         assert_equal(indexed().combine_all[Ordered]().run(x), Int32(2 if width else 0))
         if width:
             assert_equal(indexed().reduce[Ordered]().run(x), Int32(2))
