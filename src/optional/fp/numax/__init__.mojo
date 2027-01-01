@@ -820,6 +820,18 @@ __extension _Query:
         """
         return self^._contributions[M]().prefix[M, reverse, exclusive]()
 
+    def scan[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
+    ](deinit self) -> _MatrixScan[Self._Items, _Recurrence[C, X, Y, step, reverse]]:
+        """Scan the original positions, passing an absent Optional for each miss.
+
+        For `indexed().filter(positive).scan[step]().run(seeds, x)`,
+        the step chooses both the next carry and the emission on a miss.
+        A rejected position never reaches the final projection.
+        """
+        return self^._items().scan[step, reverse]()
+
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self,
     ) -> _MatrixFold[Self._Items, C, make_consumer, parallel]:

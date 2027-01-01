@@ -166,6 +166,18 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     def _items(deinit self) -> Plan[Self._Items]:
         return Plan(self.parent^).map(Self._read(self.predicate^, self.projection^))
 
+    def scan[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
+    ](deinit self, rows: Int) -> _Rows[Self._Items, _Recurrence[C, X, Y, step, reverse]]:
+        """Scan the original positions, passing an absent Optional for each miss.
+
+        For `indexed().filter(positive).scan[step](rows).run(seeds, x)`,
+        the step chooses both the next carry and the emission on a miss.
+        A rejected position never reaches the final projection.
+        """
+        return self^._items().scan[step, reverse](rows)
+
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
         deinit self, rows: Int,
     ) -> _Rows[Self._Items, _FoldRows[C, make_consumer, parallel]]:
