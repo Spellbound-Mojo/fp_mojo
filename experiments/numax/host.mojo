@@ -12,6 +12,7 @@ from composition import check as check_composition
 from parameters import check as check_parameters
 from destinations import check as check_destinations
 from shapes import check as check_shapes
+from resident import check as check_resident
 
 
 def main() raises:
@@ -26,6 +27,7 @@ def main() raises:
     check_parameters(sample.context())
     check_destinations(sample.context())
     check_shapes(sample.context())
+    check_resident(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()

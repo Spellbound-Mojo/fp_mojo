@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout
+from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
@@ -103,6 +103,44 @@ trait _Specializable(_StaticFilters):
         var result = _host_plan[d, Xs.length + 1](self).run(x, *others)
         comptime assert type_of(result) == List[Scalar[d]]
         return rebind_var[List[Scalar[d]]](result^)
+
+
+comptime _NumericalInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
+    J._Arity == 1 + Ys.length and _Dense[X]
+    and (J._Capture == NoneType or J._Capture == Scalar[X.dtype])
+    and (Ys.length == 0 or (_Dense[Ys[0]] and Ys[0].rank == X.rank and X.dtype == Ys[0].dtype))
+)
+
+
+comptime _Runtime[X: TensorLike, *Ys: TensorLike] = (
+    not X.LayoutType.all_dims_known or (Ys.length == 1 and not Ys[0].LayoutType.all_dims_known)
+)
+
+
+comptime _RuntimeWrite[J: _Specializable, O: TensorLike, X: TensorLike, *Ys: TensorLike] = (
+    _NumericalInputs[J, X, *Ys] and O.dtype == X.dtype and O.rank == X.rank
+    and (_Runtime[X, *Ys] or not O.LayoutType.all_dims_known)
+)
+
+
+# Binding a generic numerical operation fixes its scalar type, but does
+# not turn a numerical zip into a shortest-input positional zip.
+def _numerical[J: _Specializable, X: TensorLike, *Ys: TensorLike](
+    job: J, x: X, *others: *Ys,
+) raises -> Plan[J._Producer[Scalar[X.dtype]]]:
+    comptime if Ys.length == 1:
+        comptime if X.rank == 1:
+            _equal_vectors(x, others[0])
+        else:
+            _shape(x, others[0])
+    return job.specialize[Scalar[X.dtype]]()
+
+
+def _numerical_into[J: _Specializable, O: TensorLike, X: TensorLike, *Ys: TensorLike](
+    job: J, mut output: O, x: X, *others: *Ys,
+) raises:
+    _shape(output, x)
+    _numerical(job, x, *others).run_into(output, x, *others)
 
 
 # Only element type and arity belong here. Pass storage straight to
@@ -280,6 +318,12 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
         """
         return self.sum().run(x)
 
+    def run_into[O: TensorLike, X: TensorLike](
+        self, mut output: O, x: X,
+    ) raises where _RuntimeWrite[Self, O, X]:
+        """Complete a numerical write at runtime extents on the input context."""
+        _numerical_into(self, output, x)
+
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], x: Tensor[d, L],
     ) raises where _Writable[d, L]:
@@ -363,23 +407,32 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
         self.run_into(result, x)
         return result^
 
-    # NuMax's completing numerical map needs a static layout. At a
-    # runtime length, specialize once and reuse the typed vector walk.
-    def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> Dynamic[X.dtype, 1] where (
-        Self._Zip and _Dense[X] and _Dense[Y] and X.dtype == Y.dtype
-        and X.rank == 1 and Y.rank == 1
-        and not (X.LayoutType.all_dims_known and Y.LayoutType.all_dims_known)
+    # NuMax's completing map takes static owners of one layout. At
+    # runtime extents, keep the same named operands and use typed reads.
+    def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> _Output[X.dtype, X] where (
+        _NumericalInputs[Self, X, Y] and _Runtime[X, Y]
     ):
-        """Complete a numerical zip when either vector has a runtime length."""
-        _equal_vectors(left, right)
-        return rebind_var[Dynamic[X.dtype, 1]](self.specialize[Scalar[X.dtype]]().run(left, right))
+        """Complete a numerical zip with equal shapes at runtime."""
+        var plan = _numerical(self, left, right)
+        return rebind_var[_Output[X.dtype, X]](plan.run(left, right))
 
-    def run[X: TensorLike](self, x: X) raises -> Dynamic[X.dtype, 1] where (
-        Self.Capture == Scalar[X.dtype] and _Dense[X] and X.rank == 1
-        and not X.LayoutType.all_dims_known
+    def run[X: TensorLike](self, x: X) raises -> _Output[X.dtype, X] where (
+        _NumericalInputs[Self, X] and _Runtime[X]
     ):
-        """Complete a scalar broadcast on a vector of runtime length."""
-        return rebind_var[Dynamic[X.dtype, 1]](self.specialize[Scalar[X.dtype]]().run(x))
+        """Complete a scalar broadcast at runtime extents."""
+        return rebind_var[_Output[X.dtype, X]](_numerical(self, x).run(x))
+
+    def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](
+        self, mut output: O, left: X, right: Y,
+    ) raises where _RuntimeWrite[Self, O, X, Y]:
+        """Complete an equal-shape zip into a disjoint destination."""
+        _numerical_into(self, output, left, right)
+
+    def run_into[O: TensorLike, X: TensorLike](
+        self, mut output: O, x: X,
+    ) raises where _RuntimeWrite[Self, O, X]:
+        """Complete a numerical write at runtime extents on the input context."""
+        _numerical_into(self, output, x)
 
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], left: Tensor[d, L], right: Tensor[d, L],
@@ -441,9 +494,7 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
 
 
 comptime _SumInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
-    J._Arity == 1 + Ys.length and _Dense[X] and X.rank == 1
-    and (J._Capture == NoneType or J._Capture == Scalar[X.dtype])
-    and (Ys.length == 0 or (_Dense[Ys[0]] and Ys[0].rank == 1 and X.dtype == Ys[0].dtype))
+    X.rank == 1 and _NumericalInputs[J, X, *Ys]
 )
 
 
