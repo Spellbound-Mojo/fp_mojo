@@ -1,9 +1,8 @@
 """Pure, lane-local comparisons and projections shared by host and device."""
 
-from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
-from std.memory import MutOpaquePointer
 from std.builtin.rebind import downcast, rebind_var
 from fp.callables.protocols import Unary
+from fp.callables._static import _ScalarFields
 from fp.callables._receiver import _unary_shared_as
 from ._properties import _IntFacts, _IntTest, _as_int, _TransfersIntFacts
 
@@ -78,14 +77,6 @@ struct _ScalarLanes[F: Unary & Copyable, input: DType, output: DType, total: Boo
                 comptime assert Self.F.Out == Scalar[Self.Output]
                 result[i] = rebind_var[Scalar[Self.Output]](value^)
         return result
-
-
-trait _ScalarFields(DevicePassable, Copyable):
-    """Encode only native scalar fields. The operation itself is static."""
-    comptime device_type = Self
-
-    def _to_device_type(self, mut encoder: Some[DeviceTypeEncoder], target: MutOpaquePointer[_]):
-        encoder.encode_fields[Self](self, target)
 
 
 trait _Comparison(_LaneOp, Unary, _ScalarFields):

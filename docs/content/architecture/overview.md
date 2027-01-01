@@ -272,8 +272,11 @@ The iterator driver inlines its forwarding closures so the compiler can
 see the callback through the loop. Without that step, `scan_left` still
 emitted an indirect call after the function-address store disappeared.
 
-For a known pure function, `fp.arrays.stage` already keeps the function
-in a compile-time parameter. Both GPUs passed the checks using that
+For a known pure function, `fp.arrays.stage` delegates to the stateless
+unary and binary adapters in `fp.callables._static`. They keep the
+function in a compile-time parameter and implement the ordinary `Unary`
+and `Binary` protocols. Arrays still own scalar binding and range facts.
+Both GPUs passed the checks using that
 form for `map[IdentityFamily]`, lazy `map`, `scan_left`, `Pipeline.then`
 and `flow`. In the two-stage composition, wrapping only the first function
 left a function-address store for the second and Metal still failed.

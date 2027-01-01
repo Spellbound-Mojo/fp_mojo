@@ -1,7 +1,7 @@
 """Specialize a reusable computation against the caller's native input types."""
 
 from std.builtin.rebind import rebind_var
-from fp.iteration._lanes import _ScalarFields
+from fp.callables._static import _ScalarFields
 from fp.iteration._selection import _Guarded, _SelectionRule
 from fp._internal.errors import _propagate_error
 from fp.iteration._views import _Stride

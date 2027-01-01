@@ -4,7 +4,8 @@ from std.math import sqrt
 from fp.iteration._lanes import _LaneOp, Above
 from fp.iteration._selection import _MaskedProjection, _Rule
 from fp.iteration._properties import _IntFacts, _as_int
-from ._stages import _Unary, _Binary, _WithScalar
+from fp.callables._static import _Binary, _Unary
+from ._stages import _WithScalar
 
 
 def _add[d: DType](var x: Scalar[d], var y: Scalar[d]) -> Scalar[d]:

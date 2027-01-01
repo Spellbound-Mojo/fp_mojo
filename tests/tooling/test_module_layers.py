@@ -160,6 +160,13 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertFalse(reachable(graph, 'iteration._selection') & {
             'iteration._queries', 'iteration._sources', 'iteration._views', 'iteration._masked'})
 
+    def test_static_callbacks_are_independent_of_arrays_and_traversal(self):
+        graph = dependencies(ROOT)
+        for consumer in ('arrays._stages', 'arrays._math', 'iteration._lanes'):
+            self.assertIn('callables._static', graph[consumer])
+        for module in reachable(graph, 'callables._static'):
+            self.assertNotIn(module.split('.')[0], ('arrays', 'iteration', 'functions'))
+
     def test_lane_operations_are_independent_of_selection_and_storage(self):
         graph = dependencies(ROOT)
         for consumer in ('iteration._cpu_lanes', 'iteration._selection'):

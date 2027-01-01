@@ -1,7 +1,7 @@
 """NuMax owns stable index packing. FP evaluates only the requested stages."""
 
 from fp.callables.protocols import Unary
-from fp.iteration._lanes import _ScalarFields
+from fp.callables._static import _ScalarFields
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._views import _apply_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType

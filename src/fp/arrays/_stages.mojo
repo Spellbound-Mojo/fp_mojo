@@ -5,36 +5,9 @@ from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
 from fp.functions.composition import flow
 from fp.functions.pipeline import identity
 from fp.callables._identity import Identity
-from fp.callables.protocols import Unary, Binary
-from fp.iteration._lanes import _ScalarFields
+from fp.callables.protocols import Unary
+from fp.callables._static import _Binary, _ScalarFields, _Unary
 from fp.iteration._properties import _TransfersIntFacts, _IntFacts, _forget, _ScalarDType
-
-
-@fieldwise_init
-struct _Unary[
-    A: Movable & Deinitable, R: Movable & Deinitable,
-    function: def(var A) thin -> R,
-](Unary, _ScalarFields):
-    comptime Arg = Self.A
-    comptime Out = Self.R
-
-    @inline(.always)
-    def call(self, var arg: Self.A) -> Self.R:
-        return Self.function(arg^)
-
-
-@fieldwise_init
-struct _Binary[
-    A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable,
-    function: def(var A, var B) thin -> R,
-](Binary, _ScalarFields):
-    comptime First = Self.A
-    comptime Second = Self.B
-    comptime Out = Self.R
-
-    @inline(.always)
-    def call(self, var first: Self.A, var second: Self.B) -> Self.R:
-        return Self.function(first^, second^)
 
 
 @fieldwise_init

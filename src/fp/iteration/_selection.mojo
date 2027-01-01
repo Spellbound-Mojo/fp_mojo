@@ -3,7 +3,8 @@
 from std.builtin.rebind import rebind_var
 from fp.callables.protocols import Unary
 from ._properties import _IntFacts, _IntTest, _ScalarDType
-from ._lanes import _ScalarFields, _Keep, _LaneOp, _ScalarLanes
+from fp.callables._static import _ScalarFields
+from ._lanes import _Keep, _LaneOp, _ScalarLanes
 
 
 trait _SelectionRule(Copyable, Deinitable):
