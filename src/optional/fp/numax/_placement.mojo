@@ -106,25 +106,26 @@ def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises
     _layout[True](target)
     # Separate TensorView values may refer to the same storage. Compare
     # byte distances, since a map may change the element width.
-    if target.size():
-        var start = UInt(target.tile().unsafe_ptr())
-        comptime for i in range(Xs.length):
-            ref x = inputs[i]
-            comptime if O.rank != 1 or Xs[i].rank != 1:
-                _shape(target, x)
-            _layout[False](x)
-            if x.size():
-                var src = UInt(x.tile().unsafe_ptr())
-                # Include gaps when reserving the physical span. Compare
-                # element offsets without forming an end pointer.
-                var overlap = (
-                    (src - start) // UInt(size_of[Scalar[O.dtype]]()) < UInt(target.size())
-                    if start <= src else
-                    (start - src) // UInt(size_of[Scalar[Xs[i].dtype]]())
-                    <= UInt(x.size() - 1) * UInt(max(1, x.stride_at(0)) if Xs[i].rank == 1 else 1)
-                )
-                if overlap:
-                    raise Error("destination must be disjoint from every input")
+    comptime for i in range(Xs.length):
+        ref x = inputs[i]
+        # A zero-element destination still has a shape. For example,
+        # (0, n) and (n, 0) have different row counts.
+        comptime if O.rank != 1 or Xs[i].rank != 1:
+            _shape(target, x)
+        _layout[False](x)
+        if target.size() and x.size():
+            var start = UInt(target.tile().unsafe_ptr())
+            var src = UInt(x.tile().unsafe_ptr())
+            # Include gaps when reserving the physical span. Compare
+            # element offsets without forming an end pointer.
+            var overlap = (
+                (src - start) // UInt(size_of[Scalar[O.dtype]]()) < UInt(target.size())
+                if start <= src else
+                (start - src) // UInt(size_of[Scalar[Xs[i].dtype]]())
+                <= UInt(x.size() - 1) * UInt(max(1, x.stride_at(0)) if Xs[i].rank == 1 else 1)
+            )
+            if overlap:
+                raise Error("destination must be disjoint from every input")
 
 
 def _each[

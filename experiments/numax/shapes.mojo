@@ -41,6 +41,14 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(z.dim_at(0), 2)
     assert_equal(z.dim_at(1), 0)
     assert_equal(z.dim_at(2), 3)
+    var no_rows = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    var no_columns = empty_dyn[.int64, 2](3, 0, ctx=ctx)
+    rejected = False
+    try:
+        job.run_into(no_columns, no_rows)
+    except e:
+        rejected = "equal tensor shapes" in String(e)
+    assert_true(rejected)
     var dynamic_result = job.run(y)
     assert_equal(dynamic_result.to_host(), [Int64(1), 2, 3, 1, 2, 3])
     var short = empty_dyn[.int64, 2](3, 2, ctx=ctx)
