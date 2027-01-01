@@ -4,7 +4,7 @@ from numax.core.tensor import Static, asarray
 from fp.algebra import Monoid
 from fp.arrays import Above, ParallelMonoid, add, stage
 from fp.functions import flow
-from fp.iteration import iterated, sum
+from fp.iteration import iterated, sum, count
 from fp.numax import indexed
 
 
@@ -37,6 +37,14 @@ def first_two() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
 
 
+def summary() -> type_of(sum[.int32, 1]() & count[Int32]()):
+    return sum[.int32, 1]() & count[Int32]()
+
+
+def normalize(var value: Float32, var total: Float32) -> Float32:
+    return value / total
+
+
 def delta(var x: Int32, var value: Int32) -> Int32:
     return x - value
 
@@ -61,6 +69,12 @@ def main() raises:
     # The third position of each row is never pulled.
     indexed().fold_rows[first_two](2).run_into(totals, raw)
     assert_equal(totals.to_host(), [Int32(7), 0])
+
+    # Count and sum the positive values within each original row.
+    var positive = indexed().filter(Above(Int32(0)))
+    var (amounts, sizes) = positive^.fold_rows[summary](2).run(raw)
+    assert_equal(amounts.to_host(), [Int32(10), 5])
+    assert_equal(sizes.to_host(), [Int(2), 1])
 
     # Reuse the completed prefix buffer. A short write keeps its suffix.
     indexed().take(2).map(add(Int32(1))).run_into(prefixes, raw)
@@ -123,6 +137,13 @@ def main() raises:
     assert_equal(quotients.dim_at(0), 2)
     assert_equal(quotients.dim_at(1), 2)
     assert_equal(quotients.to_host(), [Int64(60), 40, 30, 24])
+
+    # Normalize by the sum of each row. Both totals stay on the input device.
+    var weights = Static[.float32, 2, 2]([1, 3, 4, 4])
+    var sums = indexed().sum(axis=1).run(weights)
+    var fractions = indexed().zip_with[normalize](indexed[1]().broadcast(axis=1))
+    assert_equal(fractions.run(weights, sums).to_host(), [Float32(0.25), 0.75, 0.5, 0.5])
+    assert_equal(indexed().mean(axis=1).run(weights).to_host(), [Float32(2), 4])
 
     print("first nonzero:", first, "row sums:", totals.to_host()[0], totals.to_host()[1])
     print("scan finals:", finals.to_host()[0], finals.to_host()[1])

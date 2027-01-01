@@ -28,7 +28,7 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered
-from ._targets import _apply, _Targets, _natural, _into
+from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
@@ -717,7 +717,12 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
         else:
             comptime for i in range(Xs.length):
                 _vector(inputs[i])
-            shape = _RowShape(1, inputs[0].size())
+            # A slice, zip or different input slot can change the extent.
+            # Only an unsafe Metal build needs it before the projection.
+            comptime if _MetalBelow[True, 2] and Plan[Self.N] != _First:
+                shape = _RowShape(1, _apply[False](self.plan._producer(), _Length(), *inputs))
+            else:
+                shape = _RowShape(1, inputs[0].size())
         var host = _on_host(*inputs)
 
         def launch[gpu: Bool]() raises {imm} -> Out:

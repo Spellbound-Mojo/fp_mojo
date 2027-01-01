@@ -84,6 +84,11 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   `[7, 0]` into the previous totals buffer. The next job reuses the
   completed prefix vector, writing just two positions and leaving
   the other four unchanged.
+- **Sum and count matches in one pass.** The consumer `summary` pairs
+  `sum` with `count`. Filtering out zeros keeps `[7, 3]` in the first
+  row and `[5]` in the second. Unpack the result to get the sums
+  `[10, 5]` and counts `[2, 1]` in separate tensors. See
+  [Fold matching values together](../reference/numax.md#fold-matching-values-together).
 - **Per-row reverse seeded scans.** `scan[advance, reverse=True](rows=2)` runs
   each row right-to-left using one `Int32` seed per row (`[10, 20]`), `Int16`
   inputs, and `Float32` emissions, writing each emission back to its original
@@ -106,13 +111,18 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   reads the one-element sum directly. The two-output `fork` produces
   a vector of successors and a separate vector of quotients. Neither
   example needs an intermediate host list.
-- **Keeping matrix coordinates.** All four divisors in the last matrix
+- **Keeping matrix coordinates.** All four divisors in the integer matrix
   are positive, so the example can map `ratio` directly. The result
   still has two rows and two columns. Calling `sum(axis=1)` on the
   original matrix gives row totals `[5, 9]`. Using `axis=0` gives column
   totals `[6, 8]`. Use the same approach with a zip
   when both inputs have the same shape. See the
   [layout rules](../reference/numax.md#typed-maps-and-zips).
+- **Normalize each row.** For weights `[[1, 3], [4, 4]]`, first reduce
+  axis 1. Use `indexed[1]().broadcast(axis=1)` to pass the two totals
+  directly to a typed zip. The result is `[[0.25, 0.75], [0.5, 0.5]]`.
+  The example also checks the row means `[2, 4]`. See
+  [Reuse an axis result](../reference/numax.md#reuse-an-axis-result).
 
 ## Compose FP jobs with native NuMax operations
 
@@ -144,7 +154,7 @@ and other NuMax operations, and allocate matching output buffers with
 | **Multi-tensor calls share one residency and context** | Mixing host and GPU tensors (or two different GPU contexts) in a zip, `run_into` or `scan` raises `numerical tensors must share a device context` without modifying outputs. |
 | **Typed reads accept positive strides** | Keep the destination, scan seeds and numerical floating sum inputs contiguous. A multi-element vector with the wrong stride raises before launch. |
 | **Only generic unary `FloatLike` maps queue GPU work** | Keep input owners alive and unchanged until `to_host()` or `ctx.synchronize()`. A plain count only checks the length. |
-| **Metal GPU optimization minimums (Mojo 1.3)** | Use `-O3` for row folds and nonempty seeded scans. Lower levels can also reject floating sums and guarded counts. See the [Metal requirements](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
+| **Metal GPU optimization minimums (Mojo 1.3)** | Use `-O3` for row folds and nonempty seeded scans. Use at least `-O2` for nonempty floating statistics. Lower levels can also reject floating sums and guarded counts. See the [Metal requirements](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules). |
 
 For every signature and limit in one place, see the
 [`fp.numax` reference](../reference/numax.md). Next, look closely at running

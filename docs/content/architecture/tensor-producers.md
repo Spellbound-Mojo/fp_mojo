@@ -750,3 +750,147 @@ the row for axis 1 and the column for axis 0. Preserve existing singleton
 broadcast and ordinary zip length rules. Never divide a linear index by
 a zero width. Any unsupported composition must fail before a device
 write, without copying data back to retry it on the CPU.
+
+### Where the composition happens
+
+**Rows and guards.** `_RowShape` keeps both extents of a matrix,
+including a zero dimension. A vector has a row count and gets its
+width from the bound view after slicing and zipping. This is the same
+description for a prefix, a seeded scan and a row fold.
+
+The fold visits a range of positions inside each original row. A dense
+read supplies `map` and a guarded read supplies `filter_map`. Both
+iterators feed the ordinary `fold` with a fresh consumer. If the
+consumer accepts the optional itself, the dense read preserves it.
+Demand stays with the consumer, so a stopped branch can skip a partial
+projection and a live sibling can continue. An empty row still starts
+and finishes its consumer.
+
+The selection rule is itself a unary operation returning an optional.
+For a direct `filter_map`, the query recognizes the exact presence and
+payload stages it created and reuses their original operation once per
+read. A subsequent predicate or projection retains its guard. Stable
+compaction can still repeat a read. A count can discard the final
+projection. For an ordered sum, `combine_all` or prefix, the same
+`_Contribution` replaces a miss with the monoid's identity. This
+keeps the prefix at the original coordinate without allocating a mask.
+
+**Product results.** The fold owns demand, routing and finalization.
+It describes result structure with two operations, a leaf and a pair.
+A limit or input adapter forwards that description. Pairing and
+partitioning build a tree. An output transformation describes its new
+result as a leaf. Arbitrary tuple-returning callbacks therefore need
+a different storage contract and remain outside tensor row folds.
+
+The host interprets a pair as a native tuple. NuMax interprets each
+leaf as a separate vector and each pair as a pair of those results.
+Scoped allocation keeps every mutable tile borrow live through the
+same submission. A device-passable pair of writers distributes local
+values to the leaves without depending on a tuple's memory layout.
+A two-way fork shares this writer. An explicit `fork[True]` still
+stores its shared producer once. A caller-supplied row destination
+still describes one scalar vector.
+
+**Coordinates.** A typed matrix zip can reindex the right vector by
+row or column. The plan checks for a single input slot on each side
+through any unary maps. It validates both contexts, the axis and the
+retained dimension before writing. The ordinary indexed zip reads
+the reindexed view. The empty view uses a safe divisor and performs
+no reads. The [row normalization example](../reference/numax.md#reuse-an-axis-result)
+needs space for the totals and the destination, with no expanded
+copy of the totals.
+
+### Numerical execution and limits
+
+A numerical branch binds its scalar type from the tensor or from a
+following typed map. NuMax owns the arithmetic. FP chooses the
+contribution, shape, destination and completion boundary.
+
+| Composition | Work and storage |
+|---|---|
+| Generic vector map, zip or scalar broadcast followed by sum or product | Pass the contribution to NuMax `reduce_all`. A scalar return reads one completed value. A tensor destination keeps the value resident. |
+| Bare matrix sum or floating statistic | Read the original tensor. An axis result stays on its input context. |
+| Projected axis reduction, extrema or mean | Complete a temporary projection on that context and keep it alive through the NuMax call. |
+| Guarded paired row fold | Pull matching values once for both consumers. Allocate one vector per scalar leaf. |
+
+NuMax's statistics layer handles slices containing only positive infinity
+for minimum or only negative infinity for maximum. A finite initial
+extremum would give the wrong result there. Use NaN-free extrema and
+finite inputs to the Welford mean. Products of empty slices are one.
+Mean and extrema require a nonempty slice. Zero output slices always
+give an empty vector. See the [statistics table](../reference/numax.md#floating-statistics).
+
+On the M2 Max, a direct NuMax probe on `[[1, 2, 3], [4, 5, 6]]`
+returned row means `[0, 0]` at `-O0` and `-O1`, and `[2, 5]` at
+`-O2` and `-O3`. The product and extrema also returned zeros at
+`-O0`. Nonempty floating statistics therefore require at least
+`-O2` on Metal. On affected builds the existing length query checks
+a typed vector's actual slot, slice and zip before running the
+projection. Matrix sums still require `-O1` for nonempty input and
+row folds require `-O3`. CPU and CUDA keep their existing rules.
+
+### Cost of the additional compositions
+
+To isolate the effect on existing jobs, compile the unchanged
+`experiments/numax/resident.mojo` from `bd3d553` against both versions
+of the assembled sources. With Mojo 1.3 at `-O3`, GNU `size` reported
+the following text sections. The third column uses the original jobs
+with the new library. The last column includes the additional jobs
+and checks in the expanded client.
+
+| Linux target | Original client and library | Original client, new library | Expanded client, new library |
+|---|---|---|---|
+| CPU | 358,250 B | 352,958 B | 818,342 B |
+| CUDA `sm_75`, host `x86-64-v3` | 1,033,988 B | 1,029,888 B | 3,134,324 B |
+
+The unchanged client compiled to slightly less code on both targets. Exercising
+more combinations in one executable has a substantial cost, especially
+with CUDA. These measurements describe one client and provide no
+estimate of build time for a different mix of operations.
+
+For a separate execution check, take two resident `Float32` vectors of
+length 65,536 with entries `i % 7` and `i % 5`. Zip them with squared
+difference and sum. Compare `paired.sum().run(x, y)` with `paired.run(x, y)`
+followed by a numerical identity map and sum. Both return the same
+checked scalar. Time eight calls per batch at `-O3`, alternating which
+path runs first. Discard one warm-up batch for each path and take the
+median of eight batch means. The elapsed time includes allocation,
+completion and the scalar read. It excludes creating the inputs.
+
+| Target | Contribution inside sum | Stored intermediate vector |
+|---|---|---|
+| Linux CPU | 6.64 µs | 140.34 µs |
+| M2 Max Metal | 321.06 µs | 542.38 µs |
+| Tesla T4 CUDA | 24.67 µs | 42.05 µs |
+
+These times compare two ways to express the same operation in this
+version of the library. They apply to this input, including the cost of
+materializing and reading the intermediate vector. They provide no
+before-and-after comparison of the library itself.
+
+### Qualification for passes 345–360
+
+The [host example](../reference/arrays.md) and
+[NuMax tutorial](../tutorial/numax.md) pair two row consumers over
+matching values. The tensor example also normalizes rows with a
+resident sum. The resident tests compare filtered rows, independent
+stopping, nested partition results, scalar dtypes, axis lengths,
+empty dimensions and infinities. A separate probe checked rounding
+on fractional means and rejected a host operand without modifying
+the GPU destination. On all three targets, the row minima of
+`[[NaN, 2, 5], [1, 2, NaN]]` were `[2, 1]`. The row maxima were
+`[5, 2]`. Other reduction orders can handle NaNs differently, so
+the public contract still requires NaN-free extrema.
+
+- **Linux CPU.** Mojo 1.3 passed 1,189 core cases, 2,984 expected
+  compiler rejections, 127 tooling tests and 76 device rejection
+  checks. The updated examples and native tensor clients ran from
+  source and precompiled packages at `-O0` and `-O3`. Twelve native
+  executables also passed in isolation without a Python runtime.
+- **Apple M2 Max.** The resident Metal client passed at `-O0` through
+  `-O3`, including the checks for unsafe optimization levels. The
+  larger vector client passed from source and bytecode at `-O0`
+  and from bytecode at `-O3`. The ARM CPU client passed at `-O3`.
+- **NVIDIA Tesla T4.** Linux cross-compiled both tensor clients for
+  `sm_75` and `x86-64-v3`. A High-RAM T4 ran each from source and
+  bytecode at `-O0` and `-O3`, plus the two execution probes above.

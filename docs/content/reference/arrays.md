@@ -84,8 +84,11 @@ from fp.arrays import (
   never call later maps or projections, and `.count()` skips unused final
   projections.
 - **Folding rows.** `.fold_rows[make](rows)` calls a zero-argument factory
-  once for each equal-length row. The consumer can stop early and returns
-  a native scalar. Use a pure, non-raising factory and consumer. See the
+  once for each equal-length row. After a filter or `filter_map`, a fold
+  visits only matches within the original row. A prefix keeps every
+  position, using the monoid identity on misses. Pair consumers with
+  `&` to return a native tuple of scalars per row. Each branch can stop
+  early. Use a pure, non-raising factory and consumer. See the
   [row fold example](numax.md#ordered-reductions-prefixes-and-scans)
   for the same job on a tensor.
 - **Reusing storage & host SIMD:** `job.run_into(output, xs)` writes into a

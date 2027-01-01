@@ -28,6 +28,8 @@ up automatically.
 | **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
 | **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
 | **Use a resident singleton** | `indexed().zip_with[delta](indexed[1]().broadcast()).run(x, total)` | Vector with the length of `x` |
+| **Compute a floating statistic** | `indexed().mean().run(x)` or `indexed().maximum(axis=1).run(x)` | Host scalar for a vector, resident vector for a matrix axis |
+| **Reuse one value per row** | `indexed().zip_with[normalize](indexed[1]().broadcast(axis=1)).run(x, totals)` | Completed matrix on the input context |
 | **Sum matrix rows** | `indexed().sum(axis=1).run(x)` | One scalar per row, on the input context |
 | **Project two outputs** | `indexed().fork(left, right).run(x)` | Two completed vectors with independent dtypes |
 | **Keep present results** | `indexed().filter_map[positive_ratio]().run(x)` | Vector of payloads in input order |
@@ -43,7 +45,7 @@ up automatically.
 | **Exact integer sum over a typed vector** | `indexed().sum().run(x)` | Integral scalar of `x`'s dtype |
 | **Ordered monoid reduction (empty allowed vs. nonempty)** | `indexed().combine_all[P]().run(x)` / `.reduce[P]().run(x)` | Host scalar (`reduce` raises on empty) |
 | **Per-row inclusive/exclusive prefix or suffix** | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | Tuple `(totals, values)` on `x`'s context |
-| **Fold each row with an independent consumer** | `indexed().fold_rows[first_two](rows).run(x)` | Completed vector with one scalar per row |
+| **Fold each row with an independent consumer** | `indexed().fold_rows[first_two](rows).run(x)` | One completed vector per scalar result |
 | **Per-row seeded scan (forward or reverse)** | `indexed().scan[step, reverse](rows).run(seeds, x)` | Tuple `(final_states, emissions)` on `x`'s context |
 
 ## Numerical maps, zips, and scalar broadcasts
@@ -102,12 +104,20 @@ A zip checks equal lengths, even when the lengths are known only at
 runtime. The sum returns a host scalar, gives zero on empty input and
 may reassociate additions. It allocates no vector of mapped values.
 
+The same fusion applies to `both.product().run(xs, ys)`. A numerical
+map, zip or scalar broadcast can also write its product to a one-element
+tensor with `.product().run_into(out, ...)`. Use the
+[statistics table](#floating-statistics) for the other reductions.
+
 Keep these composition rules in mind:
 
 - **Input slots:** Input `0` (`indexed()`) is always the left branch and input
   `1` (`indexed[1]()`) is the right branch. The right branch can't run alone,
   and only generic unary maps can precede a zip.
-- **Filtering numerical results.** A predicate fixes the scalar type.
+- **Binding a scalar type.** A typed map or predicate fixes the scalar type.
+  If `integer` takes a `Float32` and returns an `Int32`,
+  `indexed().map[twice]().map[integer]().run(x)` produces integers.
+  A typed stage makes the job an ordinary FP plan.
   For example, `indexed().map[twice]().filter(Above(Float32(0))).run(x)`
   uses the typed vector rules below. This also works after a numerical
   zip or a scalar broadcast.
@@ -133,15 +143,17 @@ shape. For example, if `widen` returns `Int64`, then
 `2 × 3` matrix of `Int64`. Each output coordinate uses that same input
 coordinate. The first tensor supplies the layout and the context.
 
-For two or more axes, use contiguous row-major tensors. Every operand
-and any destination must have the same rank and extents. A `3 × 2`
+For two or more axes, use contiguous row-major tensors. Ordinary zips
+require every operand and destination to have the same rank and extents. A `3 × 2`
 matrix cannot substitute for a `2 × 3` matrix. Empty axes are preserved.
 A `0 × 3` input still needs a `0 × 3` destination, even though a `3 × 0`
 destination also has zero elements.
-Use only inputs, maps and positional zips to build the matrix. Slices,
-`take`, `drop`, guarded selection, singleton operands and forks require
-vectors. See [matrix reductions and rows](#matrix-reductions-and-rows)
-for terminals that preserve the remaining coordinates.
+
+Use [axis broadcast](#reuse-an-axis-result) to zip a matrix with one
+value per row or column. Slices, `take`, `drop`, compacted selections,
+singleton operands and forks require vectors. You can filter a matrix
+before a [row fold or prefix](#fold-matching-values-together) and keep
+the original row boundaries.
 
 The operation can use a copyable record as a bound argument.
 `indexed().map[adjust](settings)` stores a copy of `settings` and passes
@@ -222,9 +234,11 @@ The call validates the destination before writing.
 |---|---|---|
 | Typed vector map or zip | At least the logical output length | Writes the output prefix |
 | Numerical map, zip or scalar broadcast | Same shape as every input | Writes the entire tensor |
-| Higher-rank typed map or zip | Same shape as every input | Writes the entire tensor |
+| Higher-rank typed map or positional zip | Same shape as every input | Writes the entire tensor |
+| Typed zip with `.broadcast(axis=...)` | Same shape as the left matrix | Writes the entire matrix |
+| Generic numerical vector `product` | Exactly one vector slot | Keeps the product on the input context |
 | Numerical or integral `sum`, `combine_all`, `reduce` | Exactly one vector slot | Leaves the scalar in `out` without a host read |
-| `fold_rows[make](rows)` | At least `rows` vector slots | Writes one result per row |
+| Scalar `fold_rows[make](rows)` | At least `rows` vector slots | Writes one result per row |
 | Guarded selection | At least the length before filtering | Returns the host `Int` count and writes just that many matches in order |
 
 Any unused suffix stays unchanged. For a selection, capacity is checked
@@ -248,7 +262,7 @@ The following calls also work with a typed producer in place of
 | `indexed().sum().run(x)` | Host scalar in the projected integral dtype | Exact integer sum, zero on empty. Every subset sum must fit the projected dtype. |
 | `indexed().combine_all[P]().run(x)` | Host scalar | Returns `P`'s identity on empty input |
 | `indexed().reduce[P]().run(x)` | Host scalar | Raises on empty input |
-| `indexed().fold_rows[make](rows).run(x)` | Vector on `x`'s context | The factory creates a fresh consumer for each row |
+| `indexed().fold_rows[make](rows).run(x)` | One vector per scalar result on `x`'s context | The factory creates a fresh consumer for each row |
 | `indexed().prefix[P, reverse, exclusive](rows).run(x)` | `(totals, values)` tensors on `x`'s context | One total per row, one prefix/suffix per position; empty rows return identity |
 | `indexed().scan[step, reverse](rows).run(seeds, x)` | `(final_states, emissions)` tensors on `x`'s context | One seed per row on `x`'s context; empty rows keep their seeds |
 
@@ -293,12 +307,40 @@ var totals = indexed().fold_rows[first_two](2).run(x)
 The compile-time factory and consumer must be pure and non-raising.
 Each row runs independently, in order, with its own state. The consumer
 can stop before the next read, including any upstream maps. Empty rows
-still call `start` and `finish`. Return a native scalar per row. Use
-`-O3` for row folds on Metal, including empty rows.
+still call `start` and `finish`. Use `-O3` for row folds on Metal,
+including empty rows.
 
-Row and sizing rules:
+### Fold matching values together
 
-- `rows` must be positive and divide the logical length evenly.
+For `[0, 7, 3, 0, 0, 5]`, the following job returns sums `[10, 5]`
+and counts `[2, 1]`. The two rows keep their original boundaries.
+
+```text
+from fp.arrays import Above
+from fp.iteration import count, sum
+
+def summary() -> type_of(sum[.int32, 1]() & count[Int32]()):
+    return sum[.int32, 1]() & count[Int32]()
+
+var positive = indexed().filter(Above(Int32(0)))
+var (amounts, sizes) = positive^.fold_rows[summary](2).run(raw)
+```
+
+Each branch of `&` can stop independently. A `partition` consumer routes
+an accepted item to just one side. Products can nest, and their leaves
+must each return a native scalar. A tensor call returns the corresponding
+tree of vectors, one allocation per leaf. A list or span gives a list
+of native results, one per row. Use `run` for products. The single
+destination `run_into` accepts a scalar fold.
+
+A filtered prefix has a different purpose. It keeps every position and
+uses the monoid identity for a rejected value. For example, a running
+sum over `[2, -3, 4]` after filtering for positive numbers gives
+`[2, 2, 6]`. These rules also apply to `filter_map`.
+
+### Row sizes and traversal order
+
+- For a vector, `rows` must be positive and divide the logical length evenly.
 - Pass `reverse=True` for a suffix or right-to-left scan, and `exclusive=True`
   for a prefix or suffix that excludes the current element (both default to
   `False`).
@@ -311,8 +353,7 @@ Row and sizing rules:
 
 ## Matrix reductions and rows
 
-For a contiguous matrix, the axis specifies which dimension to add
-over. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
+For a contiguous matrix, the axis specifies the dimension to reduce. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
 
 | Job | Completed vector on the input context |
 |---|---|
@@ -321,9 +362,11 @@ over. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
 
 NuMax may regroup the additions. Every integer partial sum must fit the
 dtype. For a bare input the reduction reads the original tile. A typed
-map or zip first writes its completed matrix on the same device. Use
-`.specialize[Float32]()` to turn a generic numerical job into a typed
-plan first. Reducing each row of a `3 × 0` matrix gives three zeros.
+map or zip first writes its completed matrix on the same device.
+For a generic numerical map or zip the tensor supplies the scalar type.
+For example, `indexed().map[twice]().sum(axis=1).run(x)` gives `[12, 30]`
+on the floating version of this matrix.
+Reducing each row of a `3 × 0` matrix gives three zeros.
 Reducing each row of a `0 × 3` matrix gives an empty vector.
 
 Omit the row count on a matrix to work along its last dimension.
@@ -338,6 +381,53 @@ The vector jobs still take an explicit row count. Both forms use the
 same ordering, seed and stopping rules. A reverse traversal preserves
 the original column of every emission. Keep one seed per row, even
 when there are no columns.
+
+### Reuse an axis result
+
+For weights `[[1, 3], [4, 4]]`, divide each entry by the sum of its row.
+The sums `[4, 8]` stay on the input context. The output is
+`[[0.25, 0.75], [0.5, 0.5]]`.
+
+```text
+def normalize(var value: Float32, var total: Float32) -> Float32:
+    return value / total
+
+var sums = indexed().sum(axis=1).run(weights)
+var fractions = indexed().zip_with[normalize](indexed[1]().broadcast(axis=1))
+var result = fractions.run(weights, sums)
+```
+
+Use the same axis for both calls. Axis 1 uses one vector entry per row.
+Axis 0 uses one per column. The vector length must match the retained dimension
+even for an empty matrix. Use the matrix in slot 0 and the vector in
+slot 1. Typed maps can precede the zip on either operand or follow it.
+The zip reads the vector directly. It never allocates an expanded matrix.
+
+### Floating statistics
+
+Use a contiguous floating vector or a contiguous row-major floating
+matrix. Omit the axis for a vector to return a host scalar. Pass an
+axis for a matrix to get a completed vector on the same context.
+These calls also accept a typed projection with floating output or a
+generic numerical map, zip or scalar broadcast.
+
+| Terminal | Empty slice | Arithmetic |
+|---|---|---|
+| `.product()` or `.product(axis=1)` | One | NuMax can reassociate multiplications |
+| `.minimum()` or `.minimum(axis=1)` | Raises | Smallest value, including infinities |
+| `.maximum()` or `.maximum(axis=1)` | Raises | Largest value, including infinities |
+| `.mean()` or `.mean(axis=1)` | Raises | NuMax's Welford reduction in the input dtype |
+
+For example, the row means of `[[1, 2, 3], [4, 5, 6]]` are `[2, 5]`.
+An axis with no output slices returns an empty vector for every operation.
+Pass values without NaNs for extrema. FP does no preliminary NaN scan
+and makes no guarantee about NaN propagation or the sign of tied zeros.
+Use finite inputs for means. Floating reductions can round differently
+across devices and reduction orders.
+
+NuMax reads a bare tensor directly. A generic vector product can fuse
+its contributions. Other projected statistics first complete a temporary
+tensor on the same context. No matrix statistic reads a host scalar.
 
 ## Guarded selection and counts
 
@@ -362,8 +452,9 @@ If a single operation already returns an `Optional`, use
 `indexed().filter_map[positive_ratio]().run(x)`. For example, a function
 returning `Optional(120 // Int64(x))` for positive `Int32` values and
 `None` otherwise gives `[40, 24, 12]` on `[0, 3, -2, 5, 0, 10]`.
-The optional is local. A count checks presence and a projection can
-repeat the function on accepted positions. Use a pure repeatable stage.
+The optional is local. A count checks presence. Compaction can repeat
+the function on accepted positions. A direct row fold, sum or prefix
+uses the original optional stage once per read. Use a pure repeatable stage.
 If testing membership is cheaper than computing the result, separate
 `.filter(...).map(...)` calls let a count skip the expensive part.
 
@@ -409,7 +500,7 @@ If testing membership is cheaper than computing the result, separate
   same residency—and the exact same device context on GPU—or they raise
   `numerical tensors must share a device context` without modifying outputs.
 - For vectors with more than one element, typed reads require a positive
-  stride. Numerical floating sums, scan seeds and vector destinations
+  stride. Floating statistics, numerical sums, scan seeds and vector destinations
   require unit stride.
 - Only a generic `FloatLike` unary `run(x)` queues GPU work. Keep the input
   owner alive and unchanged until you read the output with `to_host()` or
@@ -427,6 +518,7 @@ clear error instead of returning wrong answers:
 | Operation on Metal GPU | Minimum optimization flag | Behavior below minimum |
 |---|---|---|
 | Nonempty matrix `.sum(axis=0)` or `.sum(axis=1)` | `-O1` | Raises `nonempty matrix sum on Metal requires at least -O1` |
+| Nonempty floating product, minimum, maximum or mean | `-O2` | Raises before submitting the reduction |
 | Nonempty floating `.sum().run(x)` or `.sum(x)` | `-O2` (or `-O3`) | Raises `NuMax sum on Metal requires -O2 or -O3` |
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |

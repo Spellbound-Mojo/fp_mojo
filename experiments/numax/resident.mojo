@@ -103,6 +103,7 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     assert_true(rejected)
     var none = empty_dyn[.float32, 1](0, ctx=ctx)
     assert_equal(indexed().product().run(none), Float32(1))
+    assert_equal(indexed().take(0).product().run(y), Float32(1))
     rejected = False
     try:
         _ = indexed().mean().run(none)
@@ -116,7 +117,14 @@ def statistics(ctx: DeviceContext.Unknown) raises:
         except e:
             rejected = "-O2" in String(e)
         assert_true(rejected)
+        rejected = False
+        try:
+            _ = indexed[1]().maximum().run(none, y)
+        except e:
+            rejected = "-O2" in String(e)
+        assert_true(rejected)
         return
+    assert_equal(indexed[1]().maximum().run(none, y), Float32(5))
     assert_equal(indexed().minimum().run(y), Float32(-3))
     assert_equal(indexed().maximum().run(y), Float32(5))
     assert_equal(indexed().product().run(y), Float32(-30))

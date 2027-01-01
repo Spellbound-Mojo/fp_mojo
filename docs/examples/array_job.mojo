@@ -1,5 +1,5 @@
 from fp.arrays import Above, add, indexed, stage
-from fp.iteration import sum
+from fp.iteration import sum, count
 from std.testing import assert_equal
 
 
@@ -15,6 +15,10 @@ def total() -> type_of(sum[.int32, 1]()):
     return sum[.int32, 1]()
 
 
+def summary() -> type_of(total() & count[Int32]()):
+    return total() & count[Int32]()
+
+
 def main() raises:
     var job = indexed().filter(Above(Int32(0))).map(add(Int32(5)))
     var xs: List[Int32] = [-1, 3, 0, 7]
@@ -26,6 +30,9 @@ def main() raises:
     var rows = indexed().fold_rows[total](2)
     var totals = rows.run(xs)
     assert_equal(totals, [Int32(2), 7])
+
+    var sparse = indexed().filter_map[positive]().fold_rows[summary](2)
+    assert_equal(sparse.run(xs), [(Int32(3), 1), (Int32(7), 1)])
 
     var shifted = indexed().map(stage[shift](Int32(2)))
     assert_equal(shifted.run(xs), [Int32(1), 5, 2, 9])
