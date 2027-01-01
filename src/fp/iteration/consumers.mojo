@@ -440,7 +440,24 @@ struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filteri
         return Self.Child.finish(self.child^, acc^)
 
 
-struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold):
+# A target can distribute storage over a product without inspecting
+# Tuple layout or touching the consumer's lifecycle and accumulator.
+trait _ResultForm:
+    comptime Leaf[T: Movable & Deinitable]: AnyType
+    comptime Pair[A: AnyType, B: AnyType]: AnyType
+
+
+trait _ProductFold:
+    comptime _Form[M: _ResultForm]: AnyType
+
+
+comptime _FormOf[C: Fold, M: _ResultForm] = (
+    downcast[C, _ProductFold]._Form[M] if conforms_to(C, _ProductFold) else M.Leaf[C.Out]
+)
+
+
+struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold, _ProductFold):
+    comptime _Form[M: _ResultForm] = M.Pair[_FormOf[Self.L, M], _FormOf[Self.R, M]]
     # A plain product has no classifier. Both routes share lifecycle and demand.
     var left: Self.L
     var right: Self.R

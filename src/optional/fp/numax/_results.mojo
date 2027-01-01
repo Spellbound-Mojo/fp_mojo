@@ -2,6 +2,8 @@
 
 from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _NativeScalar, _ScalarDType
+from fp.iteration.consumers import _ResultForm
+from std.builtin.rebind import downcast
 from layout import TileTensor, TensorLayout
 from numax.core.tensor import Dynamic, empty_dyn
 from ._placement import _Context
@@ -77,3 +79,8 @@ struct _Product[A: _Columns, B: _Columns](_Columns):
 
         var first = Self.A.allocate(ctx, n, left)
         return (first^, right.take())
+
+
+struct _Vectors(_ResultForm):
+    comptime Leaf[T: Movable & Deinitable] = _Column[T]
+    comptime Pair[A: AnyType, B: AnyType] = _Product[downcast[A, _Columns], downcast[B, _Columns]]

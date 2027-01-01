@@ -5,11 +5,12 @@ from fp._internal.loops import _indexed
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import rebind_var, downcast
 from fp.iteration._sources import _IndexedView
-from fp.iteration.consumers import Fold
+from fp.iteration.consumers import Fold, _FormOf
+from ._results import _Columns, _Vectors, _Cell, _Destination
 from fp.arrays._plan import _Node
-from ._binding import _Writer, _run
+from ._binding import _Action, _Writer, _run
 from ._read import _each_read
 from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _MetalBelow, _on_host, _vector
@@ -74,9 +75,11 @@ def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
 
 
 @fieldwise_init
-struct _FoldEach[C: Fold, make: def() thin -> C](_Writer, _RowSink):
-    comptime d = _ScalarDType[Self.C.Out]
-    comptime Out = Dynamic[Self.d, 1]
+struct _FoldEach[C: Fold, make: def() thin -> C](
+    _Action, _RowSink, _Writer where _NativeScalar[C.Out],
+):
+    comptime Storage = downcast[_FormOf[Self.C, _Vectors], _Columns]
+    comptime Out = Self.Storage.Out
     var shape: _RowShape
 
     def __init__(out self, rows: Int):
@@ -92,28 +95,28 @@ struct _FoldEach[C: Fold, make: def() thin -> C](_Writer, _RowSink):
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare[gpu](len(view))
-        var result = empty_dyn[Self.d, 1](self.shape.rows, ctx=ctx)
-        self._fill[gpu](ctx, view, width, result)
-        return result^
+
+        def output[D: _Destination](var dst: D) raises {imm}:
+            self._fill[gpu](ctx, view, width, dst)
+
+        return Self.Storage.allocate(ctx, self.shape.rows, output)
 
     def write[gpu: Bool, V: _IndexedView & Copyable, O: TensorLike](
         self, ctx: _Context, view: V, mut out: O,
     ) raises -> Int:
         var width = self._prepare[gpu](len(view))
         _require_slots(self.shape.rows, out.size())
-        self._fill[gpu](ctx, view, width, out)
+        self._fill[gpu](ctx, view, width, _Cell(out.tile()))
         return self.shape.rows
 
-    def _fill[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](
-        self, ctx: _Context, view: V, width: Int64, mut result: O,
+    def _fill[V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool](
+        self, ctx: _Context, view: V, width: Int64, dst: D,
     ) raises:
-        comptime assert O.dtype == Self.d, "destination must match the consumer result"
+        comptime assert D.Value == Self.C.Out, "destination must match the consumer result"
         comptime if not _MetalBelow[gpu, 3]:
-            var dst = result.tile()
-
             def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))
-                dst[row] = rebind_var[Scalar[O.dtype]](value^)
+                dst.put(row, rebind_var[D.Value](value^))
 
             _each_read[gpu](ctx, self.shape.rows, view, reduce_row)
             ctx.synchronize()

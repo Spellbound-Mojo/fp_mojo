@@ -120,6 +120,10 @@ def total() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
 
 
+def paired() -> type_of(total() & sum[.int32, 1]().map(stage[widen]())):
+    return total() & sum[.int32, 1]().map(stage[widen]())
+
+
 def first_two() -> type_of(sum[.int64, 1]().take(2)):
     return sum[.int64, 1]().take(2)
 
@@ -181,6 +185,14 @@ def rows(ctx: DeviceContext.Unknown) raises:
             rejected = "-O3" in String(e)
         assert_true(rejected)
         return
+    var pair = indexed().fold_rows[paired]()
+    var (early, complete) = pair.run(x)
+    assert_equal(early.to_host(), [Int32(3), 9])
+    assert_equal(complete.to_host(), [Int64(12), 30])
+    assert_true(early.context() == ctx and complete.context() == ctx)
+    var (a, b) = pair.run(empty)
+    assert_equal(a.to_host(), [Int32(0), 0])
+    assert_equal(b.to_host(), [Int64(0), 0])
     var cells = Static[.int32, 3, 4]([0, 3, 0, 4, 0, -3, 0, 0, 2, 5, 6, 8], ctx)
     var guarded = indexed().filter(Above(Int32(0))).map[divide]().fold_rows[first_two]()
     var expected: List[Int64] = [70, 0, 84]
