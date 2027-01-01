@@ -14,7 +14,7 @@ from fp.adt.data import _ChoiceType
 from std.builtin.rebind import rebind_var, downcast
 from fp._internal.errors import _CommonError, _ErrorCompatible, _propagate_error
 from fp.callables.protocols import BorrowCallContract, ThunkContract, Thunk
-from fp.callables.native import (_call_native, _call_native_borrow, _Unary, _RaisingUnary, _Borrowing, _RaisingBorrowing,
+from fp.callables.native import (_call_native, _Unary, _RaisingUnary, _Borrowing, _RaisingBorrowing,
                                  _NativeBorrowRef, _NativeUnaryRef, _Thunk, _RaisingThunk)
 from fp.callables._receiver import _SharedThunkRef, _SharedBorrowRef, _SharedUnaryRef, _borrow_once_as, _thunk_once_as, _unary_once_as
 from fp.callables._transforms import _IgnoreInput, _BorrowedUnary, _ValueThunk
@@ -363,9 +363,10 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         Returns:
             The result of the callback that ran.
         """
-        if self.is_ok():
-            return rebind_var[R](_call_native_borrow[P, S, Never, F, False](on_ok, rebind[P](self._ok().value)))
-        return rebind_var[R](_call_native_borrow[Q, V, Never, G, False](on_err, rebind[Q](self._err().value)))
+        return rebind_var[R](self.fold_once(
+            _NativeBorrowRef[P, S, Never, F, False, origin_of(on_ok)](Pointer(to=on_ok)),
+            _NativeBorrowRef[Q, V, Never, G, False, origin_of(on_err)](Pointer(to=on_err)),
+        ))
 
     def fold_owned[S: Movable & Deinitable, V: Movable & Deinitable, A: Movable & Deinitable, B: Movable & Deinitable, //,
                    F: def(var A) -> S, G: def(var B) -> V, R: Movable & Deinitable = S](
@@ -405,9 +406,10 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         self, on_ok: F, on_err: G
     ) raises X -> R where S == R and V == R and P == Self.T and Q == Self.E:
         """Fold with a raising success callback."""
-        if self.is_ok():
-            return rebind_var[R](_call_native_borrow[P, S, X, F, True](on_ok, rebind[P](self._ok().value)))
-        return rebind_var[R](_call_native_borrow[Q, V, Never, G, False](on_err, rebind[Q](self._err().value)))
+        return rebind_var[R](self.fold_once(
+            _NativeBorrowRef[P, S, X, F, True, origin_of(on_ok)](Pointer(to=on_ok)),
+            _NativeBorrowRef[Q, V, Never, G, False, origin_of(on_err)](Pointer(to=on_err)),
+        ))
 
     def fold[S: Movable & Deinitable, V: Movable & Deinitable, P: AnyType, Q: AnyType, X: Movable & Deinitable, //,
              F: def(P) -> S,
@@ -415,9 +417,10 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         self, on_ok: F, on_err: G
     ) raises X -> R where S == R and V == R and P == Self.T and Q == Self.E:
         """Fold with a raising error callback."""
-        if self.is_ok():
-            return rebind_var[R](_call_native_borrow[P, S, Never, F, False](on_ok, rebind[P](self._ok().value)))
-        return rebind_var[R](_call_native_borrow[Q, V, X, G, True](on_err, rebind[Q](self._err().value)))
+        return rebind_var[R](self.fold_once(
+            _NativeBorrowRef[P, S, Never, F, False, origin_of(on_ok)](Pointer(to=on_ok)),
+            _NativeBorrowRef[Q, V, X, G, True, origin_of(on_err)](Pointer(to=on_err)),
+        ))
 
     def fold[S: Movable & Deinitable, V: Movable & Deinitable, P: AnyType, Q: AnyType, X: Movable & Deinitable, Y: Movable & Deinitable, //,
              F: def(P) raises X -> S,
@@ -425,16 +428,10 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
         self, on_ok: F, on_err: G
     ) raises _ResultFailure[X, Y] -> R where S == R and V == R and P == Self.T and Q == Self.E and (X == Never or Y == Never or X == Y):
         """Fold with two raising callbacks, which raise one error type."""
-        comptime assert _ErrorCompatible[_ResultFailure[X, Y], X] and _ErrorCompatible[_ResultFailure[X, Y], Y]
-        if self.is_ok():
-            try:
-                return rebind_var[R](_call_native_borrow[P, S, X, F, True](on_ok, rebind[P](self._ok().value)))
-            except error:
-                _propagate_error[_ResultFailure[X, Y]](error^)
-        try:
-            return rebind_var[R](_call_native_borrow[Q, V, Y, G, True](on_err, rebind[Q](self._err().value)))
-        except error:
-            _propagate_error[_ResultFailure[X, Y]](error^)
+        return rebind_var[R](self.fold_once(
+            _NativeBorrowRef[P, S, X, F, True, origin_of(on_ok)](Pointer(to=on_ok)),
+            _NativeBorrowRef[Q, V, Y, G, True, origin_of(on_err)](Pointer(to=on_err)),
+        ))
 
     def fold_owned[S: Movable & Deinitable, V: Movable & Deinitable, A: Movable & Deinitable, B: Movable & Deinitable, X: Movable & Deinitable, //,
              F: def(var A) raises X -> S,

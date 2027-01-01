@@ -22,6 +22,16 @@ def classify(var x: Optional[Int32]) -> Result[Int32, Int32]:
     return Err(Int32(7))
 
 
+def branch(var x: Result[Int32, Int32]) -> Int32:
+    def success(value: Int32) -> Int32:
+        return 2 * value
+
+    def failure(code: Int32) -> Int32:
+        return 1 - code
+
+    return x.fold(success, failure)
+
+
 def score(var x: Result[Int32, Int32]) -> Int32:
     return x^.value_or(lambda (code: Int32) -> Int32: -code)
 
@@ -54,6 +64,8 @@ def check(ctx: DeviceContext.Unknown) raises:
     assert_equal(scores.run(x).to_host(), expected)
     assert_equal(scores.run(values), expected)
     assert_equal(scores^.sum().run(x), Int32(-9))
+    var branches = indexed().map[positive]().map[classify]().map[branch]()
+    assert_equal(branches.run(x).to_host(), [Int32(-6), -6, 10])
     var parts = indexed().map[pair]().map[difference]()
     assert_equal(parts.run(x).to_host(), [Int32(-7), -1, 9])
     var gradients = indexed().map[seed]().map[square]().map[tangent]()
