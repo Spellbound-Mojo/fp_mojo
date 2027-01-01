@@ -5,6 +5,8 @@ from std.sys.compile import optimization_level
 from std.sys.defines import is_defined
 from std.sys.info import CompilationTarget
 from numax.core import TensorLike
+from numax.core.rowwise import RowCoord, reduce_all
+from numax.core.tensor import Static
 from std.builtin.rebind import rebind_var
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
@@ -62,3 +64,21 @@ def _each[
             elementwise[1](f, Coord(n), rebind_var[DeviceContext[]](ctx))
         else:
             elementwise[1](f, Coord(n), rebind_var[DeviceContext.CPU](ctx))
+
+
+def _sum[
+    X: TensorLike,
+    F: (def[w: Int](SIMD[X.dtype, w], RowCoord[1]) -> SIMD[X.dtype, w]) & ImplicitlyCopyable & RegisterPassable,
+    //, gpu: Bool,
+](x: X, contribute: F) raises -> Scalar[X.dtype]:
+    # Callers check the operation-specific Metal optimization floor.
+    # Both numerical maps and already-normalized flags reduce
+    # on their context, with one explicit read of the completed total.
+    if not x.size():
+        return Scalar[X.dtype](0)
+    var ctx = x.context()
+    var out = Static[X.dtype, 1](ctx)
+    reduce_all[monoid="sum", gpu=gpu](
+        x.tile(), out.tile(), contribute, x.size(), Optional(ctx)
+    )
+    return out[0]

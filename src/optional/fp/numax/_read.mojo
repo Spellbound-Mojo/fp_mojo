@@ -13,6 +13,8 @@ from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
 from ._operand import _with_operand
+from ._placement import _each
+from std.utils.coord import Coord
 
 
 comptime _Source = def[T: _IndexedView & Copyable](var T) raises
@@ -108,7 +110,7 @@ def _kernel[V: _IndexedView, F: def[T: _IndexedView](Int, T)](view: V, f: F, cou
 # can contain a user-defined device encoder. Keep the view separate
 # from the closure and let MAX encode both arguments at submission.
 def _each_read[
-    V: _IndexedView & Copyable, F: def[T: _IndexedView](Int, T) & DevicePassable,
+    V: _IndexedView & Copyable, F: def[T: _IndexedView](Int, T) & DevicePassable & ImplicitlyCopyable & RegisterPassable,
     //, gpu: Bool,
 ](ctx: DeviceContext.Unknown, n: Int, view: V, f: F) raises:
     if not n:
@@ -126,8 +128,13 @@ def _each_read[
 
         _with_view(view, submit)
     else:
-        for i in range(n):
-            f(i, view)
+        # The CPU traversal completes while the source is still borrowed.
+        var source = Pointer(to=view)
+
+        def visit[w: Int, alignment: Int = 1](pos: Coord) {var source, var f}:
+            f(Int(pos[0]), source[])
+
+        _each[False](ctx, n, visit)
 
 
 def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
@@ -141,6 +148,7 @@ def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
     def write[T: _IndexedView](i: Int, src: T) {var dst}:
         dst[i] = rebind_var[Scalar[d]](src._read(i))
 
-    _each_read[gpu](ctx, len(view), view, write)
-    ctx.synchronize()
+    if len(view):
+        _each_read[gpu](ctx, len(view), view, write)
+        ctx.synchronize()
     return out^

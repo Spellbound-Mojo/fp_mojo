@@ -6,11 +6,12 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from max.gpu.host import DeviceContext
-from numax.core import count_nonzero, nonzero
+from numax.core import nonzero
+from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
-from ._placement import _MetalBelow
+from ._placement import _MetalBelow, _sum
 from ._read import _dense
 
 
@@ -36,7 +37,7 @@ def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
 def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     ctx: DeviceContext.Unknown, view: V, predicate: P,
 ) raises -> Int:
-    # NuMax 0.5 count_nonzero uses reduce_all. On Metal it can return
+    # NuMax 0.5 reduce_all on Metal can return
     # zero at O0, and at O1 from the first two-pass input size onward.
     comptime if _MetalBelow[gpu, 2]:
         if len(view) >= 65536:
@@ -45,7 +46,13 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
             if len(view):
                 raise Error("nonempty guarded count on Metal requires at least -O1")
     var mask = _mask[gpu](ctx, view, predicate)
-    return count_nonzero[gpu=gpu](mask)
+
+    # count_nonzero would allocate and fill another flag vector on GPU.
+    # Each existing flag is already zero or one and the sum fits Int32.
+    def identity[w: Int](flags: SIMD[.int32, w], index: RowCoord[1]) {} -> SIMD[.int32, w]:
+        return flags
+
+    return Int(_sum[gpu](mask, identity))
 
 
 def _compact[

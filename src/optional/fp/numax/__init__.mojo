@@ -1,8 +1,8 @@
 """Optional numerical jobs over native NuMax storage.
 
 Import indexed here to run ordinary FP jobs on tensors. The input context
-selects CPU or GPU execution. A dense unary map queues device work. Keep
-its inputs alive and unchanged through completion. Ordered row jobs and
+selects CPU or GPU execution. A generic FloatLike unary map queues device work. Keep
+its inputs alive and unchanged through completion. Typed vector jobs and
 guarded selections complete before returning.
 
 Example:
@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _MetalBelow, _on_host, _execute, _vector
+from ._placement import _MetalBelow, _on_host, _execute, _vector, _sum
 from ._binding import _run, _Inputs
 from max.gpu.host import DeviceContext
 from ._read import _dense
@@ -40,8 +40,8 @@ from fp.arrays._plan import _Node
 from fp.iteration._properties import _ScalarDType, _NativeScalar
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
-from numax.core.rowwise import RowCoord, reduce_all
-from numax.core.tensor import Static, Dynamic, empty_like
+from numax.core.rowwise import RowCoord
+from numax.core.tensor import Dynamic, empty_like
 from numax.core import FloatLike, Tensor, TensorLike, is_row_major, map_kernel
 
 
@@ -266,12 +266,7 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
             comptime if _MetalBelow[gpu, 2]:
                 raise Error("NuMax sum on Metal requires -O2 or -O3")
             else:
-                var ctx = x.context()
-                var out = Static[X.dtype, 1](ctx)
-                reduce_all[monoid="sum", gpu=gpu](
-                    x.tile(), out.tile(), contribute, x.size(), Optional(ctx)
-                )
-                return out[0]
+                return _sum[gpu](x, contribute)
 
         return _execute(_on_host(x), launch)
 
