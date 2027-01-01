@@ -7,6 +7,9 @@ from fp.numax import indexed
 from std.testing import assert_equal, assert_true
 from composed_jobs import label, subtract, widen
 from coordinate_jobs import ratio
+from ordered import First
+from fp.arrays import ParallelMonoid
+from fp.algebra import ProductMonoid, SIMDSumMonoid
 
 
 def selected(ctx: DeviceContext.Unknown) raises:
@@ -37,6 +40,23 @@ def selected(ctx: DeviceContext.Unknown) raises:
     assert_equal(sliced.run(x).to_host(), [Int32(3), 6])
     var one = Static[.int32, 1]([1], ctx)
     assert_equal(zip.run(x, one).to_host(), [Int32(2)])
+    assert_equal(zip.run(x, empty).size(), 0)
+    if ctx.api() != "cpu":
+        var mixed = False
+        try:
+            _ = zip.run(x, Static[.int32, 1]([1]))
+        except:
+            mixed = True
+        assert_true(mixed)
+    from layout import TileTensor
+    from layout.layout import Layout
+    from std.utils.coord import Coord
+    from numax.core import TensorView
+    var tile = x.tile()
+    var stride = TensorView(TileTensor(tile.unsafe_ptr(), Layout(Coord(3), Coord(2))), ctx)
+    assert_equal(indexed().last().run(stride).value(), 6)
+    assert_equal(indexed().filter(Above(Int32(-2))).then(indexed().drop(1)).run(stride).to_host(), [Int32(-1), 6])
+    assert_equal(indexed().filter(Above(Int32(0))).then(indexed().sum()).run(x), 14)
 
 
 def branched[store: Bool](ctx: DeviceContext.Unknown) raises:
@@ -75,6 +95,18 @@ def axes(ctx: DeviceContext.Unknown) raises:
     var (empty, out) = prefix.run(zero)
     assert_equal(empty.to_host(), [Int32(0), 0, 0])
     assert_equal(out.dim_at(1), 3)
+    var invalid = False
+    try:
+        _ = indexed().prefix[Add](axis=2).run(x)
+    except:
+        invalid = True
+    assert_true(invalid)
+    var tall = empty_dyn[.int32, 2](1031, 2, ctx=ctx)
+    var (long_totals, long_values) = indexed().map(add(Int32(1))).prefix[Add](axis=0).run(tall)
+    assert_equal(long_totals.to_host(), [Int32(1031), 1031])
+    var values_host = long_values.to_host()
+    for i in range(2062):
+        assert_equal(values_host[i], Int32(i // 2 + 1))
     if ctx.api() == "metal" and Int(optimization_level) < 3:
         return
     var (final, values) = indexed().scan[accumulate](axis=0).run(seed, x)
@@ -128,7 +160,17 @@ def endpoints(ctx: DeviceContext.Unknown) raises:
     assert_true(not indexed().max_by[square]().run(empty))
     assert_true(indexed().is_empty().run(empty))
     assert_true(indexed().contains(Int32(0)).run(x))
-    assert_equal(indexed().count_where(Above(Int32(0))).run(x), 3)
+    from std.sys.compile import optimization_level
+    var count = indexed().count_where(Above(Int32(0)))
+    if ctx.api() == "metal" and Int(optimization_level) < 1:
+        var refused = False
+        try:
+            _ = count.run(x)
+        except:
+            refused = True
+        assert_true(refused)
+    else:
+        assert_equal(count.run(x), 3)
     assert_equal(indexed().sum_by[widen]().run(x), 26)
     from ordered import Add
     assert_equal(indexed().fold_map[Add](add(Int32(1))).run(x), 18)
@@ -172,11 +214,23 @@ def products(ctx: DeviceContext.Unknown) raises:
     expect_values(emitted[0].to_host(), running)
     var sums: List[Int32] = [Int32(2), 4, 5, 9]
     expect_values(emitted[1].to_host(), sums)
-
-
-from fp.algebra import ProductMonoid, SIMDSumMonoid
-from fp.arrays import ParallelMonoid
-from ordered import First
+    var invalid = (Static[.int32, 2]([1, 2], ctx), Static[.int64, 1]([10], ctx))
+    var refused = False
+    try:
+        _ = indexed().scan[both](2).run(invalid, x)
+    except:
+        refused = True
+    assert_true(refused)
+    var matrix = Static[.int32, 2, 2]([1, 2, 3, 4], ctx)
+    var (reverse, trace) = indexed().scan[both, True](axis=0).run(seeds, matrix)
+    var columns: List[Int32] = [5, 8]
+    var log: List[Int32] = [5, 8, 4, 6]
+    expect_values(reverse[0].to_host(), columns)
+    expect_values(trace[1].to_host(), log)
+    var zero = empty_dyn[.int32, 2](0, 2, ctx=ctx)
+    var (untouched, empty) = indexed().scan[both](axis=0).run(seeds, zero)
+    expect_values(untouched[1].to_host(), seeds[1].to_host())
+    assert_equal(empty[0].dim_at(1), 2)
 
 
 struct Product(ParallelMonoid):
@@ -203,6 +257,16 @@ def summaries(ctx: DeviceContext.Unknown) raises:
     var none = indexed().map[fields]().combine_all[Product]().run(empty)
     assert_equal(none[0], 0)
     assert_equal(none[1], 0)
+    var many = List[Int32](length=1031, fill=Int32(1))
+    many[0] = 0
+    many[1] = 2
+    var large = asarray(Span(many), ctx)
+    var (end, out) = indexed().map[fields]().prefix[Product](1).run(large)
+    var expected_first: List[Int32] = [2]
+    var expected_sum: List[Int64] = [1031]
+    expect_values(end[0].to_host(), expected_first)
+    expect_values(end[1].to_host(), expected_sum)
+    assert_equal(out[0].size(), 1031)
 
 
 def check(ctx: DeviceContext.Unknown) raises:
