@@ -4,38 +4,112 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._views import _Pointwise, _UnaryMap
 from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
+from fp.algebra.protocols import Monoid
+from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid
+from fp.iteration._selection import _guarded, _ValidGuard
+from fp.iteration._properties import _FactInteger, _NativeScalar
+from fp.iteration._lanes import _HasTest
+from fp.iteration._selection_plan import _Membership
+from ._stages import stage as _stage, _After, _Pass
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map, filter_map
 from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf
-from fp.iteration._properties import _NativeScalar
 from fp.iteration._sources import _IndexedView
 
 
 # Evidence belongs to the final map, and only to its own algebra. Another
 # map, or reducing the same values under another monoid, loses the proof.
 trait _GuardTerms(Unary):
-    def _none[P: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool: ...
+    def _known[P: ParallelMonoid, V: _IndexedView](
+        self, source: V, rows: Int,
+    ) -> Optional[P.Algebra.Value]: ...
 
 
-trait _IdentityTerms:
-    def _identities[P: ParallelMonoid](self) -> Bool: ...
+def _flag(var keep: Bool) -> Int32:
+    return Int32(Int(keep))
 
 
-__extension _Pointwise(_IdentityTerms):
-    def _identities[P: ParallelMonoid](self) -> Bool:
+comptime _Indicator[P: Unary & Copyable] = _After[P, type_of(_stage[_flag]())]
+
+
+def _indicator[P: Unary & Copyable](var predicate: P) -> _Indicator[P]:
+    comptime assert P.Error == Never and P.Out == Bool, "expected a total Boolean predicate"
+    return _After(predicate^, _stage[_flag]())
+
+
+# Only test the predicate. Its projection cannot affect membership and
+# need not be encoded, copied or evaluated to prove a count.
+comptime _CanProve[V: _IndexedView, P: Unary] = (
+    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
+)
+
+
+def _known_count[V: _IndexedView, P: Unary & Copyable](view: V, predicate: P) -> Optional[Int]:
+    if not len(view):
+        return Optional(0)
+    comptime if _CanProve[V, P]:
+        comptime assert _ValidGuard[P, _Pass[P.Arg]]
+        var rule = _guarded(predicate.copy(), _Pass[P.Arg]())
+        return _Membership.for_view(view, rule).count()
+    else:
+        return None
+
+
+# Native Bool differs from a scalar tensor element. Reuse the count
+# representation for storage and the Boolean algebra for combination.
+struct _Flags[some: Bool](Monoid):
+    comptime Value = Int32
+
+    @staticmethod
+    def empty() -> Int32:
+        comptime if Self.some:
+            return _flag(BoolAnyMonoid.empty())
+        else:
+            return _flag(BoolAllMonoid.empty())
+
+    @staticmethod
+    def combine(var left: Int32, var right: Int32) -> Int32:
+        comptime if Self.some:
+            return _flag(BoolAnyMonoid.combine(left != 0, right != 0))
+        else:
+            return _flag(BoolAllMonoid.combine(left != 0, right != 0))
+
+
+struct _Logical[some: Bool](ParallelMonoid):
+    comptime Algebra = _Flags[Self.some]
+
+
+__extension _After(_GuardTerms):
+    def _known[M: ParallelMonoid, V: _IndexedView](self, source: V, rows: Int) -> Optional[M.Algebra.Value]:
+        # A whole-view count cannot establish a result for each separate row.
+        comptime if Self == _Indicator[Self.F] and (M == _Logical[True] or M == _Logical[False]):
+            if rows == 1:
+                var count = _known_count(source, self.first)
+                if count:
+                    var yes = count.value() > 0 if M == _Logical[True] else count.value() == len(source)
+                    return Optional(rebind_var[M.Algebra.Value](_flag(yes)))
+        return None
+
+
+trait _KnownTerms:
+    def _total[P: ParallelMonoid](self, rows: Int) -> Optional[P.Algebra.Value]: ...
+
+
+__extension _Pointwise(_KnownTerms):
+    def _total[P: ParallelMonoid](self, rows: Int) -> Optional[P.Algebra.Value]:
         comptime if conforms_to(Self.S, _GuardTerms):
             comptime F = downcast[Self.S, _GuardTerms]
             comptime assert Self == _UnaryMap[Self.V, F]
-            return rebind[F](self.operands)._none[P](self.source)
+            return rebind[F](self.operands)._known[P](self.source, rows)
         else:
-            return False
+            return None
 
 
-def _identity_only[V: _IndexedView, //, P: ParallelMonoid](view: V) -> Bool:
-    comptime if conforms_to(V, _IdentityTerms):
-        return rebind[downcast[V, _IdentityTerms]](view)._identities[P]()
+def _known_total[V: _IndexedView, //, P: ParallelMonoid](view: V, rows: Int = 1) -> Optional[P.Algebra.Value]:
+    comptime if conforms_to(V, _KnownTerms):
+        return rebind[downcast[V, _KnownTerms]](view)._total[P](rows)
     else:
-        return False
+        return None
 
 
 def _require_slots(n: Int, capacity: Int) raises:

@@ -1,7 +1,7 @@
 """Use ordinary indexed maps for flags and selected values. NuMax packs positions."""
 
 from fp.callables.protocols import Unary
-from fp.arrays._jobs import _CanProve, _indicator, _known_count
+from fp.arrays._terminals import _CanProve, _indicator, _known_count
 from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent

@@ -5,11 +5,12 @@ from fp.iteration._sources import _IndexedView
 from fp.iteration._selection_plan import _Membership
 from fp.callables._static import _ScalarFields, _DeviceValue
 from fp.iteration._selection import _SelectionRule
-from fp._internal.errors import _propagate_error
 from fp.iteration._views import _Stride, _Reindexed, _apply_independent
 from .indexed import Indexed
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
+from fp.algebra.protocols import _start_as
+from fp.algebra._accumulation import _Combine
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms
 from ._expression import ArrayBinding, Expression
@@ -180,12 +181,12 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
     comptime Out = Self.P.Algebra.Value
     var rule: Self.R
 
-    def _none[M: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool:
+    def _known[M: ParallelMonoid, V: _IndexedView](self, source: V, rows: Int) -> Optional[M.Algebra.Value]:
         comptime if M == Self.P and conforms_to(Self.R, _SelectionRule):
             ref rule = rebind[downcast[Self.R, _SelectionRule]](self.rule)
-            return _Membership.for_view(source, rule).rejects_all()
-        else:
-            return False
+            if _Membership.for_view(source, rule).rejects_all():
+                return Optional(rebind_var[M.Algebra.Value](Self._empty()))
+        return None
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:
@@ -194,11 +195,13 @@ struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
         var selected = rebind_var[Optional[Self.Out]](_apply_independent(self.rule, x^))
         if selected:
             return selected.take()
-        try:
-            return rebind_var[Self.Out](Self.P.Algebra.empty())
-        except error:
-            comptime assert type_of(error) == Never
-            _propagate_error[Never](error^)
+        return Self._empty()
+
+    @staticmethod
+    def _empty() -> Self.Out:
+        comptime K = _Combine[Self.P.Algebra]
+        comptime assert K.Error == Never
+        return rebind_var[Self.Out](_start_as[Never, K]())
 
 
 # A job describes its natural consumer without depending on the actions

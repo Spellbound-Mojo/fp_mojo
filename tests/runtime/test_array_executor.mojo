@@ -34,6 +34,17 @@ def accepts(var x: Int32) -> Bool:
 
 def client(mut executor: Executor) raises:
     var xs: List[Int32] = [0, 1, 2, 3]
+    var exists = indexed().any(Above(Int32.max))
+    assert_true(not exists.run(xs))
+    assert_true(indexed().all(Above(Int32(0))).run(Span(xs)[1:]))
+    assert_true(not indexed().all(Above(Int32(0))).run(xs))
+    # A proven result cannot bypass slice validation.
+    var invalid_slice = False
+    try:
+        _ = indexed().slice(0, 5).any(Above(Int32.max)).run(xs)
+    except:
+        invalid_slice = True
+    assert_true(invalid_slice)
     var length = indexed().map[project]().count()
     assert_equal(length.run(xs), 4)
     assert_equal(executor.run(length, xs), 4)

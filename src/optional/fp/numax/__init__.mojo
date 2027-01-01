@@ -33,7 +33,8 @@ from ._targets import _apply, _Targets, _natural, _into, _Length
 from ._selection import _check_size
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Indicator, _indicator
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
+from fp.arrays._terminals import _Indicator, _indicator
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout

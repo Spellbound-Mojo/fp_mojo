@@ -4,21 +4,17 @@ from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._properties import _NativeScalar
 from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
-from fp.iteration._sources import _SpanView, _IndexedView
-from fp.iteration._properties import _FactInteger
-from fp.iteration._lanes import _HasTest
-from fp.iteration._selection_plan import _Membership
+from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.algebra.instances import _OptionalElement
-from fp.algebra.monoids import _ExactSum, BoolAllMonoid, BoolAnyMonoid
-from fp.algebra.protocols import Monoid
+from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
-    _RowRequest, _Recurrence, _Result, Scan, _FoldRows,
+    _RowRequest, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical,
 )
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
@@ -80,63 +76,9 @@ struct _Rows[N: _Node, R: _RowRequest](_Runnable):
         return self.request._resolve[C]()
 
 
-def _flag(var keep: Bool) -> Int32:
-    return Int32(Int(keep))
-
-
-comptime _Indicator[P: Unary & Copyable] = _After[P, type_of(_stage[_flag]())]
-
-
-def _indicator[P: Unary & Copyable](var predicate: P) -> _Indicator[P]:
-    comptime assert P.Error == Never and P.Out == Bool, "expected a total Boolean predicate"
-    return _After(predicate^, _stage[_flag]())
-
-
-# Only test the predicate. Its projection cannot affect membership and
-# need not be encoded, copied or evaluated to prove a count.
-comptime _CanProve[V: _IndexedView, P: Unary] = (
-    _FactInteger[V.Element] and _NativeScalar[V.Element] and _HasTest[P]
-)
-
-
-def _known_count[V: _IndexedView, P: Unary & Copyable](view: V, predicate: P) -> Optional[Int]:
-    if not len(view):
-        return Optional(0)
-    comptime if _CanProve[V, P]:
-        comptime assert _ValidGuard[P, _Pass[P.Arg]]
-        var rule = _guarded(predicate.copy(), _Pass[P.Arg]())
-        return _Membership.for_view(view, rule).count()
-    else:
-        return None
-
-
-# Native Bool differs from a scalar tensor element. Reuse the count
-# representation for storage and the Boolean algebra for combination.
-struct _Flags[some: Bool](Monoid):
-    comptime Value = Int32
-
-    @staticmethod
-    def empty() -> Int32:
-        comptime if Self.some:
-            return _flag(BoolAnyMonoid.empty())
-        else:
-            return _flag(BoolAllMonoid.empty())
-
-    @staticmethod
-    def combine(var left: Int32, var right: Int32) -> Int32:
-        comptime if Self.some:
-            return _flag(BoolAnyMonoid.combine(left != 0, right != 0))
-        else:
-            return _flag(BoolAllMonoid.combine(left != 0, right != 0))
-
-
-struct _Logical[some: Bool](ParallelMonoid):
-    comptime Algebra = _Flags[Self.some]
-
-
 @fieldwise_init
-struct _Truth[N: _Node, some: Bool]:
-    var job: _Rows[_Map[Self.N, type_of(_stage[_flag]())], _CombineAll[_Logical[Self.some]]]
+struct _Truth[N: _Node, P: Unary & Copyable, some: Bool]:
+    var job: _Rows[_Map[Self.N, _Indicator[Self.P]], _CombineAll[_Logical[Self.some]]]
 
     def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Bool:
         """Evaluate the independent predicates and return a Boolean."""
@@ -413,7 +355,7 @@ struct Plan[N: _Node](_Steps):
 
     def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
         deinit self,
-    ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]:
+    ) -> _Truth[Self.N, type_of(_stage[p]()), True]:
         """Return whether a pure, total predicate accepts at least one item.
 
         Every position may be read. An empty input gives False.
@@ -434,11 +376,35 @@ struct Plan[N: _Node](_Steps):
         See also:
             `docs/examples/array_job.mojo`
         """
-        return self^.map[p]()._truth[True]()
+        return self^.any(_stage[p]())
+
+    def any[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, True]:
+        """Test whether a reusable predicate accepts at least one item.
+
+        All positions may be read. An empty input gives False.
+
+        Parameters:
+            P: A copyable unary stage.
+
+        Args:
+            predicate: A pure, total Boolean test on the plan's elements.
+
+        Returns:
+            A reusable Boolean reduction.
+
+        Examples:
+            ```mojo
+            assert_equal(indexed().any(Above(Int32(0))).run(xs), True)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^._truth[True](predicate^)
 
     def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
         deinit self,
-    ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]:
+    ) -> _Truth[Self.N, type_of(_stage[p]()), False]:
         """Return whether a pure, total predicate accepts every item.
 
         Every position may be read. An empty input gives True.
@@ -459,10 +425,34 @@ struct Plan[N: _Node](_Steps):
         See also:
             `docs/examples/array_job.mojo`
         """
-        return self^.map[p]()._truth[False]()
+        return self^.all(_stage[p]())
 
-    def _truth[some: Bool](deinit self) -> _Truth[Self.N, some]:
-        return _Truth[Self.N, some](self^.map[_flag]().combine_all[_Logical[some]]())
+    def all[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, False]:
+        """Test whether a reusable predicate accepts every item.
+
+        All positions may be read. An empty input gives True.
+
+        Parameters:
+            P: A copyable unary stage.
+
+        Args:
+            predicate: A pure, total Boolean test on the plan's elements.
+
+        Returns:
+            A reusable Boolean reduction.
+
+        Examples:
+            ```mojo
+            assert_equal(indexed().all(Above(Int32(0))).run(xs), False)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^._truth[False](predicate^)
+
+    def _truth[P: Unary & Copyable, //, some: Bool](deinit self, var predicate: P) -> _Truth[Self.N, P, some]:
+        return _Truth[Self.N, P, some](self^.map(_indicator(predicate^)).combine_all[_Logical[some]]())
 
     def sum(deinit self) -> _Summing[Self.N]:
         """Sum integral results using the existing parallel addition algebra.

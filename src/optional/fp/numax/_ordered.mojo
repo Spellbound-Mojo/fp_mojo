@@ -1,6 +1,6 @@
 """Ordered scalar monoids over indexed NuMax vectors."""
 
-from fp.arrays._terminals import _identity_only, _position
+from fp.arrays._terminals import _known_total, _position
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
@@ -45,9 +45,11 @@ def _ordered[
         else:
             return rebind_var[T](_combine_as[Never, K](a^, b^))
 
-    # Keep all validation and the existing identity write for empty rows.
+    # A proven constant result fills the same slots as an empty row.
+    var known = Optional[P.Algebra.Value]()
     comptime if not prefixes:
-        if _identity_only[P](view):
+        known = _known_total[P](view, rows)
+        if known:
             width = 0
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
     var output = _row_buffer[d, matrix](ctx, rows, width if prefixes else 0)
@@ -57,11 +59,13 @@ def _ordered[
     var work = scratch.tile()
     var stride = plan.rows
 
-    def empty[w: Int, alignment: Int = 1](pos: Coord) {var sums}:
-        sums[Int(pos[0])] = identity()
-
     if width == 0:
-        _each[gpu](ctx, rows, empty)
+        var value = rebind_var[T](known.take()) if known else identity()
+
+        def fill[w: Int, alignment: Int = 1](pos: Coord) {var sums, var value}:
+            sums[Int(pos[0])] = value
+
+        _each[gpu](ctx, rows, fill)
     # Each group summarizes a contiguous interval. Higher levels
     # replace the finished group totals with inclusive prefixes.
     for level in range(len(plan)):

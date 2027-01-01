@@ -36,6 +36,8 @@ def main() raises:
     var valid = indexed().all[above_zero]().run(xs)
     assert_equal(valid, False)
 
+    assert_equal(indexed().any(Above(Int32(0))).run(xs), True)
+    assert_equal(indexed().all(Above(Int32(0))).run(xs), False)
     var rows = indexed().fold_rows[total](2)
     var totals = rows.run(xs)
     assert_equal(totals, [Int32(2), 7])
