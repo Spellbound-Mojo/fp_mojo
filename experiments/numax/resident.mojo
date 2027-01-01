@@ -5,7 +5,7 @@ from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import ParallelMonoid, Above, add, stage
-from fp.iteration import sum, partition
+from fp.iteration import sum, partition, count
 from fp.numax import indexed
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
@@ -131,12 +131,21 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     assert_equal(spread.mean(axis=0).run(x).to_host(), [Float32(5), 7, 9])
     assert_equal(spread.minimum().run(y), Float32(-6))
     assert_equal(spread.maximum(axis=0).run(x).to_host(), [Float32(8), 10, 12])
+    var stored = Static[.float32, 1](ctx)
+    spread.product().run_into(stored, y)
+    assert_equal(stored.to_host(), [Float32(-240)])
+    spread.product().run_into(stored, none)
+    assert_equal(stored.to_host(), [Float32(1)])
     var products = spread.zip_with[difference](indexed[1]())
     assert_equal(products.product().run(y, y), Float32(-30))
     var i = inf[.float32]()
     var edges = Static[.float32, 2, 2]([i, i, -i, -i], ctx)
     assert_equal(indexed().minimum(axis=1).run(edges).to_host(), [i, -i])
     assert_equal(indexed().maximum(axis=1).run(edges).to_host(), [i, -i])
+
+
+def normalize(var x: Float32, var total: Float32) -> Float32:
+    return x / total
 
 
 def coordinate_zip(ctx: DeviceContext.Unknown) raises:
@@ -190,6 +199,10 @@ def axes(ctx: DeviceContext.Unknown) raises:
     var y = Static[.float32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
     assert_equal(indexed().sum(axis=0).run(y).to_host(), [Float32(5), 7, 9])
     assert_equal(indexed().sum(axis=1).run(y).to_host(), [Float32(6), 15])
+    var values = Static[.float32, 2, 2]([1, 3, 4, 4], ctx)
+    var sums = indexed().sum(axis=1).run(values)
+    var fractions = indexed().zip_with[normalize](indexed[1]().broadcast(axis=1))
+    assert_equal(fractions.run(values, sums).to_host(), [Float32(0.25), 0.75, 0.5, 0.5])
     var score = indexed().map[twice]()
     assert_equal(score.sum(axis=1).run(y).to_host(), [Float32(12), 30])
     var paired_scores = score.zip_with[difference](indexed[1]())
@@ -201,6 +214,10 @@ def axes(ctx: DeviceContext.Unknown) raises:
 
 def total() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
+
+
+def summary() -> type_of(sum[.int32, 1]() & count[Int32]()):
+    return sum[.int32, 1]() & count[Int32]()
 
 
 def paired() -> type_of(total() & sum[.int32, 1]().map(stage[widen]())):
@@ -296,6 +313,10 @@ def rows(ctx: DeviceContext.Unknown) raises:
     assert_equal(ea.to_host()[0], expected_split[0][0][0])
     assert_equal(eb.to_host()[1], expected_split[1][0][1])
     assert_equal(o.to_host()[0], expected_split[0][1])
+    var summarize = indexed().filter(Above(Int32(0))).fold_rows[summary]()
+    var (amount, hits) = summarize.run(cells)
+    assert_equal(amount.to_host(), [Int32(7), 0, 21])
+    assert_equal(hits.to_host(), [Int(2), 0, 4])
     var guarded = indexed().filter(Above(Int32(0))).map[divide]().fold_rows[first_two]()
     var expected: List[Int64] = [70, 0, 84]
     assert_equal(guarded.run(cells).to_host(), expected)

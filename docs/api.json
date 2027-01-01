@@ -20873,7 +20873,7 @@
         "variadic": false
        }
       ],
-      "description": "A row stops pulling positions when its consumer finishes. Empty\nrows still start and finish their consumer. Use a pure, non-raising\nfactory and consumer with a native scalar result. On a GPU all\nlocal values must also be device-compatible.",
+      "description": "A row stops pulling positions when its consumer finishes. Empty\nrows still start and finish their consumer. Use a pure, non-raising\nfactory with a scalar consumer or a product of them. On a GPU all\nlocal values must also be device-compatible.",
       "error": "",
       "example": {
        "code": "var rows = indexed().fold_rows[total](2)\nvar totals = rows.run(xs)\nassert_equal(totals, [Int32(2), 7])",
@@ -20898,7 +20898,7 @@
       "raises": false,
       "raises_doc": "",
       "returns": {
-       "doc": "A job producing one scalar per row in row order.",
+       "doc": "One result per row. Paired consumers keep their native tuples on the host.",
        "type": "_Rows[Self.N, _FoldRows[C, make_consumer]]"
       },
       "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C](deinit self, rows: Int,) -> _Rows[Self.N, _FoldRows[C, make_consumer]]",

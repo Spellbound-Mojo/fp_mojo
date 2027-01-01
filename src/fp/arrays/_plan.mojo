@@ -33,6 +33,9 @@ trait _Node(Movable, Deinitable):
     # Does every input position keep its original coordinates? Equal
     # lengths alone cannot prove this after a positional restriction.
     comptime _pointwise: Bool = False
+    # A chain of unary maps retains its single input slot. A consumer
+    # changing coordinates on just one operand needs that stronger fact.
+    comptime _slot: Int = -1
 
     def _window[*Bs: ArrayBinding & Copyable](
         self, args: VariadicPack[False, *Bs],
@@ -48,6 +51,7 @@ trait _Node(Movable, Deinitable):
 @fieldwise_init
 struct _Input[index: Int](_Node):
     comptime _pointwise = True
+    comptime _slot = Self.index
     comptime Root = Self
     comptime Bound[*Bs: ArrayBinding & Copyable] = Bs[Self.index]
 
@@ -88,6 +92,7 @@ struct _Slice[N: _Node](_Node):
 @fieldwise_init
 struct _Map[N: _Node, F: Unary & Copyable](_Node):
     comptime _pointwise = Self.N._pointwise
+    comptime _slot = Self.N._slot
     comptime Root = _Map[Self.N.Root, Self.F]
     # Mojo defers equality of thin functions in public binding types.
     # Keep their native view concrete. A static identity inlines to a

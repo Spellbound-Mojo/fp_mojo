@@ -21,7 +21,7 @@ Example:
 
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _RowShape, _Answer
-from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
+from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _bind_inputs, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
@@ -66,7 +66,7 @@ trait _Specializable(_Fluent, Copyable):
     comptime _Arity: Int
     comptime _Capture: AnyType = NoneType
 
-    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+    def _reduce[op: StaticString, O: AnyType, X: TensorLike, *Ys: TensorLike](
         self, mut out: O, x: X, *others: *Ys,
     ) raises: ...
 
@@ -98,9 +98,9 @@ trait _Specializable(_Fluent, Copyable):
         """Compute a resident mean for each nonempty matrix row (1) or column (0)."""
         return _Inferred[Self, "mean", True](self.copy(), axis)
 
-    def product(self) -> _Inferred[Self, "prod", False]:
-        """Infer the numerical producer type and compute its product on a floating vector."""
-        return _Inferred[Self, "prod", False](self.copy(), 0)
+    def product(self) -> _Floating[Self, "prod"]:
+        """Multiply numerical contributions directly in the NuMax vector reduction."""
+        return _Floating[Self, "prod"](self.copy())
 
     def product(self, axis: Int) -> _Inferred[Self, "prod", True]:
         """Infer the numerical producer type and compute its product on each matrix slice."""
@@ -308,6 +308,7 @@ __extension Plan:
         deinit self, var other: _Across[R], var stage: F,
     ) -> _MatrixZip[_Zip[Self.N, R, F]]:
         """Use a typed binary stage with an axis broadcast."""
+        comptime assert Self.N._slot == 0 and R._slot == 1, "axis broadcast requires a matrix in slot 0 and a vector in slot 1"
         var (right, axis) = other^._parts()
         return _MatrixZip(self^.zip_with(right^, stage^), axis)
 
@@ -419,10 +420,10 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch):
 
         return _execute(_on_host(x), launch)
 
-    def sum(self) -> _FloatingSum[Self]:
+    def sum(self) -> _Floating[Self, "sum"]:
         """Build a reassociated sum for a floating vector, as in `score.sum().run(x)`."""
         Self._require[_First]()
-        return _FloatingSum(self.copy())
+        return _Floating[Self, "sum"](self.copy())
 
     def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
         """Sum a mapped vector with reassociation. Return one host scalar.
@@ -454,16 +455,17 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch):
 
         _execute(host, launch)
 
-    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+    def _reduce[op: StaticString, O: AnyType, X: TensorLike, *Ys: TensorLike](
         self, mut out: O, x: X, *others: *Ys,
     ) raises:
+        Self._require[_First]()
         comptime assert Ys.length == 0
         def contribute[w: Int](
             v: SIMD[X.dtype, w], index: RowCoord[1],
         ) {} -> SIMD[X.dtype, w]:
             return Self._apply(v)
 
-        _floating_sum(out, x, contribute)
+        _floating[op](out, x, contribute)
 
 
 # A zip keeps both inputs open. Binding the second operand stores exactly
@@ -477,13 +479,13 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
         """Compose inside the binary traversal and retain any right scalar."""
         return _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture](self.value.copy())
 
-    def sum(self) -> _FloatingSum[Self]:
+    def sum(self) -> _Floating[Self, "sum"]:
         """Sum numerical pairs or a broadcast without storing a mapped vector.
 
         Use `paired.sum().run(left, right)` for equal-length floating
         vectors or `scaled.sum().run(x)` for a bound scalar.
         """
-        return _FloatingSum(self.copy())
+        return _Floating[Self, "sum"](self.copy())
 
     comptime _Capture = Self.Capture
     comptime _Zip = Self.Capture == NoneType
@@ -580,7 +582,7 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
 
         _execute(host, launch)
 
-    def _reduce[O: AnyType, X: TensorLike, *Ys: TensorLike](
+    def _reduce[op: StaticString, O: AnyType, X: TensorLike, *Ys: TensorLike](
         self, mut out: O, x: X, *others: *Ys,
     ) raises:
         # NuMax requires a register-passable capture, either a tile or
@@ -596,7 +598,7 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
             def contribute[w: Int](v: SIMD[X.dtype, w], index: RowCoord[1]) {var rhs} -> SIMD[X.dtype, w]:
                 return Self.kernel(v, rhs.load[w](index))
 
-            _floating_sum(out, x, contribute, right)
+            _floating[op](out, x, contribute, right)
         else:
             comptime assert Ys.length == 0 and Self.Capture == Scalar[X.dtype]
             var value = rebind[Scalar[X.dtype]](self.value)
@@ -605,46 +607,49 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
             def broadcast[w: Int](v: SIMD[X.dtype, w], index: RowCoord[1]) {var value} -> SIMD[X.dtype, w]:
                 return Self.kernel(v, SIMD[X.dtype, w](value))
 
-            _floating_sum(out, x, broadcast)
+            _floating[op](out, x, broadcast)
 
 
-comptime _SumInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
+comptime _VectorInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
     X.rank == 1 and _NumericalInputs[J, X, *Ys]
 )
 
 
 @fieldwise_init
-struct _FloatingSum[J: _Specializable](Copyable):
+struct _Floating[J: _Specializable, op: StaticString](Copyable):
     var producer: Self.J
 
     # Keep the native x= and left=/right= signatures. Both forms share
     # the same reduction and destination checks on the producer.
-    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where _SumInputs[Self.J, X]:
-        """Complete a mapped floating sum and return one host scalar."""
+    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where _VectorInputs[Self.J, X]:
+        """Complete a mapped floating reduction and return one host scalar."""
         return self._result(x)
 
     def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> Scalar[X.dtype] where (
-        _SumInputs[Self.J, X, Y]
+        _VectorInputs[Self.J, X, Y]
     ):
-        """Complete a zipped floating sum and return one host scalar."""
+        """Complete a zipped floating reduction and return one host scalar."""
         return self._result(left, right)
 
     def _result[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> Scalar[X.dtype]:
         var total = Scalar[X.dtype](0)
-        self.producer._reduce(total, x, *others)
+        self.producer._reduce[Self.op](total, x, *others)
         return total
 
-    def run_into[O: TensorLike, X: TensorLike](self, mut out: O, x: X) raises where _SumInputs[Self.J, X]:
-        """Complete the sum in a disjoint one-element tensor on the input context."""
-        self.producer._reduce(out, x)
+    def run_into[O: TensorLike, X: TensorLike](self, mut out: O, x: X) raises where _VectorInputs[Self.J, X]:
+        """Complete the reduction in a disjoint one-element tensor on the input context."""
+        self.producer._reduce[Self.op](out, x)
 
     def run_into[O: TensorLike, X: TensorLike, Y: TensorLike](
         self, mut out: O, left: X, right: Y,
-    ) raises where _SumInputs[Self.J, X, Y]:
-        """Complete the zipped sum in a disjoint one-element tensor."""
-        self.producer._reduce(out, left, right)
+    ) raises where _VectorInputs[Self.J, X, Y]:
+        """Complete the zipped reduction in a disjoint one-element tensor."""
+        self.producer._reduce[Self.op](out, left, right)
 
 
+# Mojo 1.3 looks up methods on this extension, not inherited defaults
+# from an extension trait. These constructors and the numerical ones
+# above share the same request after the input type is bound.
 __extension Plan:
     def mean(deinit self) -> _Statistic[Self.N, "mean", False]:
         """Compute a nonempty floating vector's mean using NuMax's Welford reduction."""
@@ -760,7 +765,7 @@ struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
     var node: Self.N
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make].Out:
-        """Return one completed scalar per matrix row."""
+        """Return one completed vector per scalar result of the row consumer."""
         var shape = _matrix(1, *inputs)
         var action = _FoldEach[Self.C, Self.make](shape)
         return _apply[True](self.node, action, *inputs)
@@ -820,7 +825,7 @@ __extension Plan:
 
         Use `indexed().fold_rows[total]().run(x)` with a pure, non-raising
         factory returning a fresh consumer. Each row stops independently
-        and produces a scalar. Metal requires `-O3`.
+        and produces one scalar per leaf. Metal requires `-O3`.
         """
         _FoldRows[C, make_consumer]._check()
         return _MatrixFold[Self.N, C, make_consumer](self^._take())
@@ -863,8 +868,8 @@ __extension _Rows:
     ):
         """Complete an ordered reduction, row fold or prefix over vector inputs.
 
-        A reduction returns a host scalar. A row fold returns one tensor
-        with a scalar per row and requires `-O3` on Metal. For a prefix,
+        A reduction returns a host scalar. A row fold returns one vector
+        per scalar result and requires `-O3` on Metal. For a prefix,
         unpack the tensors with `var (totals, values) = job.run(x)`.
         """
         return rebind_var[Self.R._Consumer[_Targets[Self.N, *Xs]].Out](_natural(self, *inputs))

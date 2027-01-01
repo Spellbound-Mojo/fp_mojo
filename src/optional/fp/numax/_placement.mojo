@@ -155,7 +155,7 @@ def _scalar_destination[O: TensorLike](target: O) raises:
         raise Error("scalar reduction requires exactly one output slot")
 
 
-def _floating_sum[O: AnyType, X: TensorLike, F: _TileContribution[X.dtype], *Others: TensorLike](
+def _floating[op: StaticString, O: AnyType, X: TensorLike, F: _TileContribution[X.dtype], *Others: TensorLike](
     mut result: O, x: X, contribute: F, *others: *Others,
 ) raises:
     # Keep the host scalar and resident routes on the same contribution.
@@ -172,48 +172,56 @@ def _floating_sum[O: AnyType, X: TensorLike, F: _TileContribution[X.dtype], *Oth
     def launch[gpu: Bool]() raises {imm x, imm contribute, mut result}:
         comptime if _MetalBelow[gpu, 2]:
             if x.size():
-                raise Error("NuMax sum on Metal requires -O2 or -O3")
+                comptime if op == "sum":
+                    raise Error("NuMax sum on Metal requires -O2 or -O3")
+                else:
+                    raise Error("NuMax product on Metal requires -O2 or -O3")
         comptime if read:
             ref scalar = rebind[Scalar[X.dtype]](result)
-            scalar = _sum[gpu](x, contribute)
+            scalar = _total[gpu, op](x, contribute)
         else:
             comptime T = downcast[O, TensorLike]
             comptime assert T.dtype == X.dtype
-            _sum_into[gpu](rebind[T](result), x, contribute)
+            _total_into[gpu, op](rebind[T](result), x, contribute)
             x.context().synchronize()
 
     _execute(host, launch)
 
 
-def _sum[
+def _identity[op: StaticString, d: DType]() -> Scalar[d]:
+    comptime assert op == "sum" or op == "prod"
+    return Scalar[d](1 if op == "prod" else 0)
+
+
+def _total[
     X: TensorLike, F: _TileContribution[X.dtype],
-    //, gpu: Bool,
+    //, gpu: Bool, op: StaticString,
 ](x: X, contribute: F) raises -> Scalar[X.dtype]:
     # Callers check the operation-specific Metal optimization floor.
     # Both numerical maps and already-normalized flags reduce
     # on their context, with one explicit read of the completed total.
     if not x.size():
-        return Scalar[X.dtype](0)
+        return _identity[op, X.dtype]()
     var ctx = x.context()
     var out = Static[X.dtype, 1](ctx)
-    _sum_into[gpu](out, x, contribute)
+    _total_into[gpu, op](out, x, contribute)
     return out[0]
 
 
-def _sum_into[
-    O: TensorLike, X: TensorLike, F: _TileContribution[X.dtype], //, gpu: Bool,
+def _total_into[
+    O: TensorLike, X: TensorLike, F: _TileContribution[X.dtype], //, gpu: Bool, op: StaticString,
 ](mut out: O, x: X, contribute: F) raises where O.dtype == X.dtype:
     comptime assert X.dtype == O.dtype
     var ctx = x.context()
     if not x.size():
         var dst = out.tile()
 
-        def zero[w: Int, alignment: Int = 1](pos: Coord) {var dst}:
-            dst[0] = 0
+        def identity[w: Int, alignment: Int = 1](pos: Coord) {var dst}:
+            dst[0] = _identity[op, O.dtype]()
 
-        _each[gpu](ctx, 1, zero)
+        _each[gpu](ctx, 1, identity)
         return
-    reduce_all[monoid="sum", gpu=gpu](
+    reduce_all[monoid=op, gpu=gpu](
         x.tile(), out.tile_as[X.dtype](),
         contribute, x.size(), Optional(ctx)
     )

@@ -15,7 +15,7 @@ from numax.core.tensor import Dynamic
 from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from ._binding import _tile
-from ._placement import _Context, _MetalBelow, _sum
+from ._placement import _Context, _MetalBelow, _total
 from ._read import _dense, _write
 
 
@@ -85,7 +85,7 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable,
     def identity[w: Int](flags: SIMD[.int32, w], index: RowCoord[1]) {} -> SIMD[.int32, w]:
         return flags
 
-    return Int(_sum[gpu](mask, identity))
+    return Int(_total[gpu, "sum"](mask, identity))
 
 
 @fieldwise_init
