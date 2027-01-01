@@ -57,6 +57,17 @@ shared `Node[F]`. For top-down context over shared `InductiveUnion` DAGs, use
 `StatefulFoldHandler` with `stateful_fold_memoized` and `GraphScratch`, or hash
 any inductive value topology-invariantly with `structural_hash`.
 
+!!! note "Where compile-time handle checks stop"
+    `Data` declarations (`Node[F]` and `OwnedNode[F]`) substitute a probe type
+    for `R`, so they catch any unsupported placement of a recursive field at
+    compile time. Custom non-`Data` `InductiveUnion` types rely on field
+    reflection, which catches wrapper structs, nested sums, `List`/`Optional`/
+    `Array`/`Deque`/`LinkedList`/`Set`, homogeneous `Tuple`s, and `Dict[K, Child]`
+    directly, but Mojo 1.3 cannot reflect into heterogeneous `Tuple`s, bare
+    `Variant`s, plain non-`Reclaimable` native `union`s, or non-parametric
+    `Dict` values—so keep `Child` handles out of those containers in custom
+    inductive unions.
+
 <!-- example: docs/examples/inductive_owned_and_indirect.mojo -->
 
 Notice what one shared `SumAll` fold and one `NodeCounter` visitor can do across

@@ -78,6 +78,13 @@ def _admit_data[F: Data]() -> Bool:
                 comptime assert _shape[F, In[f]]() != _FIELD, (
                     "Data: field " + String(reflect[C].field_names()[f]) + " of " + reflect[C].base_name()
                     + " uses R; a recursive field has type R, List[R], Optional[R] or Array[R, N]")
+            else:
+                comptime assert _shape[F, In[f]]() == _FIELD, (
+                    "Data: field " + String(reflect[C].field_names()[f]) + " of " + reflect[C].base_name()
+                    + " names Node[" + reflect[F].base_name() + "] directly; use the layer parameter R instead")
+                comptime assert _shape_of[OwnedNode[F], In[f]]() == _FIELD, (
+                    "Data: field " + String(reflect[C].field_names()[f]) + " of " + reflect[C].base_name()
+                    + " names OwnedNode[" + reflect[F].base_name() + "] directly; use the layer parameter R instead")
         comptime assert _admit_case_fields[Node[F], C, "Data"]()
         comptime assert _admit_case_fields[OwnedNode[F], F.Layer[OwnedNode[F]].Case[i], "Data"]()
     return True

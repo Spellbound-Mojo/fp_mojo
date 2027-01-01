@@ -37,8 +37,10 @@ from fp.adt import (
     bottom_up_fold,
     bottom_up_fold_memoized,
     bottom_up_fold_memoized_mut,
+    bottom_up_fold_mut,
     consume_fold,
     consume_fold_mut,
+    dag_fold,
     dag_fold_memoized,
     dag_visit_memoized,
     freeze,
@@ -1954,6 +1956,528 @@ def test_pass3_reclaim_visit_and_alignment() raises:
     assert_equal(deep_res, 42)
 
 
+# ----------------------------------------------------------------- Pass 4 fixtures & regression tests
+
+@fieldwise_init
+struct P4RecNode(Movable):
+    var children: Owned[List[Owned[P4RecNode]]]
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P4ALeaf(Movable):
+    var tok: ExtDropToken
+
+
+@fieldwise_init
+struct P4AWrap(Movable):
+    var other: Node[P4MutB]
+    var tok: ExtDropToken
+
+
+struct P4MutA(Data):
+    comptime Layer[R: Value] = Cases[P4ALeaf, P4AWrap]
+
+
+@fieldwise_init
+struct P4BWrap(Movable):
+    var back: Node[P4MutA]
+    var tok: ExtDropToken
+
+
+struct P4MutB(Data):
+    comptime Layer[R: Value] = Cases[P4BWrap]
+
+
+struct P4MoveRes(Movable, Deinitable):
+    var val: Int
+    var mcp: Pointer[Int, MutUntrackedOrigin]
+    var mdp: Pointer[Int, MutUntrackedOrigin]
+    var tok: ExtDropToken
+
+    def __init__(
+        out self,
+        val: Int,
+        mcp: Pointer[Int, MutUntrackedOrigin],
+        mdp: Pointer[Int, MutUntrackedOrigin],
+    ):
+        mcp[] += 1
+        self.val = val
+        self.mcp = mcp
+        self.mdp = mdp
+        self.tok = ExtDropToken(mcp[], mdp)
+
+
+@fieldwise_init
+struct P4MLit(Copyable):
+    var value: Int
+    var mcp: Pointer[Int, MutUntrackedOrigin]
+    var mdp: Pointer[Int, MutUntrackedOrigin]
+
+
+@fieldwise_init
+struct P4MAdd[R: Value](Movable):
+    var left: Self.R
+    var right: Self.R
+
+
+@fieldwise_init
+struct P4MList[R: Value](Movable):
+    var items: List[Self.R]
+
+
+struct P4MoveData(Data):
+    comptime Layer[R: Value] = Cases[P4MLit, P4MAdd[R], P4MList[R]]
+
+
+struct P4MoveLayered(LayeredInductive, Movable):
+    comptime Of = P4MoveData
+    comptime Cases = P4MoveData.Layer[Indirect[P4MoveLayered]]
+    comptime Child = Indirect[P4MoveLayered]
+    var _value: Self.Cases.Subject
+
+    @implicit
+    def __init__[C: Value](out self, var value: C):
+        self._value = Self.Cases.Subject(value^)
+
+    def tag(self) -> Int:
+        return Self.Cases.tag(self._value)
+
+    def get[o: ImmOrigin, //, i: Int](ref[o] self) -> ref[o] Self.Cases.Case[i]:
+        return Self.Cases.project[i](self)
+
+
+struct P4MoveFold(FoldHandler):
+    comptime Result = P4MoveRes
+    var mcp: Pointer[Int, MutUntrackedOrigin]
+    var mdp: Pointer[Int, MutUntrackedOrigin]
+
+    def __init__(out self, mcp: Pointer[Int, MutUntrackedOrigin], mdp: Pointer[Int, MutUntrackedOrigin]):
+        self.mcp = mcp
+        self.mdp = mdp
+
+    def fold[C: Value](mut self, ref payload: C, children: Span[P4MoveRes, _]) -> P4MoveRes:
+        comptime if C == ExtLit:
+            return P4MoveRes(rebind[ExtLit](payload).value, self.mcp, self.mdp)
+        var total = 0
+        for i in range(len(children)):
+            total += children[i].val
+        return P4MoveRes(total, self.mcp, self.mdp)
+
+
+struct P4MoveStatefulFold(StatefulFoldHandler):
+    comptime Result = P4MoveRes
+    comptime State = Int
+    var mcp: Pointer[Int, MutUntrackedOrigin]
+    var mdp: Pointer[Int, MutUntrackedOrigin]
+
+    def __init__(out self, mcp: Pointer[Int, MutUntrackedOrigin], mdp: Pointer[Int, MutUntrackedOrigin]):
+        self.mcp = mcp
+        self.mdp = mdp
+
+    def state_key(self, state: Int) -> UInt64:
+        return UInt64(state)
+
+    def child_state[C: Value](self, ref payload: C, state: Int, index: Int) -> Int:
+        return state + 1
+
+    def fold[C: Value](mut self, ref payload: C, state: Int, children: Span[P4MoveRes, _]) -> P4MoveRes:
+        comptime if C == ExtLit:
+            return P4MoveRes(rebind[ExtLit](payload).value + state * 10, self.mcp, self.mdp)
+        var total = 0
+        for i in range(len(children)):
+            total += children[i].val
+        return P4MoveRes(total, self.mcp, self.mdp)
+
+
+struct P4MoveGraphFold(GraphFoldHandler):
+    comptime Node = Int
+    comptime Result = P4MoveRes
+    var mcp: Pointer[Int, MutUntrackedOrigin]
+    var mdp: Pointer[Int, MutUntrackedOrigin]
+
+    def __init__(out self, mcp: Pointer[Int, MutUntrackedOrigin], mdp: Pointer[Int, MutUntrackedOrigin]):
+        self.mcp = mcp
+        self.mdp = mdp
+
+    def fold(mut self, node: Int, state: NoneType, children: Span[P4MoveRes, _]) -> P4MoveRes:
+        var v = 1 + (children[0].val if len(children) > 0 else 0)
+        return P4MoveRes(v, self.mcp, self.mdp)
+
+
+@fieldwise_init
+struct P4Solo[R: Value](Movable):
+    var val: Int
+    var next: Optional[Self.R]
+
+
+struct P4SoloData(Data):
+    comptime Layer[R: Value] = Cases[P4Solo[R]]
+
+
+struct P4PruneMutVis(MutVisitor):
+    var visited_lits: Int
+    var stop_after_first_lit: Bool
+
+    def __init__(out self, stop_after_first_lit: Bool):
+        self.visited_lits = 0
+        self.stop_after_first_lit = stop_after_first_lit
+
+    def visit[C: Value](mut self, mut payload: C):
+        comptime if C == ExtLit:
+            self.visited_lits += 1
+            rebind[ExtLit](payload).value += 100
+
+    def should_descend[C: Value](mut self, ref payload: C) -> Bool:
+        comptime if C == ExtNeg[ExtOwned]:
+            return False
+        return True
+
+    def should_stop(self) -> Bool:
+        return self.stop_after_first_lit and self.visited_lits >= 1
+
+
+struct P4PruneMutRw(MutRewriteHandler):
+    comptime Target = ExtOwned
+    var seen_lits: Int
+
+    def __init__(out self):
+        self.seen_lits = 0
+
+    def should_descend[C: Value](mut self, ref payload: C) -> Bool:
+        comptime if C == ExtNeg[ExtOwned]:
+            return False
+        return True
+
+    def rewrite[C: Value](mut self, mut payload: C) -> Optional[ExtOwned]:
+        comptime if C == ExtLit:
+            self.seen_lits += 1
+            rebind[ExtLit](payload).value += 50
+        elif C == ExtNeg[ExtOwned]:
+            return Optional(ExtOwned(ExtLit(-999)))
+        return None
+
+
+enum P4Color:
+    case red
+    case green
+    case blue
+
+
+union P4NativePayload(Copyable):
+    case num(Int)
+    case flag(Bool)
+
+
+@fieldwise_init
+struct P4NatLeaf(Copyable):
+    var color: P4Color
+    var payload: P4NativePayload
+
+
+@fieldwise_init
+struct P4NatWrap[R: Value](Movable):
+    var inner: Self.R
+    var color: P4Color
+    var payload: P4NativePayload
+
+
+struct P4NatData(Data):
+    comptime Layer[R: Value] = Cases[P4NatLeaf, P4NatWrap[R]]
+
+
+def _p4_payload_score(c: P4Color, p: P4NativePayload) -> Int:
+    var base: Int
+    match c:
+        case .red:
+            base = 1
+        case .green:
+            base = 2
+        case .blue:
+            base = 3
+    match p:
+        case .num(v):
+            return base + v
+        case .flag(b):
+            return base + (10 if b else 0)
+
+
+def test_pass4_direct_container_move_and_edges() raises:
+    # 1. 50,000-deep Owned[List[Owned[P4RecNode]]] direct container teardown
+    var d1 = 0
+    var dp1 = Pointer(to=d1).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime depth = 50_000
+    var cur = Owned(P4RecNode(Owned(List[Owned[P4RecNode]]()), ExtDropToken(0, dp1)))
+    for i in range(1, depth + 1):
+        var lst = List[Owned[P4RecNode]]()
+        lst.append(cur^)
+        cur = Owned(P4RecNode(Owned(lst^), ExtDropToken(i, dp1)))
+    assert_equal(d1, 0)
+    _ = cur^
+    assert_equal(d1, depth + 1)
+
+    # 2. 50,001-node mutually-recursive Node[P4MutA] <-> Node[P4MutB] teardown
+    var d2 = 0
+    var dp2 = Pointer(to=d2).unsafe_origin_cast[MutUntrackedOrigin]()
+    comptime pairs = 25_000
+    var cur_a = Node[P4MutA](P4ALeaf(ExtDropToken(0, dp2)))
+    for i in range(1, pairs + 1):
+        var cur_b = Node[P4MutB](P4BWrap(cur_a^, ExtDropToken(i * 2 - 1, dp2)))
+        cur_a = Node[P4MutA](P4AWrap(cur_b^, ExtDropToken(i * 2, dp2)))
+    assert_equal(d2, 0)
+    _ = cur_a^
+    assert_equal(d2, pairs * 2 + 1)
+
+    # 3. Move-only Result (P4MoveRes) across all 6 fold/match engines with exact drop counts
+    var md = 0
+    var mdp = Pointer(to=md).unsafe_origin_cast[MutUntrackedOrigin]()
+    var mc = 0
+    var mcp = Pointer(to=mc).unsafe_origin_cast[MutUntrackedOrigin]()
+
+    # 3a. bottom_up_fold: fixed arity (ExtAdd) and general arity (ExtBlocks with 5 children)
+    var m_fixed: ExtNode = ExtAdd[ExtNode](ExtLit(10), ExtLit(32))
+    var mf1 = P4MoveFold(mcp, mdp)
+    var mr1 = bottom_up_fold_mut(m_fixed, mf1)
+    assert_equal(mr1.val, 42)
+    _ = mr1^
+    assert_equal(md, mc)
+
+    var m_gen: ExtNode = ExtBlocks[ExtNode](
+        [ExtNode(ExtLit(1)), ExtNode(ExtLit(2)), ExtNode(ExtLit(3))],
+        [ExtNode(ExtLit(4)), ExtNode(ExtLit(5))],
+    )
+    var mf2 = P4MoveFold(mcp, mdp)
+    var mr2 = bottom_up_fold_mut(m_gen, mf2)
+    assert_equal(mr2.val, 15)
+    _ = mr2^
+    assert_equal(md, mc)
+
+    # 3b. stateful_fold
+    var msf = P4MoveStatefulFold(mcp, mdp)
+    var mr3 = stateful_fold_mut(m_fixed, msf, 0)
+    assert_equal(mr3.val, 62)  # (10 + 10) + (32 + 10)
+    _ = mr3^
+    assert_equal(md, mc)
+
+    # 3c. dag_fold
+    var mg = UnwindGraph()
+    var mgf = P4MoveGraphFold(mcp, mdp)
+    var mr4 = dag_fold(mg, 4, mgf)
+    assert_equal(mr4.val, 5)
+    _ = mr4^
+    assert_equal(md, mc)
+
+    # 3d. fp.match on Node[P4MoveData] (_run_fast and _run_general with Next)
+    comptime P4MNode = Node[P4MoveData]
+    comptime P4MOwned = OwnedNode[P4MoveData]
+    var mn_list: P4MNode = P4MList[P4MNode]([
+        P4MNode(P4MLit(1, mcp, mdp)),
+        P4MNode(P4MLit(2, mcp, mdp)),
+        P4MNode(P4MLit(3, mcp, mdp)),
+        P4MNode(P4MLit(4, mcp, mdp)),
+        P4MNode(P4MLit(5, mcp, mdp)),
+    ])
+    var mr5 = fp.match(
+        mn_list,
+        lambda (l: P4MLit) -> P4MoveRes: P4MoveRes(l.value, l.mcp, l.mdp),
+        lambda (a: P4MAdd[P4MoveRes]) -> P4MoveRes: P4MoveRes(a.left.val + a.right.val, a.left.mcp, a.left.mdp),
+        lambda (xs: P4MList[P4MoveRes]) -> P4MoveRes: P4MoveRes(
+            xs.items[0].val + xs.items[1].val + xs.items[2].val + xs.items[3].val + xs.items[4].val,
+            xs.items[0].mcp,
+            xs.items[0].mdp,
+        ),
+    )
+    assert_equal(mr5.val, 15)
+    _ = mr5^
+    assert_equal(md, mc)
+
+    var mn_next: P4MNode = P4MList[P4MNode]([
+        P4MNode(P4MAdd[P4MNode](P4MLit(10, mcp, mdp), P4MLit(32, mcp, mdp)))
+    ])
+    var mr6 = fp.match(
+        mn_next,
+        lambda (l: P4MLit) -> P4MoveRes: P4MoveRes(l.value, l.mcp, l.mdp),
+        lambda (a: P4MAdd[P4MoveRes]) -> P4MoveRes: P4MoveRes(a.left.val + a.right.val, a.left.mcp, a.left.mdp),
+        lambda (xs: P4MList[P4MNode]) -> Next[P4MNode]: Next(xs.items[0]),
+    )
+    assert_equal(mr6.val, 42)
+    _ = mr6^
+    assert_equal(md, mc)
+
+    # 3e. fp.match on OwnedNode[P4MoveData]
+    var mo_tree: P4MOwned = P4MAdd[P4MOwned](P4MLit(11, mcp, mdp), P4MLit(22, mcp, mdp))
+    var mr7 = fp.match(
+        mo_tree,
+        lambda (l: P4MLit) -> P4MoveRes: P4MoveRes(l.value, l.mcp, l.mdp),
+        lambda (a: P4MAdd[P4MoveRes]) -> P4MoveRes: P4MoveRes(a.left.val + a.right.val, a.left.mcp, a.left.mdp),
+        lambda (xs: P4MList[P4MoveRes]) -> P4MoveRes: P4MoveRes(xs.items[0].val, xs.items[0].mcp, xs.items[0].mdp),
+    )
+    assert_equal(mr7.val, 33)
+    _ = mr7^
+    assert_equal(md, mc)
+
+    # 3f. fp.match on CustomLayered (P4MoveLayered)
+    var mc_tree = P4MoveLayered(
+        P4MAdd[Indirect[P4MoveLayered]](
+            Indirect(P4MoveLayered(P4MLit(13, mcp, mdp))),
+            Indirect(P4MoveLayered(P4MLit(29, mcp, mdp))),
+        )
+    )
+    var mr8 = fp.match(
+        mc_tree,
+        lambda (l: P4MLit) -> P4MoveRes: P4MoveRes(l.value, l.mcp, l.mdp),
+        lambda (a: P4MAdd[P4MoveRes]) -> P4MoveRes: P4MoveRes(a.left.val + a.right.val, a.left.mcp, a.left.mdp),
+        lambda (xs: P4MList[P4MoveRes]) -> P4MoveRes: P4MoveRes(xs.items[0].val, xs.items[0].mcp, xs.items[0].mdp),
+    )
+    assert_equal(mr8.val, 42)
+    _ = mr8^
+    assert_equal(md, mc)
+    assert_true(mc >= 24)
+
+    # 4. Zero-sized return R (ExtZero and NoneType) in fp.match on Node, OwnedNode, CustomLayered
+    var m_owned: ExtOwned = ExtAdd[ExtOwned](ExtLit(11), ExtLit(22))
+    var m_cust = CustomLayered(
+        ExtAdd[Indirect[CustomLayered]](
+            Indirect(CustomLayered(ExtLit(13))),
+            Indirect(CustomLayered(ExtLit(29))),
+        )
+    )
+    var zn = fp.match(
+        m_fixed,
+        lambda (l: ExtLit) -> ExtZero: ExtZero(),
+        lambda (z: ExtZero) -> ExtZero: ExtZero(),
+        lambda (a: ExtAdd[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (n: ExtNeg[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (p: ExtPairArr[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (b: ExtBlocks[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (o: ExtOpt[ExtZero]) -> ExtZero: ExtZero(),
+    )
+    assert_true(zn == ExtZero())
+    var zo = fp.match(
+        m_owned,
+        lambda (l: ExtLit) -> ExtZero: ExtZero(),
+        lambda (z: ExtZero) -> ExtZero: ExtZero(),
+        lambda (a: ExtAdd[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (n: ExtNeg[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (p: ExtPairArr[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (b: ExtBlocks[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (o: ExtOpt[ExtZero]) -> ExtZero: ExtZero(),
+    )
+    assert_true(zo == ExtZero())
+    var zc = fp.match(
+        m_cust,
+        lambda (l: ExtLit) -> ExtZero: ExtZero(),
+        lambda (z: ExtZero) -> ExtZero: ExtZero(),
+        lambda (a: ExtAdd[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (n: ExtNeg[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (p: ExtPairArr[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (b: ExtBlocks[ExtZero]) -> ExtZero: ExtZero(),
+        lambda (o: ExtOpt[ExtZero]) -> ExtZero: ExtZero(),
+    )
+    assert_true(zc == ExtZero())
+
+    _ = fp.match(
+        m_fixed,
+        lambda (l: ExtLit) -> NoneType: None,
+        lambda (z: ExtZero) -> NoneType: None,
+        lambda (a: ExtAdd[NoneType]) -> NoneType: None,
+        lambda (n: ExtNeg[NoneType]) -> NoneType: None,
+        lambda (p: ExtPairArr[NoneType]) -> NoneType: None,
+        lambda (b: ExtBlocks[NoneType]) -> NoneType: None,
+        lambda (o: ExtOpt[NoneType]) -> NoneType: None,
+    )
+    _ = fp.match(
+        m_owned,
+        lambda (l: ExtLit) -> NoneType: None,
+        lambda (z: ExtZero) -> NoneType: None,
+        lambda (a: ExtAdd[NoneType]) -> NoneType: None,
+        lambda (n: ExtNeg[NoneType]) -> NoneType: None,
+        lambda (p: ExtPairArr[NoneType]) -> NoneType: None,
+        lambda (b: ExtBlocks[NoneType]) -> NoneType: None,
+        lambda (o: ExtOpt[NoneType]) -> NoneType: None,
+    )
+    _ = fp.match(
+        m_cust,
+        lambda (l: ExtLit) -> NoneType: None,
+        lambda (z: ExtZero) -> NoneType: None,
+        lambda (a: ExtAdd[NoneType]) -> NoneType: None,
+        lambda (n: ExtNeg[NoneType]) -> NoneType: None,
+        lambda (p: ExtPairArr[NoneType]) -> NoneType: None,
+        lambda (b: ExtBlocks[NoneType]) -> NoneType: None,
+        lambda (o: ExtOpt[NoneType]) -> NoneType: None,
+    )
+
+    # 5. 1-constructor OwnedNode[P4SoloData] in fp.match
+    var solo: OwnedNode[P4SoloData] = P4Solo[OwnedNode[P4SoloData]](
+        10,
+        Optional(
+            OwnedNode[P4SoloData](
+                P4Solo[OwnedNode[P4SoloData]](
+                    20,
+                    Optional(OwnedNode[P4SoloData](P4Solo[OwnedNode[P4SoloData]](12, None))),
+                )
+            )
+        ),
+    )
+    var solo_sum = fp.match(
+        solo,
+        lambda (s: P4Solo[Int]) -> Int: s.val + s.next.or_else(0),
+    )
+    assert_equal(solo_sum, 42)
+
+    # 6. mut_visit (should_descend=False, should_stop=True) and mut_rewrite (should_descend=False)
+    var pv_tree: ExtOwned = ExtAdd[ExtOwned](
+        ExtNeg[ExtOwned](ExtLit(5)),
+        ExtLit(7),
+    )
+    var pv1 = P4PruneMutVis(stop_after_first_lit=False)
+    mut_visit(pv_tree, pv1)
+    assert_equal(pv1.visited_lits, 1)  # Neg branch pruned; only right Lit(7) visited
+    assert_equal(pv_tree[ExtAdd[ExtOwned]].left[ExtNeg[ExtOwned]].inner[ExtLit].value, 5)
+    assert_equal(pv_tree[ExtAdd[ExtOwned]].right[ExtLit].value, 107)
+
+    var ps_tree: ExtOwned = ExtAdd[ExtOwned](ExtLit(1), ExtLit(2))
+    var pv2 = P4PruneMutVis(stop_after_first_lit=True)
+    mut_visit(ps_tree, pv2)
+    assert_equal(pv2.visited_lits, 1)
+    assert_equal(ps_tree[ExtAdd[ExtOwned]].left[ExtLit].value, 101)
+    assert_equal(ps_tree[ExtAdd[ExtOwned]].right[ExtLit].value, 2)
+
+    var prw_tree: ExtOwned = ExtAdd[ExtOwned](
+        ExtNeg[ExtOwned](ExtLit(5)),
+        ExtLit(7),
+    )
+    var prw = P4PruneMutRw()
+    mut_rewrite(prw_tree, prw)
+    assert_equal(prw.seen_lits, 1)  # Neg's child Lit(5) skipped; right Lit(7) rewritten to 57
+    assert_equal(prw_tree[ExtAdd[ExtOwned]].left[ExtLit].value, -999)
+    assert_equal(prw_tree[ExtAdd[ExtOwned]].right[ExtLit].value, 57)
+
+    # 7. Non-recursive native enum and union payload fields inside Node[F], OwnedNode[F], and Owned[T]
+    var n_owned: OwnedNode[P4NatData] = P4NatWrap[OwnedNode[P4NatData]](
+        P4NatLeaf(P4Color.green, P4NativePayload.num(30)),
+        P4Color.blue,
+        P4NativePayload.flag(True),
+    )
+    var n_shared = freeze(n_owned^)
+    var n_score = fp.match(
+        n_shared,
+        lambda (l: P4NatLeaf) -> Int: _p4_payload_score(l.color, l.payload),
+        lambda (w: P4NatWrap[Int]) -> Int: w.inner + _p4_payload_score(w.color, w.payload),
+    )
+    assert_equal(n_score, 45)  # (2 + 30) + (3 + 10)
+    var n_roundtrip = to_owned(n_shared)
+    var n_score2 = fp.match(
+        n_roundtrip,
+        lambda (l: P4NatLeaf) -> Int: _p4_payload_score(l.color, l.payload),
+        lambda (w: P4NatWrap[Int]) -> Int: w.inner + _p4_payload_score(w.color, w.payload),
+    )
+    assert_equal(n_score2, 45)
+    var box_u = Owned(P4NativePayload.num(99))
+    var box_c = Owned(P4Color.red)
+    assert_equal(_p4_payload_score(box_c.deref(), box_u.deref()), 100)
+
+
 def main() raises:
     test_track_a_array_and_dag_eq_hash()
     test_track_b_native_union_scratch_stateful_cycle()
@@ -1962,3 +2486,4 @@ def main() raises:
     test_track_e_mutually_recursive_teardown()
     test_pass2_bugs_and_edge_cases()
     test_pass3_reclaim_visit_and_alignment()
+    test_pass4_direct_container_move_and_edges()

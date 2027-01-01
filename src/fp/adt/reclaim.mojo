@@ -60,6 +60,8 @@ def _shape_of[Child: Value, T: AnyType]() -> Int:
 
 def _has_child_fields[Child: Value, C: AnyType]() -> Bool:
     """Whether `C` directly contains any `Child`, `List[Child]`, `Optional[Child]`, or `Array[Child, N]` field."""
+    comptime if not reflect[C].is_struct() or _is_std_opaque[C]():
+        return False
     comptime Fs = reflect[C].field_types()
     comptime for f in range(reflect[C].field_count()):
         comptime if _shape_of[Child, Fs[f]]() != _FIELD:
@@ -83,13 +85,21 @@ def _is_non_owning_or_primitive[T: AnyType]() -> Bool:
     )
 
 
+def _is_native_union_storage[T: AnyType]() -> Bool:
+    """Whether `T` is a Mojo native `union` whose sole reflected field is compiler-internal `__union_storage`."""
+    comptime if reflect[T].is_struct() and reflect[T].field_count() == 1:
+        return reflect[T].field_names()[0] == "__union_storage"
+    return False
+
+
 def _is_std_opaque[T: AnyType]() -> Bool:
-    """Whether `T` is a standard-library primitive/container whose internal fields must not be walked."""
+    """Whether `T` is a standard-library primitive/container or native `union` whose internal fields must not be walked."""
     comptime base = reflect[T].base_name()
     comptime name = reflect[T].name()
     return (
         name.startswith("std.")
         or _is_non_owning_or_primitive[T]()
+        or _is_native_union_storage[T]()
         or base == "List"
         or base == "Dict"
         or base == "Optional"
@@ -110,6 +120,15 @@ def _contains_child[Child: Value, T: AnyType, depth: Int = 0]() -> Bool:
     Non-owning `Pointer`/`Span` views, other `_ReclaimableHandle` types, and
     phantom-typed user structs whose actual fields do not contain `Child`
     return False.
+
+    Note:
+        Because Mojo 1.3 reflection prints variadic parameter packs in
+        `Tuple[...]` and `Variant[...]` as `<unprintable>` and `Dict[K, V]`
+        exposes only its key type via `Iterable`, non-`Data` custom
+        `InductiveUnion` types cannot statically detect `Child` hidden inside
+        heterogeneous `Tuple`, bare `Variant`, plain non-`SumView` native
+        `union`, or non-parametric `Dict` values. `Data` types (`Node[F]` /
+        `OwnedNode[F]`) catch all of those via `Layer[_Probe]`.
     """
     comptime if T == Child:
         return True
@@ -225,6 +244,16 @@ def _admit_handle_target[H: Value, T: Value, caller: String]() -> Bool:
                             + "; store handles directly, in List/Optional/Array, or conform to Reclaimable"
                         )
         return True
+    comptime if _is_std_opaque[T]() and not _field_has_reclaimable[T]():
+        comptime hidden = _contains_child[H, T]()
+        comptime assert not hidden, (
+            caller
+            + ": target "
+            + reflect[T].name()
+            + " hides "
+            + reflect[H].name()
+            + "; store handles directly, in List/Optional/Array, or conform to Reclaimable"
+        )
     comptime if reflect[T].is_struct() and not _is_std_opaque[T]():
         comptime Fs = reflect[T].field_types()
         comptime for f in range(reflect[T].field_count()):
@@ -566,22 +595,9 @@ def _target_needs_reclaimable[H: Value, T: Value]() -> Bool:
 
 def _target_has_children[H: Value, T: Value]() -> Bool:
     """Whether `T` can contain reclaimable children directly, via `Reclaimable`, via inline `SumView`, or via nested structs/containers."""
-    comptime if conforms_to(T, Reclaimable):
-        return True
-    comptime if _has_child_fields[H, T]() or _struct_has_reclaimable[T]():
-        return True
-    comptime if conforms_to(T, SumView):
-        return _sum_has_reclaimable[downcast[T, SumView], 0]()
-    return False
+    return _has_child_fields[H, T]() or _field_has_reclaimable[T]()
 
 
 def _steal_target[H: _ReclaimableHandle, T: Value](mut value: T, mut queue: ReclaimQueue):
-    """Steal reclaimable children from `value` via `Reclaimable`, inline `SumView`, and/or direct struct fields."""
-    comptime if conforms_to(T, Reclaimable):
-        rebind[downcast[T, Reclaimable]](value).reclaim_children(queue)
-        return
-    comptime if conforms_to(T, SumView):
-        _steal_inline_sum[downcast[T, SumView], 0](rebind[downcast[T, SumView]](value), queue)
-        return
-    comptime if _has_child_fields[H, T]() or _struct_has_reclaimable[T]():
-        _steal_fields_any[T, 0](value, queue)
+    """Steal reclaimable children from `value` via `Reclaimable`, inline `SumView`, containers, or struct fields."""
+    _steal_field_any[T, 0](value, queue)
