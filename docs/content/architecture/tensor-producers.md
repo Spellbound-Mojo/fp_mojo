@@ -399,3 +399,27 @@ storage for both components across parallel groups. Keep paired row
 consumers local and project their answer to a scalar. Deriving a general
 parallel implementation from the presence of `&` would also admit the
 stopping counterexample above.
+
+### Reusing NuMax and MAX
+
+NuMax 0.5.0 already provides `TensorLike.tile_as`. After proving equal
+dtypes, use it for the right operand of a floating sum and for both
+floating and ordered reduction destinations. The returned tile keeps
+the origin and mutability of the borrow. No extra buffer or conversion
+is needed. NuMax `reduce_all` still owns the floating reduction and
+`nonzero` still owns stable position packing.
+
+The typed map accepts a borrowed input, a result of a different dtype
+and a composed operation with runtime fields. The static NuMax
+`functional.map_to` and `zip_to` walks require compatible static layouts
+and thin lane functions for device launches. Their dynamic forms run on
+the host. Neither is a general replacement for that typed job. NuMax's
+private flattening helpers assume an owning destination or a separate
+layout proof. A caller can also supply a padded view here. Check each
+nontrivial stride before borrowing a linear tile, keep vector strides
+intact and use the same MAX traversal for every rank.
+
+A row consumer can stop after one element, keep two different local
+states and finish with a new scalar type. NuMax's row reduction cannot
+infer that contract. MAX schedules independent rows while the ordinary
+fold driver owns the order and stopping rule inside each one.

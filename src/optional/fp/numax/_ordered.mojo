@@ -14,7 +14,6 @@ from ._placement import _Context, _each, _scalar_destination
 from ._read import _each_read
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
-from layout import TileTensor
 
 
 comptime _Group = 32
@@ -46,7 +45,7 @@ def _ordered[
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
     var output = empty_dyn[d, 1](len(view) if prefixes else 0, ctx=ctx)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
-    var sums = rebind_var[TileTensor[d, O.LayoutType, origin_of(totals)]](totals.tile())
+    var sums = totals.tile_as[d]()
     var dst = output.tile()
     var work = scratch.tile()
     var stride = plan.rows

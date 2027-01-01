@@ -440,7 +440,8 @@ struct _BinarySum[kernel: _Binary, Capture: Copyable & Deinitable](Copyable):
     def _reduce[O: AnyType, X: TensorLike, Y: TensorLike](self, mut out: O, left: X, right: Y) raises:
         _vector(right)
         _equal_vectors(left, right)
-        var rhs = right.tile()
+        comptime assert X.dtype == Y.dtype
+        var rhs = right.tile_as[X.dtype]()
 
         # As in NuMax dot, the coordinate is global even in a tail
         # tile. Only the first pass reads the original operands.
@@ -448,7 +449,7 @@ struct _BinarySum[kernel: _Binary, Capture: Copyable & Deinitable](Copyable):
         def contribute[w: Int](
             v: SIMD[X.dtype, w], index: RowCoord[1],
         ) {var rhs} -> SIMD[X.dtype, w]:
-            return Self.kernel(v, rebind_var[SIMD[X.dtype, w]](rhs.load[w](index)))
+            return Self.kernel(v, rhs.load[w](index))
 
         _floating_sum(out, left, contribute, right)
 

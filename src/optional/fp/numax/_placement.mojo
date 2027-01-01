@@ -211,6 +211,6 @@ def _sum_into[
         _each[gpu](ctx, 1, zero)
         return
     reduce_all[monoid="sum", gpu=gpu](
-        x.tile(), rebind_var[TileTensor[X.dtype, O.LayoutType, origin_of(out)]](out.tile()),
+        x.tile(), out.tile_as[X.dtype](),
         contribute, x.size(), Optional(ctx)
     )
