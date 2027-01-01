@@ -8,13 +8,17 @@ asynchronous device work completes.
 
 from std.sys.compile import optimization_level
 from std.sys.info import CompilationTarget
-from std.sys import has_accelerator, simd_width_of
-from std.sys.defines import is_defined
+from std.sys import simd_width_of
+from ._placement import _on_host, _execute, _vector
+from ._ordered import _Targets, _Action
+from fp.arrays._terminals import _Seeded
+from fp.arrays._jobs import _Rows, _Summing
+from fp.algebra.monoids import _ExactSum
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
 from fp.arrays._plan import _Node
 from fp.iteration._properties import _ScalarDType
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord, reduce_all
 from numax.core.tensor import Static
@@ -26,29 +30,6 @@ comptime _Binary = def[T: FloatLike](T, T) thin -> T
 comptime _Dense[X: TensorLike] = X.dtype.is_floating_point() and is_row_major[X]
 # NuMax's completing map takes static Tensor owners of one exact layout.
 comptime _Writable[d: DType, L: TensorLayout] = L.all_dims_known and _Dense[Tensor[d, L]]
-
-
-def _execute[R: Movable & Deinitable, F: def[gpu: Bool]() raises -> R, //](
-    host: Bool, var launch: F,
-) raises -> R:
-    if host:
-        return launch[False]()
-    comptime if has_accelerator() and not is_defined["NUMAX_CPU_ONLY"]():
-        return launch[True]()
-    else:
-        raise Error("device tensor requires an accelerator-enabled build")
-
-
-def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises -> Bool:
-    # Resolve residency before borrowing a mutable destination for launch.
-    # CPU memory is directly addressable even across distinct CPU contexts.
-    var host = x.on_host()
-    comptime if Others.length:
-        var ctx = x.context()
-        comptime for i in range(Others.length):
-            if others[i].on_host() != host or (not host and others[i].context() != ctx):
-                raise Error("numerical tensors must share a device context")
-    return host
 
 
 # flow composes stages with fixed argument types. Here the same thin
@@ -229,8 +210,7 @@ struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
                 return Scalar[X.dtype](0)
             # reduce_all takes a flat tile directly. A dynamic view can
             # have the right stride type but a non-unit stride value.
-            if x.size() > 1 and x.stride_at(0) != 1:
-                raise Error("sum requires a contiguous vector")
+            _vector(x)
             # In the pinned MAX rowwise implementation, Metal can return
             # zero for a nonzero sum at O0 and for multi-pass work at O1.
             comptime if gpu and CompilationTarget.is_macos() and Int(optimization_level) < 2:
@@ -321,3 +301,19 @@ struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Co
             _write[step, width=simd_width_of[d](), gpu=gpu](x, output, value)
 
         _execute(host, launch)
+
+
+__extension _Rows:
+    def run[X: TensorLike](self, x: X) raises -> Self.R._Consumer[_Targets[X.dtype]].Out where (
+        Self.N == _First.N and not conforms_to(Self.R, _Seeded)
+    ):
+        """Complete an ordered reduction or prefix on a contiguous tensor."""
+        var action = self.request._resolve[_Targets[X.dtype]]()
+        return rebind[downcast[type_of(action), _Action]](action).run(x)
+
+
+__extension _Summing:
+    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where Self.N == _First.N:
+        """Return an exact integral total. Every subset sum must fit."""
+        _ExactSum[X.dtype].check()
+        return indexed().combine_all[_ExactSum[X.dtype]]().run(x)

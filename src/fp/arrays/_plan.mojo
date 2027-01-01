@@ -8,7 +8,7 @@ from fp.iteration._views import _Stride
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
-from ._terminals import _GuardRequest, _Result, _RowTargets
+from ._terminals import _GuardRequest, _Result, _RowTargets, _SeedTargets
 from ._expression import ArrayBinding, Expression
 
 
@@ -148,7 +148,7 @@ struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: Pa
 
 # A job describes its natural consumer without depending on the actions
 # that implement it. The executor supplies the input types at the call.
-trait _Natural(_RowTargets):
+trait _Natural(_RowTargets, _SeedTargets):
     comptime Result[N: _Node]: DType
     comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable

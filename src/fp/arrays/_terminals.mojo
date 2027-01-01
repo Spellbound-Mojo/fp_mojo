@@ -14,7 +14,7 @@ trait _Result(Movable, Deinitable):
 
 # The plan owns only the native request. Its execution supplies the
 # corresponding typed consumer without a dependency on host or MAX code.
-trait _RowTargets:
+trait _SeedTargets:
     comptime Bound[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool, o: ImmOrigin,
@@ -28,6 +28,8 @@ trait _RowTargets:
         C, X, Y, step, reverse, o
     ]: ...
 
+
+trait _RowTargets:
     comptime Total[P: ParallelMonoid]: _Result
     comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool]: _Result
 
@@ -154,9 +156,9 @@ def scan[
 
 trait _Seeded(_Result):
     comptime Carry: Copyable & Deinitable
-    comptime Bound[T: _RowTargets, o: ImmOrigin]: _Result
+    comptime Bound[T: _SeedTargets, o: ImmOrigin]: _Result
 
-    def bind[T: _RowTargets, o: ImmOrigin](self, seeds: Span[Self.Carry, o]) -> Self.Bound[T, o]: ...
+    def bind[T: _SeedTargets, o: ImmOrigin](self, seeds: Span[Self.Carry, o]) -> Self.Bound[T, o]: ...
 
 
 # Only managed scans require copyable values. Keep the original transition
@@ -169,13 +171,13 @@ struct _Recurrence[
     var request: Scan[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
     comptime Carry = Self.C
     comptime Out = Tuple[List[Self.C], List[Self.Y]]
-    comptime Bound[T: _RowTargets, o: ImmOrigin] = T.Bound[Self.C, Self.X, Self.Y, Self.step, Self.reverse, o]
+    comptime Bound[T: _SeedTargets, o: ImmOrigin] = T.Bound[Self.C, Self.X, Self.Y, Self.step, Self.reverse, o]
     comptime _Consumer[T: _RowTargets] = _Recurrence[Self.C, Self.X, Self.Y, Self.step, Self.reverse]
 
     def _resolve[T: _RowTargets](self) -> Self:
         return self.copy()
 
-    def bind[T: _RowTargets, o: ImmOrigin](self, seeds: Span[Self.C, o]) -> Self.Bound[T, o]:
+    def bind[T: _SeedTargets, o: ImmOrigin](self, seeds: Span[Self.C, o]) -> Self.Bound[T, o]:
         return T.bind(self.request, seeds)
 
 

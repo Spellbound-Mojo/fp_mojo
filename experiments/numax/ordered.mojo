@@ -1,0 +1,75 @@
+"""Compare ordered row jobs across host lists and native tensors."""
+
+from max.gpu.host import DeviceContext
+from numax.core.tensor import asarray, Static
+from std.testing import assert_equal, assert_true
+from fp.algebra import Monoid, SIMDSumMonoid
+from fp.arrays import ParallelMonoid
+from fp_numax import indexed
+
+
+struct First(Monoid):
+    """Keep the first nonzero input. Regrouping is legal, permutation is observable."""
+    comptime Value = Int32
+
+    @staticmethod
+    def empty() -> Int32:
+        return 0
+
+    @staticmethod
+    def combine(var left: Int32, var right: Int32) -> Int32:
+        return left if left != 0 else right
+
+
+struct Ordered(ParallelMonoid):
+    comptime Algebra = First
+
+
+struct Add(ParallelMonoid):
+    comptime Algebra = SIMDSumMonoid[.int32, 1]
+
+
+def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
+    xs: List[Int32], ctx: DeviceContext.Unknown,
+) raises:
+    var x = asarray(Span(xs), ctx)
+    var job = indexed().prefix[P, reverse, exclusive](2)
+    var (sums, values) = job.run(x)
+    var (expected, prefixes) = job.run(xs)
+    assert_true(sums.context() == ctx and values.context() == ctx)
+    assert_equal(sums.to_host(), rebind[List[Int32]](expected))
+    assert_equal(values.to_host(), rebind[List[Int32]](prefixes))
+
+
+def check(ctx: DeviceContext.Unknown) raises:
+    for width in [0, 1, 31, 32, 33, 1027]:
+        var xs = List[Int32](length=width * 2, fill=0)
+        var total = Int32(0)
+        for i in range(len(xs)):
+            if i % 7 == 1 or i % 7 == 2:
+                xs[i] = Int32(i + 1)
+                total += xs[i]
+        var x = asarray(Span(xs), ctx)
+        assert_equal(indexed().sum().run(x), total)
+        assert_equal(indexed().combine_all[Ordered]().run(x), Int32(2 if width else 0))
+        if width:
+            assert_equal(indexed().reduce[Ordered]().run(x), Int32(2))
+        else:
+            var failed = False
+            try:
+                _ = indexed().reduce[Ordered]().run(x)
+            except e:
+                failed = "nonempty" in String(e)
+            assert_true(failed)
+        prefixes[Ordered, False, False](xs, ctx)
+        prefixes[Ordered, True, True](xs, ctx)
+        prefixes[Add, True, False](xs, ctx)
+        prefixes[Add, False, True](xs, ctx)
+    var input = Static[.int32, 3]([7, 2, 5], ctx)
+    assert_equal(indexed().sum().run(input), Int32(14))
+    var failed = False
+    try:
+        _ = indexed().prefix[Add](2).run(input)
+    except e:
+        failed = "rows" in String(e)
+    assert_true(failed)

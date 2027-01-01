@@ -4,10 +4,14 @@ from fp.arrays import Backend, Executor
 from numax.core import Dual, FloatLike
 from fp_numax import indexed
 from jobs import combine, host_binary, statistics, tensors, twice
+from ordered import check as check_ordered
 
 
 def main() raises:
     tensors()
+    from numax.core.tensor import Static
+    var sample = Static[.int32, 1]()
+    check_ordered(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()

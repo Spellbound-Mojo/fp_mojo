@@ -1,0 +1,55 @@
+"""Establish a single execution context before borrowing or launching."""
+
+from std.sys import has_accelerator
+from std.sys.defines import is_defined
+from numax.core import TensorLike
+from std.builtin.rebind import rebind_var
+from max.algorithm import elementwise
+from max.gpu.host import DeviceContext
+from std.utils.coord import Coord
+
+
+def _execute[R: Movable & Deinitable, F: def[gpu: Bool]() raises -> R, //](
+    host: Bool, var launch: F,
+) raises -> R:
+    if host:
+        return launch[False]()
+    comptime if has_accelerator() and not is_defined["NUMAX_CPU_ONLY"]():
+        return launch[True]()
+    else:
+        raise Error("device tensor requires an accelerator-enabled build")
+
+
+def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises -> Bool:
+    # Resolve residency before borrowing a mutable destination for launch.
+    # CPU memory is directly addressable even across distinct CPU contexts.
+    var host = x.on_host()
+    comptime if Others.length:
+        var ctx = x.context()
+        comptime for i in range(Others.length):
+            if others[i].on_host() != host or (not host and others[i].context() != ctx):
+                raise Error("numerical tensors must share a device context")
+    return host
+
+
+def _vector[X: TensorLike](x: X) raises:
+    comptime assert X.rank == 1, "expected a vector"
+    if x.size() > 1 and x.stride_at(0) != 1:
+        raise Error("expected a contiguous vector")
+
+
+def _each[
+    F: ImplicitlyCopyable & RegisterPassable & def[w: Int, alignment: Int = 1](Coord),
+    //, gpu: Bool,
+](ctx: DeviceContext.Unknown, n: Int, f: F) raises:
+    # One independent task owns a whole ordered segment. The NuMax maps
+    # accept numerical lanes and cannot pass a segment index to the step.
+    if n:
+        # TensorLike erases the context target. Restore it only after checking
+        # the context, since MAX requires a static target for elementwise.
+        if (ctx.api() == "cpu") == gpu:
+            raise Error("inconsistent tensor context")
+        comptime if gpu:
+            elementwise[1](f, Coord(n), rebind_var[DeviceContext[]](ctx))
+        else:
+            elementwise[1](f, Coord(n), rebind_var[DeviceContext.CPU](ctx))
