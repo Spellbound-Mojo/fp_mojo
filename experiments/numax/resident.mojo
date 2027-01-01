@@ -1,10 +1,10 @@
-"""Numerical jobs with runtime extents keep their shape and zip rules."""
+"""Check resident operands, matrix rows and local products on each device."""
 
 from max.gpu.host import DeviceContext
 from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
 from fp.algebra import SIMDSumMonoid
-from fp.arrays import ParallelMonoid, add, stage
+from fp.arrays import ParallelMonoid, Above, add, stage
 from fp.iteration import sum
 from fp.numax import indexed
 from std.sys.compile import optimization_level
@@ -65,6 +65,9 @@ def singleton(ctx: DeviceContext.Unknown) raises:
     assert_equal(job.run(xs, scale), expected)
     assert_equal(job.run(Span(xs), Span(scale)), expected)
     assert_equal(job.run(x, total).to_host(), expected)
+    var target = empty_dyn[.int32, 1](len(xs), ctx=ctx)
+    job.run_into(target, x, total)
+    assert_equal(target.to_host(), expected)
     var empty = asarray(Span(xs)[:0], ctx)
     assert_equal(job.run(empty, total).size(), 0)
     var rejected = False
@@ -136,11 +139,24 @@ def rows(ctx: DeviceContext.Unknown) raises:
     assert_equal(no_totals.size(), 0)
     assert_equal(matrix.dim_at(0), 0)
     assert_equal(matrix.dim_at(1), 3)
+    var missing = empty_dyn[.int32, 1](1, ctx=ctx)
+    var mismatch = False
+    try:
+        _ = scan.run(missing, x)
+    except e:
+        mismatch = "one seed" in String(e)
+    assert_true(mismatch)
     var fold = indexed().fold_rows[total]()
     if ctx.api() == "metal" and Int(optimization_level) < 3:
         var rejected = False
         try:
             _ = fold.run(x)
+        except e:
+            rejected = "-O3" in String(e)
+        assert_true(rejected)
+        rejected = False
+        try:
+            _ = scan.run(seeds, x)
         except e:
             rejected = "-O3" in String(e)
         assert_true(rejected)
@@ -173,6 +189,28 @@ def forks[store: Bool](ctx: DeviceContext.Unknown) raises:
     assert_equal(r.size(), 0)
 
 
+def reciprocal(var x: Int32) -> Optional[Int64]:
+    if x > 0:
+        return Optional(120 // Int64(x))
+    return None
+
+
+def optional(ctx: DeviceContext.Unknown) raises:
+    var xs: List[Int32] = [0, 3, -1, 5, 10]
+    var x = asarray(Span(xs), ctx)
+    var job = indexed().filter_map[reciprocal]()
+    var expected: List[Int64] = [40, 24, 12]
+    assert_equal(job.run(xs), expected)
+    assert_equal(job.run(x).to_host(), expected)
+    assert_equal(job.run(asarray(Span(xs)[:1], ctx)).size(), 0)
+    assert_equal(job.run(asarray(Span(xs)[3:], ctx)).to_host(), [Int64(24), 12])
+    assert_equal(indexed().filter_map[reciprocal]().sum().run(x), Int64(76))
+    if ctx.api() != "metal" or Int(optimization_level) >= 1:
+        assert_equal(job^.count().run(x), 3)
+    var less = indexed().filter_map(stage[reciprocal]()).filter(Above(Int64(15)))
+    assert_equal(less^.map(add(Int64(1))).run(x).to_host(), [Int64(41), 25])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
     singleton(ctx)
@@ -180,6 +218,7 @@ def check(ctx: DeviceContext.Unknown) raises:
     rows(ctx)
     forks[False](ctx)
     forks[True](ctx)
+    optional(ctx)
 
 
 def main() raises:

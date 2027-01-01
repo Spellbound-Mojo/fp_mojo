@@ -11974,6 +11974,16 @@
             "sha256": "0d59161b7e025c38d1093d9e9938b3f5a45007980b144f5d35524d2d5550c5d4"
           }
         ],
+        "filter_map": [
+          {
+            "signature": "def filter_map[ A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B], ](deinit self) -> _OptionalQuery[Self.N, type_of(_stage[f]()), B]:",
+            "sha256": "8d29f0f92c425cfce9a80ac3baf841103ac55d3269411c88db66441807adec22"
+          },
+          {
+            "signature": "def filter_map[F: Unary & Copyable]( deinit self, var stage: F, ) -> _OptionalQuery[Self.N, F, _OptionalElement[F.Out]] where ( F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never ):",
+            "sha256": "2d035acef66c6e96e21bd301b6096f9e5d56d5a37c1e46f249efb99806eb5874"
+          }
+        ],
         "broadcast": [
           {
             "signature": "def broadcast(deinit self) -> _Singleton[Self.N]:",

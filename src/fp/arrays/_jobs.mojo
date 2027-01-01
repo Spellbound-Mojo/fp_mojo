@@ -1,6 +1,6 @@
 """Describe a computation once and run it against the supplied inputs."""
 
-from std.builtin.rebind import downcast
+from std.builtin.rebind import downcast, rebind_var
 from fp.iteration._properties import _NativeScalar
 from fp.iteration.consumers import Fold
 from fp._internal.native_collections import _TrivialArrayElement
@@ -9,13 +9,14 @@ from .indexed import Indexed, _borrow
 from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
+from fp.algebra.instances import _OptionalElement
 from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
     _RowRequest, _Recurrence, _Result, Scan, _FoldRows,
 )
-from ._stages import stage as _stage, _Fluent, _Pass, _GuardChain
+from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain
 from ._expression import ArrayBinding, Expression
 from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution
 from ._actions import _Write
@@ -201,6 +202,20 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
         return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
+
+
+def _present[T: Movable & Deinitable](var x: Optional[T]) -> Bool:
+    return Bool(x)
+
+
+def _payload[T: Movable & Deinitable](var x: Optional[T]) -> T:
+    # The guard validated this same position with the same pure stage.
+    return x.take()
+
+
+comptime _OptionalQuery[N: _Node, F: Unary & Copyable, T: Movable & Deinitable] = _Query[
+    N, _After[F, type_of(_stage[_present[T]]())], _After[F, type_of(_stage[_payload[T]]())],
+]
 
 
 @fieldwise_init
@@ -452,6 +467,55 @@ struct Plan[N: _Node](_Steps):
         """
         return Plan(_Map(self._node^, stage^))
 
+    def filter_map[
+        A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B],
+    ](deinit self) -> _OptionalQuery[Self.N, type_of(_stage[f]()), B]:
+        """Keep the present results of a pure optional projection in input order.
+
+        As with other indexed operations, the function must be repeatable.
+        Output can evaluate a matching position again. A count only needs
+        to check presence. No optional value is stored in a tensor.
+
+        Parameters:
+            A: The producer's scalar type.
+            B: The retained scalar type.
+            f: A pure function returning an optional value.
+
+        Returns:
+            A guarded plan supporting further maps, filters and reductions.
+
+        Examples:
+            ```mojo
+            var kept = indexed().filter_map[positive]()
+            assert_equal(kept.run(xs), [Int32(3), 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.filter_map(_stage[f]())
+
+    def filter_map[F: Unary & Copyable](
+        deinit self, var stage: F,
+    ) -> _OptionalQuery[Self.N, F, _OptionalElement[F.Out]] where (
+        F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never
+    ):
+        """Select the present results of a repeatable optional stage.
+
+        Parameters:
+            F: A copyable non-raising unary operation returning an Optional.
+
+        Args:
+            stage: A pure projection that may run again on accepted positions.
+
+        Returns:
+            A guarded plan that preserves the native payload type.
+        """
+        comptime B = _OptionalElement[F.Out]
+        var test = _After(stage.copy(), _stage[_present[B]]())
+        var project = _After(stage^, _stage[_payload[B]]())
+        return rebind_var[_OptionalQuery[Self.N, F, B]](self^.filter(test^).map(project^))
+
     def broadcast(deinit self) -> _Singleton[Self.N]:
         """Use one right-hand value at every position of a vector zip.
 
@@ -464,12 +528,14 @@ struct Plan[N: _Node](_Steps):
 
         Examples:
             ```mojo
-            def offset(var x: Int32, var base: Int32) -> Int32:
-                return x - base
-
-            var job = indexed().zip_with[offset](indexed[1]().broadcast())
-            var values = job.run(List[Int32](4, 7), List[Int32](2))
+            var offsets = indexed().zip_with[shift](indexed[1]().broadcast())
+            var base: List[Int32] = [2]
+            var changed = offsets.run(xs, base)
+            assert_equal(changed, [Int32(1), 5, 2, 9])
             ```
+
+        See also:
+            `docs/examples/array_job.mojo`
         """
         return _Singleton(self^._take())
 
