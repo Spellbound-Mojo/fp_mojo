@@ -53,10 +53,16 @@ Keep four GPU rules in mind when running `fp.numax` on an accelerator:
 
 ## Path 2: Call pure `fp` functions inside your own MAX GPU kernels
 
-Core `fp` has zero MAX dependency, and its pure, allocation-free operations
-compile straight into GPU device code. A reliable workflow is to put your
-domain logic in one shared module, test it exhaustively on CPU first, and then
-launch it on GPU.
+Keep your calculation in a shared module that imports only core `fp` and
+the Mojo standard library. Check it on the CPU first, then run the same
+inputs on the target GPU and compare the results.
+
+**Metal users.** On an A18 Pro with Mojo 1.3 and the `apple-m2` target,
+both direct kernel examples below compiled, but Metal failed to create
+the compute pipeline. The [tensor jobs above](#path-1-run-fpnumax-plans-on-a-gpu-devicecontext)
+worked on that machine. For a custom kernel, check the
+[callback examples in the compatibility audit](../architecture/overview.md#device-checks)
+before choosing how to pass a function.
 
 ### Step 1: Write one allocation-free shared core
 
@@ -109,7 +115,7 @@ both on the GPU inside `elementwise` and on the CPU to verify every output.
 
 ## What works inside GPU kernels (and what stays on the host)
 
-| Works inside GPU kernels (pure, allocation-free, `Error == Never`) | Host-only (heap allocation, dynamic closures, or OS runtime) |
+| Candidates for device code with pure, allocation-free, non-raising callbacks | Keep on the host |
 |---|---|
 | `flow`, `compose`, `flip`, `partial`, `as_unary`, `tupled`, `split`, `merge` | `Node[F]` trees, `Indirect`, `Owned`, and heap-backed `List` growth |
 | `pipeline` over scalars, SIMD vectors, `Optional`, `Result`, and `Choice` | `Capture[E]` catching raised native exceptions |

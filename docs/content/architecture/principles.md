@@ -48,6 +48,23 @@ contract. If a MAX feature requires Python, leave that feature unsupported.
 Do not build a replacement graph compiler, fusion pass or kernel to recover
 it.
 
+## CPU and GPU compatibility
+
+**Every pure, non-allocating, non-raising computational primitive should be designed for CPU and GPU compatibility, subject to native Mojo support and device-compatible inputs.**
+
+Keep the computation independent of how its inputs arrive and where its
+results are stored. For example, a scan step can update a local carry on
+either processor. The caller owns length checks, output allocation and
+any device submission. Both callers should use the same step.
+
+Review the concrete specialization, including captured values, callbacks,
+temporary storage and destructors. A callback with error type `Never` can
+still allocate or access host state. Preserve ownership, evaluation order
+and short-circuiting on both targets.
+
+The [compatibility audit](overview.md#gpu-compatibility-audit) separates
+code callable inside a kernel from operations that launch tensor jobs.
+
 ## One implementation per concept
 
 Each shared concept has one implementation in the lowest layer that can own it.

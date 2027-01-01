@@ -168,6 +168,89 @@ out of scope. A dense unary map can return a queued tensor. See
 [`fp.numax`](../reference/numax.md) for the supported scalar types, residency,
 completion, and Metal optimization rules.
 
+## GPU compatibility audit
+
+Apply the [CPU and GPU design rule](principles.md#cpu-and-gpu-compatibility)
+to one operation with concrete inputs. Ask two separate questions.
+
+1. **Can a GPU thread call this code?** A thread can fold a local range in
+   order. Its accumulator, callbacks and captured values all have to work on
+   the device. No other thread needs to participate.
+2. **Can the library run this job over a tensor?** This also requires a
+   supported tensor representation and an execution strategy. For example,
+   a seeded scan runs independent rows in parallel and preserves the order
+   of steps within each row.
+
+### Where the host boundary falls
+
+| Area | Computation exercised on a GPU | What stays on the host today |
+|---|---|---|
+| `fp.callables` and `fp.functions` | Composition, pipelines, partial application and closures capturing scalars | Reading a host pointer or growing a captured host collection requires access to host memory. |
+| `fp.iteration` | Range mapping, filtering, zipping, `scan_left`, sequential folds and paired consumers | `to_list()` allocates the output. `group_by` keeps a dictionary of consumers and accumulators. |
+| `fp.algebra` | Mapping over identity, `Optional` and `Result`, optional bind and ordered scalar monoid combination | Building lists and dictionaries or concatenating string logs requires dynamic storage. |
+| `fp.effects` | Local `Reader`, `State` and `Writer` with scalar state and logs, plus a nested transformer example | Driving `IO`, scheduling fibers, managing resources and waiting on clocks or other threads require host services. |
+| `fp.data`, `fp.adt` and `fp.matching` | Folding an integer `Result`, matching an inline `Choice` and testing guarded alternatives | `Node`, `Indirect` and `Owned` manage heap allocations. Recursive traversals can grow a work stack or memo table. |
+| `fp.control` | `fori_loop`, `while_loop` and ordered scan steps | The public `scan` checks lengths, can raise `ScanLengthError` even for a pure step and collects outputs in a list. |
+| `fp.arrays` and `fp.numax` | Tensor maps, zips, reductions, prefixes, scans and guarded selection | The host validates operands, allocates outputs and submits work. The list and span executor runs on the CPU. |
+
+Follow the calls that actually execute. A `Result` carrying an integer
+error is an ordinary local value. Raising a native error from a tensor
+scan step violates its contract. Conversely, a filtered count can omit
+the final projection, so a host-only projection is harmless there. If a
+later predicate needs its result, the projection must run on the device.
+
+### Device checks
+
+With Mojo 1.3 at `-O3`, all 24 audit cases passed on an NVIDIA T4.
+On an A18 Pro using the [explicit `apple-m2` target](../contributing/development.md#checking-a-gpu-target)
+and the in-tree Metal toolchain, 16 passed and eight failed at pipeline
+creation. Those eight included both [direct kernel examples](../tutorial/gpu.md#path-2-call-pure-fp-functions-inside-your-own-max-gpu-kernels).
+The NuMax tensor client passed on both devices.
+
+The smaller checks used the same input integers from −32 through 32 and
+compared each result with a host calculation. The callback representation
+changed the outcome even when the arithmetic stayed the same.
+
+| Operation | Passed on both GPUs | Passed on T4, failed at Metal pipeline creation |
+|---|---|---|
+| Double a scalar | Call `twice(x)` directly or through a local function variable | `as_unary(twice).call(x)` |
+| Increment an identity value | Pass a `Unary` struct to `map[IdentityFamily]` | Pass the plain `increment` function |
+| Add a range into a running total | Pass a `Binary` struct to `scan_left` | Pass the plain `add` function |
+
+Replacing each plain function in the failing column with a noncapturing
+lambda reproduced the other three failures. Both GPUs passed
+`as_unary` with a closure capturing a scalar, `fold_left` with a plain
+function and guarded `Result` matching. Inspect the shared invocation
+code in `fp.callables` before changing any individual algorithm.
+
+Two further checks extended the regular `scripts/verify_device.py` clients.
+Both GPUs produced the expected results.
+
+- A range fold paired `accumulating` with `count()`, and another paired
+  `any` with `all`. A partition limited its even branch to two values and
+  continued counting odd values.
+- `ReaderT` over `WriterT[OptionalFamily, IntSumMonoid]` combined an
+  environment read with a lifted writer. The check compared the integer
+  log and the returned value separately.
+
+### What to verify next
+
+- **Callbacks.** Recheck the three pairs on an M2 Max with Xcode's Metal
+  toolchain. Compare the completed outputs as well as compilation.
+- **Traversal.** Check a fixed-size array and a resumable iterator against
+  the same range fold. Compare pull counts when one branch finishes early.
+  Keep the shared traversal in `iteration._terminal`.
+- **Algebra and effects.** Check an absent optional and a failing
+  `Result` inside a transformer stack. Verify that skipped callbacks stay
+  skipped and that the remaining log and state match the host result.
+- **Data and matching.** Exercise inline `Ior`, `ControlFlow` and tuple
+  guards before considering recursive data. A kernel reading prebuilt
+  index tables cannot establish support for heap-owned trees.
+- **Control.** Compare the same transition over empty, forward and
+  reversed inputs. The host scan and tensor row scan already share
+  `fp._internal.loops._indexed`. Keep storage and length validation with
+  their respective callers.
+
 ## Further reading
 
 - [Design principles](principles.md): native Mojo rules, Python-free execution, ownership and scope.
