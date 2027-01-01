@@ -38,3 +38,19 @@ struct _Binary[
     @inline(.always)
     def call(self, var first: Self.A, var second: Self.B) -> Self.R:
         return Self.function(first^, second^)
+
+
+# Mojo resolves function parameters at the native signature. Keep the
+# construction here so iteration can adapt functions without importing arrays.
+def _stage[
+    A: Movable & Deinitable, R: Movable & Deinitable,
+    //, function: def(var A) thin -> R,
+]() -> _Unary[A, R, function]:
+    return _Unary[A, R, function]()
+
+
+def _stage[
+    A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable,
+    //, function: def(var A, var B) thin -> R,
+]() -> _Binary[A, B, R, function]:
+    return _Binary[A, B, R, function]()

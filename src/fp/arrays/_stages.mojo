@@ -8,7 +8,7 @@ from fp.functions.composition import flow
 from fp.functions.pipeline import identity
 from fp.callables._identity import Identity
 from fp.callables.protocols import Unary
-from fp.callables._static import _Binary, _ScalarFields, _Unary
+from fp.callables._static import _Binary, _ScalarFields, _Unary, _stage
 from fp.iteration._properties import _TransfersIntFacts, _IntFacts, _forget, _ScalarDType
 
 
@@ -44,7 +44,7 @@ def stage[
     Returns:
         A shared operation with no runtime function pointer.
     """
-    return _Unary[A, R, function]()
+    return _stage[function]()
 
 
 def stage[
@@ -62,7 +62,7 @@ def stage[
     Returns:
         A shared binary operation.
     """
-    return _Binary[A, B, R, function]()
+    return _stage[function]()
 
 
 def stage[

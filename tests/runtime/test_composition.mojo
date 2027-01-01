@@ -24,6 +24,10 @@ def add(a: Int, b: Int) -> Int:
     return a + b
 
 
+def scale_by(var x: Int, var factor: Int64) -> Int:
+    return x * Int(factor)
+
+
 def sub(a: Int, b: Int) -> Int:
     return a - b
 
@@ -171,6 +175,12 @@ def static_stages() raises:
     comptime assert conforms_to(type_of(stage[add]()), Binary)
     comptime assert size_of[type_of(Double())]() == 0
     comptime assert size_of[type_of(stage[add]())]() == 0
+    var two = stage[scale_by](Int64(2))
+    var three = stage[scale_by](Int64(3))
+    comptime assert type_of(two) == type_of(three)
+    comptime assert size_of[type_of(two)]() == size_of[Int64]()
+    assert_equal(two.call(4), 8)
+    assert_equal(three.call(4), 12)
     var difference = flow(flip(stage[sub]()), Double())
     comptime assert size_of[type_of(difference)]() == 0
     assert_equal(difference(3, 7), 8)
