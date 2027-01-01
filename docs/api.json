@@ -20660,6 +20660,118 @@
    "fields": [],
    "kind": "struct",
    "methods": {
+    "align_with": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The right job.",
+        "name": "other",
+        "type": "Plan[R]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var padded = indexed().align_with[coalesce](indexed().take(2))\nassert_equal(padded.run(xs), [Int32(-2), 6, 0, 7])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Left element.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Right element.",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Result element.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Right producer.",
+        "inferred": true,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "Pure, total binary operation on optional inputs.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var Optional[A], var Optional[B]) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan with one result per aligned position.",
+       "type": "Plan[_Map[_Join[Self.N, R, False], Tupled[type_of(_stage[f]())]]]"
+      },
+      "signature": "def align_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var Optional[A], var Optional[B]) thin -> Y, ](deinit self, var other: Plan[R]) -> Plan[_Map[_Join[Self.N, R, False], Tupled[type_of(_stage[f]())]]]",
+      "summary": "Combine values to the longer input length, passing None for a missing side."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The right job.",
+        "name": "other",
+        "type": "Plan[R]",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "A pure operation receiving two optional values.",
+        "name": "operation",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var aligned = indexed().take(1).align_with(indexed(), stage[coalesce]())\nassert_equal(aligned.run(xs), [Int32(-2), 3, 0, 7])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Right producer.",
+        "inferred": false,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "Binary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan retaining positions from both inputs.",
+       "type": "Plan[_Map[_Join[Self.N, R, False], Tupled[F]]]"
+      },
+      "signature": "def align_with[R: _Node, F: Binary & Copyable](deinit self, var other: Plan[R], var operation: F,) -> Plan[_Map[_Join[Self.N, R, False], Tupled[F]]]",
+      "summary": "Align two vectors and combine their optional values with a reusable stage."
+     }
+    ],
     "all": [
      {
       "args": [],
@@ -20850,6 +20962,42 @@
       "summary": "Use one right-hand value at every position of a vector zip."
      }
     ],
+    "chain": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The job supplying the suffix.",
+        "name": "other",
+        "type": "Plan[R]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var joined = indexed().drop(2).chain(indexed().take(2))\nassert_equal(joined.run(xs), [Int32(0), 7, -1, 3])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The second producer.",
+        "inferred": false,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "One lazy plan. Its combined length must fit Int.",
+       "type": "Plan[_Join[Self.N, R, True]]"
+      },
+      "signature": "def chain[R: _Node](deinit self, var other: Plan[R]) -> Plan[_Join[Self.N, R, True]]",
+      "summary": "Read two vectors of the same element type in order."
+     }
+    ],
     "combine_all": [
      {
       "args": [],
@@ -20872,6 +21020,111 @@
       },
       "signature": "def combine_all[P: ParallelMonoid](deinit self) -> _Rows[Self.N, _CombineAll[P]]",
       "summary": "Combine values in order, returning the monoid identity on empty input."
+     }
+    ],
+    "contains": [
+     {
+      "args": [
+       {
+        "convention": "",
+        "description": "A value to look for.",
+        "name": "value",
+        "type": "T",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var has_zero = indexed().contains(Int32(0))\nassert_equal(has_zero.run(xs), True)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The comparable element type.",
+        "inferred": false,
+        "name": "T",
+        "type": "Copyable & Deinitable & Equatable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A Boolean job. It can compare all positions.",
+       "type": "_Truth[Self.N, type_of(_stage[_equal[T]](value)), True]"
+      },
+      "signature": "def contains[T: Copyable & Deinitable & Equatable](deinit self, value: T,) -> _Truth[Self.N, type_of(_stage[_equal[T]](value)), True]",
+      "summary": "Test membership with native equality."
+     }
+    ],
+    "count_where": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var count_where_static = indexed().count_where[above_zero]()\nassert_equal(count_where_static.run(xs), 2)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input element.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total static function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Counting[_Query[Self.N, type_of(_stage[f]()), _Pass[type_of(_stage[f]()).Arg]]]"
+      },
+      "signature": "def count_where[ A: Movable & Deinitable, //, f: def(var A) thin -> Bool, ](deinit self) -> _Counting[_Query[Self.N, type_of(_stage[f]()), _Pass[type_of(_stage[f]()).Arg]]]",
+      "summary": "Count the positions satisfying a predicate."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total stage.",
+        "name": "operation",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var count_where_stage = indexed().count_where(Above(Int32(0)))\nassert_equal(count_where_stage.run(xs), 2)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Counting[_Query[Self.N, F, _Pass[F.Arg]]]"
+      },
+      "signature": "def count_where[F: Unary & Copyable](deinit self, var operation: F) -> _Counting[_Query[Self.N, F, _Pass[F.Arg]]]",
+      "summary": "Count the positions satisfying a predicate."
      }
     ],
     "drop": [
@@ -21216,6 +21469,116 @@
       "summary": "Return the first present projection or None."
      }
     ],
+    "first": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var first_item = indexed().first()\nassert_equal(first_item.run(xs), Optional(Int32(-1)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning an optional host scalar.",
+       "type": "_Endpoint[Self.N, False]"
+      },
+      "signature": "def first(deinit self) -> _Endpoint[Self.N, False]",
+      "summary": "Read the first scalar if the bound vector has any positions."
+     }
+    ],
+    "fold_map": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var fold_map_static = indexed().fold_map[Sum, double]()\nassert_equal(fold_map_static.run(xs), Int32(18))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input element.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Projected element.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A parallel monoid for projected values.",
+        "inferred": false,
+        "name": "M",
+        "type": "ParallelMonoid",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total static function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Rows[_Map[Self.N, type_of(_stage[f]())], _CombineAll[M]]"
+      },
+      "signature": "def fold_map[ A: Movable & Deinitable, Y: Movable & Deinitable, //, M: ParallelMonoid, f: def(var A) thin -> Y, ](deinit self) -> _Rows[_Map[Self.N, type_of(_stage[f]())], _CombineAll[M]]",
+      "summary": "Project each item and combine the results in input order."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total stage.",
+        "name": "operation",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var fold_map_stage = indexed().fold_map[Sum](stage[double]())\nassert_equal(fold_map_stage.run(xs), Int32(18))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable stage type.",
+        "inferred": true,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       },
+       {
+        "description": "A parallel monoid for projected values.",
+        "inferred": false,
+        "name": "M",
+        "type": "ParallelMonoid",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Rows[_Map[Self.N, F], _CombineAll[M]]"
+      },
+      "signature": "def fold_map[F: Unary & Copyable, //, M: ParallelMonoid](deinit self, var operation: F) -> _Rows[_Map[Self.N, F], _CombineAll[M]]",
+      "summary": "Project each item and combine the results in input order."
+     }
+    ],
     "fold_rows": [
      {
       "args": [
@@ -21363,6 +21726,46 @@
       "summary": "Request two independent dense maps of the same scalar producer."
      }
     ],
+    "is_empty": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var no_values = indexed().take(0).is_empty()\nassert_equal(no_values.run(xs), True)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A Boolean job that only needs the validated length.",
+       "type": "_Empty[Self.N]"
+      },
+      "signature": "def is_empty(deinit self) -> _Empty[Self.N]",
+      "summary": "Check whether the bound vector has zero positions."
+     }
+    ],
+    "last": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var last_item = indexed().last()\nassert_equal(last_item.run(xs), Optional(Int32(7)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning an optional host scalar.",
+       "type": "_Endpoint[Self.N, True]"
+      },
+      "signature": "def last(deinit self) -> _Endpoint[Self.N, True]",
+      "summary": "Read the last scalar if the bound vector has any positions."
+     }
+    ],
     "map": [
      {
       "args": [
@@ -21469,6 +21872,276 @@
       },
       "signature": "def map_with_index[F: Binary & Copyable](deinit self, var stage: F) -> Plan[_WithIndex[Self.N, F]]",
       "summary": "Apply a binary stage to each position and item without storing indices."
+     }
+    ],
+    "max_by": [
+     {
+      "args": [],
+      "description": "The key must define a total order. Floating keys must be finite.",
+      "error": "",
+      "example": {
+       "code": "var max_by_static = indexed().max_by[magnitude]()\nassert_equal(max_by_static.run(xs), Optional(Int32(7)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input scalar.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Key scalar.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total projection.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning the original host scalar or None on empty input.",
+       "type": "_Extreme[Self.N, type_of(_stage[f]()), True]"
+      },
+      "signature": "def max_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), True]",
+      "summary": "Return the first item with the greatest key."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total key function.",
+        "name": "key",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "The key must define a total order. Floating keys must be finite.",
+      "error": "",
+      "example": {
+       "code": "var max_by_stage = indexed().max_by(stage[magnitude]())\nassert_equal(max_by_stage.run(xs), Optional(Int32(7)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable projection type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning the original host scalar or None on empty input.",
+       "type": "_Extreme[Self.N, F, True]"
+      },
+      "signature": "def max_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, True]",
+      "summary": "Return the first item with the greatest key."
+     }
+    ],
+    "min_by": [
+     {
+      "args": [],
+      "description": "The key must define a total order. Floating keys must be finite.",
+      "error": "",
+      "example": {
+       "code": "var min_by_static = indexed().min_by[magnitude]()\nassert_equal(min_by_static.run(xs), Optional(Int32(0)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input scalar.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Key scalar.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total projection.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning the original host scalar or None on empty input.",
+       "type": "_Extreme[Self.N, type_of(_stage[f]()), False]"
+      },
+      "signature": "def min_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), False]",
+      "summary": "Return the first item with the least key."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total key function.",
+        "name": "key",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "The key must define a total order. Floating keys must be finite.",
+      "error": "",
+      "example": {
+       "code": "var min_by_stage = indexed().min_by(stage[magnitude]())\nassert_equal(min_by_stage.run(xs), Optional(Int32(0)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable projection type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A job returning the original host scalar or None on empty input.",
+       "type": "_Extreme[Self.N, F, False]"
+      },
+      "signature": "def min_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, False]",
+      "summary": "Return the first item with the least key."
+     }
+    ],
+    "partition": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var split = indexed().partition[above_zero]()\nvar (yes, no) = split.run(xs)\nassert_equal(yes, [Int32(3), 7])\nassert_equal(no, [Int32(-1), 0])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input scalar.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total predicate that can be repeated.",
+        "inferred": false,
+        "name": "p",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A pair of stable selections, matches first.",
+       "type": "_Split[Self.N, type_of(_stage[p]())]"
+      },
+      "signature": "def partition[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Split[Self.N, type_of(_stage[p]())]",
+      "summary": "Collect matches and misses in their original order."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total predicate.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var split_again = indexed().partition(Above(Int32(0)))\nvar (yes_again, _) = split_again.run(xs)\nassert_equal(yes_again, yes)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable stage type.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A pair of stable selections, matches first.",
+       "type": "_Split[Self.N, P]"
+      },
+      "signature": "def partition[P: Unary & Copyable](deinit self, var predicate: P) -> _Split[Self.N, P]",
+      "summary": "Partition with two complementary selections. The test can run twice."
+     }
+    ],
+    "partition_map": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var routed = indexed().partition_map[route]()\nvar (accepted, rejected) = routed.run(xs)\nassert_equal(accepted, [Int64(3), 7])\nassert_equal(rejected, [Int32(-1), 0])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input scalar.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Success scalar.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Error scalar.",
+        "inferred": true,
+        "name": "E",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The classifier. It can run more than once for an item.",
+        "inferred": false,
+        "name": "route",
+        "type": "def(var A) thin -> _Outcome[Y, E]",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "Separate success and error sequences, each in input order.",
+       "type": "_Routed[Self.N, type_of(_stage[route]()), Y, E]"
+      },
+      "signature": "def partition_map[ A: Movable & Deinitable, Y: Movable & Deinitable, E: Movable & Deinitable, //, route: def(var A) thin -> _Outcome[Y, E], ](deinit self) -> _Routed[Self.N, type_of(_stage[route]()), Y, E]",
+      "summary": "Collect the Ok and Err payloads of a repeated, pure classification."
      }
     ],
     "prefix": [
@@ -21734,6 +22407,82 @@
       },
       "signature": "def sum(deinit self) -> _Summing[Self.N]",
       "summary": "Sum integral results using the existing parallel addition algebra."
+     }
+    ],
+    "sum_by": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var sum_by_static = indexed().sum_by[double]()\nassert_equal(sum_by_static.run(xs), Int32(18))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input element.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Projected element.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure, total static function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Summing[_Map[Self.N, type_of(_stage[f]())]]"
+      },
+      "signature": "def sum_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Summing[_Map[Self.N, type_of(_stage[f]())]]",
+      "summary": "Sum integral projections. Every subset sum must fit."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total stage.",
+        "name": "operation",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "example": {
+       "code": "var sum_by_stage = indexed().sum_by(stage[double]())\nassert_equal(sum_by_stage.run(xs), Int32(18))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The reusable stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable scalar job.",
+       "type": "_Summing[_Map[Self.N, F]]"
+      },
+      "signature": "def sum_by[F: Unary & Copyable](deinit self, var operation: F) -> _Summing[_Map[Self.N, F]]",
+      "summary": "Sum integral projections. Every subset sum must fit."
      }
     ],
     "take": [

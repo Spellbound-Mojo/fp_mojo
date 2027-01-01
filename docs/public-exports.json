@@ -11914,6 +11914,112 @@
             "sha256": "14b409b541eff65a23271e948dd003816991308657444faa7376a51e7b669448"
           }
         ],
+        "chain": [
+          {
+            "signature": "def chain[R: _Node](deinit self, var other: Plan[R]) -> Plan[_Join[Self.N, R, True]]:",
+            "sha256": "33605a14db35f3a9ac0fde79ad2a86a4e18195b1433161336f91c94c6e4efb2b"
+          }
+        ],
+        "align_with": [
+          {
+            "signature": "def align_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var Optional[A], var Optional[B]) thin -> Y, ](deinit self, var other: Plan[R]) -> Plan[_Map[_Join[Self.N, R, False], Tupled[type_of(_stage[f]())]]]:",
+            "sha256": "9c22d036a81b801701a24c53fb32b5539b9bd00803d5ac24bda160667ae6146a"
+          },
+          {
+            "signature": "def align_with[R: _Node, F: Binary & Copyable]( deinit self, var other: Plan[R], var operation: F, ) -> Plan[_Map[_Join[Self.N, R, False], Tupled[F]]]:",
+            "sha256": "08d4dcfee0731ebc07c198a5bfa0ac6234bfbe829af37882e12635bed74a03ff"
+          }
+        ],
+        "first": [
+          {
+            "signature": "def first(deinit self) -> _Endpoint[Self.N, False]:",
+            "sha256": "9ada7229b322f1bf78df6a9e3f4b1fdcea5705597b4075fdae31f0cd3e3ef197"
+          }
+        ],
+        "last": [
+          {
+            "signature": "def last(deinit self) -> _Endpoint[Self.N, True]:",
+            "sha256": "ef50e671464120a5cf1acb3f8a4421dffc8dea5bd4f4c4f6d0b9f20cc73bb1e2"
+          }
+        ],
+        "is_empty": [
+          {
+            "signature": "def is_empty(deinit self) -> _Empty[Self.N]:",
+            "sha256": "4f85f0bf98b2b3afc1a30d1b7ba75c9643977944a127b44b477fde047ba15ce4"
+          }
+        ],
+        "contains": [
+          {
+            "signature": "def contains[T: Copyable & Deinitable & Equatable]( deinit self, value: T, ) -> _Truth[Self.N, type_of(_stage[_equal[T]](value)), True]:",
+            "sha256": "0d787f419448aa974a4c39cd1e695036948c043ec88785e9a465b6fbfb5a26cb"
+          }
+        ],
+        "count_where": [
+          {
+            "signature": "def count_where[ A: Movable & Deinitable, //, f: def(var A) thin -> Bool, ](deinit self) -> _Counting[_Query[Self.N, type_of(_stage[f]()), _Pass[type_of(_stage[f]()).Arg]]]:",
+            "sha256": "70562f42da002785e1dbf5a5f37dfa4bee49994e91bf62a97fe9020779d621ae"
+          },
+          {
+            "signature": "def count_where[F: Unary & Copyable](deinit self, var operation: F) -> _Counting[_Query[Self.N, F, _Pass[F.Arg]]]:",
+            "sha256": "545cd1c830e0d6ac62a3fa66219deb3d395c1c9c707d18aa61b797052920e506"
+          }
+        ],
+        "sum_by": [
+          {
+            "signature": "def sum_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Summing[_Map[Self.N, type_of(_stage[f]())]]:",
+            "sha256": "d291877aacdd628c1bbfd24719568d746ea5ce03badfe58041a5c3a3886620c7"
+          },
+          {
+            "signature": "def sum_by[F: Unary & Copyable](deinit self, var operation: F) -> _Summing[_Map[Self.N, F]]:",
+            "sha256": "4501f194f929aa6ae85d5655db3009332310fd13d2cd0095b14dca05ad254fdd"
+          }
+        ],
+        "fold_map": [
+          {
+            "signature": "def fold_map[ A: Movable & Deinitable, Y: Movable & Deinitable, //, M: ParallelMonoid, f: def(var A) thin -> Y, ](deinit self) -> _Rows[_Map[Self.N, type_of(_stage[f]())], _CombineAll[M]]:",
+            "sha256": "57a5251050f4ebd42f130242489c2d6b7de45732c87aaf05ae2978d555d57fb7"
+          },
+          {
+            "signature": "def fold_map[F: Unary & Copyable, //, M: ParallelMonoid](deinit self, var operation: F) -> _Rows[_Map[Self.N, F], _CombineAll[M]]:",
+            "sha256": "17831ff41a74d4f421880694bb47fcd3fc427229d998c2631d3673e742788309"
+          }
+        ],
+        "min_by": [
+          {
+            "signature": "def min_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), False]:",
+            "sha256": "f23e6e4ab76358e1ff18672446cf78c11c0a005e9944c5c0b7b01cc847330477"
+          },
+          {
+            "signature": "def min_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, False]:",
+            "sha256": "087272e99905b3e3fdce8ce5d36948f6774f429974025261c14341e8ab5a6baf"
+          }
+        ],
+        "max_by": [
+          {
+            "signature": "def max_by[ A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y, ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), True]:",
+            "sha256": "3fe3c5d3db7cf265472a6b556d84f32787be6d041f081e8b6177cc02f50920f9"
+          },
+          {
+            "signature": "def max_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, True]:",
+            "sha256": "a68967775508392fa7ed58227c13e87c7e370147f6899073a8308287f57af16a"
+          }
+        ],
+        "partition": [
+          {
+            "signature": "def partition[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Split[Self.N, type_of(_stage[p]())]:",
+            "sha256": "15060caec6bf30251c8559db0c65d3c3f604eb0e3ee2319769b163ca0609aed9"
+          },
+          {
+            "signature": "def partition[P: Unary & Copyable](deinit self, var predicate: P) -> _Split[Self.N, P]:",
+            "sha256": "11f29134ab42385e5e9725200ed6257f1c0efb916c2f14d5fac18333f3e89551"
+          }
+        ],
+        "partition_map": [
+          {
+            "signature": "def partition_map[ A: Movable & Deinitable, Y: Movable & Deinitable, E: Movable & Deinitable, //, route: def(var A) thin -> _Outcome[Y, E], ](deinit self) -> _Routed[Self.N, type_of(_stage[route]()), Y, E]:",
+            "sha256": "1c9d593878ae544e9bea37fc4575a8ba95e18eab4e299931de1052d6993ec8c8"
+          }
+        ],
         "find": [
           {
             "signature": "def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool]( deinit self, ) -> _Match[Self.N, type_of(_stage[f]()), _Pass[A]]:",
