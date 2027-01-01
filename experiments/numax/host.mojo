@@ -7,6 +7,7 @@ from jobs import combine, host_binary, statistics, tensors, twice
 from ordered import check as check_ordered
 from selection import check as check_selection
 from producers import check as check_producers
+from local_values import check as check_local
 
 
 def main() raises:
@@ -16,6 +17,7 @@ def main() raises:
     check_ordered(sample.context())
     check_selection(sample.context())
     check_producers(sample.context())
+    check_local(sample.context())
     host_binary[.float32]()
     host_binary[.float64]()
     var ex = Executor()
