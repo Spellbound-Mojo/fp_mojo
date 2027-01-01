@@ -3,6 +3,7 @@
 from max.gpu.host import DeviceContext
 from numax.core.tensor import Static, empty_dyn
 from ordered import Add, Ordered
+from selection import HostOnly, expect_values
 from fp.arrays import Above, add, stage
 from fp.iteration import sum
 from fp.numax import indexed
@@ -106,6 +107,11 @@ def axes(ctx: DeviceContext.Unknown) raises:
         return
     var x = Static[.int32, 2, 3]([0, 3, 5, 6, 0, -1], ctx)
     assert_equal(counts.run(x).to_host(), [Int32(2), 1])
+    # A count needs ratio for the second predicate. The final host-only
+    # stage would index an empty list if it were either submitted or run.
+    var chain = indexed().filter_map[positive]().map[ratio]().filter(Above(Int32(10)))
+    var present = chain^.map(HostOnly(List[Int32]())).count(axis=0)
+    assert_equal(present.run(x).to_host(), [Int32(0), 1, 1])
     var columns = indexed().filter_map[positive]().map[ratio]().sum(axis=0)
     assert_equal(columns.run(x).to_host(), [Int32(10), 20, 12])
     var offsets = Static[.int32, 2]([1, 5], ctx)
@@ -135,9 +141,10 @@ def products(ctx: DeviceContext.Unknown) raises:
     var job = indexed().map(merge(add(Int32(1)), stage[widen]()))
     var x = Static[.int32, 3]([0, -1, 3], ctx)
     var (a, b) = job.run(x)
-    comptime assert type_of(a).dtype == DType.int32 and type_of(b).dtype == DType.int64
-    assert_equal(Int(a.to_host()[2]), 4)
-    assert_equal(Int(b.to_host()[1]), -1)
+    var left: List[Int32] = [1, 0, 4]
+    var right: List[Int64] = [0, -1, 3]
+    expect_values(a.to_host(), left)
+    expect_values(b.to_host(), right)
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
     var (c, d) = job.run(empty)
     assert_equal(c.size() + d.size(), 0)

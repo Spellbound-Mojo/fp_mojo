@@ -965,3 +965,39 @@ The tensor reduction tree reads and writes native scalar scratch values.
 An output writer alone cannot provide those reads. Keep product folds
 ordered within each row and use the existing separate result columns.
 No tuple scratch format or second reduction tree is introduced.
+
+### Storage and specialization review
+
+The matrix zip binds its right operand to a coordinate view and then
+uses the ordinary zip. It retains the original tensor layout until
+validation is complete. Slot 1 cannot simultaneously supply vector
+and matrix coordinates. A column reduction changes the read index.
+It allocates neither a transpose nor a prefix matrix.
+
+For a chain starting with `filter_map`, the direct read carries one
+optional value through subsequent maps and predicates. A missing value
+skips them. The count keeps the last membership test, which can need
+earlier projections. A test places a host-only projection with an empty
+lookup table after that test. The count succeeds without submitting or
+calling it. Stable compaction can still read a match again.
+
+The axis count uses an `Int32` membership matrix. A guarded axis sum
+uses a matrix of contributions in the projected dtype. Both feed the
+existing NuMax axis sum. A projected statistic similarly needs a
+resident tile. These intermediates live through completion. For
+`mean_variance`, NuMax returns both vectors from one Welford traversal.
+The result arity is a compile-time Boolean because Mojo resolves a
+comparison of operation names too late for native tuple unpacking.
+
+For a like-for-like size comparison, build the unchanged
+`experiments/numax/resident.mojo` with Mojo 1.3 at `-O3` and read the
+`text` column of GNU `size`. The source and bytecode builds of the
+updated client agreed. The CUDA executable includes device code.
+
+| Linux target | Before, at `e2b9739` | After, at `b0d0990` |
+|---|---:|---:|
+| Host CPU | 818,342 bytes | 825,818 bytes |
+| T4, `sm_75` and `x86-64-v3` | 3,134,324 bytes | 3,146,308 bytes |
+
+This measures the compiled client. It does not establish a runtime
+speedup or account for the cost of new jobs absent from that client.
