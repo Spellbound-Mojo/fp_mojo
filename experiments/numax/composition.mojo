@@ -1,0 +1,37 @@
+"""Check composed jobs against answers independent of the execution plan."""
+
+from fp.arrays import add, multiply, stage
+from fp.functions import compose, flow
+from fp.numax import indexed
+from max.gpu.host import DeviceContext
+from numax.core.tensor import asarray
+from std.testing import assert_equal
+
+
+def difference(var x: Int32, var y: Int32) -> Int32:
+    return x - y
+
+
+def check(ctx: DeviceContext.Unknown) raises:
+    var xs: List[Int32] = [0, 3, -2, 5]
+    var ys: List[Int32] = [7, 1, -3]
+    var x = asarray(Span(xs), ctx)
+    var y = asarray(Span(ys), ctx)
+    var forward = indexed().map(flow(multiply(Int32(2)), add(Int32(1))))
+    var backward = indexed().map(compose(add(Int32(1)), multiply(Int32(2))))
+    var expected: List[Int32] = [1, 7, -3, 11]
+    assert_equal(forward.run(xs), expected)
+    assert_equal(backward.run(xs), expected)
+    assert_equal(forward.run(x).to_host(), expected)
+    assert_equal(backward.run(x).to_host(), expected)
+    var empty = asarray(Span(xs)[:0], ctx)
+    assert_equal(forward.run(empty).size(), 0)
+
+    # Unequal lengths and asymmetric inputs expose swaps and extra reads.
+    var after = indexed().zip_with[difference](indexed[1]()).map(add(Int32(4)))
+    var deltas: List[Int32] = [-3, 6, 5]
+    assert_equal(after.run(xs, ys), deltas)
+    assert_equal(after.run(x, y).to_host(), deltas)
+    var inside = flow(stage[difference](), add(Int32(4)))
+    var paired = indexed().zip_with(indexed[1](), inside^)
+    assert_equal(paired.run(xs, ys), deltas)
