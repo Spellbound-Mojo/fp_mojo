@@ -36,7 +36,7 @@ transforms `Ok`, `flat_map` chains dependent `Result` steps, `recover` turns
 success payload without copying.
 
 Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
-`product_n`), independent error accumulation (`par_map_n`), or traversal—see
+`product_n`), independent error accumulation (`accumulate_errors().map_n`), or traversal—see
 [Accumulate independent validation errors](../reference/combinators.md#accumulate-independent-validation-errors).
 
 ## Choose eager pipelines vs. lazy iteration

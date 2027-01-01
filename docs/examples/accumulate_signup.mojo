@@ -51,7 +51,7 @@ def report(var problems: Problems) -> String:
 
 def register(var name: String, var password: String, age: Int) -> Result[Signup, Problems]:
     return (pipeline(checked_name(name^))
-        .par_map_n((checked_password(password^), checked_age(age)), signup)
+        .accumulate_errors().map_n((checked_password(password^), checked_age(age)), signup)
         .flat_map(distinct)
         .get())
 
@@ -61,17 +61,17 @@ def main() raises:
     assert_equal(first_text, "rejected: name is empty")
     print("map_n:", first_text)
 
-    var every = pipeline(checked_name("")).par_map_n((checked_password("short"), checked_age(12)), signup).get()
+    var every = pipeline(checked_name("")).accumulate_errors().map_n((checked_password("short"), checked_age(12)), signup).get()
     var every_text = every^.fold_owned(welcome, report)
     assert_equal(every_text, "rejected: name is empty; password is shorter than 8 bytes; age 12 is under 18")
-    print("par_map_n:", every_text)
+    print("all errors:", every_text)
 
     comptime Validation = ValidationFamily[ListMonoid[String]]
     var selected = pipeline[Validation](checked_name("")).map_n((checked_password("short"), checked_age(12)), signup).get()
     assert_equal(selected^.fold_owned(welcome, report), every_text)
 
-    var fields = pipeline(checked_name("ana")).par_product_n((checked_age(30),)).get()
-    print("par_product_n:", fields^.fold_owned(show_fields, report))
+    var fields = pipeline(checked_name("ana")).accumulate_errors().product_n((checked_age(30),)).get()
+    print("combined fields:", fields^.fold_owned(show_fields, report))
 
     var accepted = register("ana", "correct-horse", 30).fold_owned(welcome, report)
     assert_equal(accepted, "welcome ana, age 30")

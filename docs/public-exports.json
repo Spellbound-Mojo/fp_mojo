@@ -10580,6 +10580,12 @@
    ],
    "kind": "type or alias",
    "methods": {
+    "accumulate_errors": [
+     {
+      "sha256": "58f65acc3c6347d77e32e33d73b0dafe42e954ddf185273744b0a5a8fe0cbe73",
+      "signature": "def accumulate_errors[S: Semigroup = _ListErrors[Self.V]]( deinit self ) -> _AccumulateErrors[Self.I, Self.V, Self.E, S] where conforms_to(Self.V, _ResultType) and Self.V == Result[_Success[Self.V], S.Value]:"
+     }
+    ],
     "all_effect": [
      {
       "sha256": "1e7c257d318f2822be962eea50169b5762fced60f879fca612452388a8e5aaa2",

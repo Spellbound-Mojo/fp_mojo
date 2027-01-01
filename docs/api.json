@@ -78099,6 +78099,30 @@
    ],
    "kind": "struct",
    "methods": {
+    "accumulate_errors": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "How to combine stored errors. List errors concatenate by default.",
+        "inferred": false,
+        "name": "S",
+        "type": "Semigroup",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A stage owning the first Result. The combination restores the original\nfamily for dependent steps. Native raised errors stop immediately.",
+       "type": "_AccumulateErrors[Self.I, Self.V, Self.E, S]"
+      },
+      "signature": "def accumulate_errors[S: Semigroup = _ListErrors[Self.V]](deinit self) -> _AccumulateErrors[Self.I, Self.V, Self.E, S] where conforms_to(Self.V, _ResultType) and Self.V == Result[_Success[Self.V], S.Value]",
+      "summary": "Accumulate stored Result errors in the next map_n or product_n."
+     }
+    ],
     "all_effect": [
      {
       "args": [

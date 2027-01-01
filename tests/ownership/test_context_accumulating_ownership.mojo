@@ -29,17 +29,17 @@ struct CombineOnce(OnceUnary):
 
 def main() raises:
     var drops=ArcPointer(0)
-    var combined=pipeline(Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(1,drops)))).par_map_n((Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(2,drops))),),CombineOnce(AccumulatingOwner(9,drops))).get()
+    var combined=pipeline(Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(1,drops)))).accumulate_errors().map_n((Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(2,drops))),),CombineOnce(AccumulatingOwner(9,drops))).get()
     assert_equal(combined._ok().value,3); assert_equal(drops[],3)
     drops[]=0
-    var skipped=pipeline(Result[AccumulatingOwner,List[String]](Err(List[String](["failed"])))).par_map_n((Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(2,drops))),),CombineOnce(AccumulatingOwner(9,drops))).get()
+    var skipped=pipeline(Result[AccumulatingOwner,List[String]](Err(List[String](["failed"])))).accumulate_errors().map_n((Result[AccumulatingOwner,List[String]](Ok(AccumulatingOwner(2,drops))),),CombineOnce(AccumulatingOwner(9,drops))).get()
     assert_equal(skipped._err().value,List[String](["failed"])); assert_equal(drops[],2)
     drops[]=0
     var first=List[AccumulatingOwner]()
     first.append(AccumulatingOwner(1,drops))
     var second=List[AccumulatingOwner]()
     second.append(AccumulatingOwner(2,drops))
-    var errors=pipeline(Result[Int,List[AccumulatingOwner]](Err(first^))).par_product_n((Result[Int,List[AccumulatingOwner]](Err(second^)),)).get()
+    var errors=pipeline(Result[Int,List[AccumulatingOwner]](Err(first^))).accumulate_errors().product_n((Result[Int,List[AccumulatingOwner]](Err(second^)),)).get()
     assert_equal(errors._err().value[0].id,1); assert_equal(errors._err().value[1].id,2)
     assert_equal(drops[],0)
     _ = errors^
@@ -55,6 +55,6 @@ def main() raises:
     drops[]=0
     var code=0
     try:
-        _ = pipeline(Result[Int,String](Err(String("left")))).par_product_n[CheckedErrors]((Result[Int,String](Err(String("middle"))),Result[AccumulatingOwner,String](Ok(AccumulatingOwner(3,drops))))).get()
+        _ = pipeline(Result[Int,String](Err(String("left")))).accumulate_errors[CheckedErrors]().product_n((Result[Int,String](Err(String("middle"))),Result[AccumulatingOwner,String](Ok(AccumulatingOwner(3,drops))))).get()
     except error: code=error
     assert_equal(code,9); assert_equal(drops[],1)

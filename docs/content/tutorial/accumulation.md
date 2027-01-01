@@ -14,7 +14,7 @@ applicative, and pair successful computations with non-fatal warnings using `Wri
 |---|---|---|
 | `flat_map` | Sequential; dependent steps execute only on previous success | Short-circuits on first `Err` |
 | `map_n`, `product_n` | Eager evaluation of all operands | Short-circuits on first `Err` (receiver priority) |
-| `par_map_n`, `par_product_n` | Eager evaluation of all operands | Aggregates all `Err` values via monoid |
+| `accumulate_errors().map_n`, `accumulate_errors().product_n` | Eager evaluation of all operands | Aggregates all `Err` values via monoid |
 | `traverse` (into `ResultFamily`) | Sequential collection processing | Short-circuits on first `Err` |
 | `par_traverse` | Complete collection traversal | Aggregates all `Err` values in encounter order |
 
@@ -31,26 +31,27 @@ Mojo evaluates the arguments before the call, so all three checks have
 already run. `map_n` keeps the receiver's error, `name is empty`, destroys
 the other two, and never calls `signup`. The first line reports one problem.
 
-`par_map_n` takes the same arguments and concatenates the stored lists in
+`accumulate_errors().map_n` takes the same arguments and concatenates the stored lists in
 receiver-first order, so the second line reports all three problems. Had
 every operand been `Ok`, it would move the three payloads into `signup`
-and call it once. `product_n` and `par_product_n` are the tuple forms of
-these methods: for a valid name and age, `par_product_n` returns
+and call it once. `product_n` and `accumulate_errors().product_n` are the tuple forms of
+these methods: for a valid name and age, `accumulate_errors().product_n` returns
 `Ok(("ana", 30))`, which `show_fields` borrows and prints as `ana, 30`.
 
-Both methods consume their operands and execute immediately. The `par_`
-prefix selects error accumulation; it does not start threads. `signup` is
-borrowed for the call and its payloads are moved, not copied.
+Both methods consume their operands immediately on the current thread.
+`accumulate_errors()` selects the policy for one combination. The resulting
+pipeline returns to the original family. It borrows `signup` for the call
+and moves the successful payloads into it.
 
 ### Select the validation family
 
-`par_map_n` is `map_n` under another Applicative instance.
+`accumulate_errors().map_n` is `map_n` under another Applicative instance.
 `ValidationFamily[S]` keeps the native `Result` carrier and changes one rule:
 when two operands fail, their errors are combined with `S`. The example
 selects `ValidationFamily[ListMonoid[String]]` with `pipeline[Validation]`,
-and its `map_n` produces the same three problems as `par_map_n`; the
-assertion compares the two texts. For `List[E]` errors the `par_` methods
-infer `ListMonoid[E]`, so you name the family only in generic code or to
+and its `map_n` produces the same three problems. The assertion compares
+the two texts. For `List[E]` errors `accumulate_errors()`
+infers `ListMonoid[E]`, so you name the family only in generic code or to
 choose another policy.
 
 ## Run a dependent check after the independent ones
@@ -58,7 +59,7 @@ choose another policy.
 `ValidationFamily` has no `flat_map`: it is an Applicative, not a Monad. A
 dependent step needs the previous value, and when a field fails there is no
 form to pass to it, so the step cannot run and there is no second error to
-combine. `register` therefore combines the fields with `par_map_n` and then
+combine. `register` therefore combines the fields with `accumulate_errors().map_n` and then
 continues with `flat_map(distinct)`. The pipeline still holds a `Result` in
 `ResultFamily`, so this is the monadic bind from chapter 3.
 
@@ -92,7 +93,7 @@ but a failed traversal returns only its errors. With `traverse` and
 `ResultFamily`, the traversal would have stopped at -3 and never checked 4
 or -5. `iterated(range(1, 4)).par_traverse(check)` consumes an iterator over
 1, 2 and 3 and collects a List; every check passes, and the result holds 1, 4
-and 9. The same chain is borrowed by both calls. `par_product_n` keeps the
+and 9. The same chain is borrowed by both calls. `accumulate_errors().product_n` keeps the
 pair `2 3`, and `par_sequence` collects three finished Results and reports
 both of their failures.
 
@@ -112,8 +113,8 @@ only when two failures meet; it never needs an empty error to start from.
 errors. Pass any other policy explicitly:
 
 ```text
-.par_map_n[Policy]((second, third), construct)
-.par_product_n[Policy]((second, third))
+.accumulate_errors[Policy]().map_n((second, third), construct)
+.accumulate_errors[Policy]().product_n((second, third))
 .par_traverse[Policy](validate)
 .par_sequence[Policy]()
 traverse[ValidationFamily[Policy], SourceFamily](source^, validate)
@@ -130,7 +131,7 @@ the failures differently gives the same result.
 ## Guarantee at least one error with NonEmptyList
 
 A `List[String]` error has one value that means nothing: `Err` with an empty
-list. That value type-checks, and `par_map_n` keeps it an `Err`, so a caller
+list. That value type-checks, and `accumulate_errors().map_n` keeps it an `Err`, so a caller
 can receive a rejection with no reasons. `report` in the first example would
 print `rejected: ` and stop.
 
@@ -150,7 +151,7 @@ List errors, so you pass this one explicitly:
 <!-- example: docs/examples/non_empty_validation.mojo -->
 
 `positive` returns `Err(NonEmptyList(message))`, a singleton. With
-`par_map_n[Errors]`, both -1 and -2 fail, so `show_errors` receives two
+`accumulate_errors[Errors]().map_n`, both -1 and -2 fail, so `show_errors` receives two
 messages. It consumes the collection with `for error in errors^`, moving each
 message out. NonEmptyList iteration consumes the collection.
 

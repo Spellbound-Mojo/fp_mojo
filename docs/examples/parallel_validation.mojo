@@ -35,9 +35,9 @@ def show_errors(var errors: List[String]) -> String:
 
 
 def main():
-    var valid = pipeline(positive(2)).par_map_n((positive(3), positive(4)), total).get()
+    var valid = pipeline(positive(2)).accumulate_errors().map_n((positive(3), positive(4)), total).get()
     print(valid^.fold_owned(show_total, show_errors))
-    var invalid = pipeline(positive(-2)).par_map_n((positive(3), positive(-4)), total).get()
+    var invalid = pipeline(positive(-2)).accumulate_errors().map_n((positive(3), positive(-4)), total).get()
     print(invalid^.fold_owned(show_total, show_errors))
 
     var check = kleisli[ResultFamily[List[String]]](positive).map(squared)
@@ -46,7 +46,7 @@ def main():
     var collected = iterated(range(1, 4)).par_traverse(check)
     print(collected^.fold_owned(show_values, show_errors))
 
-    var pair = pipeline(positive(2)).par_product_n((positive(3),)).get()
+    var pair = pipeline(positive(2)).accumulate_errors().product_n((positive(3),)).get()
     print(pair^.fold_owned(show_pair, show_errors))
     var checks: List[Checked] = [positive(2), positive(-3), positive(-4)]
     var sequenced = pipeline(checks^).par_sequence().get()

@@ -38,7 +38,7 @@ host lists with scalar or SIMD execution, or supply a MAX executor for GPU work.
 [Typed errors & validation](tutorial/results.md)
 
 Handle failures as `Result[T, E]` values, catch native Mojo exceptions with
-`Capture`, or collect every independent error with `par_map_n`.
+`Capture`, or collect every independent error with `accumulate_errors().map_n`.
 </div>
 <div class="card" markdown="1">
 [Pattern matching & ADTs](tutorial/matching.md)

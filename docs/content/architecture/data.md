@@ -240,7 +240,7 @@ returns List. No validation policy or callback loop is added to the carrier.
 
 Use `pipeline(value^).map2(other^, combine).get()` in place of direct Result
 `map2`; the same move applies to `product`, `ap`, `map_n`, `product_n`,
-`par_map_n`, `par_product_n` and `if_effect`. Core Result transformations,
+`accumulate_errors()` and `if_effect`. Core Result transformations,
 including outcome observation and recovery, remain consuming Result methods.
 These adapters use callable kernels below algebra; Result imports no algebra
 module. Generic `map2` wrappers forward `Map2Contract` from

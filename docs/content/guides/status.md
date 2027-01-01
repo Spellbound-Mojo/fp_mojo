@@ -32,7 +32,7 @@ See [Mojo compatibility](../guides/compatibility.md) for version migration notes
   `fold_effect`, `fold_map_effect`, `any_effect`, `all_effect`, `find_effect`,
   and `find_map_effect` infer native and effect targets automatically.
 - **Typed errors, recovery & validation:** `Result`, `NonEmptyList`, `Ior`,
-  `ValidationFamily` (`par_map_n`, `par_product_n`, `par_traverse`,
+  `ValidationFamily` (`accumulate_errors()`, `par_traverse`,
   `par_sequence`), and `ApplicativeError` / `ErrorMapping` (`recover`,
   `recover_if`, `or_else`, `or_else_if`, `tap_err`, `flat_tap_err`, `ensure`,
   `map_both`, `redeem`, `redeem_with`, `attempt_tap`) across `Result`,

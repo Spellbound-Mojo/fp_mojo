@@ -16,12 +16,12 @@ def eight(var a:Int,var b:Int,var c:Int,var d:Int,var e:Int,var f:Int,var g:Int,
     raise a+b+c+d+e+f+g+h
 
 def forward[R: RegisterPassable & Deinitable](function: def(var Int, var String, var Int) raises Int thin -> R) raises Int -> Result[R, List[String]]:
-    return pipeline(Result[Int, List[String]](Ok(1))).raising[Int]().par_map_n((Result[String, List[String]](Ok(String("b"))), Result[Int, List[String]](Ok(3))), function).get()
+    return pipeline(Result[Int, List[String]](Ok(1))).raising[Int]().accumulate_errors().map_n((Result[String, List[String]](Ok(String("b"))), Result[Int, List[String]](Ok(3))), function).get()
 
 def main() raises:
     var pure: def(var Int, var String, var Int) thin -> Int = add
-    assert_equal(pipeline(Result[Int, String](Ok(1))).par_map_n[StringMonoid]((Result[String, String](Ok(String("b"))), Result[Int, String](Ok(3))), pure).get()._ok().value, 5)
-    var failed = pipeline(Result[Int, List[String]](Err(List[String](["a"])))).par_map_n((Result[String, List[String]](Err(List[String](["b"]))), Result[Int, List[String]](Ok(3))), pure).get()
+    assert_equal(pipeline(Result[Int, String](Ok(1))).accumulate_errors[StringMonoid]().map_n((Result[String, String](Ok(String("b"))), Result[Int, String](Ok(3))), pure).get()._ok().value, 5)
+    var failed = pipeline(Result[Int, List[String]](Err(List[String](["a"])))).accumulate_errors().map_n((Result[String, List[String]](Err(List[String](["b"]))), Result[Int, List[String]](Ok(3))), pure).get()
     assert_equal(failed._err().value, List[String](["a", "b"]))
     var literal: def(var Int, var String, var Int) raises Never thin -> Int = never
     assert_equal(pipeline(Optional(1)).raising[Int]().map_n((Optional(String("b")), Optional(3)), literal).get().value(), 5)

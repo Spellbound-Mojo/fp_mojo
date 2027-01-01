@@ -39,6 +39,6 @@ def main() raises:
     except error: code = error
     assert_equal(code, 4)
     assert_equal(drops[], 6)
-    var skipped = pipeline(Result[NaryOwner, List[String]](Err(List[String](["first"])))).par_map_n((Result[String, List[String]](Ok(String("b"))), Result[NaryOwner, List[String]](Ok(NaryOwner(3, drops)))), pointer).get()
+    var skipped = pipeline(Result[NaryOwner, List[String]](Err(List[String](["first"])))).accumulate_errors().map_n((Result[String, List[String]](Ok(String("b"))), Result[NaryOwner, List[String]](Ok(NaryOwner(3, drops)))), pointer).get()
     assert_equal(skipped._err().value, List[String](["first"]))
     assert_equal(drops[], 7)

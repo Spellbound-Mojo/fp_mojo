@@ -4,7 +4,7 @@ from fp.data import Result,Ok
 from std.testing import assert_equal
 
 def mapping[A:Movable & Deinitable,B:Movable & Deinitable,R:Movable & Deinitable,E:Movable & Deinitable,//,F:def(var A,var B) raises E -> R](ref function:F,var left:Result[A,List[String]],var right:Result[B,List[String]]) raises E -> Result[R,List[String]]:
-    return pipeline(left^).raising[E]().par_map_n((right^,),function).get()
+    return pipeline(left^).raising[E]().accumulate_errors().map_n((right^,),function).get()
 def traversal[A:Movable & Deinitable,B:Movable & Deinitable,E:Movable & Deinitable,//,F:def(var A) raises E -> Result[B,List[String]]](ref function:F,var values:List[A]) raises E -> Result[List[B],List[String]]:
     return pipeline(values^).raising[E]().par_traverse(function).get()
 def add(var a:Int,var b:Int)->Int: return a+b

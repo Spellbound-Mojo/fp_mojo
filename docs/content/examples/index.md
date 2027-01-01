@@ -75,7 +75,7 @@ standard output against `docs/examples.json`.
 | `attempt_once.mojo` | Catch a library thunk's outcome with `Capture().run` | [fp.data](../reference/data.md#capture-a-thunks-outcome) |
 | `non_empty_validation.mojo` | Guaranteed non-empty error accumulation with `NonEmptyList` | [fp.data](../reference/data.md#non-empty-collections-and-validation) |
 | `ior_validation.mojo` | Carry values alongside non-fatal warnings with `Ior` | [fp.data](../reference/data.md#success-with-warnings) |
-| `accumulate_signup.mojo` | Fail-fast `map_n` vs. accumulating `par_map_n` | [10. Accumulating errors](../tutorial/accumulation.md#report-the-first-error-or-every-error) |
+| `accumulate_signup.mojo` | Fail-fast `map_n` vs. accumulating `accumulate_errors().map_n` | [10. Accumulating errors](../tutorial/accumulation.md#report-the-first-error-or-every-error) |
 | `accumulate_warnings.mojo` | Accumulate warnings across independent `Ior` checks | [10. Accumulating errors](../tutorial/accumulation.md#keep-a-value-with-its-warnings) |
 | `parallel_validation.mojo` | Accumulate independent errors across `Result`, `Pipeline`, and `Iter` | [Combinators](../reference/combinators.md#accumulate-independent-validation-errors) |
 

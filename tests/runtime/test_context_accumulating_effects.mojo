@@ -17,14 +17,14 @@ def only(var a:Int)->Int: return a
 
 def main() raises:
     var code=0
-    try: _ = pipeline(Result[Int,String](Err(String("a")))).par_map_n[CheckedErrors]((Result[Int,String](Err(String("b"))),),add).get()
+    try: _ = pipeline(Result[Int,String](Err(String("a")))).accumulate_errors[CheckedErrors]().map_n((Result[Int,String](Err(String("b"))),),add).get()
     except error: code=error
     assert_equal(code,9)
     # A single operand never invokes the error combiner and raises Never.
-    assert_equal(pipeline(Result[Int,String](Ok(3))).par_map_n[CheckedErrors](Tuple(),only).get()._ok().value,3)
+    assert_equal(pipeline(Result[Int,String](Ok(3))).accumulate_errors[CheckedErrors]().map_n(Tuple(),only).get()._ok().value,3)
     def one_failure(var value:Int) raises String ->Int: raise String("callback")
     var message=String()
-    try: _ = pipeline(Result[Int,String](Ok(3))).raising[String]().par_map_n[CheckedErrors](Tuple(),one_failure).get()
+    try: _ = pipeline(Result[Int,String](Ok(3))).raising[String]().accumulate_errors[CheckedErrors]().map_n(Tuple(),one_failure).get()
     except error: message=error^
     assert_equal(message,"callback")
     var calls=ArcPointer(0)

@@ -95,7 +95,7 @@ Dependencies are tracked by module. For example, the Result carrier
 (`data._result`) sits below algebra, while the public `data.result` module
 implements `collect_results` by delegating to algebra's collection kernel.
 Algebra conveniences (`map2`, `product`, `ap`, `map_n`, `product_n`,
-`par_map_n`, `par_product_n`, `if_effect`) belong to `pipeline(result)`.
+`accumulate_errors()`, `if_effect`) belong to `pipeline(result)`.
 Result itself retains native branch transformations, folds and error bridges.
 The dependency checks in `tests/tooling/test_module_layers.py` verify both the
 whole import DAG and the transitive leaf boundaries.

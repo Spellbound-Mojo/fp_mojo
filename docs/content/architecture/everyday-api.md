@@ -69,3 +69,9 @@ owns one slot per consumer. The ordinary consumer loop remains the sole
 owner of source traversal, demand and failure handling. Increasing arity
 increases the number of static product types and the width of the tuple
 prefixes moved during finishing.
+
+Select `accumulate_errors()` before `map_n` or `product_n` for one
+independent combination of Results. With list errors the default policy
+concatenates in operand order. Write `accumulate_errors[S]()` for an
+explicit semigroup. The next dependent step uses the original family.
+This selection never schedules work.

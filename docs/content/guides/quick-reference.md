@@ -102,7 +102,7 @@ for input lifetimes, row operations, device eligibility and queued calls.
 | Chain dependent `Result` steps (fail-fast) | `res^.flat_map(validate).map(format)` |
 | Recover or provide a fallback | `res^.recover(on_err)` / `res^.or_else(fallback)` |
 | Extract value or raise stored error | `res^.get_or(0)` / `res^.get_or_else(make)` / `res^.raise_on_err()` |
-| Accumulate **all** independent validation errors | `pipeline(a).par_map_n((b, c), combine).get()` |
+| Accumulate **all** independent validation errors | `pipeline(a).accumulate_errors().map_n((b, c), combine).get()` |
 | Accumulate errors across a list | `pipeline(xs^).par_traverse(validate).get()` |
 | Catch a raising function with owned args | `Capture[MyErr].args(x^, y^).run(fn)` |
 | Catch a raising function with mixed borrows | `Capture[MyErr].take(n).mutable(bal).run(deposit)` |

@@ -421,7 +421,7 @@
       "stdout": "read: 42\n"
     },
     "docs/examples/accumulate_signup.mojo": {
-      "stdout": "map_n: rejected: name is empty\npar_map_n: rejected: name is empty; password is shorter than 8 bytes; age 12 is under 18\npar_product_n: ana, 30\ncomparing the password with the name\naccepted: welcome ana, age 30\ncomparing the password with the name\nconflict: rejected: password contains the name\nskipped: rejected: name is empty; password is shorter than 8 bytes; age 12 is under 18\n"
+      "stdout": "map_n: rejected: name is empty\nall errors: rejected: name is empty; password is shorter than 8 bytes; age 12 is under 18\ncombined fields: ana, 30\ncomparing the password with the name\naccepted: welcome ana, age 30\ncomparing the password with the name\nconflict: rejected: password contains the name\nskipped: rejected: name is empty; password is shorter than 8 bytes; age 12 is under 18\n"
     },
     "docs/examples/accumulate_warnings.mojo": {
       "stdout": "accepted ana, 30\naccepted ana, 120 with 2 warnings, first: name trimmed\nrejected: name trimmed; age -4 is negative\nrejected: name is empty; age -4 is negative\n"

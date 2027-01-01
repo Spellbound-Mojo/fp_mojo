@@ -38,7 +38,7 @@ exceptions.
 | 7 | [A configuration processor](application.md) | Combine pipelines, lazy iteration, `Result`, and `fp.match` in one end-to-end application. |
 | 8 | [Functors, applicatives and monads](algebra.md) | Know when to reach for `map`, `map2`, `flat_map`, `traverse`, and `sequence`. |
 | 9 | [Reader, State and Writer](effects.md) | Compose dependency injection, state transitions, and logging—and see how transformer stacking order affects failure. |
-| 10 | [Accumulating errors](accumulation.md) | Collect every independent validation error with `par_map_n`, `ValidationFamily`, `NonEmptyList`, and `Ior`. |
+| 10 | [Accumulating errors](accumulation.md) | Collect every independent validation error with `accumulate_errors().map_n`, `ValidationFamily`, `NonEmptyList`, and `Ior`. |
 | 11 | [Programming against capabilities](capabilities.md) | Write effectful code against `Ask`, `Stateful`, and `Tell` capabilities instead of concrete transformer stacks. |
 | 12 | [Programs with IO](io.md) | Describe suspended side effects, guaranteed cleanup (`guarantee`), and scoped `Resource` lifecycles. |
 | 13 | [Concurrency with fibers](fibers.md) | Spawn cancelable fibers, combine work with `both` and `race`, enforce timeouts, and supervise background tasks. |

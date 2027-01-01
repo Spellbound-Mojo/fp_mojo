@@ -556,8 +556,10 @@ loop, error buffer, container builder or callback execution protocol is added.
 The n-ary product runner uses the same Applicative primitives and consumes
 its operand slots once, including cleanup if combination raises.
 
-Fluent `par_map_n`, `par_product_n`, `par_traverse` and `par_sequence`
-select this family. Products use the existing n-ary runner directly;
+Select `accumulate_errors()` before `map_n` or `product_n` to use this
+family once. The stage owns the first Result and preserves its callback
+error. After combination it restores the original family. The traversal
+forms are `par_traverse` and `par_sequence`. Products use the existing n-ary runner directly;
 sequencing supplies the canonical identity callback to traversal. Generated native
 signatures adapt callback arity and source shapes, then delegate to the
 existing n-ary and Traversable operations. Mojo 1.1 needs separate inferred

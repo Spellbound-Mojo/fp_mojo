@@ -639,10 +639,10 @@ evidence and never convert errors or relabel their origins.
 
 ## Accumulate independent validation errors
 
-Use `par_map_n` when independent Results should report all stored failures.
+Use `accumulate_errors().map_n` when independent Results should report all stored failures.
 The receiver is the first operand, followed by a tuple of additional operands;
 the constructor callback runs once only when every operand is `Ok`.
-Use `par_product_n` to keep the successful payloads in a flat tuple without a
+Use `accumulate_errors().product_n` to keep the successful payloads in a flat tuple without a
 constructor callback. `par_traverse` applies a validator to every element of a
 finite source, keeping all stored errors in source order. `par_sequence`
 collects Results already in a source. Native raised errors stop these operations
@@ -650,8 +650,8 @@ immediately and keep their exact type.
 
 | Method | Available on | Successful result |
 |---|---|---|
-| `.par_map_n((second, third), construct)` | Pipeline holding Result | The constructor's output |
-| `.par_product_n((second, third))` | Pipeline holding Result | A flat tuple, receiver first |
+| `.accumulate_errors().map_n((second, third), construct)` | Pipeline holding Result | The constructor's output |
+| `.accumulate_errors().product_n((second, third))` | Pipeline holding Result | A flat tuple, receiver first |
 | `.par_traverse(validate)` | Pipeline holding List, Optional or Result; Iter | Transformed payloads in source shape; List for Iter |
 | `.par_sequence()` | Pipeline holding List, Optional or Result; Iter | Unwrapped payloads in source shape; List for Iter |
 
@@ -667,9 +667,9 @@ The default error type is `List[E]`, concatenated using `ListMonoid[E]`.
 These methods preserve that type: validators return
 `Result[A, List[E]]` themselves. An `Err` with an empty list stays an `Err`.
 For another error type, choose an explicit associative policy:
-`.par_map_n[ErrorCombiner]((second, third), construct)` or
+`.accumulate_errors[ErrorCombiner]().map_n((second, third), construct)` or
 `.par_traverse[ErrorCombiner](validate)`. The conveniences accept the same policy:
-`.par_product_n[ErrorCombiner]((second, third))` and
+`.accumulate_errors[ErrorCombiner]().product_n((second, third))` and
 `.par_sequence[ErrorCombiner]()`. A policy implements `Semigroup`,
 with `Value`, optional native `Error`, and consuming `combine(left, right)`;
 it needs no `empty`. `StringMonoid`, for example, concatenates scalar String
@@ -690,9 +690,9 @@ require repeatable callbacks. Optional and Result sources also accept consuming
 callbacks, because they invoke at most once. N-ary combination accepts consuming
 tuple callbacks. Native
 n-ary callbacks take one to eight arguments; library tuple callbacks and
-`par_product_n` are variadic, including with an explicit error policy.
+`accumulate_errors().product_n` are variadic, including with an explicit error policy.
 An empty additional-operands tuple maps the receiver alone, or wraps its
-successful payload in a one-element tuple for `par_product_n`. That product
+successful payload in a one-element tuple for `accumulate_errors().product_n`. That product
 cannot raise even if its policy can: there is no pair of errors to combine.
 Likewise, Optional and Result sequencing cannot invoke the policy combiner.
 List and iterator sequencing can raise the policy's exact `Error` type.
