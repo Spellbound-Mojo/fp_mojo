@@ -79,6 +79,8 @@ Before adding a mechanism, find its owner and every consumer, including those in
 other packages. Reuse or generalize that implementation. If two mechanisms
 serve the same purpose, move their consumers to one implementation and remove
 the duplicate. The [overview](overview.md#shared-mechanisms) lists the owners.
+The [composition audit](composition-audit.md) traces public operations to
+those owners and identifies which guarantees still need separate checks.
 
 ## Preserve types, ownership and origins
 
