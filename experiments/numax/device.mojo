@@ -1,38 +1,33 @@
 """Compose FP jobs with native NuMax softmax and FFT operations."""
 
-from layout import TileTensor, row_major
+from numax.core import FloatLike
 from numax.special import ndtr, softmax, xlogy
 from max.gpu.host import DeviceContext
 from std.testing import assert_equal, assert_true
-from numax.core.tensor import full, zeros
+from numax.core.tensor import Static, empty_like, full, zeros
 from numax.fft import rfft
-from fp.arrays import multiply
 from fp_numax import indexed
-from fp_gpu import Executor
-from jobs import tensors
+from jobs import tensors, twice
 
 
-def power(re: Float32, im: Float32) -> Float32:
+def power[T: FloatLike](re: T, im: T) -> T:
     return re * re + im * im
 
 
 def spectrum(ctx: DeviceContext[]) raises:
-    var ex = Executor(ctx)
     var raw: List[Float32] = [0.5, 0.5, 0, 0, 0, 0, 0, 0]
-    var samples = ex.upload(raw)
-    var signal = zeros[DType.float32, 8](ctx)
-    var scale = indexed().map(multiply(Float32(2)))
-    ex.submit_into(scale, signal.tile(), samples)
-    ex.finish()
+    var samples = Static[DType.float32, 8](raw^, ctx)
+    var signal = indexed().map[twice]().run(samples)
 
     # rfft takes the signal by move and synchronizes internally. Keep both
     # returned owners alive until the FP consumer has finished reading them.
     var (real, imag) = rfft[gpu=True](signal^)
     assert_true(not real.on_host() and not imag.on_host())
     var energy = indexed().zip_with[power](indexed[1]())
-    var bins = ex.submit(energy, real.tile(), imag.tile())
-    var values = ex.read(bins)
-    _ = (real^, imag^)
+    var bins = empty_like(real)
+    energy.run_into(bins, real, imag)
+    var values = bins.to_host()
+    _ = samples^
 
     # |1 + exp(-2 pi i k / 8)|^2 = 2 + 2 cos(2 pi k / 8).
     var expected: List[Float32] = [4, 3.41421356, 2, 0.58578644, 0]
@@ -41,21 +36,20 @@ def spectrum(ctx: DeviceContext[]) raises:
         assert_true(abs(values[i] - expected[i]) < 1e-5)
 
 
+def scale[T: FloatLike](x: T, factor: T) -> T:
+    return x * factor
+
+
 def probabilities(ctx: DeviceContext[]) raises:
-    """Apply MAX's row-wise softmax between two flat FP jobs on the same stream."""
-    var ex = Executor(ctx)
+    """Keep the two input rows intact through a NuMax softmax and two maps."""
     var raw: List[Float32] = [500, 500, 500, 500, -500, -500, -500, -501]
-    var x = ex.upload(raw)
-    var logits = ctx.enqueue_create_buffer[DType.float32](len(raw))
-    var probs = ctx.enqueue_create_buffer[DType.float32](len(raw))
-    ex.submit_into(indexed().map(multiply(Float32(2))), logits, x)
-    comptime rows = row_major[2, 4]()
-    softmax[DType.float32, type_of(rows), "gpu"](
-        TileTensor(logits, rows).as_imm(), TileTensor(probs, rows), ctx=ctx
-    )
-    var percent = ex.submit(indexed().map(multiply(Float32(100))), probs)
-    var values = ex.read(percent)
-    _ = (x^, logits^, probs^)
+    var x = Static[DType.float32, 2, 4](raw^, ctx)
+    var logits = indexed().map[twice]().run(x)
+    var probs = softmax[gpu=True](logits)
+    var percentages = empty_like(probs)
+    indexed().map[scale](Float32(100)).run_into(percentages, probs)
+    var values = percentages.to_host()
+    _ = (x^, probs^)
     # The first row is uniform. The last logit in row two is two below its peers.
     var expected: List[Float32] = [25, 25, 25, 25, 31.894516, 31.894516, 31.894516, 4.316453]
     assert_equal(len(values), len(expected))

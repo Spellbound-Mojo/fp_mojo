@@ -122,11 +122,12 @@ for a pinned environment. Its host example shows how to apply
 `ndtr[Pack]` when each input is already a native SIMD value. Ordinary
 `ndtr[Float32]` jobs keep their scalar callback.
 
-The GPU example writes scaled logits with `submit_into`, calls NuMax
-`softmax` over rows of the same buffer, and passes the probabilities
-to `submit`. It also shows an FFT that consumes its input and can
-synchronize. Use a single stream and keep all owners alive through
-completion.
+The GPU example uses `indexed().map[twice]().run(x)` to scale two rows of
+logits, calls NuMax `softmax` along the last axis and writes percentages
+with `run_into`. It also passes a mapped tensor to `rfft` and uses
+`empty_like(real)` for the exact layout of the output bins. Both NuMax
+operations synchronize in this example. Keep the source of each queued
+map alive until the consumer finishes.
 
 ### Run one numerical job on CPU or GPU
 

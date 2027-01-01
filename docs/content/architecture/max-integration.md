@@ -1,5 +1,38 @@
 # GPU compatibility and MAX integration
 
+## One optional tensor integration
+
+Use [numerical jobs](../reference/arrays.md#run-one-numerical-job-on-cpu-or-gpu)
+for computations on NuMax tensors. The input owns its storage and determines
+the execution context. FP owns the description, evaluation order and algebra.
+Keep Python, MAX and NuMax out of the core package. Use only public native
+NuMax and MAX operations in the tensor integration.
+
+### Migration plan
+
+| Pass | Change | Acceptance criteria |
+|---|---|---|
+| 270 | Replace the mixed FFT and softmax examples with FP jobs over NuMax tensors. | Preserve the frequency bins and row probabilities. Check the exact FFT layout and keep owners alive through completion. |
+| 271 | Run ordered scalar reductions and prefixes on contiguous vectors. | Use existing jobs and user-defined monoids. Test identity, nonempty reduction, adjacent order, row boundaries and both directions. |
+| 272 | Accept an initial tensor of row states and an input tensor for scans. | Check seed counts and context before launch. Preserve scalar types, original output positions and row totals. |
+| 273 | Run guarded selection and counts through ordinary jobs. | Skip rejected projections and every final projection for count. Preserve stable order and handle empty input. |
+| 274 | Consolidate packages and remove obsolete clients. | Delete the public MAX executor, manual submissions, workspaces and multiword encodings. Remove kernels without a remaining consumer. Preserve direct use of ordinary FP functions in caller kernels. |
+| 275 | Document the migration and qualify the resulting package. | Check source and precompiled clients, rejections, Python-free execution, the site, Linux, Metal and a T4. |
+
+The supported storage boundary is a native scalar per tensor element.
+Advanced tensor terminals complete before returning so their temporary
+storage can be released. The existing unary numerical map stays queued.
+No operation may move device input to the host for computation, change a
+global fallback policy or silently reorder a user's algebra. Raw buffer
+chains, encoded records, shared GPU forks and reusable scratch storage
+leave the public API. Ordinary host jobs retain their full range of types.
+
+## Earlier native MAX design
+
+The following sections record the design and validation of the original
+standalone GPU integration.
+
+
 The primary compatibility test is a user-written MAX kernel calling ordinary
 public `fp` operations. A supported specialization needs device-compatible
 values, captures and code. It must preserve ownership, origins and evaluation
