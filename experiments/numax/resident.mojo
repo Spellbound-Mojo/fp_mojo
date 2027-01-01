@@ -4,6 +4,7 @@ from max.gpu.host import DeviceContext
 from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
 from fp.numax import indexed
+from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
 
 
@@ -73,9 +74,38 @@ def singleton(ctx: DeviceContext.Unknown) raises:
     assert_equal(job^.sum().run(x, total), Int32(-22))
 
 
+def axes(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
+    var bad = False
+    try:
+        _ = indexed().sum(axis=2).run(x)
+    except e:
+        bad = "axis" in String(e)
+    assert_true(bad)
+    var empty = empty_dyn[.float32, 2](3, 0, ctx=ctx)
+    assert_equal(indexed().sum(axis=0).run(empty).size(), 0)
+    assert_equal(indexed().sum(axis=1).run(empty).to_host(), [Float32(0), 0, 0])
+    if ctx.api() == "metal" and Int(optimization_level) < 1:
+        bad = False
+        try:
+            _ = indexed().sum(axis=1).run(x)
+        except e:
+            bad = "-O1" in String(e)
+        assert_true(bad)
+        return
+    assert_equal(indexed().sum(axis=1).run(x).to_host(), [Int32(6), 15])
+    assert_equal(indexed().sum(axis=0).run(x).to_host(), [Int32(5), 7, 9])
+    var y = Static[.float32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
+    assert_equal(indexed().sum(axis=0).run(y).to_host(), [Float32(5), 7, 9])
+    assert_equal(indexed().sum(axis=1).run(y).to_host(), [Float32(6), 15])
+    var diff = indexed().zip_with[shift](indexed[1]())
+    assert_equal(diff^.sum(axis=1).run(x, x).to_host(), [Int32(0), 0])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
     singleton(ctx)
+    axes(ctx)
 
 
 def main() raises:

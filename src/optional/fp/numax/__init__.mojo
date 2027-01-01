@@ -20,7 +20,8 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
+from ._matrix import _matrix, _axis_total
+from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
@@ -528,6 +529,47 @@ struct _FloatingSum[J: _Specializable & Copyable](Copyable):
     ) raises where _SumInputs[Self.J, X, Y]:
         """Complete the zipped sum in a disjoint one-element tensor."""
         self.producer._reduce(out, left, right)
+
+
+@fieldwise_init
+struct _AxisTotal[N: _Node]:
+    var plan: Plan[Self.N]
+    var axis: Int
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
+        """Complete a numerical reduction on the input context, retaining the other axis."""
+        comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
+        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
+        var (rows, width) = _matrix(self.axis, *inputs)
+        var host = _on_host(*inputs)
+
+        def launch[gpu: Bool]() raises {imm} -> Out:
+            # Mojo 1.3 at -O0 on Metal can leave all the sums at zero.
+            comptime if _MetalBelow[gpu, 1]:
+                if rows and width:
+                    raise Error("nonempty matrix sum on Metal requires at least -O1")
+            comptime if Plan[Self.N] == _First:
+                return rebind_var[Out](_axis_total[gpu](inputs[0], self.axis, rows, width))
+            else:
+                # sum_axis takes a tile. Keep this completed intermediate
+                # on the same device through the downstream reduction.
+                var x = self.plan.run(*inputs)
+                return rebind_var[Out](_axis_total[gpu](x, self.axis, rows, width))
+
+        return _execute(host, launch)
+
+
+__extension Plan:
+    def sum(deinit self, axis: Int) -> _AxisTotal[Self.N]:
+        """Sum a contiguous matrix by column (0) or by row (1).
+
+        Use `indexed().sum(axis=1).run(x)` to return one value per row.
+        The result is a completed vector on the input context. NuMax can
+        regroup terms. For integers every partial sum must fit. A typed
+        map or zip first produces a resident matrix. Nonempty Metal sums
+        require at least `-O1`.
+        """
+        return _AxisTotal(self^, axis)
 
 
 __extension _Rows:
