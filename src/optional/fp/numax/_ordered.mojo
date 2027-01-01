@@ -1,20 +1,18 @@
 """Ordered scalar monoids over contiguous NuMax vectors."""
 
-from fp.arrays._terminals import Reduction, _RowRequest, _RowTargets, _Result, Prefix, _width, _position
+from fp.arrays._terminals import _width, _position
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.algebra._accumulation import _Combine
 from fp.algebra.protocols import _start_as, _combine_as
-from std.builtin.rebind import downcast, rebind_var
+from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
-from fp.arrays._plan import _Node
 from fp.iteration._sources import _IndexedView
-from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
 from ._placement import _Context, _each
 from ._read import _each_read
-from ._binding import _run, _Inputs
+from ._binding import _Action
 
 
 comptime _Group = 32
@@ -130,10 +128,6 @@ def _ordered[
     return (totals^, output^)
 
 
-trait _Action(_Result):
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out: ...
-
-
 @fieldwise_init
 struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False](_Action):
     comptime Out = Tuple[Dynamic[Self.d, 1], Dynamic[Self.d, 1]] if Self.prefixes else Scalar[Self.d]
@@ -148,33 +142,3 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
             return rebind_var[Self.Out](result^)
         else:
             return rebind_var[Self.Out](result[0][0])
-
-
-struct _Targets[d: DType](_RowTargets):
-    comptime Total[P: ParallelMonoid] = _Ordered[Self.d, P, False]
-    comptime Prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool] = _Ordered[Self.d, P, True, reverse, exclusive]
-
-    @staticmethod
-    def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:
-        return Self.Total[P](1, allow_empty)
-
-    @staticmethod
-    def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
-        request: Prefix[P, reverse, exclusive],
-    ) -> Self.Prefixes[P, reverse, exclusive]:
-        return Self.Prefixes[P, reverse, exclusive](request.rows, True)
-
-
-def _rows[N: _Node, R: _RowRequest, *Xs: TensorLike](
-    node: N, request: R, *inputs: *Xs,
-) raises -> R._Consumer[_Targets[_Inputs[*Xs].Result[N]]].Out:
-    comptime Target = _Targets[_Inputs[*Xs].Result[N]]
-    var action = request._resolve[Target]()
-    comptime A = downcast[type_of(action), _Action]
-
-    def consume[gpu: Bool, V: _IndexedView & Copyable](
-        ctx: _Context, view: V,
-    ) raises {imm action} -> A.Out:
-        return rebind[A](action).run[gpu, V](ctx, view)
-
-    return rebind_var[R._Consumer[Target].Out](_run(node, consume, *inputs))

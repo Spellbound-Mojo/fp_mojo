@@ -5,15 +5,13 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp.iteration._advance import _OwnedElement
 from fp.iteration._sources import _IndexedView, _SpanView
-from fp.iteration._properties import _ScalarDType, _NativeScalar
-from fp.iteration._selection import _ValidGuard
+from fp.iteration._properties import _ScalarDType
 from fp.iteration._placement import _Backend, _Decision, _Exclusion
 from ._expression import ArrayBinding, Expression
-from ._plan import _Node, ArrayJob, _Natural
+from ._plan import _Node, ArrayJob, _Natural, _PairTargets
 from ._terminals import _Seeded, _SeedTargets, _Result, _GuardRequest, Count, Compact, Reduction, Prefix, Scan
 from .indexed import Indexed, _borrow
-from ._stages import _Pass
-from ._actions import _HostAction, _Length, _Needs, _Write, _Kept, _Fork, _Reduce, _Prefix, _Scan
+from ._actions import _HostAction, _Length, _Needs, _Write, _Select, _Fork, _Reduce, _Prefix, _Scan
 
 
 comptime Exclusion = _Exclusion
@@ -177,7 +175,7 @@ __extension Span(_SpanInput):
 
 # Natural and explicit requests construct their typed actions here. Keep
 # that resolution outside both the plan and its physical consumers.
-struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets):
+struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets, _PairTargets):
     comptime Result[N: _Node] = _ScalarDType[N.Bound[*Self.Xs.Map[_Host]()].Element]
     comptime Bound[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
@@ -208,21 +206,14 @@ struct _Arguments[*Xs: Movable & Deinitable](_Natural, _SeedTargets):
 
     comptime Length = _Length
     comptime Write[N: _Node] = _Write[Self.Result[N]]
-    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Kept[P, F, T == Compact]
+    comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest] = _Select[P, F, T == Compact]
     comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool] = _Fork[L, R, expensive]
 
     @staticmethod
     def keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest](
         predicate: P, projection: F, request: T,
     ) -> Self.Keep[P, F, T]:
-        comptime assert T == Count or T == Compact
-        # Check the original contract before discarding any unused output.
-        comptime assert _ValidGuard[P, F], "selection requires matching non-raising stages"
-        comptime if T == Compact:
-            return Self.Keep[P, F, T](predicate.copy(), projection.copy(), None)
-        else:
-            comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
-            return Self.Keep[P, F, T](predicate.copy(), _Pass[P.Arg](), None)
+        return Self.Keep[P, F, T](predicate.copy(), projection.copy(), None)
 
     @staticmethod
     def pair[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](

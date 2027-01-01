@@ -20,23 +20,18 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _Context, _MetalBelow, _on_host, _execute, _vector, _sum
-from ._binding import _run, _Inputs
-from ._read import _dense
-from fp.iteration._sources import _IndexedView
-from ._ordered import _Targets, _rows
+from ._placement import _MetalBelow, _on_host, _execute, _vector, _sum
+from ._binding import _Inputs
+from ._targets import _Targets, _natural
 from ._scan import _scan, _Outputs
-from fp.arrays._terminals import _Seeded, _CombineAll
+from fp.arrays._terminals import _Seeded
 from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
-from fp.arrays._stages import _GuardChain, _StaticFilters
+from fp.arrays._stages import _StaticFilters
 from fp.callables.protocols import Unary
-from fp.iteration._selection import _ValidGuard
-from ._selection import _count as _matches, _compact
-from fp.algebra.monoids import _ExactSum
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
 from fp.arrays._plan import _Node
-from fp.iteration._properties import _ScalarDType, _NativeScalar
+from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord
@@ -151,12 +146,7 @@ __extension Plan(_Branch):
         For example, `indexed().map[widen]().run(x)` uses the scalar type
         returned by `widen`. All inputs must be contiguous vectors.
         """
-        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
-
-        def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises -> Out:
-            return rebind_var[Out](_dense[gpu](ctx, view))
-
-        return _run(self._producer(), consume, *others)
+        return _natural(self, *others)
 
     @staticmethod
     def _require[Root: AnyType]():
@@ -373,7 +363,7 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
 
 __extension _Rows:
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.R._Consumer[
-        _Targets[_Inputs[*Xs].Result[Self.N]]
+        _Targets[Self.N, *Xs]
     ].Out where (
         not conforms_to(Self.R, _Seeded)
     ):
@@ -383,7 +373,7 @@ __extension _Rows:
         tensors with `var (totals, values) = job.run(x)`. Each row preserves
         operand order, including when accumulating from the right.
         """
-        return _rows(self._producer(), self.request, *inputs)
+        return rebind_var[Self.R._Consumer[_Targets[Self.N, *Xs]].Out](_natural(self, *inputs))
 
     def run[S: TensorLike, *Xs: TensorLike](
         self, seeds: S, *inputs: *Xs,
@@ -406,9 +396,7 @@ __extension _Summing:
 
         Every subset sum must fit the projected dtype. An empty vector gives zero.
         """
-        comptime M = _ExactSum[_Inputs[*Xs].Result[Self.N]]
-        M.check()
-        return _rows(self._producer(), _CombineAll[M](), *inputs)
+        return _natural(self, *inputs)
 
 
 __extension _Query:
@@ -418,14 +406,7 @@ __extension _Query:
         For `indexed().filter[positive]().map[ratio]().run(x)`, only
         positive entries reach `ratio`. The result stays on the input context.
         """
-        comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
-
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {imm self} -> Dynamic[_ScalarDType[Self.F.Out], 1]:
-            return _compact[gpu](ctx, view, self.predicate, self.projection)
-
-        return _run(self._producer(), consume, *inputs)
+        return _natural(self, *inputs)
 
 
 __extension _Counting:
@@ -436,17 +417,4 @@ __extension _Counting:
         reads only its length. On Metal a nonempty guarded count requires
         at least `-O1`, or `-O2` for 65,536 or more inputs.
         """
-
-        def consume[gpu: Bool, V: _IndexedView & Copyable](
-            ctx: _Context, view: V,
-        ) raises {imm self} -> Int:
-            comptime if conforms_to(Self.J, _GuardChain):
-                comptime G = downcast[Self.J, _GuardChain]
-                comptime assert _ValidGuard[G._Test, G._Project], "selection requires matching non-raising stages"
-                comptime assert _NativeScalar[G._Project.Out], "selection requires a scalar projection"
-                ref query = rebind[_Query[Self._Parent, G._Test, G._Project]](self.job)
-                return _matches[gpu](ctx, view, query.predicate)
-            else:
-                return len(view)
-
-        return _run(self._producer(), consume, *inputs)
+        return rebind_var[Int](_natural(self, *inputs))

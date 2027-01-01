@@ -1,5 +1,7 @@
 """Describe a computation once and run it against the supplied inputs."""
 
+from std.builtin.rebind import downcast
+from fp.iteration._properties import _NativeScalar
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
@@ -14,7 +16,7 @@ from ._terminals import (
 )
 from ._stages import stage as _stage, _Fluent, _Pass, _GuardChain
 from ._expression import ArrayBinding, Expression
-from ._plan import ArrayJob, _Natural, _Node, _Input, _Map, _Slice, _Zip, _Contribution
+from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution
 from ._actions import _Write
 from ._execution import _Arguments, _Evaluate, Report
 
@@ -108,7 +110,7 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     var projection: Self.F
     comptime _Parent = Self.N
     comptime _Default[C: _Natural] = C.Keep[Self.P, Self.F, Compact]
-    comptime _Count[C: _Natural] = C.Keep[Self.P, Self.F, Count]
+    comptime _Count[C: _Natural] = C.Keep[Self.P, _Pass[Self.P.Arg], Count]
 
     comptime _Written = Int
 
@@ -123,10 +125,15 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
         return self.parent
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
+        comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
         return C.keep(self.predicate, self.projection, Compact())
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
-        return C.keep(self.predicate, self.projection, request)
+        # A later filter already owns the projections it needs. Validate
+        # the original job, then drop the final projection before placement.
+        comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
+        comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
+        return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
 
     comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
 
@@ -186,13 +193,13 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
     var left: Self.L
     var right: Self.R
     comptime _Parent = Self.N
-    comptime _Default[C: _Natural] = C.Pair[Self.L, Self.R, Self.expensive]
+    comptime _Default[C: _Natural] = downcast[C, _PairTargets].Pair[Self.L, Self.R, Self.expensive]
 
     def _producer(ref self) -> ref[self] Self.N:
         return self.parent
 
     def _natural[C: _Natural](self) -> Self._Default[C]:
-        return C.pair[Self.expensive](self.left, self.right)
+        return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
 
 
 @fieldwise_init
@@ -677,7 +684,7 @@ struct Executor(Movable, Deinitable):
     ) raises -> Int:
         """Write matches into disjoint initialized space for every candidate."""
         comptime assert F.Out == Scalar[d], "destination must match the projection"
-        var owned = _Arguments[*Xs].keep(job.predicate, job.projection, Compact())
+        var owned = job._natural[_Arguments[*Xs]]()
         comptime assert type_of(owned).Y == d
         var action = owned^.to_span(rebind[Span[Scalar[type_of(owned).Y], o]](output))
         return _Evaluate[False](self.force.copy()).dispatch(job, action, *args)

@@ -85,6 +85,10 @@ struct _Inputs[*Xs: TensorLike]:
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 
 
+trait _Action(_Result):
+    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out: ...
+
+
 def _run[
     R: Movable & Deinitable,
     K: def[gpu: Bool, V: _IndexedView & Copyable](_Context, V) raises -> R,

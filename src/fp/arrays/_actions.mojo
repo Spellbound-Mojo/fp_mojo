@@ -16,7 +16,6 @@ from ._expression import ArrayBinding, Expression
 from ._terminals import _Recurrence, _Result, Reduction, Prefix, Scan, _width, _require_slots
 from .indexed import Indexed, _borrow
 from .terminals import _dense, _PreparedSelection, _reduce, _require_reduction, run as _host_run
-from ._stages import _Pass
 
 
 def _write_host[B: ArrayBinding, dtype: DType, o: MutOrigin](
@@ -163,14 +162,6 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
 comptime _SelectionResult[compact: Bool, dtype: DType, into: Bool = False] = (
     List[Scalar[dtype]] if compact and not into else Int
 )
-
-
-# A count consumes membership alone. Use the same action as a bare filter,
-# including for a queued submission. Guards already contain every projection
-# needed to evaluate a later predicate.
-comptime _Kept[P: Unary & Copyable, F: Unary & Copyable, compact: Bool] = _Select[
-    P, F if compact else _Pass[P.Arg], compact,
-]
 
 
 @fieldwise_init

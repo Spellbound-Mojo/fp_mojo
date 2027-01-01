@@ -153,12 +153,17 @@ trait _Natural(_RowTargets):
     comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable
     comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest]: _Result
-    comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: _Result
 
     @staticmethod
     def keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest](
         predicate: P, projection: F, request: T,
     ) -> Self.Keep[P, F, T]: ...
+
+
+# A fork needs two independent destinations. Only a job that requests
+# them should require its target to supply this capability.
+trait _PairTargets:
+    comptime Pair[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool]: _Result
 
     @staticmethod
     def pair[expensive: Bool, L: Unary & Copyable, R: Unary & Copyable](
