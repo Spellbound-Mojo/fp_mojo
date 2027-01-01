@@ -29,14 +29,15 @@ from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered
 from ._targets import _apply, _Targets, _natural, _into, _Length
+from ._selection import _check_size
 from ._scan import _scan, _Outputs, _FoldEach
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _flag
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
-from fp.arrays._plan import _Node, _Zip
+from fp.arrays._plan import _Node, _Zip, _Map
 from fp.iteration._properties import _ScalarDType
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
@@ -689,6 +690,8 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
         comptime if Self.along:
             comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
             shape = _matrix[Self.N._across[1]](self.axis, *inputs)
+            comptime if Self.op == "count":
+                _check_size(shape.columns)
         else:
             comptime for i in range(Xs.length):
                 _vector(inputs[i])
@@ -699,9 +702,10 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
             else:
                 shape = _RowShape(1, inputs[0].size())
         var host = _on_host(*inputs)
+        comptime reduction = "sum" if Self.op == "count" else Self.op
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            comptime if Self.op == "sum":
+            comptime if reduction == "sum":
                 comptime if _MetalBelow[gpu, 1]:
                     if shape.rows and shape.columns:
                         raise Error("nonempty matrix sum on Metal requires at least -O1")
@@ -711,10 +715,10 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
                         raise Error("nonempty statistics on Metal require -O2 or -O3")
 
             def finish[X: TensorLike](x: X) raises {imm} -> Out:
-                comptime if Self.op != "sum" and Self.op != "prod":
+                comptime if reduction != "sum" and reduction != "prod":
                     if shape.rows and not x.size():
                         raise Error("statistic requires nonempty slices")
-                return rebind_var[Out](_statistic[Self.op, Self.along, gpu](x, self.axis, shape))
+                return rebind_var[Out](_statistic[reduction, Self.along, gpu](x, self.axis, shape))
 
             comptime if Plan[Self.N] == _First:
                 return finish(inputs[0])
@@ -776,6 +780,27 @@ struct _MatrixScan[N: _Node, R: _Seeded]:
 
 
 __extension _Query:
+    def count(deinit self, axis: Int) -> _Statistic[
+        _Map[_Map[Self.N, Self.P], type_of(_stage[_flag]())], "count", True
+    ]:
+        """Count matches by row (1) or column (0) without the final projection.
+
+        Use `indexed().filter(positive).count(axis=1).run(x)` for one
+        resident Int32 count per row. The reduced extent must fit Int32.
+        """
+        Self._check_membership()
+        var flags = Plan(self.parent^).map(self.predicate^).map[_flag]()
+        return _Statistic[type_of(flags).N, "count", True](flags^, axis)
+
+    def sum(deinit self, axis: Int) -> _Statistic[Self._Terms[Self._Sum], "sum", True]:
+        """Sum integral matches in each row (1) or column (0).
+
+        Use `indexed().filter(positive).map[ratio]().sum(axis=1).run(x)`.
+        Every subset sum must fit. Misses contribute zero.
+        """
+        Self._Sum.check()
+        return self^._contributions[Self._Sum]().sum(axis)
+
     def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
         deinit self,
     ) -> _MatrixPrefix[Self._Terms[M], M, reverse, exclusive]:

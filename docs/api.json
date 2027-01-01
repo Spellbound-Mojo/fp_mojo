@@ -20658,6 +20658,76 @@
    "fields": [],
    "kind": "struct",
    "methods": {
+    "all": [
+     {
+      "args": [],
+      "description": "Every position may be read. An empty input gives True.",
+      "error": "",
+      "example": {
+       "code": "var valid = indexed().all[above_zero]().run(xs)\nassert_equal(valid, False)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The element type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising predicate valid at every position.",
+        "inferred": false,
+        "name": "p",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable Boolean reduction.",
+       "type": "_Truth[_Map[Self.N, type_of(_stage[p]())], False]"
+      },
+      "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]",
+      "summary": "Return whether a pure, total predicate accepts every item."
+     }
+    ],
+    "any": [
+     {
+      "args": [],
+      "description": "Every position may be read. An empty input gives False.",
+      "error": "",
+      "example": {
+       "code": "var found = indexed().any[above_zero]().run(xs)\nassert_equal(found, True)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The element type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A non-raising predicate valid at every position.",
+        "inferred": false,
+        "name": "p",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable Boolean reduction.",
+       "type": "_Truth[_Map[Self.N, type_of(_stage[p]())], True]"
+      },
+      "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]",
+      "summary": "Return whether a pure, total predicate accepts at least one item."
+     }
+    ],
     "bind": [
      {
       "args": [

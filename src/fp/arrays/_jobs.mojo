@@ -171,9 +171,13 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
         # A later filter already owns the projections it needs. Validate
         # the original job, then drop the final projection before placement.
+        Self._check_membership()
+        return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
+
+    @staticmethod
+    def _check_membership():
         comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
         comptime assert _NativeScalar[Self.F.Out], "selection requires a scalar projection"
-        return C.keep(self.predicate, _Pass[Self.P.Arg](), request)
 
     # Membership can end before the final projection. The projection
     # retains the complete optional computation for single-position reads.
@@ -395,6 +399,7 @@ struct Plan[N: _Node](_Steps):
         Examples:
             ```mojo
             var found = indexed().any[above_zero]().run(xs)
+            assert_equal(found, True)
             ```
 
         See also:
@@ -419,6 +424,7 @@ struct Plan[N: _Node](_Steps):
         Examples:
             ```mojo
             var valid = indexed().all[above_zero]().run(xs)
+            assert_equal(valid, False)
             ```
 
         See also:

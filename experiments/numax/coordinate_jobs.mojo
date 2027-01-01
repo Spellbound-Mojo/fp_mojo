@@ -102,10 +102,26 @@ def truth(ctx: DeviceContext.Unknown) raises:
     assert_true(not indexed().drop(1).take(1).any[above_zero]().run(x))
 
 
+def axes(ctx: DeviceContext.Unknown) raises:
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var counts = indexed().filter(Above(Int32(0))).map[ratio]().count(axis=1)
+    assert_equal(counts.run(empty).to_host(), [Int32(0), 0])
+    if ctx.api() == "metal" and Int(optimization_level) < 1:
+        return
+    var x = Static[.int32, 2, 3]([0, 3, 5, 6, 0, -1], ctx)
+    assert_equal(counts.run(x).to_host(), [Int32(2), 1])
+    var columns = indexed().filter_map[positive]().map[ratio]().sum(axis=0)
+    assert_equal(columns.run(x).to_host(), [Int32(10), 20, 12])
+    var offsets = Static[.int32, 2]([1, 5], ctx)
+    var hits = centered().filter(Above(Int32(0))).count(axis=0)
+    assert_equal(hits.run(x, offsets).to_host(), [Int32(0), 1, 1])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     coordinates(ctx)
     sparse(ctx)
     truth(ctx)
+    axes(ctx)
 
 
 def main() raises:
