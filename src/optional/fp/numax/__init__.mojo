@@ -61,7 +61,7 @@ def _then_binary[first: _Binary, second: _Unary, T: FloatLike](x: T, y: T) -> T:
 
 # Keep specialization at the FP boundary. A generic producer has no
 # concrete result dtype until Mojo binds the actual host input pack.
-trait _Specializable(_Fluent):
+trait _Specializable(_Fluent, Copyable):
     comptime _Producer[T: FloatLike]: _Node
     comptime _Arity: Int
     comptime _Capture: AnyType = NoneType
@@ -85,6 +85,34 @@ trait _Specializable(_Fluent):
     def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]:
         """Use the predicate's scalar type for a numerical map followed by a guard."""
         return rebind_var[Self._Filtered[P]](self.specialize[downcast[P.Arg, FloatLike]]().filter(predicate^))
+
+    def sum(self, axis: Int) -> _Inferred[Self, "sum", True]:
+        """Infer the scalar type from a matrix and sum along the requested axis."""
+        return _Inferred[Self, "sum", True](self.copy(), axis)
+
+    def product(self) -> _Inferred[Self, "prod", False]:
+        """Infer the numerical producer type and compute its product on a floating vector."""
+        return _Inferred[Self, "prod", False](self.copy(), 0)
+
+    def product(self, axis: Int) -> _Inferred[Self, "prod", True]:
+        """Infer the numerical producer type and compute its product on each matrix slice."""
+        return _Inferred[Self, "prod", True](self.copy(), axis)
+
+    def minimum(self) -> _Inferred[Self, "min", False]:
+        """Infer the numerical producer type and compute its minimum on a floating vector."""
+        return _Inferred[Self, "min", False](self.copy(), 0)
+
+    def minimum(self, axis: Int) -> _Inferred[Self, "min", True]:
+        """Infer the numerical producer type and compute its minimum on each matrix slice."""
+        return _Inferred[Self, "min", True](self.copy(), axis)
+
+    def maximum(self) -> _Inferred[Self, "max", False]:
+        """Infer the numerical producer type and compute its maximum on a floating vector."""
+        return _Inferred[Self, "max", False](self.copy(), 0)
+
+    def maximum(self, axis: Int) -> _Inferred[Self, "max", True]:
+        """Infer the numerical producer type and compute its maximum on each matrix slice."""
+        return _Inferred[Self, "max", True](self.copy(), axis)
 
     def run_into[d: DType, *Xs: Sized & Movable & Deinitable](
         self, mut output: List[Scalar[d]], *inputs: *Xs,
@@ -331,7 +359,7 @@ __extension Plan(_Branch):
 
 
 @fieldwise_init
-struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
+struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch):
     """A numerical function whose element type and lane width are still open."""
 
     @staticmethod
@@ -434,7 +462,7 @@ struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyabl
 # one scalar. Both forms compose the same binary function until NuMax
 # chooses its width. Its native steps take a full vector or one scalar.
 @fieldwise_init
-struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializable, Copyable):
+struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializable):
     var value: Self.Capture
 
     def map[g: _Unary](self) -> _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture]:
@@ -578,7 +606,7 @@ comptime _SumInputs[J: _Specializable, X: TensorLike, *Ys: TensorLike] = (
 
 
 @fieldwise_init
-struct _FloatingSum[J: _Specializable & Copyable](Copyable):
+struct _FloatingSum[J: _Specializable](Copyable):
     var producer: Self.J
 
     # Keep the native x= and left=/right= signatures. Both forms share
@@ -633,6 +661,22 @@ __extension Plan:
     def maximum(deinit self, axis: Int) -> _Statistic[Self.N, "max", True]:
         """Return the maximum of each nonempty floating slice without NaNs."""
         return _Statistic[Self.N, "max", True](self^, axis)
+
+
+# A numerical branch has no concrete node until the tensor binds its
+# scalar type. Keep the same shape validation as an ordinary numerical run.
+@fieldwise_init
+struct _Inferred[J: _Specializable, op: StaticString, along: Bool]:
+    var job: Self.J
+    var axis: Int
+
+    def run[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Answer[
+        Self.along, X.dtype
+    ] where _NumericalInputs[Self.J, X, *Ys]:
+        """Bind the input scalar type, then complete the requested reduction."""
+        var plan = _numerical(self.job, x, *others)
+        var request = _Statistic[type_of(plan).N, Self.op, Self.along](plan^, self.axis)
+        return rebind_var[_Answer[Self.along, X.dtype]](request.run(x, *others))
 
 
 @fieldwise_init
