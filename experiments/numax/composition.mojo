@@ -1,7 +1,7 @@
 """Check composed jobs against answers independent of the execution plan."""
 
 from fp.arrays import add, multiply, stage
-from fp.functions import compose, flow, merge, tupled
+from fp.functions import compose, flip, flow, merge, split, tupled, untupled
 from fp.numax import indexed
 from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
@@ -46,3 +46,16 @@ def check(ctx: DeviceContext.Unknown) raises:
     var features: List[Int32] = [3, 0, 5, -2]
     assert_equal(derived.run(xs), features)
     assert_equal(derived.run(x).to_host(), features)
+
+    var swapped = flip(flow(stage[difference](), add(Int32(4))))
+    var reversed = indexed().zip_with(indexed[1](), swapped^)
+    assert_equal(reversed.run(x, y).to_host(), [Int32(11), 2, 3])
+
+    var left = flow(add(Int32(1)), multiply(Int32(2)))
+    var right = compose(add(Int32(1)), multiply(Int32(3)))
+    var branches = split(left^, right^)
+    var operation = untupled(flow(branches^, tupled(stage[difference]())))
+    var nested = indexed().zip_with(indexed[1](), operation^)
+    var answer: List[Int32] = [-20, 4, 6]
+    assert_equal(nested.run(xs, ys), answer)
+    assert_equal(nested.run(x, y).to_host(), answer)

@@ -6,6 +6,7 @@ from fp.arrays._stages import _After, _And, _Append, _DeviceStage
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled
 from fp.functions.flipped import Flipped
+from fp.callables.products import MappedPair
 from fp.functions.composition import Composition
 from std.builtin.rebind import downcast
 
@@ -66,10 +67,28 @@ trait _PairInput:
     def _paired[K: _Submit, //, swap: Bool](self, submit: K) raises: ...
 
 
+def _pair_input[F: Movable & Deinitable, K: _Submit, //, swap: Bool](f: F, submit: K) raises:
+    comptime assert conforms_to(F, _PairInput), "tensor stages must be DevicePassable trivial values with device_type equal to Self"
+    rebind[downcast[F, _PairInput]](f)._paired[swap](submit)
+
+
 __extension Tupled(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
-        comptime assert conforms_to(Self.F, _PairInput), "tensor stages must be DevicePassable trivial values with device_type equal to Self"
-        rebind[downcast[Self.F, _PairInput]](self._function)._paired[False](submit)
+        _pair_input[False](self._function, submit)
+
+
+__extension Flipped(_PairInput):
+    def _paired[K: _Submit, //, swap: Bool](self, submit: K) raises:
+        _pair_input[not swap](self._function, submit)
+
+
+__extension MappedPair(_Prepared):
+    def _prepare[K: _Submit](self, submit: K) raises:
+        def restore[A: Unary & Copyable](var stage: A) raises {imm submit}:
+            submit(MappedPair[A, Self.Other, Self.first](stage^))
+
+        comptime F = downcast[Self.F, Unary & Copyable]
+        _with_operand(rebind[F](self.function).copy(), restore)
 
 
 __extension Composition(_Prepared, _PairInput):
