@@ -48,6 +48,7 @@ directly from the [root `fp` prelude](#root-fp-prelude).
 | [`fp.functions`](functions.md) | Fluent `pipeline`, eager `pipe`, `flow`, `compose`, `partial`, and `kleisli` |
 | [`fp.iteration`](iteration.md) | Zero-allocation lazy `iterated(...)` chains, folds, reductions, scans, and searches |
 | [`fp.arrays`](arrays.md) | Reusable `indexed()` jobs, executor placement, borrowed spans, and shared terminals |
+| [`fp.numax`](numax.md) *(optional)* | Run the same `indexed()` jobs on CPU or GPU NuMax tensors (numerical maps, ordered scans, guarded selection) |
 | [`fp.data`](data.md) | `Result`, `Ior`, `NonEmptyList`, `ControlFlow`, and `Capture` for catching raised errors |
 | [`fp.control`](control-flow.md) | Functional loops (`while_loop`, `fori_loop`) and carry/output `scan` |
 | [`fp.adt`](adt.md) | Stack-allocated sum types (`Choice`), shared recursive trees (`Node`), and DAG traversals |

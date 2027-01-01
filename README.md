@@ -126,7 +126,7 @@ Read the full documentation at
 | Learn step by step through 14 runnable lessons | [Tutorials](docs/content/tutorial/index.md) |
 | Write async fibers, timers, and virtual-time tests | [Async runtime guide](docs/content/guides/async-runtime.md) |
 | Look up any package, type, or function | [API reference](docs/content/reference/index.md) |
-| Run a reusable array job on the CPU or GPU | [Array jobs](docs/content/reference/arrays.md) |
+| Run a reusable array or tensor job on CPU or GPU | [fp.arrays](docs/content/reference/arrays.md) & [fp.numax](docs/content/reference/numax.md) |
 | Browse the verified runnable examples | [Example gallery](docs/content/examples/index.md) |
 | Check supported platforms and compiler limits | [Support and limitations](docs/content/guides/status.md) |
 

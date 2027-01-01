@@ -10,7 +10,7 @@ Start with how you need to read the data.
   borrow a list or span now, or `indexed()` to pass inputs later.
 
 Import `pipeline`, `iterated` and `indexed` from `fp`.
-For [NuMax tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors),
+For [NuMax tensor jobs](../reference/numax.md),
 import the same `indexed` from `fp.numax` to enable tensor overloads.
 
 ## Use the same operation in different contexts
@@ -74,9 +74,9 @@ reuse output storage. Import `indexed` from `fp.numax` for NuMax
 tensors. Use `job.run(x)` to keep the result on the tensor's device.
 
 Use pure, repeatable operations. A plan may skip an operation, evaluate it
-again or process positions in parallel. Keep ordered effects, mutable
-callbacks and early stops in an iterator. The [array examples](../reference/arrays.md)
-show how to inspect placement and how to reuse the job.
+again, or process positions in parallel. Keep ordered effects, mutable
+callbacks, and early stops in an iterator. See [`fp.arrays`](../reference/arrays.md)
+for host execution and [`fp.numax`](../reference/numax.md) for CPU and GPU tensors.
 
 ## Compose effect recipes with `pipeline`
 

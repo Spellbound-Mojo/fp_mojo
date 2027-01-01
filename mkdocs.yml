@@ -79,6 +79,7 @@ nav:
       - fp.functions: reference/functions.md
       - fp.iteration: reference/iteration.md
       - fp.arrays: reference/arrays.md
+      - fp.numax (optional): reference/numax.md
       - fp.data: reference/data.md
       - fp.control: reference/control-flow.md
       - fp.adt: reference/adt.md

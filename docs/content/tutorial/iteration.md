@@ -329,10 +329,11 @@ For a quick single-index read, `indexed(xs).map[transform]().at(i)` borrows the
 list and returns an `Optional` using the exact same static function.
 
 Calling `job^.count().run(xs)` returns `2` and skips adding `5` (counting still
-runs earlier maps only if a later filter depends on them). See the
-[fp.arrays reference](../reference/arrays.md) to zip inputs or run supported
-jobs on NuMax tensors. Stick with `iterated` whenever call order or stopping at
-the first match matters.
+runs earlier maps only if a later filter depends on them). See
+[`fp.arrays`](../reference/arrays.md) to zip lists and inspect host execution,
+or [`fp.numax`](../reference/numax.md) to run supported jobs on CPU and GPU
+NuMax tensors. Stick with `iterated` whenever call order or stopping at the
+first match matters.
 
 Next, model explicit failures as values in [Results and recovery](results.md).
 For every iterator and fold signature, see [fp.iteration](../reference/iteration.md)

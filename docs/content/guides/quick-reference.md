@@ -84,8 +84,10 @@ Use `Executor()` from `fp.arrays` for host diagnostics.
 | Inspect placement without running | `ex.explain(job, xs)` |
 | Read a tensor result on the host | `values.to_host()` |
 
-Use pure, non-raising stages. See [array jobs](../reference/arrays.md)
-for input lifetimes, row operations, device eligibility and queued calls.
+Use pure, non-raising stages. See [`fp.arrays`](../reference/arrays.md) for
+host execution, input lifetimes, and `Executor` diagnostics, and
+[`fp.numax`](../reference/numax.md) for GPU tensors, queued calls, and Metal
+optimization requirements.
 
 ## Functional loops & scans (`fp.control`)
 

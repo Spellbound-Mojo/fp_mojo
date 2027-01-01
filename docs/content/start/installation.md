@@ -1,7 +1,7 @@
 # Installation and first run
 
 FP Mojo uses **Mojo 1.3.0**. The package name is `fp_mojo` and the import
-name is `fp`. For [tensor jobs](../reference/arrays.md#one-job-over-spans-and-tensors),
+name is `fp`. For [tensor jobs](../reference/numax.md),
 add NuMax 0.5.0 and import `indexed` from `fp.numax`.
 
 See [Support and limitations](../guides/status.md) for supported platforms and
@@ -26,8 +26,7 @@ NuMax brings in MAX. Change the import to `from fp.numax import indexed`.
 Your job still uses `job.run(x)`. The tensor determines the device.
 
 The installed package needs no build command or `-I` flag. Run your program
-with `pixi run mojo run main.mojo`. If you used the earlier `fp_numax`
-import, replace it with `fp.numax`.
+with `pixi run mojo run main.mojo`.
 
 ## Work from a checkout
 

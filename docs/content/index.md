@@ -29,10 +29,10 @@ Transform collections and values fluently with `pipeline` and zero-allocation
 `iterated(...)` chains, composing plain functions, closures, and `partial`s.
 </div>
 <div class="card" markdown="1">
-[Reusable array jobs](reference/arrays.md)
+[Reusable array & tensor jobs](reference/arrays.md)
 
-Describe independent maps, filters and zips once. Run jobs on host lists
-or let a NuMax tensor select CPU or GPU execution.
+Describe independent maps, filters, and zips once. Run jobs on host lists with
+`fp.arrays`, or run them on CPU and GPU NuMax tensors with [`fp.numax`](reference/numax.md).
 </div>
 <div class="card" markdown="1">
 [Typed errors & validation](tutorial/results.md)

@@ -25,7 +25,7 @@ example `from fp.data import Result`, or import everyday names from the root
 | `fp.iteration` | Lazy adapters, scans, folds, reductions and predicate terminals over native iterators and owned collections | `adapters`, `folds`, `_terminal`, `_advance`, `_callbacks` |
 | `fp.control` | Functional `while_loop`, `fori_loop` and carry/output `scan` | `loops`, `scan`, `_loops` |
 | [`fp.arrays`](../reference/arrays.md) | Reusable independent indexed jobs, borrowed spans, host SIMD execution, and shared terminals | `_plan`, `_jobs`, `_expression`, `_execution`, `_stages`, `_terminals`, `_math`, `indexed`, `terminals` |
-| [`fp.numax`](../reference/arrays.md#one-job-over-spans-and-tensors) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
+| [`fp.numax`](../reference/numax.md) (optional) | Extend the same jobs to NuMax tensors on their input context | `__init__`, `_placement`, `_ordered`, `_scan`, `_selection` |
 | `fp.adt` | Algebraic and inductive data types: pure structural protocols (`SumView`, `ChildHandle`, `InductiveUnion`, `LayeredInductive`), compact `Node`s, inline `Choice`s, `Indirect` and `Owned` handles, shared iterative worklist reclamation, pointer-keyed memo table, and borrowed flat-frame algorithms (`borrowed_visit`, `bottom_up_fold`, `bottom_up_fold_mut`, `bottom_up_fold_memoized`, `bottom_up_fold_memoized_mut`, `structural_eq`) | `protocols`, `_reclaim`, `_fields`, `_stack`, `_memo`, `data`, `indirect`, `algorithms` |
 | `fp.data` | `Result`, `Ior`, `ControlFlow`, `NonEmptyList` and native-error bridges | `_result`, `result`, `control`, `non_empty_list`, `ior` |
 | `fp.algebra` | Functor, Filterable, Applicative, Monad, Traversable and Monoid interfaces with native instances | `protocols`, `operations`, `filtering`, `instances`, `collections`, `_derived`, `monoids` |
@@ -164,9 +164,9 @@ For user-defined ordered monoids, FP uses `LevelLayout` to group adjacent
 intervals in input order. MAX distributes independent groups and rows.
 Seeded scans use the existing FP transition sequentially within each row.
 These jobs and guarded selections complete before temporary tensors go
-out of scope. A dense unary map can return a queued tensor. See the
-[migration guide](../reference/arrays.md#migrating-from-raw-gpu-submissions)
-for the supported scalar types, storage and completion rules.
+out of scope. A dense unary map can return a queued tensor. See
+[`fp.numax`](../reference/numax.md) for the supported scalar types, residency,
+completion, and Metal optimization rules.
 
 ## Further reading
 
