@@ -108,7 +108,7 @@ def align[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinita
         other: The second source, consumed at its current position.
 
     Returns:
-        A lazy `AlignIterator` with the ownership, timing and empty-input behavior described above.
+        A lazy stream of `Both` pairs, followed by `Left` or `Right` for the longer input.
     """
     return _Align[A, B, _Source[V], _Source[W]](_source(source^), _source(other^), False, False)
 
@@ -130,7 +130,7 @@ def pad_zip[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deini
         other: The second source, consumed at its current position.
 
     Returns:
-        A lazy `PadZipIterator` with the ownership, timing and empty-input behavior described above.
+        Pairs with `None` in the exhausted input’s position until both inputs end.
     """
     var aligned = _Align[A, B, _Source[V], _Source[W]](_source(source^), _source(other^), False, False)
     return PadZipIterator[A, B, _Source[V], _Source[W]](_Pad[A, B](), aligned^, False)
@@ -156,7 +156,7 @@ def align_with[A: Movable & Deinitable, B: Movable & Deinitable, T: Movable & De
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        A lazy `AlignWithIterator` with the ownership, timing and empty-input behavior described above.
+        One mapped result per position, including the longer input’s remaining items.
     """
     var aligned = _Align[A, B, _Source[V], _Source[W]](_source(source^), _source(other^), False, False)
     return AlignWithIterator[A, B, U, _Source[V], _Source[W], def(var T) thin -> U](function, aligned^, False)

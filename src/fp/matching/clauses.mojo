@@ -27,6 +27,19 @@ struct Next[N: ImplicitlyCopyable & Deinitable](Movable, _Continuation):
     smaller height. Continuing with a value that is not smaller aborts, so a
     chain of `Next` steps always ends.
 
+    Examples:
+        ```mojo
+        def evaluate(e: E) -> Int:
+            return fp.match(e,
+                lambda (n: Num) -> Int: n.value,
+                lambda (a: Add[Int]) -> Int: a.left + a.right,
+                lambda (m: Mul[Int]) -> Int: m.left * m.right,
+                lambda (c: If[Int, E]) -> Next[E]: Next(c.then if c.cond != 0 else c.other))
+        ```
+
+    See also:
+        `docs/examples/expression.mojo`
+
     Parameters:
         N: The value type, `Node[F]` for the data type being matched.
     """
@@ -37,6 +50,18 @@ struct Next[N: ImplicitlyCopyable & Deinitable](Movable, _Continuation):
 
 struct Guarded[O: Value](Movable, _Declinable):
     """The result of a `when` clause: a value when its guard held, nothing otherwise.
+
+    Examples:
+        ```mojo
+        return fp.match(s,
+            fp.when[lambda (r: Rect): r.width == r.height, lambda (r: Rect) -> String: "a square"],
+            lambda (r: Rect) -> String: "a rectangle",
+            lambda (c: Circle) -> String: "a circle",
+            lambda (s: S) -> String: "something else")
+        ```
+
+    See also:
+        `docs/examples/shapes.mojo`
 
     Parameters:
         O: The clause's result type, or `Next`.
@@ -83,6 +108,18 @@ def when[A: AnyType, O: Value, EG: AnyType, EB: AnyType, //,
     When the guard returns False the match tries the next clause for the same
     constructor, so a constructor still needs a clause that cannot decline.
     Literal and nested patterns are written as guards: `e.left == Literal(0)`.
+
+    Examples:
+        ```mojo
+        return fp.match(s,
+            fp.when[lambda (r: Rect): r.width == r.height, lambda (r: Rect) -> String: "a square"],
+            lambda (r: Rect) -> String: "a rectangle",
+            lambda (c: Circle) -> String: "a circle",
+            lambda (s: S) -> String: "something else")
+        ```
+
+    See also:
+        `docs/examples/shapes.mojo`
 
     Parameters:
         A: The clause's parameter type: a constructor of the matched data type.

@@ -412,6 +412,17 @@ struct ReaderT[M: Monad, R: AnyType](Project, ReaderFamily, Local, _Hoisting, Ap
     the base. Traversal delegates to the base's `collect`, whose callback runs
     each produced computation with the borrowed environment.
 
+    Examples:
+        ```mojo
+        comptime Two = ReaderT[R, Int]
+        comptime Inner = LiftLocal[Two, R]
+        var inner = run[Two](read_config[Inner](), 100)
+        print("inner config:", run[R](inner^, environment))
+        ```
+
+    See also:
+        `docs/examples/environment_capabilities.mojo`
+
     Parameters:
         M: The base Monad.
         R: The environment's type.

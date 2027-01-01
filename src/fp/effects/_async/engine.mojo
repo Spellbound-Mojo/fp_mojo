@@ -607,6 +607,15 @@ struct Fiber[T: Movable & Deinitable, E: Movable & Deinitable](Movable, ThreadTr
     is never joined goes to the runtime's reporter once the handle, or a join
     that did not take the outcome, is dropped; a success is destroyed.
 
+    Examples:
+        ```mojo
+        def call_once(deinit self, var fiber: Fiber[Int, Int]) -> IO[Int, Int]:
+            return fiber^.join().map(AddTo(self.mine))
+        ```
+
+    See also:
+        `docs/examples/async_runtime.mojo`
+
     Parameters:
         T: The child's success value.
         E: The exact domain error the child shares with its owner.
@@ -807,6 +816,16 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
     the old state would lose it on failure. Callbacks must own their state, as
     for other IO callbacks.
 
+    Examples:
+        ```mojo
+        var cell = Ref(0)
+        var twice = cell.update[Int](increment).both(cell.update[Int](increment))
+        return twice^.flat_map(ReadRef(cell^))
+        ```
+
+    See also:
+        `docs/examples/async_coordination.mojo`
+
     Parameters:
         T: The exact owned state type; callbacks cannot borrow it out of the cell.
     """
@@ -986,6 +1005,17 @@ struct _NewDeferred[T: Copyable & Deinitable](OnceThunk, Defaultable):
 struct Deferred[T: Copyable & Deinitable](Copyable, ThreadTransferable):
     """Shared single-assignment value; waiting readers receive owned copies.
 
+    Examples:
+        ```mojo
+        var answer = Deferred[Int]()
+        var readers = answer.get[Int]().both(answer.get[Int]())
+        var writer = IO[NoneType, Int].cede().flat_map(Publish(answer^))
+        return readers^.map(add_pair).both(writer^).map(first_of)
+        ```
+
+    See also:
+        `docs/examples/async_coordination.mojo`
+
     Parameters:
         T: The stored value, copied for successful reads.
     """
@@ -1124,6 +1154,16 @@ struct IO[T: Movable & Deinitable, E: Movable & Deinitable](Machine, _FamilyCarr
     Callbacks stored in an IO must own their state: plain functions and owned
     library callables are admitted, capturing closures and borrowed callback
     views are rejected.
+
+    Examples:
+        ```mojo
+        # both runs two fibers and keeps both values.
+        var both = run(IO[Int, Int].pure(20).both(IO[Int, Int].pure(22)).map(add_pair))
+        print("both:", value(both^))
+        ```
+
+    See also:
+        `docs/examples/async_fibers.mojo`
 
     Parameters:
         T: The owned success value, including its origins.
@@ -4005,6 +4045,16 @@ struct Resource[T: Movable & Deinitable, E: Movable & Deinitable](ResourcePlan, 
     builds, then releases masked with the exact exit. Releases run in reverse
     acquisition order and their errors follow the body's. Bodies and release
     factories borrow the resource and cannot retain it in the IO they return.
+
+    Examples:
+        ```mojo
+        var owned = Resource[Int, Int].make(IO[Int, Int].pure(20), release)
+        var combined = owned^.flat_map(next_resource)
+        print(fold_outcome(run(combined^.use(use)), success, failure, canceled))
+        ```
+
+    See also:
+        `docs/examples/async_resources.mojo`
 
     Parameters:
         T: The owned resource value, lent during use.

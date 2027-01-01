@@ -86,6 +86,17 @@ struct Composition[reverse: Bool, arity: Int, *Fs: Movable & Deinitable](
     Shared binary chains can be reused by name in `zip_with`, `map_with_index`,
     `scan_map` and `scan_left`, with the same retained callback lifetime.
 
+    Examples:
+        ```mojo
+        var price = flow(add_one, partial(scale, 3))
+        print("mixed:", pipeline[List[Int]]([1, 2]).map(price).get())
+        var mirrored = compose(partial(scale, 3), add_one)
+        print("mirrored:", mirrored(2))
+        ```
+
+    See also:
+        `docs/examples/composition_reuse.mojo`
+
     Parameters:
         reverse: True for `compose`, whose stages run right to left.
         arity: The number of arguments the first stage takes: 0, 1 or 2.
@@ -664,6 +675,17 @@ def flow[*Fs: Movable & Deinitable](var *functions: *Fs) -> Composition[False, _
         stages with `as_unary`.
         Capturing unary closures use `as_unary` for stored composition.
 
+    Examples:
+        ```mojo
+        var transform = flow(add_one, double)
+        var values: List[Int] = [1, 2]
+        var mapped = pipeline(values^).map(transform).get()
+        assert_equal(mapped, [4, 6])
+        ```
+
+    See also:
+        `docs/examples/composition_reuse.mojo`
+
     Parameters:
         Fs: The stage types.
 
@@ -707,6 +729,15 @@ def compose[*Fs: Movable & Deinitable](var *functions: *Fs) -> Composition[True,
         Longer mixed chains append with `.then(...)`, group pairs or promote
         unary native stages with `as_unary`; capturing unary closures also
         use `as_unary`.
+
+    Examples:
+        ```mojo
+        var reversed = compose(double, add_one)
+        assert_equal(pipeline(4).then(reversed).get(), 10)
+        ```
+
+    See also:
+        `docs/examples/composition_reuse.mojo`
 
     Parameters:
         Fs: The stage types, in the order they are passed.

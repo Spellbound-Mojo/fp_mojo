@@ -197,6 +197,19 @@ struct Runtime(Copyable, ThreadTransferable):
     on one of the runtime's own workers, for example by a program that held
     one, that worker cannot join itself: it finishes its current work and
     exits on its own, releasing the runtime last.
+
+    Examples:
+        ```mojo
+        var config = IORuntimeConfig()
+        config.profile = Profile.work_stealing(2)
+        var runtime = Runtime(config)
+        print("profile:", config.profile)
+        for n in range(1, 4):
+            var outcome = runtime.run(program(n))
+        ```
+
+    See also:
+        `docs/examples/async_runtime.mojo`
     """
     var _core: ArcPointer[_RuntimeCore]
 

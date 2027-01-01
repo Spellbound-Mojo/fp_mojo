@@ -251,6 +251,17 @@ struct Node[F: Data](
     destructor runs during iterative release, a custom `__deinit__` on a
     constructor must not inspect or copy its recursive `Node` child fields.
 
+    Examples:
+        ```mojo
+        var tree = Node[Tree](Branch(Node[Tree](Leaf(5)), Node[Tree](Leaf(7))))
+        var leaves = Leaves(0)
+        borrowed_visit(tree, leaves)
+        assert_equal(leaves.count, 2)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
     Parameters:
         F: The data type.
     """
@@ -549,6 +560,18 @@ struct Choice[F: Data](
     constructor, and moving it moves it. It needs no allocation, and its
     constructors need not be copyable; it is `Copyable`, or `ImplicitlyCopyable`,
     when all of them are. A constructor converts to a Choice implicitly.
+
+    Examples:
+        ```mojo
+        struct Shape(Data):
+            comptime Layer[R: Value] = Cases[Circle, Rect, Dot]
+
+
+        comptime S = Choice[Shape]
+        ```
+
+    See also:
+        `docs/examples/shapes.mojo`
 
     Parameters:
         F: The data type; none of its fields is recursive.

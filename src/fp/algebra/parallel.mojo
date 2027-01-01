@@ -66,6 +66,16 @@ def par_traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitabl
     element order. Elements not yet pulled are never started. Other overloads
     take a native function directly.
 
+    Examples:
+        ```mojo
+        # Results keep source order, whichever element finishes first.
+        var squares = value(run(par_traverse(List[Int]([1, 2, 3, 4]), square_later)))
+        show("squares", squares)
+        ```
+
+    See also:
+        `docs/examples/async_par_traverse.mojo`
+
     Parameters:
         V: The source's type.
         F: The callback's type: a repeatable library `Unary` value returning an `I` carrier.
@@ -142,6 +152,16 @@ def par_traverse_n[V: Movable & Deinitable, F: UnaryContract & Movable & Deinita
     values that finished after it. Live children stay at most `limit`.
     `limit = 1` runs as `traverse` does, in outcome and in effect order. The
     failure and cancellation contract is `par_traverse`'s.
+
+    Examples:
+        ```mojo
+        # At most two elements run at once.
+        var bounded = value(run(par_traverse_n(2, List[Int]([5, 6, 7]), square_later)))
+        show("bounded", bounded)
+        ```
+
+    See also:
+        `docs/examples/async_par_traverse.mojo`
 
     Parameters:
         V: The source's type: an owned iterable or an iterator.

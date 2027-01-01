@@ -17,6 +17,15 @@ from std.builtin.rebind import downcast
 def if_effect[V: Movable & Deinitable, L: ThunkContract & Movable & Deinitable, R: ThunkContract & Movable & Deinitable, //, G: Monad = downcast[_SourceFamily[V] if conforms_to(_SourceFamily[V], Monad) else _UnrecognizedCarrier, Monad], X: AnyType = _InferError](var condition: V, var on_true: L, var on_false: R) raises _EntryError[X, IfContract[G, V, L, R].Error] -> IfContract[G, V, L, R].Out where IfContract[G, V, L, R].ShapeCompatible and _ErrorCompatible[_EntryError[X, IfContract[G, V, L, R].Error], IfContract[G, V, L, R].Error]:
     """Run the factory selected by an effectful Bool, skipping both factories on failure or absence.
 
+    Examples:
+        ```mojo
+        var fallback = if_effect[OptionalFamily](Optional(False), Value(14), Value(21))
+        assert_equal(fallback.value(), 21)
+        ```
+
+    See also:
+        `docs/examples/if_contracts.mojo`
+
     Parameters:
         V: The consumed source or carrier type.
         L: The true-branch factory, retaining its native error and receiver mode.
@@ -33,7 +42,7 @@ def if_effect[V: Movable & Deinitable, L: ThunkContract & Movable & Deinitable, 
         The selected branch effect; absence or failure in the condition skips both factories.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        A native error from choosing or building the selected branch. Stored failures stay in the effect.
     """
     return _if_effect[G, V, L, R, _EntryError[X, IfContract[G, V, L, R].Error]](condition^, on_true^, on_false^)
 

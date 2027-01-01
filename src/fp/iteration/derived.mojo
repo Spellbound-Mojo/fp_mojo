@@ -200,6 +200,16 @@ def traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, /
 ) raises G.CollectError[V, F] -> G.Collected[V, F] where G.CollectCompatible[V, F]:
     """Consume a source into an effect containing a List, stopping according to G.
 
+    Examples:
+        ```mojo
+        var all_values: List[String] = ["10", "11"]
+        var gathered = traverse(all_values^, chain)
+        assert_equal(gathered^.raise_on_err(), ["accepted: 10", "accepted: 11"])
+        ```
+
+    See also:
+        `docs/examples/kleisli.mojo`
+
     Parameters:
         V: The consumed source or carrier type.
         F: The callback type, retaining its receiver, captures and error contract.
@@ -213,7 +223,7 @@ def traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, /
         The target effect containing transformed payloads; Iter and direct calls gather a List.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from the callback or effect family. Stored failures follow the target effect.
     """
     return G.collect(function^, source^)
 
@@ -233,7 +243,7 @@ def sequence[V: Movable & Deinitable, //, G: Applicative = _InferredApplicative[
         The target effect containing unwrapped payloads; Iter and direct calls gather a List.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        A native error from sequencing the effects. Stored failures follow the target effect.
     """
     return G.collect(Identity[downcast[_Source[V].Element, Movable & Deinitable]](), source^)
 
@@ -306,7 +316,7 @@ def traverse_void[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitab
         The target effect of NoneType, without an output collection. Target failures follow the effect.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_void[V, F, G, _EntryError[X, G._LoopError[V, F, _Discard[G.Element[F.Out]]]]](function^, source^)
 
@@ -349,7 +359,7 @@ def traverse_tap[V: Movable & Deinitable, C: BorrowCallContract & Movable & Dein
         The target effect containing the original payloads, gathered in a List.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_as[ListFamily, G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C], _EntryError[X, G.CollectError[V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C]]]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C](function^), source^)
 
@@ -403,7 +413,7 @@ def sequence_void[V: Movable & Deinitable, //, G: Applicative = _InferredApplica
         The target effect of NoneType; existing source errors stay inside the target effect.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_void[V, _Same[downcast[_Source[V].Element, Movable & Deinitable]], G, _EntryError[X, G._LoopError[V, _Same[downcast[_Source[V].Element, Movable & Deinitable]], _Discard[G.Element[_Same[downcast[_Source[V].Element, Movable & Deinitable]].Out]]]]](_Same[downcast[_Source[V].Element, Movable & Deinitable]](), source^)
 
@@ -424,7 +434,7 @@ def flat_traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitab
         The target effect containing the flattened source shape. The callback produces a target effect of the same source family.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_then[ListFamily, G, V, F, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, F], G.MapError[ListFamily.Traversed[G, V, F], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]]]]]](function^, source^, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]]())
 
@@ -465,7 +475,7 @@ def flat_sequence[V: Movable & Deinitable, //, G: Applicative = _InferredApplica
         The target effect containing the source shape after sequencing effects and flattening one source-family layer.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_then[ListFamily, G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], G.MapError[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]]]]](_Same[downcast[_Source[V].Element, Movable & Deinitable]](), source^, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]())
 
@@ -486,7 +496,7 @@ def traverse_filter[V: Movable & Deinitable, F: UnaryContract & Movable & Deinit
         The target effect containing present Optional results in source shape; absence discards an element and target failure follows the effect.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_then[ListFamily, G, V, F, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, F], G.MapError[ListFamily.Traversed[G, V, F], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]]]]]](function^, source^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, F]]]())
 
@@ -529,7 +539,7 @@ def filter_effect[V: Movable & Deinitable, C: BorrowCallContract & Movable & Dei
         The target effect containing original elements whose effectful Bool predicate succeeds with True; False discards an element and target failure follows the effect.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_then[ListFamily, G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]], G.MapError[ListFamily.Traversed[G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]]]]]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True](function^), source^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]]())
 
@@ -583,7 +593,7 @@ def sequence_filter[V: Movable & Deinitable, //, G: Applicative = _InferredAppli
         The target effect containing present Optional payloads in source shape, using identity traverse_filter; effect failure remains distinct from discarded absence.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_then[ListFamily, G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], G.MapError[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]]]]](_Same[downcast[_Source[V].Element, Movable & Deinitable]](), source^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, V, _Same[downcast[_Source[V].Element, Movable & Deinitable]]]]]())
 
@@ -604,7 +614,7 @@ def traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, G: Ap
         The target effect containing transformed payloads; Iter and direct calls gather a List.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     comptime assert G.CollectError[V, F._View[o]] == G.CollectError[V, F._View[o]]
     return _traverse_as[ListFamily, G, V, F._View[o], G.CollectError[V, F._View[o]]](function._unary_view(), source^)
@@ -651,7 +661,7 @@ def par_traverse_void[V: Movable & Deinitable, F: UnaryContract & Movable & Dein
         The Parallel family's effect of NoneType, without an output collection. For `Async[E]` the effects run concurrently as child fibers, with `par_traverse`'s failure and cancellation contract.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _traverse_void[V, F, _ParOf[I], _EntryError[X, _ParOf[I]._LoopError[V, F, _Discard[_ParOf[I].Element[F.Out]]]]](function^, source^)
 
@@ -694,7 +704,7 @@ def par_traverse[F: _UnaryViewable, o: ImmOrigin, V: Movable & Deinitable, //, I
         A Result containing the transformed source shape (List for Iter), or stored errors accumulated in source order. Every finite input is visited unless a native error is raised.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     comptime assert _ParOf[I].CollectError[V, F._View[o]] == _ParOf[I].CollectError[V, F._View[o]]
     return _traverse_as[ListFamily, _ParOf[I], V, F._View[o], _ParOf[I].CollectError[V, F._View[o]]](function._unary_view(), source^)

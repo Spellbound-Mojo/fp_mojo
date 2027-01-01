@@ -246,7 +246,7 @@ struct OptionalFamily(Monad, Traversable, _CollectionFilter, _Lifting):
             The carrier of present transformed Optional payloads, in source order.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The callback error if a transformation fails. No later payload is visited.
         """
         comptime assert OptionalFamily.CarrierCompatible[F.Out], Self._OPTIONAL_RESULT
         return rebind_var[Self.MapFiltered[V, F]](Self.flat_map(f^, value^))
@@ -785,7 +785,7 @@ struct ListFamily(Monad, Traversable, _CollectionFilter):
             The carrier of present transformed Optional payloads, in source order.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The callback error if a transformation fails. No later payload is visited.
         """
         comptime U = _OwnedElement[F.Out]
         comptime assert OptionalFamily.CarrierCompatible[F.Out], Self._OPTIONAL_RESULT

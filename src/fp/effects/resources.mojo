@@ -245,6 +245,16 @@ struct Resource[O: _OpenScope](_ResourceType):
     released exactly once, in reverse order, even if use or a later acquisition
     fails. Unopened recipes only destroy their stored callback owners.
 
+    Examples:
+        ```mojo
+        var scope = resource[Error](open_left, close_name).product(resource[Error](open_right, close_name))
+        print("recipe ready")
+        var result = scope^.use(join_names)
+        ```
+
+    See also:
+        `docs/examples/resource_scopes.mojo`
+
     Parameters:
         O: The concrete acquisition recipe, inferred by resource and composition.
     """
@@ -406,6 +416,16 @@ def resource[A: ThunkContract & Movable & Deinitable, R: UnaryContract & Movable
 
     Select E explicitly. Each callback raises E or Never, and may be move-only.
     Release consumes the acquired value; its return value is discarded.
+
+    Examples:
+        ```mojo
+        var scope = resource[Error](open_left, close_name).product(resource[Error](open_right, close_name))
+        print("recipe ready")
+        var result = scope^.use(join_names)
+        ```
+
+    See also:
+        `docs/examples/resource_scopes.mojo`
 
     Parameters:
         A: The acquisition thunk type, including its owned result.

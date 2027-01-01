@@ -39,6 +39,19 @@ struct CancellationToken(Copyable, ThreadTransferable):
     acquires from the winning compare-exchange: a reader that sees the
     request sees the canceler's earlier writes. A waiter that subscribed to
     the signal is woken through the signal's lock instead (`Signal`).
+
+    Examples:
+        ```mojo
+        var clock = Clock.manual()
+        var span = Duration.seconds(30)
+        var program = IO[NoneType, Int].sleep(span).guarantee(IO[NoneType, Int].delay(cleanup))
+        var driver = Driver(program^, CancellationToken(), clock)
+        _ = driver.poll()
+        driver.request_cancel()
+        ```
+
+    See also:
+        `docs/examples/async_host_cancel.mojo`
     """
     var _flag: ArcPointer[Atomic[UInt8]]
     var _event: _Signal
@@ -385,6 +398,16 @@ def delay[F: ThunkContract & Movable & Deinitable, //, E: Movable & Deinitable](
     discard a success, but never discards a raised error. Completed external
     effects are not rolled back. The concrete callback owner moves exactly once.
 
+    Examples:
+        ```mojo
+        var scope = resource_io(delay[Int](open_session), close_session)
+        # Acquisition and cleanup remain deferred until this IO program is run.
+        var result = run_io(scope^.use_void())
+        ```
+
+    See also:
+        `docs/examples/io_resources.mojo`
+
     Parameters:
         F: A once-callable thunk; shared and mutable receivers are also admitted.
         E: The selected IO error type; F raises E or Never.
@@ -428,6 +451,16 @@ def delay[T: Movable & Deinitable, X: Movable & Deinitable, //, E: Movable & Dei
 
 def run_io[P: ReaderAction](var program: P) -> IOContract[P].Out where IOContract[P].Compatible:
     """Consume an IO program synchronously with a fresh cancellation token.
+
+    Examples:
+        ```mojo
+        var result = run_io(scope^.use_void())
+        var success = result.take()
+        print("completed:", success.is_ok())
+        ```
+
+    See also:
+        `docs/examples/io_resources.mojo`
 
     Parameters:
         P: A compatible IO recipe, including every captured origin.

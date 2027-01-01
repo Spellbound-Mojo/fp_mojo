@@ -14,6 +14,15 @@ trait ScopedMachine(Movable, Deinitable):
     Its fixed Value and Error cannot retain that fresh loan. Independent
     external origins remain supported. Entered external work must be finished
     or transferred into the result before reporting a terminal step.
+
+    Examples:
+        ```mojo
+        def poll[p: ImmOrigin](mut self, ref[p] value: Int, context: Context[Int]) -> Step[Int, Int]:
+            return ready(value * 2)
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
     """
     comptime Input: Movable & Deinitable
     comptime Value: Movable & Deinitable
@@ -40,6 +49,18 @@ trait CleanupMachine(Movable, Deinitable):
     The enclosing scope keeps the resource and any successful body result alive
     until cleanup completes. Cleanup runs masked and may still suspend on
     ordinary readiness sources. Its result and errors cannot retain a fresh loan.
+
+    Examples:
+        ```mojo
+        def poll[p: ImmOrigin](
+            mut self, ref[p] value: Int, exit: ExitCase[Int], context: Context[Int]
+        ) -> Step[NoneType, Int]:
+            self.released.notify()
+            return ready(NoneType())
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
     """
     comptime Input: Movable & Deinitable
     comptime Error: Movable & Deinitable

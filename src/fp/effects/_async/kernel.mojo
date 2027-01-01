@@ -34,6 +34,17 @@ struct Wait(Copyable):
     pending, return changed with that captured revision; registration rechecks
     it. Notification is a readiness hint, not synchronization for external work.
     Cancellation remains a wake source when the execution context allows it.
+
+    Examples:
+        ```mojo
+        if not self.yielded:
+            self.yielded = True
+            return Step[Int, Int].pending(Wait())
+        return ready(21)
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
     """
     var _signal: Optional[Signal]
     var _revision: UInt64
@@ -170,6 +181,16 @@ struct Step[T: Movable & Deinitable, E: Movable & Deinitable](Movable):
     polled after its terminal step. Runtime settlement and mask markers are
     internal; extensions construct ready or pending without manipulating them.
 
+    Examples:
+        ```mojo
+        def ready[T: Movable & Deinitable](var value: T) -> Step[T, Int]:
+            var result = Result[T, EffectFailure[Int]](Ok(value^))
+            return Step[T, Int].ready(Optional(result^))
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
+
     Parameters:
         T: The exact owned success value, including external origins.
         E: The exact domain error stored in the canonical outcome.
@@ -232,6 +253,16 @@ trait Machine(Movable, Deinitable):
     discharge entered external work and cleanup. Driver and the library's
     combinators own polling. Implementations retain independent external
     origins, never a temporary per-poll context loan.
+
+    Examples:
+        ```mojo
+        var acquire = IO[Int, Int].lift(YieldOnce(False))
+        var resource = Resource[Int, Int].make_case(acquire^, Release(released.copy()))
+        var result = run(resource^.use_scoped(Double()))
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
     """
     comptime Value: Movable & Deinitable
     """The owned success value."""

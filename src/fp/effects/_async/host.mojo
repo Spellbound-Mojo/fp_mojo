@@ -92,6 +92,18 @@ struct Driver[P: Machine](Movable, not Deinitable):
     finish. No detach or abandoning destructor exists. Entered external work and
     cleanup must finish before terminal status; callbacks must return cooperatively.
 
+    Examples:
+        ```mojo
+        var driver = Driver(program^, CancellationToken(), clock)
+        _ = driver.poll()
+        driver.request_cancel()
+        while not driver.poll().completed:
+            pass
+        ```
+
+    See also:
+        `docs/examples/async_host_cancel.mojo`
+
     Parameters:
         P: The concrete application machine, retaining native payload origins.
     """
@@ -252,6 +264,17 @@ struct TestControl[P: Machine](Movable, not Deinitable):
     not change: a fiber's own steps, FIFO Queue values, the left side of a
     race whose sides finish together, and every Deferred reader receiving
     the value.
+
+    Examples:
+        ```mojo
+        var slow = IO[NoneType, Int].sleep(Duration.seconds(60)).map(lambda (unit) -> Int: 42)
+        var program = slow^.timeout_to(Duration.seconds(5), IO[Int, Int].pure(7))
+        var control = TestControl(program^)
+        control.tick()
+        ```
+
+    See also:
+        `docs/examples/async_test_control.mojo`
 
     Parameters:
         P: The program, an IO or a custom machine.
@@ -491,6 +514,17 @@ def run[P: Machine](var program: P) -> Outcome[P.Value, P.Error]:
 
 def run[P: Machine](var program: P, token: CancellationToken, config: IORuntimeConfig) -> Outcome[P.Value, P.Error]:
     """Block until work and cleanup finish under a token and an interpreter configuration.
+
+    Examples:
+        ```mojo
+        # race keeps the first to finish and cancels the other.
+        var sleeper = IO[NoneType, Int].sleep(Duration.milliseconds(1)).map(one)
+        var raced = run(sleeper^.race(IO[Int, Int].never()).map(left_won))
+        print("left won the race:", value(raced^))
+        ```
+
+    See also:
+        `docs/examples/async_fibers.mojo`
 
     Parameters:
         P: The exact machine type and its native origins.

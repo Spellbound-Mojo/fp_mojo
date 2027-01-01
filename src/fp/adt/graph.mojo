@@ -215,6 +215,16 @@ struct GraphScratch[V: Copyable & Deinitable = UInt8](Movable, Sized):
     advances a 32-bit generation counter in O(1) without freeing or zeroing the
     backing arrays.
 
+    Examples:
+        ```mojo
+        var scratch = GraphScratch[Int](64)
+        var cached = dag_fold_memoized(graph, 2, counter, scratch)
+        assert_equal(cached, occurrences)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
     Parameters:
         V: The memoized value type (`UInt8` for `dag_visit_memoized`, or `H.Result` for `dag_fold_memoized`).
     """
@@ -384,6 +394,17 @@ def dag_visit[G: GraphView, V: GraphVisitor](
 
     Uses an inline small-buffer stack (zero heap allocation for depth <= 64).
     Returning `False` from `visitor.visit` prunes the current node's children.
+
+    Examples:
+        ```mojo
+        var graph = Levels()
+        var record = Record(List[Int]())
+        dag_visit(graph, 2, record)
+        assert_equal(record.order, [2, 1, 0, 0, 1, 0, 0])
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
 
     Parameters:
         G: The `GraphView` implementation.
@@ -564,6 +585,16 @@ def dag_fold[G: GraphView, H: GraphFoldHandler](
 
     Uses inline small-buffer stacks (zero heap allocation for depth <= 64).
     Does not memoize shared nodes; use `dag_fold_memoized` for shared DAGs.
+
+    Examples:
+        ```mojo
+        var counter = Size()
+        var occurrences = dag_fold(graph, 2, counter)
+        assert_equal(occurrences, 7)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
 
     Parameters:
         G: The `GraphView` implementation.

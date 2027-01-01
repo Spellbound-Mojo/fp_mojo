@@ -240,6 +240,16 @@ struct WriterT[M: Monad, W: Monoid](WriterFamily, Censor, _Hoisting, Applicative
     deferred base a Writer value stays deferred; logs combine in execution
     order. `pure` requires a monoid whose `empty` does not raise.
 
+    Examples:
+        ```mojo
+        comptime MaybeWriter = WriterT[OptionalFamily,StringMonoid]
+        var maybe_price = pipeline(MaybeWriter.pure(7)).run_value()
+        assert_equal(maybe_price.value(),7)
+        ```
+
+    See also:
+        `docs/examples/writer_outputs.mojo`
+
     Parameters:
         M: The base Monad.
         W: The log's monoid.

@@ -60,6 +60,17 @@ struct _Offer[T: Movable & Deinitable, E: Movable & Deinitable](Machine):
 struct Queue[T: Movable & Deinitable](Copyable, ThreadTransferable):
     """Bounded FIFO of owned values; waiting offers retain rejected inputs.
 
+    Examples:
+        ```mojo
+        var queue = Queue[Int](2)
+        var consumer = IO[List[Int], Int].pure(List[Int]()).flat_map(Collect(queue.copy(), 4))
+        var producer = IO[NoneType, Int].pure(None).flat_map(Offer(queue^, 1, 4))
+        return consumer^.both(producer^).map(keep_values)
+        ```
+
+    See also:
+        `docs/examples/async_coordination.mojo`
+
     Parameters:
         T: The exact owned element type, including external origins.
     """
@@ -148,7 +159,18 @@ struct _WithPermit[P: Machine](OnceUnary):
 
 
 struct Semaphore(Copyable, ThreadTransferable):
-    """Cancelable acquisition with canonical owned permits and scoped use."""
+    """Cancelable acquisition with canonical owned permits and scoped use.
+
+    Examples:
+        ```mojo
+        var permits = Semaphore(1)
+        print("with permit:", value(run(permits.with_permit(IO[Int, Int].pure(7)))))
+        print("permits after:", value(run(permits.available[Int]())))
+        ```
+
+    See also:
+        `docs/examples/async_coordination.mojo`
+    """
     var _source: _Semaphore
 
     def __init__(out self, permits: Int) raises:

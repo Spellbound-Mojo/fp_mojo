@@ -143,7 +143,7 @@ h3 { font-size: 18px; font-weight: 700; margin: 1.8em 0 .6em; }
 h4 { font-size: 15.5px; font-weight: 700; }
 /* Prose keeps a comfortable line length; code and tables use the full column. */
 main > p, main > ul, main > ol, main > dl, main > h2, main > h3, main > h4, main > blockquote { max-width: 74ch; }
-p, li { overflow-wrap: anywhere; }
+h1, p, li { overflow-wrap: anywhere; }
 .headerlink { margin-left: .4em; opacity: 0; color: var(--fg-muted); text-decoration: none; }
 *:hover > .headerlink, .headerlink:focus { opacity: .7; }
 hr { border: 0; border-top: 1px solid var(--border); margin: 2.4em 0; }

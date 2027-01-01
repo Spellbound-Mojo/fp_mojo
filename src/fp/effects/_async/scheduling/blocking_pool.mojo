@@ -533,6 +533,17 @@ struct BlockingPool(Copyable, ThreadTransferable):
 
     If a call's function holds the last copy, the pool closes on that worker,
     which cannot join itself: it finishes its call and exits on its own.
+
+    Examples:
+        ```mojo
+        var config = IORuntimeConfig()
+        config.blocking_pool = Optional(BlockingPool(1, Duration.seconds(5)))
+        var two = IO[Int, Int].blocking(slow_read).both(IO[Int, Int].blocking(slow_read)).map(add_pair)
+        print("one at a time:", value(run(two^, config)))
+        ```
+
+    See also:
+        `docs/examples/async_blocking.mojo`
     """
     var _owner: ArcPointer[_PoolOwner]
 

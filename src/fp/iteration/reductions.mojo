@@ -72,7 +72,7 @@ def find_map[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: 
         The first present Optional result, or absence; no later element is pulled.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        This overload cannot raise.
     """
     return _find_map(_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -107,7 +107,7 @@ def fold_map[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: 
         The projected values combined in order, or the monoid identity on empty input.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from mapping or combining values, before any later item is processed.
     """
     return _fold_map[M=M](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -137,7 +137,7 @@ def combine_all[V: Movable & Deinitable, //, M: Monoid = _CanonicalMonoid[downca
         The values combined in order, or the monoid identity on empty input.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from mapping or combining values, before any later item is processed.
     """
     return _fold_map[M=M](_Same[M.Value](), source^)
 
@@ -159,7 +159,7 @@ def min_by[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deini
         An Optional containing the element with the smallest key; ties retain the first element.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        This overload cannot raise.
     """
     return _extremum[T=downcast[P, Movable & Deinitable], C=_NativeBorrowRef[P, R, Never, F, False, o], smallest=True](_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -193,7 +193,7 @@ def max_by[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, V: Movable & Deini
         An Optional containing the element with the largest key; ties retain the first element.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        This overload cannot raise.
     """
     return _extremum[T=downcast[P, Movable & Deinitable], C=_NativeBorrowRef[P, R, Never, F, False, o], smallest=False](_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -223,7 +223,7 @@ def sum[V: Movable & Deinitable, //](var source: V) raises Never -> Int where _S
         The ordered sum from zero, preserving the numeric type and SIMD lanes.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        This overload cannot raise.
     """
     return _fold_map[M=_IntSum, E=Never](_Same[Int](), source^)
 
@@ -250,7 +250,7 @@ def sum_by[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: Mo
         The ordered sum of projections from zero, without a mapped intermediate collection.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        This overload cannot raise.
     """
     return _fold_map[M=_IntSum, E=Never](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -306,7 +306,20 @@ def combine_all[M: Monoid]() -> _Monoidal[M] where conforms_to(M.Value, Copyable
 
 
 def sum() -> _Monoidal[_IntSum]:
-    """Build an ordered Int sum consumer.
+    """Sum items in order, starting from zero.
+
+    Pass a source to `sum(source)` to get its total directly. Use `sum()`
+    inside a fold for `Int`, or `sum[dtype, size]()` for a scalar or SIMD
+    element. Each lane accumulates independently.
+
+    Examples:
+        ```mojo
+        var (total, n, low, high) = iterated(range(1, 5)).fold(sum(), count(), minimum(), maximum())
+        print(total, n, low.value(), high.value())
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
 
     Returns:
         A fold that adds from zero using native Int arithmetic.

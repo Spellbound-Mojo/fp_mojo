@@ -2,7 +2,9 @@
 
 This reference covers the public API on `main` for Mojo 1.3.0. Every package
 page opens with a quick-lookup table, core usage rules, and runnable examples,
-followed by its types and functions grouped by task.
+followed by its types and functions grouped by task. Core types and key
+functions include short examples. Choose **Full program** below a snippet
+to get the tested Mojo file with its imports and setup.
 
 New to FP Mojo? Start with the [Quick reference](../guides/quick-reference.md)
 for everyday patterns, [Choose an API](../start/choosing-api.md) to pick the

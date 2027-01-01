@@ -69,6 +69,17 @@ struct Partial[R: Movable & Deinitable, E: Movable & Deinitable,
     With two remaining arguments, a named partial can also be reused by
     `zip_with`, `map_with_index`, `scan_map` and `scan_left`; both remaining native arguments are read.
 
+    Examples:
+        ```mojo
+        var value = 4
+        var doubled = partial(twice, value)
+        print(doubled())  # 8
+        print(doubled())  # 8
+        ```
+
+    See also:
+        `docs/examples/partial.mojo`
+
     Parameters:
         R: The function's result type.
         E: The function's error type, `Never` for a pure function.
@@ -232,6 +243,17 @@ def partial[A0: _Bound, R: Movable & Deinitable, E: Movable & Deinitable, Rs: Ty
         are read, not owned or `mut`; bound values must be `Copyable`; and a
         `Partial` cannot be the target of another `partial`. Keyword binding,
         reordering and the other cases are written as a closure.
+
+    Examples:
+        ```mojo
+        var triple = partial(scale, 3)
+        print(triple(5))  # 15
+        print("mapped:", pipeline(Optional(4)).map(triple).get_or(0))
+        print("reused:", pipeline(6).then(triple).get())
+        ```
+
+    See also:
+        `docs/examples/partial.mojo`
 
     Parameters:
         A0: The bound argument's type; it must be `Copyable`.

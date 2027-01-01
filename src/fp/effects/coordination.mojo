@@ -172,7 +172,11 @@ struct Ref[T: Movable & Deinitable](Copyable, ThreadTransferable):
     var _changed: _Signal
 
     def __init__(out self, var value: Self.T):
-        """Allocate a shared cell containing the transferred initial value."""
+        """Create a shared cell with an initial value.
+
+        Args:
+            value: Initial state moved into the cell.
+        """
         self._cell = ArcPointer(_Cell(Atomic(UInt8(0)), Optional(value^)))
         self._changed = _Signal()
 
@@ -475,7 +479,14 @@ struct Semaphore(Copyable, ThreadTransferable):
     var _state: Ref[Int]
     var _token: CancellationToken
     def __init__(out self, permits: Int) raises:
-        """Create with a nonnegative number of permits; reject negative input."""
+        """Create a semaphore with an initial permit count.
+
+        Args:
+            permits: Number available immediately. Zero makes the first acquisition wait.
+
+        Raises:
+            Error: The initial permit count is negative.
+        """
         if permits < 0:
             raise Error("Semaphore requires nonnegative permits")
         self._state = Ref(permits)
@@ -599,7 +610,14 @@ struct Queue[T: Movable & Deinitable](Copyable, ThreadTransferable):
     var _state: Ref[Deque[Self.T]]
     var _capacity: Int
     def __init__(out self, capacity: Int) raises:
-        """Create an empty queue with positive capacity; reject other inputs."""
+        """Create an empty bounded queue.
+
+        Args:
+            capacity: Maximum number of queued items before a producer must wait.
+
+        Raises:
+            Error: The capacity is zero or negative.
+        """
         if capacity <= 0:
             raise Error("Queue requires positive capacity")
         self._state = Ref(Deque[Self.T]())

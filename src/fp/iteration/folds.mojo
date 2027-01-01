@@ -27,6 +27,16 @@ def fold_left[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Dei
     scalars, SIMD values (whose lanes are never reduced implicitly) and any other
     accumulator work alike. Empty input returns `initial` without a call.
 
+    Examples:
+        ```mojo
+        assert_equal(fold_left(range(1, 4), 10, subtract), 4)
+        var empty = reduce_optional(range(0), add)
+        assert_equal(Bool(empty), False)
+        ```
+
+    See also:
+        `docs/examples/iteration.mojo`
+
     Parameters:
         A: The accumulator type.
         P: The callback accumulator input, inferred with its origins.
@@ -107,6 +117,17 @@ def fold_until[A: Movable & Deinitable, Q: Movable & Deinitable,
     Each step returns `Continue(accumulator)` to go on or `Break(value)` to stop
     at once; the element that caused the break has been consumed. Exhaustion
     returns `Continue` with the last accumulator, or `initial` for empty input.
+
+    Examples:
+        ```mojo
+        def validate(var entries: List[Entry]) -> Checked:
+            return fp.match(fold_until(entries^, Config(0, 0), record),
+                lambda (stop: Break[ConfigError]) -> Checked: Err(stop.value.copy()),
+                lambda (done: Continue[Config]) -> Checked: complete(done.value))
+        ```
+
+    See also:
+        `docs/examples/config_parser.mojo`
 
     Parameters:
         A: The accumulator type.
@@ -219,6 +240,16 @@ def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinit
 
     Empty input and a step's error are two different failures, so they raise
     two alternatives of one `Variant`.
+
+    Examples:
+        ```mojo
+        var prices: List[Int] = [4, 9]
+        var total = reduce(prices.copy(), add)
+        assert_equal(total, 13)
+        ```
+
+    See also:
+        `docs/examples/scan_errors.mojo`
 
     Parameters:
         P: The callback accumulator input, inferred with its origins.

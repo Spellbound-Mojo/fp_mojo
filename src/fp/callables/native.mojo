@@ -184,6 +184,16 @@ struct NativeBinary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable
     Argument, result and error types remain exact, including embedded origins.
     Copyability follows the stored native callable.
 
+    Examples:
+        ```mojo
+        var combine = as_binary(add)
+        print("running:", iterated(range(1, 4)).scan_left(0, combine).to_list())
+        print("zipped:", iterated(range(2)).zip_with(range(3, 5), combine).to_list())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         A: The first owned argument's type.
         B: The second owned argument's type.
@@ -272,6 +282,18 @@ struct BinarySignature[A: Movable & Deinitable, B: Movable & Deinitable,
     do not require inference of the input, result or error types from the
     callback. No callback runs during capture. Ownership, copyability and
     embedded origins remain those of the stored callable.
+
+    Examples:
+        ```mojo
+        var sum_prefix = String("sum=")
+        def format_sum(var first: Int, var second: Int) {var sum_prefix^} -> String:
+            return sum_prefix + String(first + second)
+        var format = BinarySignature[Int, Int, String].capture(format_sum^)
+        print("captured binary:", format(2, 3), format(4, 5))
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
         A: The first owned argument's type.
@@ -453,6 +475,19 @@ struct NativeUnary[A: Movable & Deinitable, R: Movable & Deinitable,
     It is `Copyable` when the stored function is. The Mojo 1.1 O3 measurements
     matched direct calls; that performance result is not yet requalified for 1.2.
 
+    Examples:
+        ```mojo
+        var prefix = String("item-")
+        def label(var value: Int) {var prefix^} -> String:
+            return prefix + String(value)
+        var formatter = as_unary(label^)
+        print("first:", pipeline(Optional(2)).map(formatter).get_or(""))
+        print("again:", pipeline(3).then(formatter).get())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         A: The argument type.
         R: The result type.
@@ -548,6 +583,18 @@ def as_unary[A: Movable & Deinitable, R: Movable & Deinitable, //,
     take native functions and closures without it. Use it to store a callback
     as a library callable, compose closures, or satisfy a generic `Unary` contract.
     `fp.functions` re-exports it.
+
+    Examples:
+        ```mojo
+        var prefix = String("item-")
+        def label(var value: Int) {var prefix^} -> String:
+            return prefix + String(value)
+        var formatter = as_unary(label^)
+        print("first:", pipeline(Optional(2)).map(formatter).get_or(""))
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
         A: The argument type.
@@ -660,6 +707,15 @@ def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Dei
     this factory. Most consumers already accept native callbacks directly.
     `fp.functions` re-exports this factory.
 
+    Examples:
+        ```mojo
+        var combine = as_binary(add)
+        print("running:", iterated(range(1, 4)).scan_left(0, combine).to_list())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         A: The first owned argument's type.
         B: The second owned argument's type.
@@ -679,450 +735,119 @@ def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Dei
 def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: RegisterPassable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(A, RegisterPassable) and not conforms_to(B, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: Movable & Deinitable, B: RegisterPassable & Deinitable, R: Movable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(A, RegisterPassable) and not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: Movable & Deinitable, B: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(A, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(B, RegisterPassable) and not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: Movable & Deinitable, R: RegisterPassable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(B, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: RegisterPassable & Deinitable, R: Movable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False] where not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, //](
     function: def(var A, var B) thin -> R
 ) -> NativeBinary[A, B, R, Never, type_of(function), False]:
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, Never, type_of(function), False](function)
 
 
 def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, //](
     function: def(var A, var B) thin
 ) -> NativeBinary[A, B, type_of(None), Never, type_of(function), False]:
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, type_of(None), Never, type_of(function), False](function)
 
 
 def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, q: ImmOrigin, //](
     ref[q] function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True]:
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-        q: The temporary admission borrow's origin, not stored in the adapter.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(A, RegisterPassable) and not conforms_to(B, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: Movable & Deinitable, B: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(A, RegisterPassable) and not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: Movable & Deinitable, B: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(A, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(B, RegisterPassable) and not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: Movable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(B, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: RegisterPassable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True] where not conforms_to(R, RegisterPassable):
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: RegisterPassable & Deinitable, B: RegisterPassable & Deinitable, R: RegisterPassable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin -> R
 ) -> NativeBinary[A, B, R, E, type_of(function), True]:
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        R: The result type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, R, E, type_of(function), True](function)
 
 
 def as_binary[A: Movable & Deinitable, B: Movable & Deinitable, E: Movable & Deinitable, //](
     function: def(var A, var B) raises E thin
 ) -> NativeBinary[A, B, type_of(None), E, type_of(function), True]:
-    """Store a plain binary function or thin pointer as a reusable `Binary`.
-
-    The adapter owns a copy of the pointer and construction never calls it.
-    Use the adapter directly, or borrow it by name in supported binary
-    iterator operations. Native closures with captures are not admitted by
-    this factory. Most consumers already accept native callbacks directly.
-    `fp.functions` re-exports this factory.
-
-    Parameters:
-        A: The first owned argument's type.
-        B: The second owned argument's type.
-        E: The native error type.
-
-
-    Args:
-        function: A plain function or stored thin pointer taking two arguments.
-
-    Returns:
-        A `NativeBinary` preserving the exact native signature and copyability.
-    """
+    """Store a native pointer with its exact signature and copyability."""
     return NativeBinary[A, B, type_of(None), E, type_of(function), True](function)
 
 
@@ -1203,6 +928,18 @@ struct NativeBorrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable
     observer and projection operations. Moving one transfers its captures;
     copying is available only when the stored native function is copyable.
 
+    Examples:
+        ```mojo
+        var limit = 3
+        def below(value: Int) {limit} -> Bool: return value < limit
+        var selected = BorrowSignature[Int, Bool].capture(below)
+        print("captured predicate:", iterated(range(5)).filter(selected).to_list())
+        print("reused predicate:", pipeline[List[Int]]([1, 4, 2]).filter(selected).get())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         P: The borrowed payload type.
         R: The result type.
@@ -1276,6 +1013,17 @@ struct BorrowSignature[A: AnyType, R: Movable & Deinitable, E: Movable & Deinita
     callback. `type_of(None)` denotes no return value; `NoneType` remains an
     explicit result type. Both pure and explicitly `raises Never` callbacks
     can use the default `E = Never`.
+
+    Examples:
+        ```mojo
+        var limit = 3
+        def below(value: Int) {limit} -> Bool: return value < limit
+        var selected = BorrowSignature[Int, Bool].capture(below)
+        print("captured predicate:", iterated(range(5)).filter(selected).to_list())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
         A: The borrowed payload type.

@@ -1290,6 +1290,15 @@ struct Signal(Copyable):
     waiter's registration retired, or after its root finished, wakes nothing.
     A signal never moves payloads: external adapters keep ownership of their
     data, and its thread safety, until they report a terminal outcome.
+
+    Examples:
+        ```mojo
+        var released = Signal()
+        var before = released.revision()
+        ```
+
+    See also:
+        `docs/examples/async_machine.mojo`
     """
     var _cell: ArcPointer[_Cell[_EventState]]
 

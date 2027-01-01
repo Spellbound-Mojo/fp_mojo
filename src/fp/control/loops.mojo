@@ -82,6 +82,15 @@ def while_loop[A: Movable & Deinitable, R: Movable & Deinitable,
     body, which returns the next one of exactly the same type. Nothing copies
     the carry.
 
+    Examples:
+        ```mojo
+        print("while:", while_loop(below_ten, lambda x: 2 * x, 1))
+        print("fori:", fori_loop(0, 5, add_index, 0))
+        ```
+
+    See also:
+        `docs/examples/control_flow.mojo`
+
     Parameters:
         A: The carry type: any value, including a move-only owner.
         R: The native callback result, checked against Bool or the carry type.
@@ -360,6 +369,15 @@ def fori_loop[A: Movable & Deinitable, R: Movable & Deinitable,
 
     Equal or reversed bounds return `init_val` without a call; negative bounds
     are valid. Static bounds are written `fori_loop[lower, upper](body, carry)`.
+
+    Examples:
+        ```mojo
+        print("while:", while_loop(below_ten, lambda x: 2 * x, 1))
+        print("fori:", fori_loop(0, 5, add_index, 0))
+        ```
+
+    See also:
+        `docs/examples/control_flow.mojo`
 
     Parameters:
         A: The carry type: any value, including a move-only owner.

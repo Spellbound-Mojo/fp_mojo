@@ -28,6 +28,17 @@ struct SharedRef[F: Movable & Deinitable, o: ImmOrigin](
     Copying or consuming the reference neither copies nor consumes the original.
     Its origin keeps the callback alive through lazy and deferred operations.
 
+    Examples:
+        ```mojo
+        var observer = BorrowSignature[Int, Optional[NoneType]].capture(observe)
+        var retained = iterated(range(3)).traverse_tap(shared_ref(observer))
+        print("audited values:", retained.value())
+        print("observations:", observations)
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         F: The original library callable's type.
         o: Its shared origin, including any retained borrow.
@@ -128,6 +139,19 @@ def shared_ref[F: Movable & Deinitable, o: ImmOrigin](ref[o] function: F) -> Sha
     retaining the factory. A stored reference can serve several operations.
     Use `mut_ref` when calls should select the mutable receiver instead.
     Deferred computations retain the callback's origin until they finish.
+
+    Examples:
+        ```mojo
+        var observations = 0
+        def observe(value: Int) {mut observations} -> Optional[NoneType]:
+            observations += 1
+            return Optional(NoneType())
+        var observer = BorrowSignature[Int, Optional[NoneType]].capture(observe)
+        var retained = iterated(range(3)).traverse_tap(shared_ref(observer))
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
         F: The original library callable's type, inferred.
@@ -287,6 +311,16 @@ struct MutableRef[F: Movable & Deinitable, o: MutOrigin](
     shape of the original callback. Consuming the reference invokes the
     original repeatedly; it never consumes or copies the original state.
 
+    Examples:
+        ```mojo
+        var predicate = EveryOther(0)
+        print("borrowed mutable predicate:", iterated(range(5)).filter(mut_ref(predicate)).to_list())
+        print("retained calls:", predicate.calls)
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
+
     Parameters:
         F: The original callback's type.
         o: The mutable origin of the original callback.
@@ -435,6 +469,17 @@ def mut_ref[F: Movable & Deinitable, o: MutOrigin](ref[o] function: F) -> Mutabl
     For example, `iterated(values^).map(mut_ref(callback)).to_list()` updates
     `callback` in place. After the operation ends, its state remains available.
     A deferred computation retains its origin until executed or discarded.
+
+    Examples:
+        ```mojo
+        var predicate = EveryOther(0)
+        print("borrowed mutable predicate:", iterated(range(5)).filter(mut_ref(predicate)).to_list())
+        print("retained calls:", predicate.calls)
+        print("continued predicate:", iterated(range(3)).filter(mut_ref(predicate)).to_list())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
         F: The callback's type, inferred.

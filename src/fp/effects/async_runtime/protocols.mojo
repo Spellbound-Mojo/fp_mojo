@@ -22,6 +22,16 @@ from fp.effects._async.descriptors import await_readable, await_writable
 comptime Context[E: Movable & Deinitable] = IOContext[E]
 """The canonical execution context with cancellation and opaque clock access.
 
+Examples:
+    ```mojo
+    def poll(mut self, context: Context[Int]) -> Step[Int, Int]:
+        if context.canceled():
+            return Step[Int, Int].ready(None)
+    ```
+
+See also:
+    `docs/examples/async_machine.mojo`
+
 Parameters:
     E: The exact native domain error of the current machine.
 """

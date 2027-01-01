@@ -171,6 +171,17 @@ struct IOResource[O: _OpenScope](_ResourceType):
     acquire left to right and finalize inside out, preserving every exact error.
     Dropping an unopened recipe destroys captures without executing effects.
 
+    Examples:
+        ```mojo
+        var scope = resource_io(delay[Int](open_session), close_session)
+        # Acquisition and cleanup remain deferred until this IO program is run.
+        var result = run_io(scope^.use_void())
+        var success = result.take()
+        ```
+
+    See also:
+        `docs/examples/io_resources.mojo`
+
     Parameters:
         O: The concrete shared acquisition recipe, inferred by constructors.
     """
@@ -528,6 +539,18 @@ def resource_io[P: ReaderAction, R: UnaryContract & Movable & Deinitable](var ac
     and returns IO in the same error family; its successful result is discarded.
     Cancellation arriving during acquisition cannot abandon a successful value
     before its release is registered. Use remains cancellable.
+
+    Examples:
+        ```mojo
+        var scope = resource_io(delay[Int](open_session), close_session)
+        # Acquisition and cleanup remain deferred until this IO program is run.
+        var result = run_io(scope^.use_void())
+        var success = result.take()
+        print("completed:", success.is_ok())
+        ```
+
+    See also:
+        `docs/examples/io_resources.mojo`
 
     Parameters:
         P: The acquisition IO program.

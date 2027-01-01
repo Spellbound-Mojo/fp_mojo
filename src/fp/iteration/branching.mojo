@@ -330,7 +330,7 @@ def partition[T: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy
     Parameters:
         T: The source element type, including origins.
         V: The consumed native iterator or owned collection type.
-        P: The admitted type parameter.
+        P: The policy for buffering items while one branch lags behind.
 
     Args:
         source: The source, consumed at its current position.
@@ -338,7 +338,7 @@ def partition[T: Movable & Deinitable, V: Movable & Deinitable, P: _BufferPolicy
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.
+        Accepted and rejected branches, each preserving input order.
     """
     return _branches[T, T](_source(source^), _Partition[T, def(T) thin -> Bool](predicate), buffer^)
 
@@ -370,7 +370,7 @@ def partition_map[T: Movable & Deinitable, U: Movable & Deinitable, V: Movable &
         T: The source element type, including origins.
         U: The callback result type, including origins.
         V: The consumed native iterator or owned collection type.
-        P: The admitted type parameter.
+        P: The policy for buffering items while one branch lags behind.
 
     Args:
         source: The source, consumed at its current position.
@@ -378,7 +378,7 @@ def partition_map[T: Movable & Deinitable, U: Movable & Deinitable, V: Movable &
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.
+        Separate iterators over the success and error payloads, each in input order.
     """
     return _branches[downcast[U, _ResultType].Value, downcast[U, _ResultType].Error](_source(source^), _Classify[T, U, def(var T) thin -> U](function), buffer^)
 
@@ -410,14 +410,14 @@ def unzip[A: Movable & Deinitable, B: Movable & Deinitable, V: Movable & Deinita
         A: The first callback argument type.
         B: The second callback argument type.
         V: The consumed native iterator or owned collection type.
-        P: The admitted type parameter.
+        P: The policy for buffering items while one branch lags behind.
 
     Args:
         source: The source, consumed at its current position.
         buffer: The required buffering policy; there is no implicit default.
 
     Returns:
-        An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.
+        Two iterators, one per tuple field, in the order of the input pairs.
     """
     return _branches[A, B](_source(source^), _Unzip[A, B](), buffer^)
 

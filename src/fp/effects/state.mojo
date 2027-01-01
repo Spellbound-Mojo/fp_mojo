@@ -496,6 +496,18 @@ struct StateT[M: Monad, S: Movable & Deinitable](Project, StateFamily, Stateful,
     Stored-error recovery is available when M implements ApplicativeError
     and S is Copyable. Ordinary State operations still accept move-only state.
 
+    Examples:
+        ```mojo
+        comptime S = StateT[R, Int]
+        comptime C = LiftLocal[S, R]
+        var computation = local[C](read_config[C](), increase)
+        var reader = run[S](computation^, 42)
+        var result = run[R](reader^, environment)
+        ```
+
+    See also:
+        `docs/examples/environment_capabilities.mojo`
+
     Parameters:
         M: The base Monad.
         S: The state's type.

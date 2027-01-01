@@ -88,6 +88,15 @@ def tail_rec_m[A: Movable & Deinitable, F: UnaryContract & Movable & Deinitable,
     to the existing effectful fold and its native while loop. Custom families
     must provide a stack-safe dependent fold to satisfy the same guarantee.
 
+    Examples:
+        ```mojo
+        var completed = tail_rec_m[OptionalFamily](0, count_step)
+        assert_equal(completed.value(), 100000)
+        ```
+
+    See also:
+        `docs/examples/absence_and_looping.mojo`
+
     Parameters:
         A: The initial state type, inferred with its native origins.
         F: A shared or mutable step, called only for live Continue branches.

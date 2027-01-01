@@ -19,3 +19,5 @@ def main() raises:
     var selected = choose[OptionalFamily](Value(14), Value(21), Optional(True))
     assert_equal(selected.value(), 14)
     print("selected:", selected.value())
+    var fallback = if_effect[OptionalFamily](Optional(False), Value(14), Value(21))
+    assert_equal(fallback.value(), 21)

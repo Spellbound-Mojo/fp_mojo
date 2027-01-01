@@ -111,7 +111,7 @@ def take_while[T: Movable & Deinitable, V: Movable & Deinitable](var source: V, 
         predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
     Returns:
-        A lazy `TakeWhileIterator` with the ownership, timing and empty-input behavior described above.
+        A lazy prefix ending just before the first rejected item.
     """
     return _Prefix[T, _Source[V], def(T) thin -> Bool, True](predicate, _source(source^), True, False)
 
@@ -146,7 +146,7 @@ def drop_while[T: Movable & Deinitable, V: Movable & Deinitable](var source: V, 
         predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
     Returns:
-        A lazy `DropWhileIterator` with the ownership, timing and empty-input behavior described above.
+        An iterator starting at the first rejected item, including that item.
     """
     return _Prefix[T, _Source[V], def(T) thin -> Bool, False](predicate, _source(source^), True, False)
 

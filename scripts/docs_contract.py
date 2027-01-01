@@ -2,12 +2,13 @@
 import json
 import posixpath
 import re
+import textwrap
 from pathlib import Path
 
 from export_contract import audit_exports
 from fp_tools.runtime import ROOT
 from module_layout import PUBLIC_PACKAGES, split_public_name
-from api_reference import package_markdown, documentation_owners
+from api_reference import PACKAGE_LAYOUT, package_markdown, documentation_owners
 from compatibility_contract import audit_compatibility, compatibility_markdown
 
 CONTENT = ROOT / 'docs/content'
@@ -55,7 +56,9 @@ def package_page(package, page):
         return relative(page, f'reference/{owner}.md') + '#' + name
     def source_of(provider):
         return relative(page, f'downloads/src/fp/{provider}.mojo')
-    return package_markdown(package, data('api.json'), page_of, source_of)
+    def example_of(path):
+        return relative(page, 'downloads/' + path)
+    return package_markdown(package, data('api.json'), page_of, source_of, example_of)
 
 
 def render_markdown(text, page):
@@ -73,10 +76,25 @@ def render_markdown(text, page):
                    for index, part in enumerate(FENCE.split(text)))
 
 
+def _excerpt_matches(example, program):
+    """Match whole, consecutive lines while allowing the surrounding block's indent."""
+    code = example.splitlines()
+    lines = program.splitlines()
+    if not 2 <= len(code) <= 6 or not example.strip():
+        return False
+    return any(
+        textwrap.dedent('\n'.join(lines[i:i + len(code)])) == example
+        for i, line in enumerate(lines) if line.lstrip() == code[0]
+    )
+
+
 def api_problems(package, api):
     from api_reference import primaries
     problems = []
     owners = documentation_owners(api)
+    layout = PACKAGE_LAYOUT.get(package, {})
+    featured = set(layout.get('core_types', ())) | set(layout.get('key_functions', ()))
+    programs = data('examples.json')['examples']
     if not api['packages'][package]['summary']:
         problems.append('package docstring')
     def check(label, overloads):
@@ -93,6 +111,15 @@ def api_problems(package, api):
         owner, name = split_public_name(full, api['packages'])
         if owner != package or owners[full] != package:
             continue
+        examples = [o['example'] for o in entry.get('overloads', [entry]) if 'example' in o]
+        if name in featured and len(examples) != 1:
+            problems.append(f'{name}: expected one example on the primary declaration')
+        for example in examples:
+            path = example['path']
+            if path not in programs:
+                problems.append(f'{name}: unregistered example {path}')
+            elif not _excerpt_matches(example['code'], (ROOT / path).read_text()):
+                problems.append(f'{name}: excerpt differs from {path}')
         if entry['kind'] == 'function':
             check(name, entry['overloads'])
             continue

@@ -30,6 +30,16 @@ trait Fold(_LiveAccumulator, Movable, Deinitable):
     Pair consumers with `left & right` to get a native pair of results.
     Each side stops independently. Both must accept the same input, and
     their errors must match unless one is `Never`.
+
+    Examples:
+        ```mojo
+        var digits = accumulating(0, append_digit)
+        var (number, size) = iterated(range(1, 5)).fold(digits^ & count())
+        print(number, size)
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
     """
     comptime Input: Movable & Deinitable
     """The exact input type, including any origins."""
@@ -276,6 +286,16 @@ def accumulating[A: Movable & Deinitable, T: Movable & Deinitable, //,
 ) -> _Seeded[A, T, E, F]:
     """Build a fold from an owned seed and a step that borrows each item.
 
+    Examples:
+        ```mojo
+        var digits = accumulating(0, append_digit)
+        var (number, size) = iterated(range(1, 5)).fold(digits^ & count())
+        print(number, size)
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
+
     Parameters:
         A: Type of the accumulator and final answer.
         T: The input type, inferred from the step's borrowed argument.
@@ -494,10 +514,22 @@ def _step[C: Fold, o: MutOrigin](
 def fold[V: Movable & Deinitable, C: Fold](
     var source: V, var consumer: C
 ) raises C.Error -> C.Out where _Source[V].Element == C.Input:
-    """Consume a source once, borrowing each item for the live consumer.
+    """Consume a source once and share each item among the active consumers.
+
+    With one consumer, you get its answer directly. With several, you get
+    a flat tuple in argument order. A pair built with `&` stays nested.
 
     Stops before another pull once the answer is settled. An error skips
     all later steps and finishing. Only source exhaustion ends a pull.
+
+    Examples:
+        ```mojo
+        var (total, n, low, high) = iterated(range(1, 5)).fold(sum(), count(), minimum(), maximum())
+        print(total, n, low.value(), high.value())
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
 
     Parameters:
         V: A native iterator or owned iterable.
@@ -508,7 +540,7 @@ def fold[V: Movable & Deinitable, C: Fold](
         consumer: The fold description, consumed once.
 
     Returns:
-        The consumer's final result, including on empty input.
+        One answer per consumer, including on empty input.
 
     Raises:
         The exact error from initialization, a step or finishing.

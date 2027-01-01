@@ -119,6 +119,17 @@ def document_first_methods(source, names=NAMES):
         prefix = indent + '    '
         body = old.rstrip().removesuffix('"""').rstrip()
         sections = []
+        if name == 'if_effect' and not owner and not indent:
+            sections.extend('''Examples:
+    ```mojo
+    var fallback = if_effect[OptionalFamily](Optional(False), Value(14), Value(21))
+    assert_equal(fallback.value(), 21)
+    ```
+
+See also:
+    `docs/examples/if_contracts.mojo`
+
+'''.splitlines())
         if parsed['parameters']:
             sections.append('Parameters:')
             for p in parsed['parameters']:
@@ -170,7 +181,15 @@ def document_first_methods(source, names=NAMES):
             sections.append('')
         sections += ['Returns:', '    '+RETURNS[name]]
         if parsed['error']:
-            sections += ['', 'Raises:', '    The exact callback, monoid or family error; Never for a non-raising operation.']
+            if parsed['error'] == 'Never':
+                failure = 'This overload cannot raise.'
+            elif name == 'if_effect':
+                failure = 'A native error from choosing or building the selected branch. Stored failures stay in the effect.'
+            elif name in ('combine_all', 'fold_map', 'sum_by'):
+                failure = 'The first native error from mapping or combining values, before any later item is processed.'
+            else:
+                failure = 'The first native error from a callback or the selected family. Stored failures stay in the effect.'
+            sections += ['', 'Raises:', '    ' + failure]
         new = body + '\n\n' + '\n'.join(prefix + x if x else '' for x in sections) + '\n' + prefix + '"""\n'
         edits.append((doc_start, doc_end + 1, new))
     for begin, end, replacement in reversed(edits):

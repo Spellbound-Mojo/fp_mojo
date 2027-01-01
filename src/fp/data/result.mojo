@@ -20,6 +20,17 @@ def collect_results[T: Movable & Deinitable, E: Movable & Deinitable,
     owned source are destroyed. It shares the collection loop of the algebra's
     `sequence` and `traverse`.
 
+    Examples:
+        ```mojo
+        def counted(var line: String) {mut parsed} -> Result[Entry, ConfigError]:
+            parsed += 1
+            return parse(line^)
+        return pipe(collect_results(map(lines^, counted)), check, render, finish)
+        ```
+
+    See also:
+        `docs/examples/config_parser.mojo`
+
     Parameters:
         T: The success type.
         E: The stored error type.

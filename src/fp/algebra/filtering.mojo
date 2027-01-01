@@ -166,7 +166,7 @@ def filter_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable,
         The carrier of present transformed Optional payloads, in source order.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        A native error from the selected family while transforming or collecting present values.
     """
     return I.filter_map(function^, value^)
 
@@ -201,6 +201,6 @@ def compact[V: Movable & Deinitable, //, I: FunctorFilter = downcast[_SourceFami
         The carrier of unwrapped present Optional payloads, in source order.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        A native error from the selected family while transforming or collecting present values.
     """
     return I.filter_map(Identity[I.Element[V]](), value^)

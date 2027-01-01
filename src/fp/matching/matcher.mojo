@@ -171,6 +171,18 @@ def `match`[
     - an `Optional[T]`: a clause takes `T` for a present value, `NoneType` for an
       absent one, or `Optional[T]`.
 
+    Examples:
+        ```mojo
+        def area(s: S) -> Float64:
+            return fp.match(s,
+                lambda (c: Circle) -> Float64: 3.0 * c.radius * c.radius,
+                lambda (r: Rect) -> Float64: r.width * r.height,
+                lambda (d: Dot) -> Float64: 0.0)
+        ```
+
+    See also:
+        `docs/examples/shapes.mojo`
+
     Parameters:
         S: The subject's type.
         A0: The clause's parameter type.
@@ -2088,6 +2100,18 @@ def rewrite[
     node is rebuilt from its rewritten children, and a node whose children did not
     change is reused, so sharing is preserved. A `when` clause may decline. The
     rewrite is a single pass.
+
+    Examples:
+        ```mojo
+        return fp.rewrite(e,
+            fp.when[lambda (a: Add[E]): a.left == Num(0), lambda (a) -> E: a.right],
+            fp.when[lambda (a: Add[E]): a.right == Num(0), lambda (a) -> E: a.left],
+            fp.when[lambda (m: Mul[E]): m.left == Num(1), lambda (m) -> E: m.right],
+            fp.when[lambda (m: Mul[E]): m.right == Num(1), lambda (m) -> E: m.left])
+        ```
+
+    See also:
+        `docs/examples/expression.mojo`
 
     Parameters:
         F: The data type.

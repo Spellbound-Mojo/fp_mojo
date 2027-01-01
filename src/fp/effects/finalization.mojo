@@ -90,6 +90,16 @@ def guarantee[P: ReaderAction, Q: ReaderAction](var program: P, var finalizer: Q
     Finalization runs after success, failure or cancellation. All errors remain
     ordered body first, then finalizer. Unopened recipes run neither operation.
 
+    Examples:
+        ```mojo
+        var program = pipeline(delay[Error](read_number)).map(twice).guarantee(delay[Error](finish))
+        print("program ready")
+        var outcome = program^.run_io()
+        ```
+
+    See also:
+        `docs/examples/io_execution.mojo`
+
     Parameters:
         P: The body program type.
         Q: A finalizer in the same selected IO error family.
@@ -210,6 +220,16 @@ def guarantee_case[P: ReaderAction, F: ScopedIO](var program: P, var finalizer: 
     Construction and execution of the finalizer are masked and captured. The
     effect may borrow the exit case while running, but its result and errors
     cannot retain that borrow. Neither body errors nor successes are copied.
+
+    Examples:
+        ```mojo
+        var success = pipeline(pure[IO[Int]](42)).guarantee_case(report_exit).run_io()
+        var result = success.take().to_optional()
+        print("result:", result.take())
+        ```
+
+    See also:
+        `docs/examples/io_finalization.mojo`
 
     Parameters:
         P: The body program type.
@@ -391,6 +411,16 @@ struct SyncIO[E: Movable & Deinitable](Defer, Raise, Cancel, Timing, Blocking, n
     `guarantee[SyncIO[E]](program, cleanup)`. Each operation forwards to the
     family's existing function. The synchronous family has no fibers, so
     SyncIO is not a Spawn provider.
+
+    Examples:
+        ```mojo
+        var program = pipeline(delay[Error](read_number)).map(twice).guarantee(delay[Error](finish))
+        print("program ready")
+        var outcome = program^.run_io()
+        ```
+
+    See also:
+        `docs/examples/io_execution.mojo`
 
     Parameters:
         E: The exact domain error of the IO[E] family.

@@ -53,6 +53,16 @@ trait Functor:
     Dictionary primitives assume admitted types: Mojo 1.1 does not support
     where clauses on trait methods. Input payload and callback argument types
     must also match, including embedded origins.
+
+    Examples:
+        ```mojo
+        print("optional:", map(Optional(3), twice).value())
+        var checked = map(pure[ResultFamily[Error]](3), twice)
+        print("result:", checked^.raise_on_err())
+        ```
+
+    See also:
+        `docs/examples/algebra_core.mojo`
     """
     comptime Element[V: Movable & Deinitable]: Movable & Deinitable
     """The payload type of a carrier `V` of this family."""
@@ -220,7 +230,7 @@ trait FunctorFilter(Functor):
             The carrier of present transformed Optional payloads, in source order.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            A native error from the callback or the family while transforming a payload.
         """
         ...
 
@@ -253,6 +263,17 @@ trait Applicative(Functor):
     pull loop runs over `pure`, `map`, and `map2_lazy` and stops pulling once
     the accumulator fails; families whose combination changes type provide a
     specialized loop.
+
+    Examples:
+        ```mojo
+        var quantities: List[Int] = [1, 3, 5]
+        var accepted = traverse[OptionalFamily, ListFamily](quantities^, available)
+        var expected: List[Int] = [1, 3, 5]
+        assert_equal(accepted.value(), expected)
+        ```
+
+    See also:
+        `docs/examples/algebra_traversal.mojo`
     """
     # Joining alternative carriers needs no bind. Conditional error recovery
     # uses it for ApplicativeError families such as Validation as well.
@@ -490,6 +511,15 @@ trait ApplicativeError(ErrorRecovery):
 
     Raising a selected stored failure and handling it obeys the ordinary
     ApplicativeError laws. Native exceptions remain separate from stored errors.
+
+    Examples:
+        ```mojo
+        var immediate = recovered[ResultFamily[String]](Result[Int, String](Err(String("lost"))), Length())
+        print("recovered:", immediate^.raise_on_err())
+        ```
+
+    See also:
+        `docs/examples/recovery_contract.mojo`
     """
     comptime Failed[A: Movable & Deinitable]: Movable & Deinitable
     """The carrier of a stored failure with success payload type A."""
@@ -521,6 +551,15 @@ trait Monad(Applicative):
     Effectful reductions run over `pure`, `map`, and `flat_map` for eager
     families, while deferred families keep the source, initial accumulator,
     and callbacks until execution.
+
+    Examples:
+        ```mojo
+        var absent = flat_map(Optional(-1), positive)
+        print("positive -1 present:", Bool(absent))
+        ```
+
+    See also:
+        `docs/examples/algebra_core.mojo`
     """
     comptime BindCompatible[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable]: Bool = True
     """Additional admission for bind, including callback-result and native-error origins."""
@@ -603,7 +642,18 @@ trait Monad(Applicative):
 
 
 trait Traversable(Functor):
-    """A source shape whose elements can be visited with an effectful callback, keeping the shape: `traverse`."""
+    """A source shape whose elements can be visited with an effectful callback, keeping the shape: `traverse`.
+
+    Examples:
+        ```mojo
+        var result = gather[ListFamily, OptionalFamily](List[Int]([3, 7]), Positive())
+        var values = result.take()
+        assert_equal(values, List[Int]([3, 7]))
+        ```
+
+    See also:
+        `docs/examples/operation_contracts.mojo`
+    """
     # Traversal delegates directly to G.collect and the source's list
     # operations implement standard compaction and concatenation.
     comptime _CollectsList: Bool = False
@@ -648,7 +698,18 @@ trait _Lifting:
 
 
 trait Semigroup:
-    """An associative, ordered combination of two values, without an identity."""
+    """An associative, ordered combination of two values, without an identity.
+
+    Examples:
+        ```mojo
+        var groups = NonEmptyList(NonEmptyList(1), [NonEmptyList(2), NonEmptyList(3)])
+        var joined = combine_non_empty[NonEmptyListSemigroup[Int]](groups^)
+        assert_equal(joined^.into_list(), [1, 2, 3])
+        ```
+
+    See also:
+        `docs/examples/non_empty_reductions.mojo`
+    """
     comptime Value: Movable & Deinitable
     """The combined values' exact type, including origins."""
     comptime Error: Movable & Deinitable = Never
@@ -674,6 +735,18 @@ trait Monoid(Semigroup):
     """A Semigroup with an identity element; Writer logs use one.
 
     The inherited Error covers both empty and combine.
+
+    Examples:
+        ```mojo
+        comptime Report = ProductMonoid[IntSumMonoid, StringMonoid]
+        var records: List[Tuple[Int, String]] = [(1, "a"), (1, "b"), (1, "c")]
+        var report = combine_all[Report](records^)
+        assert_equal(report[0], 3)
+        assert_equal(report[1], "abc")
+        ```
+
+    See also:
+        `docs/examples/composable_monoids.mojo`
     """
     @staticmethod
     def empty() raises Self.Error -> Self.Value:

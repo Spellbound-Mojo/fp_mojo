@@ -39,7 +39,7 @@ def fold_effect[A: Movable & Deinitable, V: Movable & Deinitable, F: BinaryContr
         The target effect containing the final accumulator; empty input lifts the initial value.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_effect[G, V, F, _AllLive[F.First], _EntryError[Z, FoldContract[G, V, F].Error]](function^, rebind_var[F.First](initial^), source^)
 
@@ -82,7 +82,7 @@ def any_effect[V: Movable & Deinitable, C: BorrowCallable, //, G: Monad = downca
         The target effect of Bool, stopping each branch at True; empty input lifts False.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_effect[G, V, _PredicateStep[C], _BoolLive[False], _EntryError[X, AnyContract[G, V, C].Error]](_PredicateStep[C](function^), False, source^)
 
@@ -138,7 +138,7 @@ def all_effect[V: Movable & Deinitable, C: BorrowCallable, //, G: Monad = downca
         The target effect of Bool, stopping each branch at False; empty input lifts True.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_effect[G, V, _PredicateStep[C], _BoolLive[True], _EntryError[X, AllContract[G, V, C].Error]](_PredicateStep[C](function^), True, source^)
 
@@ -194,7 +194,7 @@ def find_effect[V: Movable & Deinitable, C: BorrowCallable, //, G: Monad = downc
         The target effect of Optional, stopping each live branch at its first accepted original element; empty input lifts None.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_effect[G, V, _SearchStep[downcast[C.Payload, Movable & Deinitable], _EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True]], _FirstPresent[downcast[C.Payload, Movable & Deinitable]], _EntryError[X, FindContract[G, V, C].Error]](_SearchStep[downcast[C.Payload, Movable & Deinitable], _EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True]](_EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True](function^)), Optional[downcast[C.Payload, Movable & Deinitable]](), source^)
 
@@ -250,7 +250,7 @@ def find_map_effect[V: Movable & Deinitable, F: UnaryContract & Movable & Deinit
         The target effect of the first present Optional in each live branch; empty input lifts None and target failure stays in the effect.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_effect[G, V, _SearchStep[_ListElement[G.Element[F.Out]], F], _FirstPresent[_ListElement[G.Element[F.Out]]], _EntryError[X, FindMapContract[G, V, F].Error]](_SearchStep[_ListElement[G.Element[F.Out]], F](function^), Optional[_ListElement[G.Element[F.Out]]](), source^)
 
@@ -294,7 +294,7 @@ def fold_map_effect[V: Movable & Deinitable, F: UnaryContract & Movable & Deinit
         The target effect of ordered monoid combination. Identity is constructed before source binding, including for deferred targets; callbacks and combinations follow the target timing.
 
     Raises:
-        The exact callback, monoid or family error; Never for a non-raising operation.
+        The first native error from a callback or the selected family. Stored failures stay in the effect.
     """
     return _fold_map_effect[G, M, V, F, _EntryError[X, FoldMapContract[G, M, V, F].Error]](function^, source^)
 

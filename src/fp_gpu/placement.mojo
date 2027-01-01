@@ -226,7 +226,11 @@ struct Executor(Movable):
         self._store = _Buffers(ctx)
 
     def finish(mut self) raises:
-        """Confirm completion before releasing owners or recovering from an error."""
+        """Confirm completion before releasing owners or recovering from an error.
+
+        Raises:
+            Error: MAX reports a failure while synchronizing the stream.
+        """
         self._store.finish()
 
     def _begin(mut self) raises:
@@ -238,7 +242,20 @@ struct Executor(Movable):
         self._store.chaining = False
 
     def upload[dtype: DType](mut self, xs: List[Scalar[dtype]]) raises -> DeviceBuffer[dtype]:
-        """Queue one snapshot. The returned native buffer survives finish."""
+        """Queue one snapshot. The returned native buffer survives finish.
+
+        Parameters:
+            dtype: Element type on both sides of the transfer.
+
+        Args:
+            xs: Host values to snapshot before this call returns.
+
+        Returns:
+            An owned device buffer. Later operations on the same stream may read it immediately.
+
+        Raises:
+            Error: The stream is unavailable or MAX cannot allocate or queue the copy.
+        """
         return self.upload(Span(xs))
 
     def upload[dtype: DType, o: ImmOrigin](mut self, xs: Span[Scalar[dtype], o]) raises -> DeviceBuffer[dtype]:
@@ -254,6 +271,19 @@ struct Executor(Movable):
         """Queue a dense write to a disjoint caller-owned buffer on this stream.
 
         Keep every owner live and unchanged through finish, including on error.
+
+        Parameters:
+            N: Producer of the mapped items.
+            d: Element type of the destination.
+            Bs: Types of the resident inputs.
+
+        Args:
+            job: The lazy expression to evaluate on this stream.
+            output: Disjoint device buffer for the mapped positions.
+            args: Resident inputs in the order of the job’s numbered slots.
+
+        Raises:
+            Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
         """
         self.submit_into(job, TileTensor(output, row_major(len(output))), *args)
 
@@ -273,7 +303,25 @@ struct Executor(Movable):
     ](
         mut self, job: _Forked[N, L, R, costly], *args: *Bs,
     ) raises -> _Branches[L, R, costly].Out:
-        """Queue both consumers, retaining any shared intermediate through finish."""
+        """Queue both consumers, retaining any shared intermediate through finish.
+
+        Parameters:
+            N: Shared input producer.
+            L: Mapping operation for the first result.
+            R: Mapping operation for the second result.
+            costly: Whether the two branches share a materialized intermediate.
+            Bs: Types of the resident inputs.
+
+        Args:
+            job: The lazy expression to evaluate on this stream.
+            args: Resident inputs in the order of the job’s numbered slots.
+
+        Returns:
+            A pair of resident outputs in branch order. Wait before reusing their input storage.
+
+        Raises:
+            Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
+        """
         return _queue(self, job._producer(), _Branches[L, R, costly](job.left.copy(), job.right.copy()), args)
 
     def submit[N: _Node, P: Unary & Copyable, F: Unary & Copyable, *Bs: Movable & Deinitable](
@@ -291,7 +339,22 @@ struct Executor(Movable):
     def submit[N: _Node, *Bs: Movable & Deinitable](
         mut self, job: Plan[N], *args: *Bs,
     ) raises -> DeviceBuffer[_ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]]:
-        """Queue a dense producer on resident tensor slots without a wait."""
+        """Queue a dense producer on resident tensor slots without a wait.
+
+        Parameters:
+            N: Input producer.
+            Bs: Types of the resident inputs.
+
+        Args:
+            job: The lazy expression to evaluate on this stream.
+            args: Resident inputs in the order of the job’s numbered slots.
+
+        Returns:
+            A device buffer whose length matches the bound expression.
+
+        Raises:
+            Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
+        """
         comptime d = _ScalarDType[N.Bound[*Bs.Map[_Shape]()].Element]
         return _queue(self, job._producer(), _Allocate[d](), args)
 
@@ -312,6 +375,20 @@ struct Executor(Movable):
 
         Use the submitting executor. A nonempty compaction waits again
         to copy only the initialized prefix into an independent list.
+
+        Parameters:
+            compact: Whether the request produced matching values.
+            d: Source element type.
+            y: Projected element type.
+
+        Args:
+            result: The result queued by this executor.
+
+        Returns:
+            The match count for a count request, or an owned list in source order for compaction.
+
+        Raises:
+            Error: The result belongs to another stream or the transfer or wait fails.
         """
         self._begin()
         return _collect_selection[compact, d, y](self._store, result._work, None)
@@ -319,7 +396,22 @@ struct Executor(Movable):
     def read_into[d: DType, y: DType](
         mut self, result: _Submitted[True, d, y], mut output: List[Scalar[y]],
     ) raises -> Int:
-        """Wait for matches and copy only their live prefix into disjoint storage."""
+        """Wait for matches and copy only their live prefix into disjoint storage.
+
+        Parameters:
+            d: Source element type.
+            y: Projected element type.
+
+        Args:
+            result: The result queued by this executor.
+            output: Initialized destination with room for every copied element.
+
+        Returns:
+            The number of values written. Later elements of the list stay unchanged.
+
+        Raises:
+            Error: The destination is too short or the result cannot be read on this stream.
+        """
         return self.read_into(result, Span(output))
 
     def read_into[d: DType, y: DType, o: MutOrigin](

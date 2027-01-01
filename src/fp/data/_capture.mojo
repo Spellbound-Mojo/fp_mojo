@@ -7054,6 +7054,17 @@ struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
     Pass mut_ref(owner) to map or traverse while retaining its state, or move
     owner into the operation. Mapping keeps outcomes; traversal stops on Err.
 
+    Examples:
+        ```mojo
+        var text = String("Mojo")
+        var size = Capture.take(text^).run(length)
+        comptime assert type_of(size) == Result[Int, Never]
+        assert_equal(raise_on_err(size^), 4)
+        ```
+
+    See also:
+        `docs/examples/attempt_selectors.mojo`
+
     Parameters:
         E: The native closure error type, selected before inference; Error by default.
     """

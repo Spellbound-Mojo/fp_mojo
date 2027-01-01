@@ -135,6 +135,16 @@ struct Kleisli[I: Monad, P: _Program](_KleisliValue, OnceUnary, _UnaryViewable w
     result and implements the library's `OnceUnary` protocol. No callback or
     payload is copied implicitly.
 
+    Examples:
+        ```mojo
+        var chain = kleisli[ResultFamily[String]](kleisli_parse).then(kleisli_validate).map(kleisli_render)
+        var values: List[String] = ["7", "-2", "oops"]
+        var eager = pipeline(values^).map(chain).get()
+        ```
+
+    See also:
+        `docs/examples/kleisli.mojo`
+
     Parameters:
         I: The Monad family governing sequencing and errors.
         P: The inferred stored program; use the factory to construct one.
@@ -317,6 +327,16 @@ struct _KleisliView[I: Monad, P: _Program, o: ImmOrigin](Unary, ImplicitlyCopyab
 
 def kleisli[I: Monad, F: UnaryContract & Movable & Deinitable](var function: F) -> Kleisli[I, _Leaf[F]] where _CarrierCompatible[I, F.Out]:
     """Store an effectful callback, with sequencing selected by family `I`.
+
+    Examples:
+        ```mojo
+        var chain = kleisli[ResultFamily[String]](kleisli_parse).then(kleisli_validate).map(kleisli_render)
+        var values: List[String] = ["7", "-2", "oops"]
+        var eager = pipeline(values^).map(chain).get()
+        ```
+
+    See also:
+        `docs/examples/kleisli.mojo`
 
     Parameters:
         I: The Monad family of the returned effect.

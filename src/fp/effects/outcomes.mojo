@@ -17,6 +17,16 @@ struct EffectFailure[E: Movable & Deinitable](Movable, Copyable where conforms_t
     innermost scope outwards. Neither errors nor their borrowed origins are
     erased. Native resource scopes always set canceled to False.
 
+    Examples:
+        ```mojo
+        def failure(var errors: EffectFailure[Int]) -> Int:
+            print("failed:", errors.errors.first(), "canceled:", errors.canceled)
+            return -100
+        ```
+
+    See also:
+        `docs/examples/async_resources.mojo`
+
     Parameters:
         E: The selected native error type; payloads may be move-only.
     """
@@ -40,6 +50,16 @@ comptime Outcome[T: Movable & Deinitable, E: Movable & Deinitable] = Optional[Re
 """An IO outcome: absent for cancellation, present Ok for success or Err for failure.
 
 A failure may also record cancellation when a finalizer fails after cancellation.
+
+Examples:
+    ```mojo
+    var result = run_io(scope^.use_void())
+    var success = result.take()
+    print("completed:", success.is_ok())
+    ```
+
+See also:
+    `docs/examples/io_resources.mojo`
 
 Parameters:
     T: The owned success type.
@@ -85,6 +105,16 @@ def fold_outcome[T: Movable & Deinitable, E: Movable & Deinitable,
     A failure transfers the complete EffectFailure, including cancellation and
     all stored errors. The cancellation thunk runs only for an absent outcome.
     Unselected callbacks and their captures are destroyed without invocation.
+
+    Examples:
+        ```mojo
+        var owned = Resource[Int, Int].make(IO[Int, Int].pure(20), release)
+        var combined = owned^.flat_map(next_resource)
+        print(fold_outcome(run(combined^.use(use)), success, failure, canceled))
+        ```
+
+    See also:
+        `docs/examples/async_resources.mojo`
 
     Parameters:
         T: The owned successful payload type.
@@ -181,6 +211,19 @@ struct ExitCase[E: Movable & Deinitable](Movable):
 
     Finalizers borrow this value. Failure and cancellation can both be true;
     errors retain execution order. Success payloads remain owned by the runner.
+
+    Examples:
+        ```mojo
+        var message = String("released after success")
+        if exit.is_canceled():
+            message = "released after cancellation"
+        elif exit.is_error():
+            message = "released after error"
+        return delay[Int](ReportExit(message^))
+        ```
+
+    See also:
+        `docs/examples/io_finalization.mojo`
 
     Parameters:
         E: The exact native error type.

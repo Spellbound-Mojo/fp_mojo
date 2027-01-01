@@ -203,6 +203,17 @@ struct Plan[N: _Node](_Steps):
     Binding copies the descriptors for referenced slots and the stored stages.
     Keep borrowed storage live and stable until the last use completes.
 
+    Examples:
+        ```mojo
+        var job = indexed().filter(Above(Int32(0))).map(add(Int32(5)))
+        var xs: List[Int32] = [-1, 3, 0, 7]
+        var values = job.run(xs)
+        print(len(xs), len(values))
+        ```
+
+    See also:
+        `docs/examples/array_job.mojo`
+
     Parameters:
         N: The inferred sequence of operations.
     """
@@ -523,7 +534,23 @@ def indexed[T: Copyable & Deinitable](
 
 
 def indexed[index: Int = 0]() -> Plan[_Input[index]] where index >= 0:
-    """Refer to an input supplied when binding a job.
+    """Build a reusable job and pass its inputs to `run`.
+
+    Use `indexed()` for the first input and `indexed[1]()` for the next.
+    If you already have a list or span, `indexed(items)` borrows it instead.
+    Keep that storage alive and unchanged through the last read.
+
+    Examples:
+        ```mojo
+        var xs: List[Int32] = [2, 3, 4]
+
+        # Borrow an input for a reusable job. All partial sums here fit Int32.
+        var total = indexed().map[square]().sum()
+        assert_equal(total.run(xs), 29)
+        ```
+
+    See also:
+        `docs/examples/everyday.mojo`
 
     Parameters:
         index: Zero-based input position. Omit it for the first input.

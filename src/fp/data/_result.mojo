@@ -107,6 +107,19 @@ struct Result[T: Movable & Deinitable, E: Movable & Deinitable](
     Owned library callbacks are consumed, including skipped callback owners;
     named shared forms and native callbacks are borrowed in place.
 
+    Examples:
+        ```mojo
+        var accepted = ok[String](21)
+        comptime assert type_of(accepted) == Result[Int, String]
+        var rejected = err[Int]("missing")
+        comptime assert type_of(rejected) == Result[Int, String]
+        var total = pipeline(accepted^).map(double).value_or(explain)
+        assert_equal(total, 42)
+        ```
+
+    See also:
+        `docs/examples/result_constructors.mojo`
+
     Parameters:
         T: The success value's type.
         E: The stored error's type.
@@ -2133,6 +2146,15 @@ def ok[T: Movable & Deinitable, //, E: Movable & Deinitable](var value: T) -> Re
     `asRight`. The value moves into Ok without copying or changing its origins.
     Ok and Err constructors still convert directly when a Result type is known.
 
+    Examples:
+        ```mojo
+        var accepted = ok[String](21)
+        comptime assert type_of(accepted) == Result[Int, String]
+        ```
+
+    See also:
+        `docs/examples/result_constructors.mojo`
+
     Parameters:
         T: The success type, inferred from the consumed value.
         E: The stored error type, supplied explicitly.
@@ -2153,6 +2175,15 @@ def err[E: Movable & Deinitable, //, T: Movable & Deinitable](var error: E) -> R
     `asLeft`. The error moves into Err without being raised, copied or changing
     its origins. Ok and Err constructors remain available for typed returns.
 
+    Examples:
+        ```mojo
+        var rejected = err[Int]("missing")
+        comptime assert type_of(rejected) == Result[Int, String]
+        ```
+
+    See also:
+        `docs/examples/result_constructors.mojo`
+
     Parameters:
         E: The stored error type, inferred from the consumed error.
         T: The success type, supplied explicitly.
@@ -2170,6 +2201,17 @@ def raise_on_err[T: Movable & Deinitable, E: Movable & Deinitable](
     var result: Result[T, E]
 ) raises E -> T:
     """Consume a Result and return its value, or raise its stored error.
+
+    Examples:
+        ```mojo
+        var text = String("Mojo")
+        var size = Capture.take(text^).run(length)
+        comptime assert type_of(size) == Result[Int, Never]
+        assert_equal(raise_on_err(size^), 4)
+        ```
+
+    See also:
+        `docs/examples/attempt_selectors.mojo`
 
     Parameters:
         T: The success type.

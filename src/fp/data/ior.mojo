@@ -96,6 +96,17 @@ The carrier adds constant tag work and no heap allocation. It never raises
 stored diagnostics. Its algebra policies are selected explicitly in
 `fp.algebra`; the carrier imports no algebra or effect layer.
 
+Examples:
+    ```mojo
+    def checked(value: Int) -> Checked:
+        if value < 0: return Left(Issues(String(value) + " is negative"))
+        if value == 0: return Both(Issues(String("zero accepted")), value)
+        return Right(value)
+    ```
+
+See also:
+    `docs/examples/ior_validation.mojo`
+
 Parameters:
     E: The diagnostic type, conventionally on the left.
     A: The value type, conventionally on the right.

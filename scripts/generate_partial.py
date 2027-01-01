@@ -32,6 +32,17 @@ BIND_DOC = '''
         `Partial` cannot be the target of another `partial`. Keyword binding,
         reordering and the other cases are written as a closure.
 
+    Examples:
+        ```mojo
+        var triple = partial(scale, 3)
+        print(triple(5))  # 15
+        print("mapped:", pipeline(Optional(4)).map(triple).get_or(0))
+        print("reused:", pipeline(6).then(triple).get())
+        ```
+
+    See also:
+        `docs/examples/partial.mojo`
+
     Parameters:
         A0: The bound argument's type; it must be `Copyable`.
         R: The function's result type.

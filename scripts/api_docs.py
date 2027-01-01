@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 from fp_tools.runtime import ROOT
@@ -182,6 +183,26 @@ def _type_parameters(node, path):
     return parameters
 
 
+def _documentation(node):
+    """Keep Mojo excerpts separate from prose so signature cleanup never edits code."""
+    text = node.get('description', '').strip()
+    doc = dict(summary=node.get('summary', '').strip(), description=text)
+    found = re.search(r'^Examples:[ \t]*$', text, re.M)
+    if not found:
+        return doc
+    # mojo doc leaves the fence indented on traits and strips it on functions.
+    code, separator, link = text[found.end():].partition('\nSee also:')
+    lines = textwrap.dedent(code).strip().splitlines()
+    path = re.fullmatch(r'`(docs/examples/[\w/-]+\.mojo)`', link.strip())
+    if (not separator or not path or not 4 <= len(lines) <= 8
+            or lines[0] != '```mojo' or lines[-1] != '```'
+            or any('```' in line or 'def main(' in line for line in lines[1:-1])):
+        raise ValueError(f'{doc["summary"]} Expected a 2–6 line Mojo excerpt and a See also program')
+    doc.update(description=text[:found.start()].rstrip(),
+               example=dict(path=path[1], code='\n'.join(lines[1:-1])))
+    return doc
+
+
 def _overload(node, signature):
     source = parse_signature(signature)
     described = {a['name'].lstrip('*'): a.get('description', '').strip() for a in node.get('args', [])}
@@ -193,8 +214,7 @@ def _overload(node, signature):
     for parameter in source['parameters']:
         parameter['description'] = explained.get(parameter['name'], '')
     returns = node.get('returns') or {}
-    return dict(signature=signature, summary=node.get('summary', '').strip(),
-                description=node.get('description', '').strip(),
+    return dict(signature=signature, **_documentation(node),
                 parameters=source['parameters'], args=source['arguments'],
                 returns=dict(type=source['result'], doc=returns.get('doc', '').strip()) if source['result'] else None,
                 raises=bool(source['error']), error=source['error'], raises_doc=node.get('raisesDoc', '').strip())
@@ -227,8 +247,7 @@ def extract(root=ROOT):
         provider = item['provider']
         path = root / f'src/fp/{provider}.mojo'
         kind, node = _find(nodes[provider], split_public_name(full, PUBLIC_PACKAGES)[1])
-        entry = dict(provider=provider, summary=node.get('summary', '').strip(),
-                     description=node.get('description', '').strip())
+        entry = dict(provider=provider, **_documentation(node))
         if kind == 'functions':
             entry.update(kind='function', overloads=_function(node, path))
         else:

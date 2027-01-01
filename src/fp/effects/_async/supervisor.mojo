@@ -82,6 +82,16 @@ struct Supervisor[E: Movable & Deinitable](Copyable, ThreadTransferable, _RootBo
     A supervise that loses the race with release, or runs after it, returns
     a fiber that is already canceled; its program never runs.
 
+    Examples:
+        ```mojo
+        # A supervisor owns fibers beyond the program that started them.
+        var supervised = run(Supervisor[Int].scoped(SuperviseAndJoin()))
+        print("supervised:", value(supervised^))
+        ```
+
+    See also:
+        `docs/examples/async_fibers.mojo`
+
     Parameters:
         E: The domain error shared with the supervised fibers.
     """

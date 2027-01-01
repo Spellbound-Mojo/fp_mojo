@@ -14,6 +14,15 @@ struct NonEmptyList[T: Movable & Deinitable](
     Copying requires Copyable elements. Consuming iteration uses List's own
     iterator, including destruction of an unvisited suffix.
 
+    Examples:
+        ```mojo
+        var reduced = reduce_non_empty(NonEmptyList(10, [2, 3]), subtract)
+        assert_equal(reduced, 5)
+        ```
+
+    See also:
+        `docs/examples/non_empty_reductions.mojo`
+
     Parameters:
         T: The element type, including any borrowed origins.
     """

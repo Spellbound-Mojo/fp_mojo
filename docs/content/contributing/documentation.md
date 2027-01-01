@@ -145,6 +145,8 @@ The build fails unless:
   name has a standalone summary without `Self.`, private identifiers, internal
   jargon, or filler (`The result.`, `The value.`), and documented overloads
   describe every parameter, argument, result, and error;
+- each core type and key function has one example in its docstring. The
+  excerpt matches consecutive lines of a program in `docs/examples.json`;
 - `mkdocs.yml` keeps `Architecture` and `Contributing` below `Tutorials` and
   `API reference`, reference pages keep key information above the `api` directive,
   rendered API pages leak zero private identifiers, and right-hand TOCs stay
@@ -182,6 +184,43 @@ When an API changes, review the new inventory from
 update the docstrings, run `python scripts/api_docs.py` to refresh
 `docs/api.json`, and add or update examples. Never regenerate expected outputs
 from a failing implementation: review them independently.
+
+### Add an example to a docstring
+
+Start with a working program in `docs/examples/`. Pick two to six consecutive
+lines that show a decision, a call and its result. Include enough context to
+understand the call. The **Full program** link gives readers the imports,
+supporting definitions and complete setup.
+
+For a core type or key function in `PACKAGE_LAYOUT` in
+`scripts/api_reference.py`, put the excerpt on the declaration you want
+readers to see first. For a generated overload, edit its generator.
+Place these sections after the explanation and any limitations, before
+`Parameters:`, `Args:`, `Returns:` or `Raises:`. The following template
+shows the indentation inside the docstring.
+
+~~~~text
+    Examples:
+        ```mojo
+        <lines from the program, with their relative indentation>
+        ```
+
+    See also:
+        `docs/examples/<program>.mojo`
+~~~~
+
+The extractor stores the example separately from the description. This keeps
+signature formatting from rewriting executable code. The reference shows the
+example once, even if a different overload comes first in the source. Give
+secondary overloads a short summary explaining what changes. For routine
+methods, cover the behavior that matters at the call site, such as what an
+empty input returns or which argument moves.
+
+Regenerate `docs/api.json` with `pixi run python scripts/api_docs.py`, then
+run `pixi run -e docs docs-check`. Run `pixi run docs-test` on both runtime
+profiles as described in the [verification gates](development.md#verification-gates).
+The site checks the excerpts against the files. The example runner compiles
+those files and checks their output.
 
 ## Adding an example
 

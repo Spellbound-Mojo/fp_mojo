@@ -64,6 +64,16 @@ struct Indirect[T: Value](
     destructor runs, a custom `__deinit__` on `T` or its constructors must not
     inspect or copy those stolen recursive child fields.
 
+    Examples:
+        ```mojo
+        var shared = Indirect(Leaf(5))
+        var second = shared.copy()
+        assert_equal(second.deref().label, 5)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
     Parameters:
         T: The stored target value type.
     """
@@ -182,6 +192,15 @@ struct Owned[T: Value](ChildHandle, _ReclaimableHandle, Movable):
     stack space with zero atomic operations. Because child handles are detached
     before `T`'s destructor runs, a custom `__deinit__` on `T` or its
     constructors must not inspect or take those stolen recursive child fields.
+
+    Examples:
+        ```mojo
+        var unique = Owned(Leaf(7))
+        assert_equal(unique.deref().label, 7)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
 
     Parameters:
         T: The stored target value type.

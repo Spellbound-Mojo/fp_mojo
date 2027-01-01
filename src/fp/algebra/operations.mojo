@@ -33,6 +33,16 @@ def map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, //, I:
     equal the carrier's element type, origins included. Generic code that
     forwards a raising native callback names its error with `X=`.
 
+    Examples:
+        ```mojo
+        var values: List[Int] = [1, 2, 3]
+        var doubled = map(values^, twice)
+        print("list:", doubled[0], doubled[1], doubled[2])
+        ```
+
+    See also:
+        `docs/examples/algebra_core.mojo`
+
     Parameters:
         V: The carrier's type.
         F: The callback's type: a library `Unary` value in any receiver mode.
@@ -111,6 +121,15 @@ def flat_map[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, /
     equal the carrier's element type, origins included. Generic code that
     forwards a raising native callback names its error with `X=`.
 
+    Examples:
+        ```mojo
+        var absent = flat_map(Optional(-1), positive)
+        print("positive -1 present:", Bool(absent))
+        ```
+
+    See also:
+        `docs/examples/algebra_core.mojo`
+
     Parameters:
         V: The carrier's type.
         F: The callback's type: a library `Unary` value returning a carrier of the same family.
@@ -139,6 +158,16 @@ def traverse[V: Movable & Deinitable, F: UnaryContract & Movable & Deinitable, /
     called again. A `List` source is gathered by `G.collect`; any owned
     iterable or iterator can be the source. Other overloads take a native
     function (copied) or closure (borrowed) directly.
+
+    Examples:
+        ```mojo
+        var valid: List[Int] = [1, 2, 3]
+        var accepted = traverse(valid^, positive)
+        print("traversed:", len(accepted.value()))
+        ```
+
+    See also:
+        `docs/examples/algebra_core.mojo`
 
     Parameters:
         V: The source's type.

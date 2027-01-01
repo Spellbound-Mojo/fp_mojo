@@ -7,9 +7,60 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import docs_contract
 import api_docs
+import api_reference
 
 
 class DocumentationContractTests(unittest.TestCase):
+    def test_mojo_doc_excerpt_keeps_indentation_and_code(self):
+        # mojo doc indents the whole block on a trait but not on a function.
+        for indent in ('', '    '):
+            doc = api_docs._documentation(dict(summary='Visit the children.', description=(
+                'Walk in order.\n\nExamples:\n'
+                f'{indent}```mojo\n{indent}for child in children:\n'
+                f'{indent}    visit(child)\n{indent}```\n\n'
+                'See also:\n    `docs/examples/graph_traversal.mojo`'
+            )))
+            self.assertEqual(doc['description'], 'Walk in order.')
+            self.assertEqual(doc['example']['code'], 'for child in children:\n    visit(child)')
+            self.assertEqual(doc['example']['path'], 'docs/examples/graph_traversal.mojo')
+        with self.assertRaisesRegex(ValueError, 'See also'):
+            api_docs._documentation(dict(description='Examples:\n```mojo\nf()\ng()\n```'))
+
+    def test_example_is_a_contiguous_block_of_the_reviewed_program(self):
+        matches = docs_contract._excerpt_matches
+        program = 'def compute():\n    if ready:\n        send()\n    finish()\n'
+        self.assertTrue(matches('if ready:\n    send()', program))
+        self.assertFalse(matches('if ready:\nsend()', program))
+        self.assertFalse(matches('if ready:\n    finish()', program))
+        self.assertFalse(matches('ready:\n    send()', program))
+        self.assertFalse(matches('if ready:\n    send(1)', program))
+
+    def test_featured_overload_has_one_registered_example(self):
+        api = docs_contract.data('api.json')
+        calls = api['entries']['functions.flow']['overloads']
+        primary = api_reference._best_primary('functions.flow', calls)
+        self.assertIsNot(primary, calls[0])
+        usage = primary.pop('example')
+        def problems():
+            return ' '.join(docs_contract.api_problems('functions', api))
+        self.assertIn('flow: expected one example', problems())
+        primary['example'] = dict(usage, path='docs/examples/unknown.mojo')
+        self.assertIn('flow: unregistered example', problems())
+        primary['example'] = dict(usage, code='var f = flow(a, b)\nf(5)')
+        self.assertIn('flow: excerpt differs', problems())
+        primary['example'] = calls[0]['example'] = usage
+        self.assertIn('flow: expected one example', problems())
+
+    def test_rendered_reference_uses_the_docstring_program(self):
+        page = docs_contract.package_page('functions', 'reference/functions.md')
+        start = page.index('{ #flow .api-name }')
+        section = page[start:page.index('\n### ', start)]
+        self.assertEqual(section.count('**Example**'), 1)
+        self.assertIn('```mojo\nvar transform = flow(add_one, double)', section)
+        self.assertIn('(../downloads/docs/examples/composition_reuse.mojo)', section)
+        self.assertLess(section.index('**Example**'), section.index('<details'))
+        self.assertNotIn('See also:', section)
+
     def test_keyword_parameter_retains_its_documentation(self):
         signature = 'def when[`guard`: def(Int) thin -> Bool](value: Int) -> Bool'
         node = dict(parameters=[dict(name='guard', description='Select a clause.')],

@@ -614,6 +614,18 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
     the stored error type changes. Native raised errors remain raised;
     use Capture to store them.
 
+    Examples:
+        ```mojo
+        var scores = Dict[String, Int]()
+        scores["Ada"] = 42
+        scores["Mo"] = 7
+        var lengths = pipeline(scores^).values().map(text).map(length).get()
+        print("lengths:", lengths["Ada"], lengths["Mo"])
+        ```
+
+    See also:
+        `docs/examples/dictionary_values.mojo`
+
     Parameters:
         I: The selected carrier family.
         V: The complete carrier type, including its origins.
@@ -10653,6 +10665,16 @@ def pipeline[V: Movable & Deinitable](var value: V) -> Pipeline[FamilyOf[V], V]:
     is one value under IdentityFamily. One unconditional overload serves
     concrete and generic code alike, so generic callers need not name a family.
     Give a list literal its type: `pipeline[List[Int]]([1, 2])`.
+
+    Examples:
+        ```mojo
+        var answer = pipeline(21).then(lambda (x) -> Int: x * 2).get()
+        assert_equal(answer, 42)
+        print(answer)
+        ```
+
+    See also:
+        `docs/examples/pipeline_quickstart.mojo`
 
     Parameters:
         V: The value's type; inferred, or named to type a literal.

@@ -6,6 +6,16 @@ from .protocols import Unary
 struct Identity[T: Movable & Deinitable](Unary, ImplicitlyCopyable):
     """The unary identity on `T`, returned by `flow[T]()` and `compose[T]()`.
 
+    Examples:
+        ```mojo
+        var unchanged = mapped[ListFamily](List[Int]([1, -2, 3]), Identity[Int]()).get()
+        var kept = selected[ListFamily](unchanged^, Positive()).get()
+        print("kept:", kept[0], kept[1])
+        ```
+
+    See also:
+        `docs/examples/fluent_contracts.mojo`
+
     Parameters:
         T: The value type.
     """

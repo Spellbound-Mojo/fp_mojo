@@ -150,6 +150,15 @@ trait CaseList:
 struct Cases[*Ts: Value](CaseList):
     """The constructors of a data type, in declaration order.
 
+    Examples:
+        ```mojo
+        struct Expr(Data):
+            comptime Layer[R: Value] = Cases[Num, Add[R], Mul[R], If[R, R]]
+        ```
+
+    See also:
+        `docs/examples/expression.mojo`
+
     Parameters:
         Ts: The constructor structs; recursive fields use the layer's `R` or a `ChildHandle`.
     """
@@ -291,6 +300,15 @@ trait Data:
     A recursive position is a field of type `R`, `List[R]` or `Optional[R]`. A
     constructor may take several type parameters, so that a clause can treat its
     fields differently; the layer passes `R` to each.
+
+    Examples:
+        ```mojo
+        struct Tree(Data):
+            comptime Layer[R: Value] = Cases[Leaf, Branch[R]]
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
     """
 
     comptime Layer[R: Value]: CaseList

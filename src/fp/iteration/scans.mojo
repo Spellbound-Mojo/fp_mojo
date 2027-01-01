@@ -73,7 +73,7 @@ def scan_map[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable & Dein
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        A lazy `ScanMapIterator` with the ownership, timing and empty-input behavior described above.
+        One output per step. The initial carry produces no output on its own.
     """
     return ScanMapIterator[A, T, Y, _Source[V], def(var A, var T) thin -> R](function, initial^, _source(source^), False, False)
 
@@ -103,6 +103,16 @@ def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
     Capture native closures with BinarySignature; named standard binary adapters can be reused.
     Aliased native pointers select Y explicitly, and E for typed errors.
 
+    Examples:
+        ```mojo
+        var accumulated = map_accumulate(range(1, 4), 0, price)
+        print("final total:", accumulated[0])
+        print("collected:", accumulated[1])
+        ```
+
+    See also:
+        `docs/examples/iteration_scan_map.mojo`
+
     Parameters:
         A: The first callback argument type.
         T: The source element type, including origins.
@@ -116,10 +126,10 @@ def map_accumulate[A: Movable & Deinitable, T: Movable & Deinitable, Y: Movable 
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        A lazy `Tuple` with the ownership, timing and empty-input behavior described above.
+        The final carry and the list of outputs in input order. Empty input yields the initial carry and an empty list.
 
     Raises:
-        The exact admitted callback or combination error; Never when non-raising.
+        The first callback error, without pulling another item.
     """
     return _map_accumulate_owned[A, T, Y, F, V](function^, initial^, source^)
 

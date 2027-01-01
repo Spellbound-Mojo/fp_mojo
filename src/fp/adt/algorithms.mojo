@@ -253,6 +253,16 @@ def borrowed_visit[S: InductiveUnion, V: BorrowVisitor](
     `visitor.should_descend` raises, traversal stops immediately and propagates
     the error unchanged.
 
+    Examples:
+        ```mojo
+        var leaves = Leaves(0)
+        borrowed_visit(tree, leaves)
+        assert_equal(leaves.count, 2)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
     Parameters:
         S: The `InductiveUnion` value type (`S.Child.Target` must equal `S`).
         V: The `BorrowVisitor` implementation.
@@ -860,6 +870,15 @@ def bottom_up_fold[S: InductiveUnion, H: FoldHandler & Deinitable](
     and compact flat cursor frames (16 bytes for fixed-arity unions, 24 bytes with
     `List`/`Optional` children) with zero reference-count traffic.
 
+    Examples:
+        ```mojo
+        var size = bottom_up_fold(tree, Size())
+        assert_equal(size, 3)
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
+
     Parameters:
         S: The `InductiveUnion` value type (`S.Child.Target` must equal `S`).
         H: The `FoldHandler` implementation.
@@ -1032,6 +1051,15 @@ def structural_eq[S: InductiveUnion](a: S, b: S) -> Bool:
     `Identifiable`, equal identities short-circuit immediately without
     descending into shared sub-DAGs (assuming reflexive `Equatable` non-child
     fields).
+
+    Examples:
+        ```mojo
+        var other = Node[Tree](Branch(Node[Tree](Leaf(5)), Node[Tree](Leaf(7))))
+        assert_true(structural_eq(tree, other))
+        ```
+
+    See also:
+        `docs/examples/graph_traversal.mojo`
 
     Parameters:
         S: An `InductiveUnion` (`S.Child.Target == S`) whose non-child fields conform to `Equatable`.

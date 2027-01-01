@@ -144,6 +144,16 @@ def await_readable[E: Movable & Deinitable](fd: RawFileDescriptor) -> IO[NoneTyp
     them by reading. Cancellation completes the IO canceled and removes the
     registration. Readiness is reported once; each wait registers again.
 
+    Examples:
+        ```mojo
+        var reader = await_readable[Int](RawFileDescriptor(read_end)).map(ReadByte(read_end))
+        var writer = IO[NoneType, Int].sleep(Duration.milliseconds(5)).map(WriteByte(write_end, 42))
+        print("read:", value(run(reader^.both(writer^).map(first_of))))
+        ```
+
+    See also:
+        `docs/examples/async_descriptors.mojo`
+
     Parameters:
         E: The IO's error type; the wait itself never fails.
 
@@ -164,6 +174,15 @@ def await_writable[E: Movable & Deinitable](fd: RawFileDescriptor) -> IO[NoneTyp
     IO completes. Hang-up and error conditions count as ready: the caller finds
     them by writing. Cancellation completes the IO canceled and removes the
     registration. Readiness is reported once; each wait registers again.
+
+    Examples:
+        ```mojo
+        var writable = await_writable[Int](RawFileDescriptor(write_end))
+        _ = value(run(writable^))
+        ```
+
+    See also:
+        `docs/examples/async_descriptors.mojo`
 
     Parameters:
         E: The IO's error type; the wait itself never fails.

@@ -32,7 +32,26 @@ def enqueue[
     ctx: DeviceContext, job: TensorSelection[B, P, F], request: T,
     mut work: _SelectionWorkspace[op, dtype, result],
 ) raises where T == Count or T == Compact:
-    """Queue count or stable compaction, including a device zero for empty input."""
+    """Queue count or stable compaction, including a device zero for empty input.
+
+    Parameters:
+        B: Binding for the resident input expression.
+        P: Predicate for selecting positions.
+        F: Projection for the matching values.
+        T: Type of the terminal request.
+        dtype: Input scalar type.
+        result: Output scalar type.
+        op: Operation supported by the workspace.
+
+    Args:
+        ctx: MAX context for the stream that owns all operands.
+        job: The lazy expression to evaluate on this stream.
+        request: Choose `Count()` for the length or `Compact()` for the values as well.
+        work: Matching workspace kept live through completion.
+
+    Raises:
+        Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
+    """
     comptime assert T == Count or op == .compact, "compaction requires a compact workspace"
     _require_device(ctx)
     work._enqueue[

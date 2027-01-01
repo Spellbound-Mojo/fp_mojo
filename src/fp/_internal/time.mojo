@@ -7,6 +7,15 @@ struct Duration(Copyable):
 
     Conversion admits at most 10**18 nanoseconds, preserving the experimental
     timer range. Absolute deadlines use Instant arithmetic without narrowing to Int.
+
+    Examples:
+        ```mojo
+        var slow = IO[NoneType, Int].sleep(Duration.seconds(60)).map(lambda (unit) -> Int: 42)
+        var program = slow^.timeout_to(Duration.seconds(5), IO[Int, Int].pure(7))
+        ```
+
+    See also:
+        `docs/examples/async_test_control.mojo`
     """
     comptime _maximum_nanoseconds = 1000000000000000000
     var _nanoseconds: Int

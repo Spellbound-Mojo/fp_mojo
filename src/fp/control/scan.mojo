@@ -16,7 +16,18 @@ from fp._internal.loops import _indexed
 
 @fieldwise_init
 struct ScanLengthError(Copyable, Movable, Writable):
-    """A `scan` length that is negative, missing or different from the input's; no callback has run."""
+    """A `scan` length that is negative, missing or different from the input's; no callback has run.
+
+    Examples:
+        ```mojo
+        if error.isa[ScanLengthError]():
+            ref mismatch = error[ScanLengthError]
+            return mismatch.expected - mismatch.actual
+        ```
+
+    See also:
+        `docs/examples/scan_errors.mojo`
+    """
     var expected: Int
     """The length the scan required."""
     var actual: Int
@@ -30,6 +41,18 @@ struct ScanStepError[E: Movable & Deinitable](Movable, Copyable where conforms_t
     A step that raises `StopIteration` is reported here too: it is a step error,
     not exhaustion.
 
+    Examples:
+        ```mojo
+        def problem(var error: ScanError[Int]) -> Int:
+            if error.isa[ScanLengthError]():
+                ref mismatch = error[ScanLengthError]
+                return mismatch.expected - mismatch.actual
+            return error[ScanStepError[Int]].error
+        ```
+
+    See also:
+        `docs/examples/scan_errors.mojo`
+
     Parameters:
         E: The step's error type.
     """
@@ -39,6 +62,18 @@ struct ScanStepError[E: Movable & Deinitable](Movable, Copyable where conforms_t
 
 comptime ScanError[E: Movable & Deinitable] = ScanLengthError if E == Never else Variant[ScanLengthError, ScanStepError[E]]
 """The error of `scan`: `ScanLengthError` alone for a pure step, otherwise a native `Variant` of it and `ScanStepError[E]`.
+
+Examples:
+    ```mojo
+    def problem(var error: ScanError[Int]) -> Int:
+        if error.isa[ScanLengthError]():
+            ref mismatch = error[ScanLengthError]
+            return mismatch.expected - mismatch.actual
+        return error[ScanStepError[Int]].error
+    ```
+
+See also:
+    `docs/examples/scan_errors.mojo`
 
 Parameters:
     E: The step's error type; `Never` for a pure step.
@@ -214,6 +249,16 @@ def scan[A: Movable & Deinitable,
     `static_length`; the step then receives `Tuple[]`. In reverse, running sums
     over `[1, 2, 3]` give the carry `6` and the outputs `[6, 5, 3]`. On failure
     the partial outputs, unused inputs and carry are destroyed.
+
+    Examples:
+        ```mojo
+        var xs: List[Int] = [1, 2, 3]
+        var result = scan(running_total, 0, xs^, reverse=True)
+        print("scan:", result[0], result[1])
+        ```
+
+    See also:
+        `docs/examples/control_flow.mojo`
 
     Parameters:
         A: The carry type.

@@ -62,7 +62,7 @@ def first[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V
         source: The source, consumed at its current position.
 
     Returns:
-        An `Optional` element with the ownership, timing and empty-input behavior described above.
+        The next item wrapped in `Optional`, or `None` at exhaustion.
     """
     comptime if _array_source[V]():
         comptime T = downcast[_Source[V].Element, Movable & Deinitable]
@@ -85,7 +85,7 @@ def last[V: Movable & Deinitable](var source: V) -> Optional[downcast[_Source[V]
         source: The source, consumed at its current position.
 
     Returns:
-        An `Optional` element with the ownership, timing and empty-input behavior described above.
+        The final item wrapped in `Optional`, or `None` if no item remains.
     """
     comptime T = downcast[_Source[V].Element, Movable & Deinitable]
     return _map_accumulate[V, _Present[T], _RetainOptional[T, False], Never](_Present[T](), source^)
@@ -105,7 +105,7 @@ def is_empty[V: Movable & Deinitable](var source: V) -> Bool where conforms_to(_
         source: The source, consumed at its current position.
 
     Returns:
-        Bool with the ownership, timing and empty-input behavior described above.
+        `True` if the next pull finds no item.
     """
     return not first(source^)
 
@@ -124,7 +124,7 @@ def count[V: Movable & Deinitable](var source: V) -> Int where conforms_to(_Sour
         source: The source, consumed at its current position.
 
     Returns:
-        Int with the ownership, timing and empty-input behavior described above.
+        The number of remaining items, including zero for an empty source.
     """
     return _fold_consumer(source^, count[downcast[_Source[V].Element, Movable & Deinitable]]())
 
@@ -146,7 +146,7 @@ def contains[T: Equatable & Movable & Deinitable, o: ImmOrigin, V: Movable & Dei
         value: The comparison value, borrowed for the duration of the terminal.
 
     Returns:
-        Bool with the ownership, timing and empty-input behavior described above.
+        `True` on the first equal item, or `False` when the source ends.
     """
     return _any(source^, _EqualTo[T, o](Pointer(to=value)))
 
@@ -165,7 +165,7 @@ def to_non_empty_list[V: Movable & Deinitable](var source: V) -> Optional[NonEmp
         source: The source, consumed at its current position.
 
     Returns:
-        An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.
+        A nonempty list in source order, or `None` when the source is empty.
     """
     return NonEmptyList[downcast[_Source[V].Element, Movable & Deinitable]].from_list(collect_list[T=downcast[_Source[V].Element, Movable & Deinitable]](source^))
 
@@ -185,10 +185,10 @@ def combine_all_optional[S: Semigroup, V: Movable & Deinitable](var source: V) r
         source: The source, consumed at its current position.
 
     Returns:
-        Optional[S.Value] with the ownership, timing and empty-input behavior described above.
+        The combined value, or `None` if no item remains.
 
     Raises:
-        The exact admitted callback or combination error; Never when non-raising.
+        The semigroup error if combining two values fails.
     """
     return _map_accumulate[V, Identity[S.Value], _OptionalCombine[S], S.Error](Identity[S.Value](), source^)
 
@@ -202,7 +202,7 @@ def count_where[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, V: Movable & 
     inputs and results retain their origins; no intermediate collection is built.
 
     Parameters:
-        P: The admitted type parameter.
+        P: The type borrowed by the predicate.
         R: The callback result type.
         o: The origin of the borrowed callback or comparison value.
         V: The consumed native iterator or owned collection type.
@@ -213,10 +213,10 @@ def count_where[P: AnyType, R: Movable & Deinitable, o: ImmOrigin, V: Movable & 
         predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
     Returns:
-        Int with the ownership, timing and empty-input behavior described above.
+        The number of items for which the predicate returns `True`.
 
     Raises:
-        The exact admitted callback or combination error; Never when non-raising.
+        This overload cannot raise.
     """
     return _count_where(_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=predicate)), source^)
 
@@ -256,10 +256,10 @@ def for_each[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin, V: 
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        NoneType with the ownership, timing and empty-input behavior described above.
+        `None` after the last callback completes.
 
     Raises:
-        The exact admitted callback or combination error; Never when non-raising.
+        This overload cannot raise.
     """
     return _for_each(_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 
@@ -300,10 +300,10 @@ def collect_fold[A: Movable & Deinitable, R: Movable & Deinitable, o: ImmOrigin,
         function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
     Returns:
-        M.Value with the ownership, timing and empty-input behavior described above.
+        The combined present values, or the monoid identity when no value is present.
 
     Raises:
-        The exact admitted callback or combination error; Never when non-raising.
+        The monoid error if combining present values fails.
     """
     return _collect_fold[M=M, E=M.Error](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), source^)
 

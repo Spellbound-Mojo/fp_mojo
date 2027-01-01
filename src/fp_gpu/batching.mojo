@@ -44,7 +44,21 @@ struct Batch(Copyable):
     def axis[B: _DeviceBinding, //, kind: BatchAxis](
         self, var operand: TensorExpr[B],
     ) raises -> TensorExpr[_Lift[B, kind]]:
-        """Bind exactly the required number of values before any launch."""
+        """Bind exactly the required number of values before any launch.
+
+        Parameters:
+            B: Binding for the resident input expression.
+            kind: Axis along which values vary.
+
+        Args:
+            operand: One value per item, sequence or position, or a single constant.
+
+        Returns:
+            A lazy expression broadcast to the entire batch.
+
+        Raises:
+            Error: The operand length differs from the number of values on that axis.
+        """
         var count = self._width * self._batches
         var size = count
         var times = 1
@@ -70,7 +84,26 @@ struct Batch(Copyable):
     ](self, var x: TensorExpr[L], var y: TensorExpr[R]) raises -> TensorExpr[
         _ZipBinding[_Lift[L, left], _Lift[R, right], T, apply]
     ]:
-        """Apply one independent binary stage after binding both axes."""
+        """Apply one independent binary stage after binding both axes.
+
+        Parameters:
+            L: Left input binding.
+            R: Right input binding.
+            left: Axis on which the left input varies.
+            right: Axis on which the right input varies.
+            T: Result type for one position.
+            apply: Non-raising function of one left and one right value.
+
+        Args:
+            x: Left input consumed into the expression.
+            y: Right input consumed into the expression.
+
+        Returns:
+            A lazy expression with one binary result per position.
+
+        Raises:
+            Error: Either operand has the wrong length for its axis.
+        """
         var a = self.axis[left](x^)
         var b = self.axis[right](y^)
         return _zip[_Lift[L, left], _Lift[R, right], T, apply](a^, b^)

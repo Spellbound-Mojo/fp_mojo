@@ -92,7 +92,7 @@ def pointer_factories(mode, payloads, name, *, owner=None):
             f"    {factory.argument}\n"
             f") -> {factory.adapter}{where}:\n",
             ('    """Store a native pointer with its exact signature and copyability."""\n'
-             if mode == "owned" else BINARY_DOC.format(parameters="".join(
+             if mode == "owned" or out else BINARY_DOC.format(parameters="".join(
                  f"        {parameter}: {BINARY_PARAMETERS[parameter]}\n"
                  for parameter, _ in parameters))),
             f"    return {factory.adapter}(function)\n\n\n"
@@ -107,6 +107,15 @@ BINARY_DOC = '''    """Store a plain binary function or thin pointer as a reusab
     iterator operations. Native closures with captures are not admitted by
     this factory. Most consumers already accept native callbacks directly.
     `fp.functions` re-exports this factory.
+
+    Examples:
+        ```mojo
+        var combine = as_binary(add)
+        print("running:", iterated(range(1, 4)).scan_left(0, combine).to_list())
+        ```
+
+    See also:
+        `docs/examples/native_callback_reuse.mojo`
 
     Parameters:
 {parameters}

@@ -97,7 +97,7 @@ _PRIVATE_REPLACEMENTS = (
 
 # Readable conceptual signatures for heavily overloaded dispatchers and Tier 1 APIs.
 CONCEPTUAL_SIGNATURES = {
-    'functions.pipeline': 'pipeline(value) -> Pipeline[Family, V]  |  pipeline[Family](value)',
+    'functions.pipeline': 'pipeline(value)  |  pipeline[Family](value)',
     'functions.pipe': 'pipe(value, f1, f2, ..., fn) raises -> Out',
     'functions.flow': 'flow(f1, f2, ..., fn) -> Composition',
     'functions.compose': 'compose(fn, ..., f2, f1) -> Composition',
@@ -117,42 +117,47 @@ CONCEPTUAL_SIGNATURES = {
     'callables.as_binary': 'as_binary(function) -> NativeBinary',
     'callables.call_once': 'call_once(callable, arg) raises -> Out',
     'callables.call_repeated': 'call_repeated(callable, arg) raises -> Out',
-    'control.while_loop': 'while_loop(initial, condition, body) raises -> State',
-    'control.while_loop_mut': 'while_loop_mut(initial, condition, body) raises -> State',
-    'control.fori_loop': 'fori_loop(lower, upper, initial, body) raises -> State',
-    'control.fori_loop_mut': 'fori_loop_mut(lower, upper, initial, body) raises -> State',
-    'control.scan': 'scan(initial, items, step) raises ScanError -> (Carry, List[Out])',
-    'algebra.map': 'map[Family](carrier, f) raises -> Out',
-    'algebra.flat_map': 'flat_map[Family](carrier, f) raises -> Out',
+    'control.while_loop': 'while_loop(cond_fun, body_fun, init_val) raises -> Carry',
+    'control.while_loop_mut': 'while_loop_mut(cond_fun, body_fun, init_val) raises -> Carry',
+    'control.fori_loop': 'fori_loop(lower, upper, body_fun, init_val) raises -> Carry',
+    'control.fori_loop_mut': 'fori_loop_mut(lower, upper, body_fun, init_val) raises -> Carry',
+    'control.scan': 'scan(f, init, xs, *, length=None, reverse=False) raises ScanError -> (Carry, List[Out])',
+    'algebra.map': 'map(value, f) raises -> Out',
+    'algebra.flat_map': 'flat_map(value, f) raises -> Out',
     'algebra.filter': 'filter[Family](carrier, predicate) raises -> Out',
     'algebra.filter_not': 'filter_not[Family](carrier, predicate) raises -> Out',
     'algebra.filter_map': 'filter_map[Family](carrier, f) raises -> Out',
-    'algebra.traverse': 'traverse[Target](source, f) raises -> Target[Out]',
-    'algebra.par_traverse': 'par_traverse[Parallel](source, f) raises -> Parallel[Out]',
-    'algebra.par_traverse_n': 'par_traverse_n(limit, source, f) raises -> IO[List[Out], E]',
+    'algebra.traverse': 'traverse[Target, Source](source, f) raises -> Out',
+    'algebra.par_traverse': 'par_traverse(source, f) raises -> Out',
+    'algebra.par_traverse_n': 'par_traverse_n(limit, source, f) raises -> Out',
     'algebra.par_traverse_void_n': 'par_traverse_void_n(limit, source, f) raises -> IO[NoneType, E]',
     'algebra.tail_rec_m': 'tail_rec_m[Family](initial, step) raises -> Family[Out]',
     'algebra.if_effect': 'if_effect[Family](condition, on_true, on_false) raises -> Family[Out]',
     'algebra.get_or_else_effect': 'get_or_else_effect[Family](carrier, fallback) raises -> Family[Out]',
     'algebra.or_else_absent': 'or_else_absent[Family](carrier, fallback) raises -> Family[Out]',
+    'arrays.indexed': 'indexed() -> Plan  |  indexed(items) -> Indexed',
     'iteration.iterated': 'iterated(source) -> Iter',
-    'iteration.fold_left': 'fold_left(source, initial, step) raises -> Acc',
-    'iteration.fold_until': 'fold_until(source, initial, step) raises -> Acc',
-    'iteration.reduce': 'reduce(source, step) raises ReductionError -> Element',
-    'iteration.map_accumulate': 'map_accumulate(source, initial, step) raises -> (Acc, List[Out])',
-    'iteration.traverse': 'traverse[Target](source, f) raises -> Target[List[Out]]',
+    'iteration.fold': 'fold(source, consumer)  |  fold(source, first, second, ...)',
+    'iteration.accumulating': 'accumulating(seed, step) -> Fold',
+    'iteration.group_by': 'group_by(key, make_consumer) -> Fold',
+    'iteration.sum': 'sum(source)  |  sum()  |  sum[dtype, size]()',
+    'iteration.fold_left': 'fold_left(iterator, initial, step) raises -> Acc',
+    'iteration.fold_until': 'fold_until(iterator, initial, step) raises -> ControlFlow[BreakValue, Acc]',
+    'iteration.reduce': 'reduce(iterator, step) raises -> Element',
+    'iteration.map_accumulate': 'map_accumulate(source, initial, function) raises -> (Acc, List[Out])',
+    'iteration.traverse': 'traverse(source, function) raises -> Out',
     'iteration.par_traverse': 'par_traverse[Parallel](source, f) raises -> Parallel[List[Out]]',
-    'effects.delay': 'delay[E](thunk) -> IO[T, E]',
-    'effects.run_io': 'run_io(program, *, token=...) -> Outcome[T, E]',
+    'effects.delay': 'delay[E](function) -> IO',
+    'effects.run_io': 'run_io(program)  |  run_io(program, token)',
     'effects.resource': 'resource[E](acquire, release) -> Resource[T, E]',
     'effects.resource_io': 'resource_io(acquire, release) -> IOResource[T, E]',
-    'effects.fold_outcome': 'fold_outcome(outcome, on_ok, on_err, on_cancel) raises -> Out',
+    'effects.fold_outcome': 'fold_outcome(outcome, on_success, on_failure, on_cancel) raises -> Out',
     'effects.guarantee': 'guarantee(program, finalizer) -> IO[T, E]',
-    'effects.guarantee_case': 'guarantee_case(program, make_finalizer) -> IO[T, E]',
+    'effects.guarantee_case': 'guarantee_case(program, finalizer) -> IO',
     'effects.asks': 'asks[Family](project) -> Effect[Out]',
     'effects.inspect': 'inspect[Family](project) -> Effect[Out]',
     'effects.scoped_io': 'scoped_io(action) -> ScopedIO',
-    'effects.async_runtime.run': 'run(program, *, config=...) -> Outcome[T, E]',
+    'effects.async_runtime.run': 'run(program)  |  run(program, token)  |  run(program, config)  |  run(program, token, config)',
 }
 
 # Better standalone summaries when source overload #0 is a narrow degenerate case.
@@ -169,7 +174,7 @@ SUMMARY_OVERRIDES = {
     'matching.rewrite': 'Apply guarded bottom-up rewrite rules to an inductive `Node[F]` value.',
     'matching.when': 'Attach a boolean guard predicate to a match or rewrite clause.',
     'callables.as_unary': 'Wrap a native function or closure as a reusable `NativeUnary` callable.',
-    'callables.as_binary': 'Wrap a native function or closure as a reusable `NativeBinary` callable.',
+    'callables.as_binary': 'Wrap a plain binary function or thin pointer for reuse.',
 }
 
 # Per-package layout: Core types (dedicated ###), compact type tables,
@@ -199,11 +204,11 @@ PACKAGE_LAYOUT = {
         'function_groups': [],
     },
     'arrays': {
-        'core_types': ['Indexed', 'Selection'],
+        'core_types': ['Plan', 'Indexed', 'Selection'],
         'key_functions': ['indexed'],
     },
     'iteration': {
-        'core_types': ['Iter'],
+        'core_types': ['Iter', 'Fold'],
         'type_groups': [
             ('Buffering policies & errors', [
                 'Unbounded', 'BoundedFail', 'BufferCapacityError', 'BufferLimitExceeded',
@@ -217,7 +222,7 @@ PACKAGE_LAYOUT = {
                 'UnzipBranches',
             ]),
         ],
-        'key_functions': ['iterated', 'fold_left', 'fold_until', 'reduce', 'traverse', 'map_accumulate'],
+        'key_functions': ['iterated', 'fold', 'sum', 'accumulating', 'group_by', 'fold_left', 'fold_until', 'reduce', 'traverse', 'map_accumulate'],
         'function_groups': [
             ('Transforming & mapping', [
                 'map', 'map_with_index', 'flat_map', 'flatten', 'fill', 'replace',
@@ -232,7 +237,7 @@ PACKAGE_LAYOUT = {
             ('Folding, scanning & reducing', [
                 'scan_left', 'scan_map', 'run_lengths', 'collect_fold', 'fold_map', 'combine_all',
                 'combine_all_optional', 'combine_non_empty', 'reduce_optional',
-                'reduce_map', 'reduce_non_empty', 'sum', 'sum_by',
+                'reduce_map', 'reduce_non_empty', 'sum_by',
             ]),
             ('Searching & querying', [
                 'find', 'find_map', 'any', 'all', 'contains', 'count', 'count_where',
@@ -515,7 +520,7 @@ METHOD_GROUPS = {
         ('Folding & reducing', [
             'fold_left', 'fold_until', 'collect_fold', 'map_accumulate',
             'fold_map', 'combine_all', 'combine_all_optional', 'combine_non_empty',
-            'reduce', 'reduce_optional', 'reduce_map', 'reduce_non_empty', 'sum', 'sum_by',
+            'reduce', 'reduce_optional', 'reduce_map', 'reduce_non_empty', 'sum_by',
         ]),
         ('Searching & querying', [
             'find', 'find_map', 'any', 'all', 'contains', 'count', 'count_where',
@@ -908,7 +913,7 @@ def _clean_prose(text: str) -> str:
 
 def documented(overload: dict) -> bool:
     return bool(
-        overload['description'] or overload['raises_doc']
+        overload.get('example') or overload['description'] or overload['raises_doc']
         or (overload['returns'] or {}).get('doc')
         or any(p['description'] for p in overload['parameters'])
         or any(a['description'] for a in overload['args'])
@@ -924,8 +929,11 @@ def primaries(overloads: list[dict]) -> list[dict]:
 def _best_primary(full_key: str, overloads: list[dict]) -> dict:
     """Pick the single broadest documented overload as the headline entry."""
     chosen = primaries(overloads)
-    # Prefer the documented overload with the richest description/args.
-    return max(chosen, key=lambda o: (bool(o['description']), len(o['args']), len(o['summary'])))
+    # An example identifies the canonical call even when a narrower overload
+    # has a longer summary or more arguments.
+    return max(chosen, key=lambda o: (
+        bool(o.get('example')), bool(o['description']), len(o['args']), len(o['summary'])
+    ))
 
 
 def _summary_for(full_key: str, entry: dict) -> str:
@@ -949,10 +957,21 @@ def _signature_block(text: str) -> list[str]:
     return ['<div class="api-signature" markdown="1">', '', '```mojo', text, '```', '', '</div>', '']
 
 
-def _prose_blocks(summary: str, description: str) -> list[str]:
-    s = _clean_prose(summary)
-    d = _clean_prose(description)
-    return ([s, ''] if s else []) + ([d, ''] if d else [])
+def _introduction(summary: str, entry: dict, example_of) -> list[str]:
+    """Render the code verbatim. Only prose needs signature cleanup."""
+    description, limits = split_description(entry.get('description', ''))
+    out = []
+    for text in (summary, description):
+        if text:
+            out += [_clean_prose(text), '']
+    if example := entry.get('example'):
+        path = example['path']
+        link = example_of(path) if example_of else path
+        out += ['**Example**', '', '```mojo', example['code'], '```', '',
+                f'[Full program · `{path.rsplit("/", 1)[-1]}`]({link})', '']
+    if limits:
+        out += ['!!! note "Limitations"', '', textwrap.indent(_clean_prose(limits), '    '), '']
+    return out
 
 
 def _list_block(title: str, items: list, describe) -> list[str]:
@@ -1019,30 +1038,23 @@ def heading(level: int, title: str, anchor: str, css_class: str = 'api-name') ->
             else f'{"#" * level} {title} {{ #{anchor}{cls} }}', '']
 
 
-def _key_function_markdown(full_key: str, name: str, overloads: list[dict], source: str) -> list[str]:
+def _key_function_markdown(full_key: str, name: str, overloads: list[dict], source: str, example_of) -> list[str]:
     """Render a Tier 1 flagship function with clean conceptual signature and concise sections."""
     primary = _best_primary(full_key, overloads)
     summary = SUMMARY_OVERRIDES.get(full_key, primary.get('summary', ''))
-    description, limits = split_description(primary.get('description', ''))
     conceptual = CONCEPTUAL_SIGNATURES.get(full_key)
     sig = conceptual or display_signature(primary['signature'])
 
     out = [f'### `{name}` {{ #{name} .api-name }}', '']
     if source:
-        out += [f'<p class="api-source">{source}</p>', '']
+        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
     out += _signature_block(sig)
-    out += _prose_blocks(summary, description)
-    if limits:
-        out += ['!!! note "Limitations"', '', textwrap.indent(_clean_prose(limits), '    '), '']
+    out += _introduction(summary, primary, example_of)
 
     # Show only explicit compile-time parameters (or documented ones without private noise).
     explicit_params = [p for p in primary.get('parameters', []) if not p.get('inferred') and not p['name'].startswith('_')]
     out += _list_block('Parameters', explicit_params, _parameter_item)
-    if not conceptual:
-        out += _list_block('Arguments', primary.get('args', []), _argument_item)
-    else:
-        # Still show meaningful argument descriptions from the primary overload.
-        out += _list_block('Arguments', primary.get('args', []), _argument_item)
+    out += _list_block('Arguments', primary.get('args', []), _argument_item)
     returns = primary.get('returns')
     if returns and returns.get('type') not in ('', 'None'):
         line = _typed_line(returns['type'], returns.get('doc', ''))
@@ -1102,16 +1114,13 @@ def _ordered_methods(methods_dict: dict[str, list[dict]]) -> list[tuple[str, lis
     return items
 
 
-def _core_type_markdown(full_key: str, name: str, entry: dict, source: str) -> list[str]:
+def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, example_of) -> list[str]:
     """Render a Core struct/trait/alias with compact tables and one optional overload drawer."""
-    description, limits = split_description(entry.get('description', ''))
     out = [f'### `{name}` {{ #{name} .api-name }}', '']
     if source:
-        out += [f'<p class="api-source">{source}</p>', '']
+        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
     out += _signature_block(display_signature(entry['signature']))
-    out += _prose_blocks(entry.get('summary', ''), description)
-    if limits:
-        out += ['!!! note "Limitations"', '', textwrap.indent(_clean_prose(limits), '    '), '']
+    out += _introduction(entry.get('summary', ''), entry, example_of)
 
     # Explicit type parameters
     explicit_params = [p for p in entry.get('parameters', []) if not p.get('inferred') and not p['name'].startswith('_')]
@@ -1130,12 +1139,20 @@ def _core_type_markdown(full_key: str, name: str, entry: dict, source: str) -> l
     # Public aliases (filter compiler/iterator plumbing)
     skip_aliases = {'IteratorType', 'IteratorOwnedType', 'Element'}
     aliases = [a for a in entry.get('aliases', []) if not a['name'].startswith('_') and a['name'] not in skip_aliases]
-    if aliases:
+    documented_aliases = [a for a in aliases if a.get('description')]
+    if documented_aliases:
         label = 'Associated aliases' if entry['kind'] == 'trait' else 'Constants & aliases'
         out += [f'**{label}**', '', '| Name | Description |', '|---|---|']
-        for a in aliases:
+        for a in documented_aliases:
             out.append(f'| `{a["name"]}` | {_md_escape_cell(_clean_prose(a.get("description", "")))} |')
         out.append('')
+
+    # Some families expose many inferred type aliases without a description.
+    # Keep their names discoverable without a table of blank descriptions.
+    names = [f'`{a["name"]}`' for a in aliases if not a.get('description')]
+    if names:
+        out += ['<details markdown="1"><summary>Additional aliases</summary>', '',
+                ', '.join(names), '', '</details>', '']
 
     # Methods table(s) — grouped for large flagship structs, flat for compact types
     methods_dict = entry.get('methods', {})
@@ -1235,7 +1252,7 @@ def documentation_owners(api: dict) -> dict[str, str]:
     return owners
 
 
-def package_markdown(package: str, api: dict, page_of, source_of=None) -> str:
+def package_markdown(package: str, api: dict, page_of, source_of=None, example_of=None) -> str:
     """Render a package's generated API reference: Core types -> Key functions -> Task tables."""
     entries = {
         split_public_name(full, api['packages'])[1]: entry
@@ -1263,7 +1280,7 @@ def package_markdown(package: str, api: dict, page_of, source_of=None) -> str:
             used_types.add(name)
             entry = own[name]
             src = f'Source: [`fp/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
-            out += _core_type_markdown(f'{package}.{name}', name, entry, src)
+            out += _core_type_markdown(f'{package}.{name}', name, entry, src, example_of)
         for gtitle, gnames in type_groups:
             present = [n for n in gnames if n in type_entries and n not in used_types]
             used_types.update(present)
@@ -1281,7 +1298,7 @@ def package_markdown(package: str, api: dict, page_of, source_of=None) -> str:
             used_funcs.add(name)
             entry = own[name]
             src = f'Source: [`fp/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
-            out += _key_function_markdown(f'{package}.{name}', name, entry['overloads'], src)
+            out += _key_function_markdown(f'{package}.{name}', name, entry['overloads'], src, example_of)
 
     # 3. Task-grouped function tables (with guaranteed fallback)
     remaining_before_tables = [n for n in func_entries if n not in used_funcs]

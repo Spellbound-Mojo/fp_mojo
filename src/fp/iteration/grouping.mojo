@@ -71,6 +71,15 @@ def group_by[T: Movable & Deinitable, K: KeyElement & Deinitable, C: Fold, //,
 ) -> _Grouped[_NativeBorrowMut[T, K, P, False, X, True], _NativeBorrowMut[T, C, F, True, E, True]]:
     """Build a fold with one fresh consumer per key, returning a native Dict.
 
+    Examples:
+        ```mojo
+        var groups = iterated(range(1, 8)).fold(group_by(remainder, totals))
+        print(groups[1][0], groups[1][1])
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
+
     Parameters:
         T: Input type borrowed by both the classifier and each consumer.
         K: Owned dictionary key type.

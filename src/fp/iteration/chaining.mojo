@@ -117,6 +117,15 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     A free terminal such as `sum(items^)` can consume the underlying
     pipeline directly, just like `items^.sum()`.
 
+    Examples:
+        ```mojo
+        var first = iterated(squares^).find(lambda (x: Int32) -> Bool: x > 5)
+        assert_equal(first.value(), 9)
+        ```
+
+    See also:
+        `docs/examples/everyday.mojo`
+
     Parameters:
         I: The concrete native iterator type, including any borrowed origins.
     """
@@ -128,7 +137,11 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     var _iterator: Self.I
 
     def __init__(out self, var iterator: Self.I):
-        """Wrap a native iterator at its current position."""
+        """Wrap a native iterator at its current position.
+
+        Args:
+            iterator: The iterator to consume, including any partially read state.
+        """
         self._iterator = iterator^
 
     def __iter__(var self) -> Self:
@@ -212,7 +225,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             n: The native take/drop count; non-positive counts retain standard behavior.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            An iterator over at most the requested number of remaining items.
         """
         return Iter(_std_take(_OwnedSource(self._iterator^), n))
 
@@ -226,7 +239,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             n: The native take/drop count; non-positive counts retain standard behavior.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A lazy iterator starting after the skipped prefix.
         """
         return Iter(_std_drop(_OwnedSource(self._iterator^), n))
 
@@ -240,7 +253,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             start: The first native Int index; defaults to zero.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A stream of index and item pairs, starting at `start`.
         """
         return Iter(_std_enumerate(_OwnedSource(self._iterator^), start=start))
 
@@ -259,7 +272,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             others: Additional sources, consumed without restarting iterators.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            One tuple per position, stopping when the shortest source ends.
         """
         return Iter(_native_zip(self._iterator^, *others^))
 
@@ -278,7 +291,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             others: Additional sources, consumed without restarting iterators.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            An iterator that exhausts each source before reading the next.
         """
         return Iter(_native_chain(self._iterator^, *others^))
 
@@ -293,7 +306,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A lazy prefix ending just before the first rejected item.
         """
         return Iter(_take_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
@@ -308,7 +321,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             predicate: The non-raising compile-time thin predicate.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            An iterator starting at the first rejected item, including that item.
         """
         return Iter(_drop_while[downcast[Self.I.Element, Movable & Deinitable], Self.I](self._iterator^, rebind[def(downcast[Self.I.Element, Movable & Deinitable]) thin -> Bool](predicate)))
 
@@ -330,7 +343,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            One mapped result per pair, stopping when either source ends.
         """
         return Iter(_zip_with(self._iterator^, other^, function))
 
@@ -364,7 +377,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             start: The first native Int index; defaults to zero.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A lazy iterator over the results of calling the mapper with each index and item.
         """
         return Iter(_map_with_index(self._iterator^, function, start=start))
 
@@ -397,7 +410,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A lazy prefix ending just before the first rejected item.
         """
         return Iter(_take_while(self._iterator^, predicate))
 
@@ -430,7 +443,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            An iterator starting at the first rejected item, including that item.
         """
         return Iter(_drop_while(self._iterator^, predicate))
 
@@ -458,7 +471,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         input; count visits every element even when bounds give its length.
 
         Returns:
-            An `Optional` element with the ownership, timing and empty-input behavior described above.
+            The next item wrapped in `Optional`, or `None` at exhaustion.
         """
         return _first(self._iterator^)
 
@@ -471,7 +484,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         input; count visits every element even when bounds give its length.
 
         Returns:
-            An `Optional` element with the ownership, timing and empty-input behavior described above.
+            The final item wrapped in `Optional`, or `None` if no item remains.
         """
         return _last(self._iterator^)
 
@@ -484,7 +497,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         input; count visits every element even when bounds give its length.
 
         Returns:
-            `Bool` with the ownership, timing and empty-input behavior described above.
+            `True` if the next pull finds no item.
         """
         return _is_empty(self._iterator^)
 
@@ -497,7 +510,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         input; count visits every element even when bounds give its length.
 
         Returns:
-            `Int` with the ownership, timing and empty-input behavior described above.
+            The number of remaining items, including zero for an empty source.
         """
         comptime assert conforms_to(Self.I.Element, Deinitable)
         return _count(self^)
@@ -518,7 +531,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             value: The comparison value, borrowed for the duration of the terminal.
 
         Returns:
-            `Bool` with the ownership, timing and empty-input behavior described above.
+            `True` on the first equal item, or `False` when the source ends.
         """
         return _contains(self._iterator^, value)
 
@@ -531,7 +544,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         input; count visits every element even when bounds give its length.
 
         Returns:
-            An `Optional[NonEmptyList]` of collected elements with the ownership, timing and empty-input behavior described above.
+            A nonempty list in source order, or `None` when the source is empty.
         """
         return _to_non_empty_list(self._iterator^)
 
@@ -547,10 +560,10 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             S: The explicit Semigroup; no identity value is required.
 
         Returns:
-            An `Optional` element with the ownership, timing and empty-input behavior described above.
+            The combined value, or `None` if no item remains.
 
         Raises:
-            The exact admitted callback or combination error; Never when non-raising.
+            The semigroup error if combining two values fails.
         """
         return _combine_all_optional[S=S](self._iterator^)
 
@@ -564,7 +577,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         inputs and results retain their origins; no intermediate collection is built.
 
         Parameters:
-            P: The admitted type parameter.
+            P: The type borrowed by the predicate.
             R: The callback result type.
             o: The origin of the borrowed callback or comparison value.
             F: The concrete callback type, preserving captures and receiver semantics.
@@ -573,10 +586,10 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
 
         Returns:
-            `Int` with the ownership, timing and empty-input behavior described above.
+            The number of items for which the predicate returns `True`.
 
         Raises:
-            The exact admitted callback or combination error; Never when non-raising.
+            This overload cannot raise.
         """
         return _count_where(_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=predicate)), self._iterator^)
 
@@ -614,10 +627,10 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            `NoneType` with the ownership, timing and empty-input behavior described above.
+            `None` after the last callback completes.
 
         Raises:
-            The exact admitted callback or combination error; Never when non-raising.
+            This overload cannot raise.
         """
         return _for_each(_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -656,10 +669,10 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            `M.Value` with the ownership, timing and empty-input behavior described above.
+            The combined present values, or the monoid identity when no value is present.
 
         Raises:
-            The exact admitted callback or combination error; Never when non-raising.
+            The monoid error if combining present values fails.
         """
         return _collect_fold[M=M, E=M.Error](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -689,14 +702,14 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
 
         Parameters:
             T: The source element type, including origins.
-            P: The admitted type parameter.
+            P: The policy for buffering items while one branch lags behind.
 
         Args:
             predicate: The predicate, borrowing each candidate; the selected overload borrows or owns the predicate.
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            A `PartitionBranches` pair of accepted and rejected iterators with the ownership, timing and empty-input behavior described above.
+            Accepted and rejected branches, each preserving input order.
         """
         return _partition[T=T](self._iterator^, predicate, buffer=buffer^)
 
@@ -727,14 +740,14 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         Parameters:
             T: The source element type, including origins.
             U: The callback result type, including origins.
-            P: The admitted type parameter.
+            P: The policy for buffering items while one branch lags behind.
 
         Args:
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            A `PartitionMapBranches` pair of `Ok` and `Err` iterators with the ownership, timing and empty-input behavior described above.
+            Separate iterators over the success and error payloads, each in input order.
         """
         return _partition_map[T=T, U=U](self._iterator^, function, buffer=buffer^)
 
@@ -765,13 +778,13 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         Parameters:
             A: The first callback argument type.
             B: The second callback argument type.
-            P: The admitted type parameter.
+            P: The policy for buffering items while one branch lags behind.
 
         Args:
             buffer: The required buffering policy; there is no implicit default.
 
         Returns:
-            An `UnzipBranches` pair of left and right iterators with the ownership, timing and empty-input behavior described above.
+            Two iterators, one per tuple field, in the order of the input pairs.
         """
         return _unzip[A, B](self._iterator^, buffer=buffer^)
 
@@ -791,7 +804,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             other: The second source, consumed at its current position.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            A lazy stream of `Both` pairs, followed by `Left` or `Right` for the longer input.
         """
         return Iter(_align[A=A, B=B](self._iterator^, other^))
 
@@ -811,7 +824,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             other: The second source, consumed at its current position.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            Pairs with `None` in the exhausted input’s position until both inputs end.
         """
         return Iter(_pad_zip[A=A, B=B](self._iterator^, other^))
 
@@ -834,7 +847,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            One mapped result per position, including the longer input’s remaining items.
         """
         return Iter(_align_with[A=A, B=B, T=T, U=U](self._iterator^, other^, function))
 
@@ -871,7 +884,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            A lazy `Iter` adapter with the ownership, timing and empty-input behavior described above.
+            One output per step. The initial carry produces no output on its own.
         """
         return Iter(_scan_map[A=A, T=T, Y=Y](self._iterator^, initial^, function))
 
@@ -912,10 +925,10 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             function: The callback, borrowed or owned according to the selected overload; captures retain their native origins.
 
         Returns:
-            A lazy `Tuple` with the ownership, timing and empty-input behavior described above.
+            The final carry and the list of outputs in input order. Empty input yields the initial carry and an empty list.
 
         Raises:
-            The exact admitted callback or combination error; Never when non-raising.
+            The first callback error, without pulling another item.
         """
         return _map_accumulate_owned[A, T, Y, F, Self.I](function^, initial^, self._iterator^)
 
@@ -1746,7 +1759,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of NoneType, without an output collection. Target failures follow the effect.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_void[Self.I, F, G, _EntryError[X, G._LoopError[Self.I, F, _Discard[G.Element[F.Out]]]]](function^, self._iterator^)
 
@@ -1778,7 +1791,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing the original payloads, gathered in a List.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_as[ListFamily, G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C], _EntryError[X, G.CollectError[Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C]]]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C](function^), self._iterator^)
 
@@ -1802,7 +1815,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of NoneType; existing source errors stay inside the target effect.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_void[Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]], G, _EntryError[X, G._LoopError[Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]], _Discard[G.Element[_Same[downcast[_Source[Self.I].Element, Movable & Deinitable]].Out]]]]](_Same[downcast[_Source[Self.I].Element, Movable & Deinitable]](), self._iterator^)
 
@@ -1821,7 +1834,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing the flattened source shape. The callback produces a target effect of the same source family.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_then[ListFamily, G, Self.I, F, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, Self.I, F], G.MapError[ListFamily.Traversed[G, Self.I, F], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]]]]]](function^, self._iterator^, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]]())
 
@@ -1849,7 +1862,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing the source shape after sequencing effects and flattening one source-family layer.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_then[ListFamily, G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]], G.MapError[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]], _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]]]]]](_Same[downcast[_Source[Self.I].Element, Movable & Deinitable]](), self._iterator^, _FlattenAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]]())
 
@@ -1868,7 +1881,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing present Optional results in source shape; absence discards an element and target failure follows the effect.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_then[ListFamily, G, Self.I, F, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, Self.I, F], G.MapError[ListFamily.Traversed[G, Self.I, F], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]]]]]](function^, self._iterator^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, F]]]())
 
@@ -1900,7 +1913,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing original elements whose effectful Bool predicate succeeds with True; False discards an element and target failure follows the effect.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_then[ListFamily, G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]], G.MapError[ListFamily.Traversed[G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]]]]]](_TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True](function^), self._iterator^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _TraverseTap[downcast[C.Payload, Movable & Deinitable], G, C, True]]]]())
 
@@ -1924,7 +1937,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing present Optional payloads in source shape, using identity traverse_filter; effect failure remains distinct from discarded absence.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_then[ListFamily, G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]], _EntryError[X, _CommonError[ListFamily.TraverseError[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]], G.MapError[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]], _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]]]]]](_Same[downcast[_Source[Self.I].Element, Movable & Deinitable]](), self._iterator^, _CompactAfter[ListFamily, G.Element[ListFamily.Traversed[G, Self.I, _Same[downcast[_Source[Self.I].Element, Movable & Deinitable]]]]]())
 
@@ -1942,7 +1955,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing transformed payloads; Iter and direct calls gather a List.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_as[ListFamily, G, Self.I, NativeUnary[downcast[Self.I.Element, Movable & Deinitable], R, Never, type_of(function), False], G.CollectError[Self.I, NativeUnary[downcast[Self.I.Element, Movable & Deinitable], R, Never, type_of(function), False]]](NativeUnary[downcast[Self.I.Element, Movable & Deinitable], R, Never, type_of(function), False](function), self._iterator^)
 
@@ -1985,7 +1998,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             A Result containing the transformed source shape (List for Iter), or stored errors accumulated in source order. Every finite input is visited unless a native error is raised.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return ListFamily.traverse[ValidationFamily[S]](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2011,7 +2024,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             A Result containing unwrapped payloads in source shape (List for Iter), or stored errors accumulated in source order. An empty source succeeds; a source Result error stays inside the target Result.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _traverse_as[ListFamily, ValidationFamily[S], Self.I, _Same[downcast[Self.I.Element, Movable & Deinitable]], S.Error](_Same[downcast[Self.I.Element, Movable & Deinitable]](), self._iterator^)
 
@@ -2068,7 +2081,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing transformed payloads; Iter and direct calls gather a List.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from the callback or effect family. Stored failures follow the target effect.
         """
         return G.collect(_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2099,7 +2112,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing unwrapped payloads; Iter and direct calls gather a List.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            A native error from sequencing the effects. Stored failures follow the target effect.
         """
         return G.collect(_Same[downcast[Self.I.Element, Movable & Deinitable]](), self._iterator^)
 
@@ -2135,7 +2148,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect containing the final accumulator; empty input lifts the initial value.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_effect[G, Self.I, F, _AllLive[F.First], _EntryError[Z, FoldContract[G, Self.I, F].Error]](function^, rebind_var[F.First](initial^), self._iterator^)
 
@@ -2163,7 +2176,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of Bool, stopping each branch at True; empty input lifts False.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_effect[G, Self.I, _PredicateStep[C], _BoolLive[False], _EntryError[X, AnyContract[G, Self.I, C].Error]](_PredicateStep[C](function^), False, self._iterator^)
 
@@ -2191,7 +2204,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of Bool, stopping each branch at False; empty input lifts True.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_effect[G, Self.I, _PredicateStep[C], _BoolLive[True], _EntryError[X, AllContract[G, Self.I, C].Error]](_PredicateStep[C](function^), True, self._iterator^)
 
@@ -2219,7 +2232,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of Optional, stopping each live branch at its first accepted original element; empty input lifts None.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_effect[G, Self.I, _SearchStep[downcast[C.Payload, Movable & Deinitable], _EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True]], _FirstPresent[downcast[C.Payload, Movable & Deinitable]], _EntryError[X, FindContract[G, Self.I, C].Error]](_SearchStep[downcast[C.Payload, Movable & Deinitable], _EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True]](_EffectRetain[downcast[C.Payload, Movable & Deinitable], G, C, True](function^)), Optional[downcast[C.Payload, Movable & Deinitable]](), self._iterator^)
 
@@ -2247,7 +2260,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of the first present Optional in each live branch; empty input lifts None and target failure stays in the effect.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_effect[G, Self.I, _SearchStep[_ListElement[G.Element[F.Out]], F], _FirstPresent[_ListElement[G.Element[F.Out]]], _EntryError[X, FindMapContract[G, Self.I, F].Error]](_SearchStep[_ListElement[G.Element[F.Out]], F](function^), Optional[_ListElement[G.Element[F.Out]]](), self._iterator^)
 
@@ -2276,7 +2289,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The target effect of ordered monoid combination. Identity is constructed before source binding, including for deferred targets; callbacks and combinations follow the target timing.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from a callback or the selected family. Stored failures stay in the effect.
         """
         return _fold_map_effect[G, M, Self.I, F, _EntryError[X, FoldMapContract[G, M, Self.I, F].Error]](function^, self._iterator^)
 
@@ -2309,7 +2322,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The first present Optional result, or absence; no later element is pulled.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            This overload cannot raise.
         """
         return _find_map(_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2342,7 +2355,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The projected values combined in order, or the monoid identity on empty input.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from mapping or combining values, before any later item is processed.
         """
         return _fold_map[M=M](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2368,7 +2381,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The values combined in order, or the monoid identity on empty input.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            The first native error from mapping or combining values, before any later item is processed.
         """
         return _fold_map[M=M](_Same[M.Value](), self._iterator^)
 
@@ -2388,7 +2401,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             An Optional containing the element with the smallest key; ties retain the first element.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            This overload cannot raise.
         """
         return _extremum[T=downcast[P, Movable & Deinitable], C=_NativeBorrowRef[P, R, Never, F, False, o], smallest=True](_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2420,7 +2433,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             An Optional containing the element with the largest key; ties retain the first element.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            This overload cannot raise.
         """
         return _extremum[T=downcast[P, Movable & Deinitable], C=_NativeBorrowRef[P, R, Never, F, False, o], smallest=False](_NativeBorrowRef[P, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2444,7 +2457,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The ordered sum from zero, preserving the numeric type and SIMD lanes.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            This overload cannot raise.
         """
         return _fold_map[M=_IntSum, E=Never](_Same[Int](), self._iterator^)
 
@@ -2469,7 +2482,7 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
             The ordered sum of projections from zero, without a mapped intermediate collection.
 
         Raises:
-            The exact callback, monoid or family error; Never for a non-raising operation.
+            This overload cannot raise.
         """
         return _fold_map[M=_IntSum, E=Never](_NativeUnaryRef[A, R, Never, F, False, o](Pointer(to=function)), self._iterator^)
 
@@ -2798,6 +2811,15 @@ def iterated[S: Movable & Deinitable](var source: S) -> Iter[_Source[S]]:
     through its native owned iterator. Pass `iter(values)` to borrow a
     collection, keeping the owner alive and unmoved while the chain is used.
     Construction does not pull any elements or run callbacks.
+
+    Examples:
+        ```mojo
+        var (total, n, low, high) = iterated(range(1, 5)).fold(sum(), count(), minimum(), maximum())
+        print(total, n, low.value(), high.value())
+        ```
+
+    See also:
+        `docs/examples/composable_folds.mojo`
 
     Parameters:
         S: A native iterator or an `IterableOwned` collection.

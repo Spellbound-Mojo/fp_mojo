@@ -63,6 +63,17 @@ A `Choice` of the two constructors: a step returns `Break(value)` or
 `Continue(value)`, and the outcome is read with `isa`, indexing, the consuming
 `unwrap`, or `fp.match`.
 
+Examples:
+    ```mojo
+    def validate(var entries: List[Entry]) -> Checked:
+        return fp.match(fold_until(entries^, Config(0, 0), record),
+            lambda (stop: Break[ConfigError]) -> Checked: Err(stop.value.copy()),
+            lambda (done: Continue[Config]) -> Checked: complete(done.value))
+    ```
+
+See also:
+    `docs/examples/config_parser.mojo`
+
 Parameters:
     B: The type a fold stops with.
     C: The accumulator type.

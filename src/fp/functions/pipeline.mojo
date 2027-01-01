@@ -134,6 +134,16 @@ def pipe[A: Movable & Deinitable, //, *Fs: Movable & Deinitable](
         capturing closures in mixed calls. Stages that raise
         different error types are mapped to one type first.
 
+    Examples:
+        ```mojo
+        var values: List[Int] = [3, -2, 7, 0]
+        var output = pipe(values^, accepted, total, receipt)
+        assert_equal(output, "total=10")
+        ```
+
+    See also:
+        `docs/examples/callable_pipeline.mojo`
+
     Parameters:
         A: The input type.
         Fs: The stage types.

@@ -86,6 +86,27 @@ def enqueue_into[
     caller supplies distinct output positions disjoint from all inputs and
     keeps the owners alive through completion. A short output raises before
     submission. A longer output retains its suffix.
+
+    Parameters:
+        A: Type of the launch operands.
+        F: Unary mapping operation.
+        build: Construct the map from the launch operands on the device.
+        dtype: Source scalar type.
+        result: Output scalar type.
+        L: Layout of the rank-one source.
+        O: Output tile layout.
+        o: Origin of the input storage.
+        E: Input tensor engine.
+        D: Output tensor engine.
+
+    Args:
+        ctx: MAX context for the stream that owns all operands.
+        source: Input tile read by the queued map.
+        args: Launch operands used to build the mapping function.
+        output: Disjoint output tile with at least as many positions as the source.
+
+    Raises:
+        Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
     """
     comptime B = _TensorBinding[dtype, L, o, E]
     # The pass-by-value tensor descriptor needs addressable storage during
@@ -121,6 +142,26 @@ def enqueue_compact[
     Build the same pure predicate and projection on host and device. Only
     matches reach the projection. Keep the input and workspace disjoint and
     live until queued work completes, including after partial submission.
+
+    Parameters:
+        A: Type of the launch operands.
+        P: Predicate that decides which items to keep.
+        F: Projection applied only to retained items.
+        build: Construct the predicate and projection from the launch operands.
+        dtype: Source scalar type.
+        result: Output scalar type.
+        L: Layout of the rank-one source.
+        o: Origin of the input storage.
+        E: Input tensor engine.
+
+    Args:
+        ctx: MAX context for the stream that owns all operands.
+        source: Nonempty tile to filter in input order.
+        args: Launch operands for the predicate and projection.
+        workspace: Disjoint storage for the count, matching values and temporary work.
+
+    Raises:
+        Error: The device, dimensions or storage are incompatible, or MAX cannot queue the work.
     """
     comptime B = _TensorBinding[dtype, L, o, E]
     workspace._enqueue[B, A, P, F, build](ctx, source, args, Int(source.dim[0]()))

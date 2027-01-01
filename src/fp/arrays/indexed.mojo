@@ -19,6 +19,18 @@ from fp.iteration._views import (
 struct Selection[V: _IndexedView, P: Unary & Copyable, F: Unary & Copyable](_GuardChain):
     """A reusable guarded query over stable borrowed inputs.
 
+    Examples:
+        ```mojo
+        var deltas = left^.zip_with[difference](indexed(offsets))
+        var query = deltas^.filter[positive]().map[quotient]()
+        var output = List[Int64](length=4, fill=-1)
+        print(query.count())
+        var written = query.compact(output)
+        ```
+
+    See also:
+        `docs/examples/indexed_arrays.mojo`
+
     Parameters:
         V: The inferred expression type.
         P: The predicate on the original element.
@@ -82,6 +94,17 @@ struct Indexed[V: _IndexedView](ArrayBinding, _StaticMaps, _StaticFilters, Copya
     must be pure, repeatable and defined at every position where they run.
     Evaluation can skip or repeat reads. Keep borrowed data stable until the
     last read.
+
+    Examples:
+        ```mojo
+        var values: List[Int16] = [99, 6, 0, 4, 3, 7]
+        var offsets: List[Int32] = [1, 0, 2, 4]
+        var left = indexed(values).slice(1, 6).map[widen]()
+        var deltas = left^.zip_with[difference](indexed(offsets))
+        ```
+
+    See also:
+        `docs/examples/indexed_arrays.mojo`
 
     Parameters:
         V: The inferred representation of the expression.
