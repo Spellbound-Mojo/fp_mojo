@@ -21612,7 +21612,7 @@
         "variadic": false
        },
        {
-        "description": "Optional matching ParallelMonoid for a monoid fold with\n    pure, repeatable stages and factory. An ordered tensor reduction\n    may regroup neighboring inputs. Each row finishes once.",
+        "description": "Optional matching ParallelMonoid for a monoid fold with\n    pure, repeatable stages and factory. An ordered tensor reduction\n    may regroup neighboring inputs. Match a paired consumer with a\n    ProductMonoid of the same branches. Each row finishes once.",
         "inferred": false,
         "name": "parallel",
         "type": "AnyType",

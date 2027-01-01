@@ -1573,7 +1573,8 @@ struct Plan[N: _Node](_Steps):
             make_consumer: A compile-time factory creating fresh consumer state.
             parallel: Optional matching ParallelMonoid for a monoid fold with
                 pure, repeatable stages and factory. An ordered tensor reduction
-                may regroup neighboring inputs. Each row finishes once.
+                may regroup neighboring inputs. Match a paired consumer with a
+                ProductMonoid of the same branches. Each row finishes once.
 
         Args:
             rows: A positive row count dividing the number of positions.
