@@ -10,14 +10,14 @@ from std.builtin.rebind import rebind_var, downcast
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
-from fp.iteration.consumers import Fold, _Component
+from fp.iteration.consumers import Fold, _Component, _StatesOf
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.arrays._stages import stage as _stage
 from fp.callables._static import _ScalarFields
 from ._matrix import _row_layout, _RowOrder, _RowShape, _RowLayout
 from ._placement import _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
-from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage
+from ._results import _vector_layout, _Buffer, _allocate_pair, _Storage, _Destination, _Cell, _FoldStorage, _Columns, _Vectors
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
 
@@ -28,7 +28,8 @@ comptime _Group = 32
 def _ordered[
     V: _IndexedView & Copyable, D: _Destination, //, gpu: Bool, P: ParallelMonoid,
     prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False,
-](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D) raises -> _Storage[P.Algebra.Value].Output[_RowLayout[matrix]]:
+    Storage: _Columns = _Storage[P.Algebra.Value],
+](ctx: _Context, view: V, shape: _RowShape, var width: Int, sums: D) raises -> Storage.Output[_RowLayout[matrix]]:
     _check_parallel[P]()
     var rows = shape.rows
     comptime T = downcast[P.Algebra.Value, Copyable & Deinitable]
@@ -57,7 +58,6 @@ def _ordered[
 
             _each[gpu](ctx, rows, identity)
     var plan = LevelLayout[_Group, _MaxPositions](width)
-    comptime Storage = _Storage[T]
 
     def run[O: _Buffer, W: _Buffer](var dst: O, var work: W) raises {imm}:
         _levels[gpu, T, P, prefixes, reverse, exclusive](
@@ -69,7 +69,7 @@ def _ordered[
         _vector_layout(max(1, plan.rows * rows)), run,
     )
     _ = scratch^
-    return rebind_var[_Storage[P.Algebra.Value].Output[_RowLayout[matrix]]](output^)
+    return rebind_var[Storage.Output[_RowLayout[matrix]]](output^)
 
 
 def _levels[
@@ -286,11 +286,10 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
             pass
         elif Self.parallel != NoneType:
             comptime P = downcast[Self.parallel, ParallelMonoid]
-            comptime d = _ScalarDType[Self.C.Acc]
-            comptime assert Self.C.Acc == Scalar[d]
+            comptime Scratch = downcast[_StatesOf[Self.C, _Vectors], _Columns]
             var terms = _map_independent(view.copy(), _stage[Self._term[V.Element]]())
             var result = _Finish[Self.C, Self.make, D](dst)
-            _ = _ordered[gpu, P, False](ctx, terms, self.shape, Int(width), result)
+            _ = _ordered[gpu, P, False, Storage=Scratch](ctx, terms, self.shape, Int(width), result)
         else:
             def reduce_row[A: _IndexedView](row: Int, src: A) {var dst, var width}:
                 var value = _FoldRows[Self.C, Self.make]._at(src, row, Int(width))

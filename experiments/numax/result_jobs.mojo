@@ -17,13 +17,13 @@ def summary() -> type_of(sum[.int32, 1]() & sum[.int32, 1]().take(1)):
 
 def selected(ctx: DeviceContext.Unknown) raises:
     products(ctx)
+    parallel(ctx)
     var xs: List[Int32] = [0, 3, -1, 3, 2]
     var x = asarray(Span(xs), ctx)
     var p = Above(Int32(0))
     var last = indexed().filter(p.copy()).then(indexed().last())
     assert_equal(last.run(x).value(), Int32(2))
     assert_equal(last.run(xs).value(), Int32(2))
-    from ordered import Add
     from composed_jobs import subtract
     from sequence_jobs import square
     var no = indexed().filter(Above(Int32.max)).then(indexed().first())
@@ -104,6 +104,39 @@ def products(ctx: DeviceContext.Unknown) raises:
         refused = "disjoint" in String(e)
     assert_true(refused)
     assert_equal(base.to_host(), [Int32(7), 7, 7])
+
+
+from ordered import First, first, Add
+from fp.algebra import ProductMonoid
+from fp.arrays import ParallelMonoid
+from coordinate_jobs import total, adjusted
+
+
+struct Witness(ParallelMonoid):
+    comptime Algebra = ProductMonoid[First, ProductMonoid[Add.Algebra, Add.Algebra]]
+
+
+def three() -> type_of(first() & (total() & adjusted())):
+    return first() & (total() & adjusted())
+
+
+def parallel(ctx: DeviceContext.Unknown) raises:
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        return
+    var xs = List[Int32](length=1031, fill=Int32(1))
+    xs[0] = 0
+    xs[1] = 2
+    var job = indexed().fold_rows[three, parallel=Witness](1)
+    var x = asarray(Span(xs), ctx)
+    var (a, (b, c)) = job.run(x)
+    assert_equal(a.to_host(), [Int32(2)])
+    assert_equal(b.to_host(), [Int32(1031)])
+    var ref_result = job.run(xs)
+    assert_equal(c.to_host(), [ref_result[0][1][1]])
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var (d, (_, f)) = indexed().fold_rows[three, parallel=Witness]().run(empty)
+    assert_equal(d.to_host(), [Int32(0), 0])
+    assert_equal(f.to_host(), [Int64(1), 1])
 
 
 def main() raises:

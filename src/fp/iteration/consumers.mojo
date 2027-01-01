@@ -375,7 +375,19 @@ struct _Limited[C: Fold](Fold, _StructuredFold):
 
 # Input projections and final mappings preserve exactly the child's
 # state and demand. A limit or a product changes that state.
-trait _Transformed(Fold):
+# Finishing can change a summary's type. Parallel scratch follows
+# the accumulator tree, while final destinations follow the output.
+trait _StateForm:
+    comptime _States[M: _ResultForm]: AnyType
+
+
+comptime _StatesOf[C: Fold, M: _ResultForm] = (
+    downcast[C, _StateForm]._States[M] if conforms_to(C, _StateForm) else M.Leaf[C.Acc]
+)
+
+
+trait _Transformed(Fold, _StateForm):
+    comptime _States[M: _ResultForm] = _StatesOf[Self.Base, M]
     comptime Base: Fold
     comptime Acc = Self.Base.Acc
     comptime Child = _Component[Self.Base, Self.Error]
@@ -464,7 +476,15 @@ comptime _FormOf[C: Fold, M: _ResultForm] = (
 )
 
 
-struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold, _StructuredFold):
+trait _PairedFold(Fold, _StructuredFold, _StateForm):
+    comptime First: Fold
+    comptime Second: Fold
+
+
+struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](_PairedFold):
+    comptime First = Self.L
+    comptime Second = Self.R
+    comptime _States[M: _ResultForm] = M.Pair[_StatesOf[Self.L, M], _StatesOf[Self.R, M]]
     comptime _Form[M: _ResultForm] = M.Pair[_FormOf[Self.L, M], _FormOf[Self.R, M]]
     # A plain product has no classifier. Both routes share lifecycle and demand.
     var left: Self.L

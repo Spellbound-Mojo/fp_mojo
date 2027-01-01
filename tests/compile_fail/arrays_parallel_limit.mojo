@@ -1,4 +1,4 @@
-# error: parallel row folds require scalar state and result
+# error: parallel row folds require scalar state leaves
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import ParallelMonoid, indexed
 from fp.iteration import sum

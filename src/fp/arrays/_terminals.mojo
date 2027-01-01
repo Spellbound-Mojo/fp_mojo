@@ -6,13 +6,13 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
 from fp.algebra.protocols import Monoid, _start_as, _combine_as
 from fp.algebra._accumulation import _Combine
-from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid
+from fp.algebra.monoids import BoolAnyMonoid, BoolAllMonoid, ProductMonoid
 from fp.iteration._properties import _NativeScalar
 from fp.iteration._selection_views import _known_count
 from ._stages import stage as _stage, _After
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map, filter_map
-from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf, _Transformed
+from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf, _Transformed, _PairedFold, _StatesOf
 from fp.iteration.reductions import _Monoidal
 from fp.iteration._sources import _IndexedView
 
@@ -191,11 +191,28 @@ struct _RowResults(_ResultForm):
     ]
 
 
-def _require_summary[C: Fold, P: ParallelMonoid]():
+# Match each underlying consumer, even if two branches have the same
+# accumulator type. Only the actual product algebra proves both laws.
+trait _ProductSummary:
+    @staticmethod
+    def _check_children[C: _PairedFold](): ...
+
+
+__extension ProductMonoid(_ProductSummary):
+    @staticmethod
+    def _check_children[C: _PairedFold]():
+        _require_summary[C.First, Self.L]()
+        _require_summary[C.Second, Self.R]()
+
+
+def _require_summary[C: Fold, M: Monoid]():
     comptime if conforms_to(C, _Transformed):
-        _require_summary[downcast[C, _Transformed].Base, P]()
+        _require_summary[downcast[C, _Transformed].Base, M]()
+    elif conforms_to(C, _PairedFold):
+        comptime assert conforms_to(M, _ProductSummary), "paired folds require a matching ProductMonoid"
+        downcast[M, _ProductSummary]._check_children[downcast[C, _PairedFold]]()
     else:
-        comptime assert C == _Monoidal[P.Algebra], "parallel row folds need the matching monoid consumer"
+        comptime assert C == _Monoidal[M], "parallel row folds need the matching monoid consumer"
 
 
 @fieldwise_init
@@ -211,8 +228,8 @@ struct _FoldRows[C: Fold, make: def() thin -> C, parallel: AnyType = NoneType](_
             comptime assert conforms_to(Self.parallel, ParallelMonoid), "expected a ParallelMonoid witness"
             comptime P = downcast[Self.parallel, ParallelMonoid]
             _check_parallel[P]()
-            _require_summary[Self.C, P]()
-            comptime assert _NativeScalar[Self.C.Acc] and _NativeScalar[Self.C.Out], "parallel row folds require scalar state and result"
+            _require_summary[Self.C, P.Algebra]()
+            comptime assert Self.C.Acc == _StatesOf[Self.C, _RowResults], "parallel row folds require scalar state leaves"
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
         return Self._Consumer[T](self.rows)
