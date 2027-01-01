@@ -67,11 +67,14 @@ def columns[store: Bool](ctx: DeviceContext.Unknown) raises:
 
 
 def truth(ctx: DeviceContext.Unknown) raises:
-    from fp.arrays._terminals import _indicator, _Logical
+    def pos(var x: Int32) -> Bool:
+        return x > 0
+
     var x = Static[.int32, 2, 3]([2, 0, -1, 5, 3, 0], ctx)
-    var flags = indexed().map(_indicator(Above(Int32(0))))
-    var by_row = flags^.combine_all[_Logical[True]](axis=1)
-    var by_col = indexed().map(_indicator(Above(Int32(0)))).combine_all[_Logical[False]](axis=0)
+    var by_row = indexed().any(Above(Int32(0)), axis=1)
+    var by_col = indexed().all[pos](axis=0)
+    assert_equal(indexed().map(add(Int32(-3))).any[pos](axis=1).run(x).to_host(), [Int32(0), 1])
+    assert_equal(indexed().all(Above(Int32(-2)), axis=1).run(x).to_host(), [Int32(1), 1])
     var yes = by_row.run(x)
     assert_true(yes.context() == ctx)
     assert_equal(yes.to_host(), [Int32(1), 1])

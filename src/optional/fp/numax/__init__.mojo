@@ -33,7 +33,7 @@ from ._selection import _check_size
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
-from fp.arrays._terminals import _Indicator, _indicator
+from fp.arrays._terminals import _Indicator, _indicator, _Logical
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
@@ -831,7 +831,42 @@ __extension _Query:
         return self^._items().fold_rows[make_consumer, parallel]()
 
 
+comptime _AxisTruth[N: _Node, P: Unary & Copyable, some: Bool] = _MatrixOrdered[
+    _Map[N, _Indicator[P]], _Logical[some], False, False, False
+]
+
+
 __extension Plan:
+    def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
+        deinit self, axis: Int,
+    ) -> _AxisTruth[Self.N, type_of(_stage[p]()), True]:
+        """Return a resident Int32 flag per row (1) or column (0) indicating whether at least one item matches.
+
+        Use `indexed().any[positive](axis=1).run(x)` with a pure total predicate.
+        """
+        return self^.any(_stage[p](), axis)
+
+    def any[P: Unary & Copyable](
+        deinit self, var predicate: P, axis: Int,
+    ) -> _AxisTruth[Self.N, P, True]:
+        """Test a reusable predicate along an axis, returning one zero or one per slice."""
+        return self^.map(_indicator(predicate^)).combine_all[_Logical[True]](axis)
+
+    def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
+        deinit self, axis: Int,
+    ) -> _AxisTruth[Self.N, type_of(_stage[p]()), False]:
+        """Return a resident Int32 flag per row (1) or column (0) indicating whether every item matches.
+
+        Use `indexed().all[positive](axis=1).run(x)` with a pure total predicate.
+        """
+        return self^.all(_stage[p](), axis)
+
+    def all[P: Unary & Copyable](
+        deinit self, var predicate: P, axis: Int,
+    ) -> _AxisTruth[Self.N, P, False]:
+        """Test a reusable predicate along an axis, returning one zero or one per slice."""
+        return self^.map(_indicator(predicate^)).combine_all[_Logical[False]](axis)
+
     def combine_all[M: ParallelMonoid](deinit self, axis: Int) -> _MatrixOrdered[
         Self.N, M, False, False, False
     ]:
