@@ -275,6 +275,12 @@ copyable and destructible `DevicePassable` value with its own type as
 projection. The maximum input length for selection is 2³¹ − 1.
 NuMax reads the selected length to allocate the exact output.
 
+On Metal, use `-O3` for nonempty seeded scans. Counting matches requires
+at least `-O1` for 1 to 65,535 inputs and `-O2` for 65,536 or more. Lower
+optimization levels raise before launching the operation because they can
+produce incorrect results. These limits do not apply to empty inputs,
+dense length queries, collecting matches, reductions or prefixes.
+
 ### Migrating from raw GPU submissions
 
 Replace `fp_gpu.Executor` and its upload, submit and read calls with a

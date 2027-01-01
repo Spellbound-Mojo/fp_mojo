@@ -1,12 +1,19 @@
 """Establish a single execution context before borrowing or launching."""
 
 from std.sys import has_accelerator
+from std.sys.compile import optimization_level
 from std.sys.defines import is_defined
+from std.sys.info import CompilationTarget
 from numax.core import TensorLike
 from std.builtin.rebind import rebind_var
 from max.algorithm import elementwise
 from max.gpu.host import DeviceContext
 from std.utils.coord import Coord
+
+
+comptime _MetalBelow[gpu: Bool, level: Int] = (
+    gpu and CompilationTarget.is_macos() and Int(optimization_level) < level
+)
 
 
 def _execute[R: Movable & Deinitable, F: def[gpu: Bool]() raises -> R, //](

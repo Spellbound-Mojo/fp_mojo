@@ -7,7 +7,7 @@ from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
-from ._placement import _each, _execute, _on_host, _vector
+from ._placement import _MetalBelow, _each, _execute, _on_host, _vector
 
 
 comptime _Outputs[R: _Seeded] = Tuple[
@@ -31,6 +31,11 @@ def _scan[R: _Seeded, S: TensorLike, X: TensorLike](
         raise Error("scan requires one seed per sequence")
 
     def launch[gpu: Bool]() raises {imm x, imm seeds, var rows, var width} -> _Outputs[R]:
+        # With Mojo 1.3 on Metal the transition can be skipped at O0–O2,
+        # returning unchanged seeds and leaving the emissions unwritten.
+        comptime if _MetalBelow[gpu, 3]:
+            if width:
+                raise Error("nonempty tensor scan on Metal requires -O3")
         var ctx = x.context()
         var final = empty_dyn[S.dtype, 1](rows, ctx=ctx)
         var output = empty_dyn[out_type, 1](x.size(), ctx=ctx)

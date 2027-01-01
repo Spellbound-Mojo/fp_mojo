@@ -19,10 +19,8 @@ Example:
     ```
 """
 
-from std.sys.compile import optimization_level
-from std.sys.info import CompilationTarget
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _vector
+from ._placement import _MetalBelow, _on_host, _execute, _vector
 from ._ordered import _Targets, _Action
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded
@@ -230,7 +228,7 @@ struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
             _vector(x)
             # In the pinned MAX rowwise implementation, Metal can return
             # zero for a nonzero sum at O0 and for multi-pass work at O1.
-            comptime if gpu and CompilationTarget.is_macos() and Int(optimization_level) < 2:
+            comptime if _MetalBelow[gpu, 2]:
                 raise Error("NuMax sum on Metal requires -O2 or -O3")
             else:
                 var ctx = x.context()
@@ -343,6 +341,7 @@ __extension _Rows:
         Use `var (final, values) = job.run(seeds, x)` with one seed per row.
         Both vectors must be contiguous and share device placement. Empty
         rows keep their seed. Reverse scans preserve emission positions.
+        Nonempty scans on Metal require `-O3`.
         """
         return _scan(rebind[downcast[Self.R, _Seeded]](self.request), seeds, x)
 
@@ -373,7 +372,8 @@ __extension _Counting:
         """Count matches without evaluating the final projection.
 
         Use `query^.count().run(x)` for a host Int. Counting a plain input
-        reads only its length.
+        reads only its length. On Metal a nonempty guarded count requires
+        at least `-O1`, or `-O2` for 65,536 or more inputs.
         """
         comptime if conforms_to(Self.J, _GuardChain):
             comptime G = downcast[Self.J, _GuardChain]

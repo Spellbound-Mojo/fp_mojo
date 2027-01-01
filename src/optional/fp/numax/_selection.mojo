@@ -13,7 +13,7 @@ from std.math import ceildiv
 from layout import ImmTileTensor, MutTileTensor
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
-from ._placement import _execute, _on_host, _vector
+from ._placement import _MetalBelow, _execute, _on_host, _vector
 
 
 @inline(.always)
@@ -93,6 +93,14 @@ def _mask[X: TensorLike, P: Unary & Copyable, //, gpu: Bool](
 
 def _count[X: TensorLike, P: Unary & Copyable](x: X, predicate: P) raises -> Int:
     def launch[gpu: Bool]() raises {imm x, imm predicate} -> Int:
+        # NuMax 0.5 count_nonzero uses reduce_all. On Metal it can return
+        # zero at O0, and at O1 from the first two-pass input size onward.
+        comptime if _MetalBelow[gpu, 2]:
+            if x.size() >= 65536:
+                raise Error("two-pass guarded count on Metal requires -O2 or -O3")
+            comptime if _MetalBelow[gpu, 1]:
+                if x.size():
+                    raise Error("nonempty guarded count on Metal requires at least -O1")
         var mask = _mask[gpu](x, predicate)
         return count_nonzero[gpu=gpu](mask)
 

@@ -3,6 +3,7 @@
 from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray, Static
 from std.testing import assert_equal, assert_true
+from std.sys.compile import optimization_level
 from fp.algebra import Monoid, SIMDSumMonoid
 from fp.arrays import ParallelMonoid
 from fp.numax import indexed
@@ -84,11 +85,19 @@ def scans(ctx: DeviceContext.Unknown) raises:
     var seeds = Static[.int32, 2]([10, 20], ctx)
     var x = Static[.int16, 6]([1, 2, 3, -4, 5, -6], ctx)
     var job = indexed().scan[advance, True](2)
-    var (final, values) = job.run(seeds, x)
-    var totals: List[Int32] = [16, 15]
-    assert_equal(final.to_host(), totals)
-    var expected: List[Float32] = [15, 13, 10, 19, 14, 20]
-    assert_equal(values.to_host(), expected)
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var rejected = False
+        try:
+            _ = job.run(seeds, x)
+        except e:
+            rejected = "-O3" in String(e)
+        assert_true(rejected)
+    else:
+        var (final, values) = job.run(seeds, x)
+        var totals: List[Int32] = [16, 15]
+        assert_equal(final.to_host(), totals)
+        var expected: List[Float32] = [15, 13, 10, 19, 14, 20]
+        assert_equal(values.to_host(), expected)
     var empty = asarray(List[Int16](), ctx)
     var (initial, none) = job.run(seeds, empty)
     assert_equal(initial.to_host(), seeds.to_host())

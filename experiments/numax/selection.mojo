@@ -3,6 +3,7 @@
 from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
 from std.testing import assert_equal, assert_true
+from std.sys.compile import optimization_level
 from fp.arrays import Above
 from fp.callables import Unary
 from fp.numax import indexed
@@ -23,7 +24,7 @@ struct HostOnly(Unary, Copyable):
 
 
 def check(ctx: DeviceContext.Unknown) raises:
-    for n in [0, 1, 5, 1027]:
+    for n in [0, 1, 5, 1027, 65535, 65536]:
         var values = List[Int32](length=n, fill=0)
         var expected = List[Int64]()
         for i in range(n):
@@ -36,6 +37,15 @@ def check(ctx: DeviceContext.Unknown) raises:
         assert_true(matches.context() == ctx)
         assert_equal(matches.to_host(), expected)
         assert_equal(indexed().count().run(x), n)
+        var minimum = 2 if n >= 65536 else 1
+        if n > 0 and ctx.api() == "metal" and Int(optimization_level) < minimum:
+            var rejected = False
+            try:
+                _ = query^.count().run(x)
+            except e:
+                rejected = String("-O", minimum) in String(e)
+            assert_true(rejected)
+            continue
         assert_equal(query^.count().run(x), len(expected))
         # The final projection would trap and cannot be a GPU operand.
         var unused = indexed().filter(Above(Int32(-1))).map(HostOnly(List[Int32]()))
