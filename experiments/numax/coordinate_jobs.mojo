@@ -143,6 +143,49 @@ def products(ctx: DeviceContext.Unknown) raises:
     assert_equal(c.size() + d.size(), 0)
 
 
+def moments(ctx: DeviceContext.Unknown) raises:
+    from numax.core import FloatLike
+
+    def twice[T: FloatLike](x: T) -> T:
+        return x + x
+
+    var rows = indexed().mean_variance(axis=1)
+    var none = empty_dyn[.float32, 2](0, 2, ctx=ctx)
+    var (a, b) = rows.run(none)
+    assert_equal(a.size() + b.size(), 0)
+    var empty = empty_dyn[.float32, 2](2, 0, ctx=ctx)
+    var rejected = False
+    try:
+        _ = rows.run(empty)
+    except e:
+        rejected = "ddof" in String(e)
+    assert_true(rejected)
+    var x = Static[.float32, 2, 2]([1, 2, 4, 6], ctx)
+    for k in [-1, 2]:
+        rejected = False
+        try:
+            _ = indexed().mean_variance(axis=0, ddof=k).run(x)
+        except e:
+            rejected = "ddof" in String(e)
+        assert_true(rejected)
+    if ctx.api() == "metal" and Int(optimization_level) < 2:
+        rejected = False
+        try:
+            _ = rows.run(x)
+        except e:
+            rejected = "statistics on Metal" in String(e)
+        assert_true(rejected)
+        return
+    var (means, variances) = rows.run(x)
+    assert_true(means.context() == ctx and variances.context() == ctx)
+    assert_equal(means.to_host(), [Float32(1.5), 5])
+    assert_equal(variances.to_host(), [Float32(0.25), 1])
+    var cols = indexed().map[twice]().mean_variance(axis=0, ddof=1)
+    var (doubled, sample) = cols.run(x)
+    assert_equal(doubled.to_host(), [Float32(5), 8])
+    assert_equal(sample.to_host(), [Float32(18), 32])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     coordinates(ctx)
     sparse(ctx)
@@ -150,6 +193,7 @@ def check(ctx: DeviceContext.Unknown) raises:
     axes(ctx)
     ordered(ctx)
     products(ctx)
+    moments(ctx)
 
 
 def main() raises:

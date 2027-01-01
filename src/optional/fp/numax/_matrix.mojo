@@ -3,7 +3,7 @@
 from numax.core import TensorLike, is_row_major
 from numax.core.rowwise import sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn, ones_dyn
-from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean
+from numax.stats.statistics import min as _min, max as _max, prod as _prod, mean as _mean, variance_axis as _moments
 from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
 from fp.callables._static import _ScalarFields
@@ -101,30 +101,41 @@ def _coordinates(axis: Int, rows: Int, columns: Int, size: Int) raises -> _Coord
     return _Coordinates(Int64(rows * columns), Int64(max(1, columns)), axis == 1)
 
 
-comptime _Answer[along: Bool, d: DType] = Dynamic[d, 1] if along else Scalar[d]
+# A native Bool fixes tuple arity while the caller is type-checked.
+# StaticString comparisons resolve later, during specialization.
+comptime _Answer[paired: Bool, along: Bool, d: DType] = (
+    Tuple[Dynamic[d, 1], Dynamic[d, 1]] if paired else Dynamic[d, 1] if along else Scalar[d]
+)
 
 
 # Keep NuMax's public statistics layer for floating extrema. MAX alone
 # uses finite identities, which lose a slice consisting only of +inf
 # for minimum or -inf for maximum.
-def _by_axis[op: StaticString, gpu: Bool, axis: Int, X: TensorLike](
-    x: X,
-) raises -> Dynamic[X.dtype, 1]:
+def _by_axis[op: StaticString, gpu: Bool, axis: Int, paired: Bool, X: TensorLike](
+    x: X, ddof: Int,
+) raises -> _Answer[paired, True, X.dtype]:
+    comptime Out = _Answer[paired, True, X.dtype]
     comptime assert X.rank == 2 and is_row_major[X] and X.dtype.is_floating_point()
     comptime assert axis >= 0 and axis < X.LayoutType.rank and X.LayoutType.rank > 1 and X.LayoutType.rank == 2
     comptime if op == "min":
-        return rebind_var[Dynamic[X.dtype, 1]](_min[axis=axis, gpu=gpu](x))
+        return rebind_var[Out](_min[axis=axis, gpu=gpu](x))
     elif op == "max":
-        return rebind_var[Dynamic[X.dtype, 1]](_max[axis=axis, gpu=gpu](x))
+        return rebind_var[Out](_max[axis=axis, gpu=gpu](x))
+    elif paired:
+        return rebind_var[Out](_moments[axis=axis, gpu=gpu](x, ddof))
     elif op == "mean":
-        return rebind_var[Dynamic[X.dtype, 1]](_mean[axis=axis, gpu=gpu](x))
+        return rebind_var[Out](_mean[axis=axis, gpu=gpu](x))
     else:
         comptime assert op == "prod"
-        return rebind_var[Dynamic[X.dtype, 1]](_prod[axis=axis, gpu=gpu](x))
+        return rebind_var[Out](_prod[axis=axis, gpu=gpu](x))
 
 
 # Check the logical extent before projecting a resident intermediate.
-def _check_statistic[op: StaticString, gpu: Bool](shape: _RowShape) raises:
+def _check_statistic[op: StaticString, gpu: Bool, paired: Bool](shape: _RowShape, ddof: Int) raises:
+    comptime if paired:
+        comptime assert op == "mean"
+        if ddof < 0 or (shape.rows and ddof >= shape.columns):
+            raise Error("mean_variance requires 0 <= ddof < slice length")
     if shape.rows and shape.columns:
         comptime if op == "sum":
             comptime if _MetalBelow[gpu, 1]:
@@ -134,28 +145,35 @@ def _check_statistic[op: StaticString, gpu: Bool](shape: _RowShape) raises:
                 raise Error("nonempty statistics on Metal require -O2 or -O3")
 
 
-def _statistic[op: StaticString, along: Bool, gpu: Bool, X: TensorLike](
-    x: X, axis: Int, shape: _RowShape,
-) raises -> _Answer[along, X.dtype]:
-    comptime Out = _Answer[along, X.dtype]
+def _statistic[op: StaticString, along: Bool, gpu: Bool, paired: Bool, X: TensorLike](
+    x: X, axis: Int, shape: _RowShape, ddof: Int,
+) raises -> _Answer[paired, along, X.dtype]:
+    comptime Out = _Answer[paired, along, X.dtype]
     comptime if op == "sum":
         # The typed matrix sum also admits exact integral inputs.
         return rebind_var[Out](_axis_total[gpu](x, axis, shape.rows, shape.columns))
     else:
         comptime assert is_row_major[X] and X.dtype.is_floating_point(), "expected dense floating values"
-        comptime if op != "prod":
+        comptime if not along and op != "prod":
             if shape.rows and not x.size():
                 raise Error("statistic requires nonempty slices")
         comptime if along:
-            var output: Dynamic[X.dtype, 1]
+            var output: Out
             if not shape.rows:
-                output = empty_dyn[X.dtype, 1](0, ctx=x.context())
+                var empty = empty_dyn[X.dtype, 1](0, ctx=x.context())
+                comptime if paired:
+                    output = rebind_var[Out]((empty^, empty_dyn[X.dtype, 1](0, ctx=x.context())))
+                else:
+                    output = rebind_var[Out](empty^)
             elif not shape.columns:
-                output = ones_dyn[X.dtype, 1](shape.rows, ctx=x.context())
+                comptime if op == "prod":
+                    output = rebind_var[Out](ones_dyn[X.dtype, 1](shape.rows, ctx=x.context()))
+                else:
+                    raise Error("statistic requires nonempty slices")
             elif axis == 0:
-                output = _by_axis[op, gpu, 0](x)
+                output = rebind_var[Out](_by_axis[op, gpu, 0, paired](x, ddof))
             else:
-                output = _by_axis[op, gpu, 1](x)
+                output = rebind_var[Out](_by_axis[op, gpu, 1, paired](x, ddof))
             x.context().synchronize()
             return rebind_var[Out](output^)
         else:

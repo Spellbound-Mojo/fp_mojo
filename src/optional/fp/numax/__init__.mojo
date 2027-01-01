@@ -100,6 +100,15 @@ trait _Specializable(_Fluent, Copyable):
         """Compute a resident mean for each nonempty matrix row (1) or column (0)."""
         return _Inferred[Self, "mean", True](self.copy(), axis)
 
+    def mean_variance(self, axis: Int, ddof: Int = 0) -> _Inferred[Self, "mean", True, True]:
+        """Return resident means and variances together for a floating matrix.
+
+        Use `mean_variance(axis=1, ddof=1).run(x)` for sample variances
+        within rows. Supply finite values and a nonnegative correction
+        smaller than the number of observations in each slice.
+        """
+        return _Inferred[Self, "mean", True, True](self.copy(), axis, ddof)
+
     def product(self) -> _Floating[Self, "prod"]:
         """Multiply numerical contributions directly in the NuMax vector reduction."""
         return _Floating[Self, "prod"](self.copy())
@@ -641,6 +650,15 @@ __extension Plan:
         """Compute a resident mean for each nonempty matrix row (1) or column (0)."""
         return _Statistic[Self.N, "mean", True](self^, axis)
 
+    def mean_variance(deinit self, axis: Int, ddof: Int = 0) -> _Statistic[Self.N, "mean", True, True]:
+        """Return resident means and variances together for a floating matrix.
+
+        Use `mean_variance(axis=1, ddof=1).run(x)` for sample variances
+        within rows. Supply finite values and a nonnegative correction
+        smaller than the number of observations in each slice.
+        """
+        return _Statistic[Self.N, "mean", True, True](self^, axis, ddof)
+
     def product(deinit self) -> _Statistic[Self.N, "prod", False]:
         """Multiply a floating vector with reassociation. An empty vector gives one."""
         return _Statistic[Self.N, "prod", False](self^, 0)
@@ -668,30 +686,40 @@ __extension Plan:
 
 # A numerical branch has no concrete node until the tensor binds its
 # scalar type. Keep the same shape validation as an ordinary numerical run.
-@fieldwise_init
-struct _Inferred[J: _Specializable, op: StaticString, along: Bool]:
+struct _Inferred[J: _Specializable, op: StaticString, along: Bool, paired: Bool = False]:
     var job: Self.J
     var axis: Int
+    var ddof: Int
+
+    def __init__(out self, var job: Self.J, axis: Int, ddof: Int = 0):
+        self.job = job^
+        self.axis = axis
+        self.ddof = ddof
 
     def run[X: TensorLike, *Ys: TensorLike](self, x: X, *others: *Ys) raises -> _Answer[
-        Self.along, X.dtype
+        Self.paired, Self.along, X.dtype
     ] where _NumericalInputs[Self.J, X, *Ys]:
         """Bind the input scalar type, then complete the requested reduction."""
         var plan = _numerical(self.job, x, *others)
-        var request = _Statistic[type_of(plan).N, Self.op, Self.along](plan^, self.axis)
-        return rebind_var[_Answer[Self.along, X.dtype]](request.run(x, *others))
+        var request = _Statistic[type_of(plan).N, Self.op, Self.along, Self.paired](plan^, self.axis, self.ddof)
+        return rebind_var[_Answer[Self.paired, Self.along, X.dtype]](request.run(x, *others))
 
 
-@fieldwise_init
-struct _Statistic[N: _Node, op: StaticString, along: Bool]:
+struct _Statistic[N: _Node, op: StaticString, along: Bool, paired: Bool = False]:
     var plan: Plan[Self.N]
     var axis: Int
+    var ddof: Int
+
+    def __init__(out self, var plan: Plan[Self.N], axis: Int, ddof: Int = 0):
+        self.plan = plan^
+        self.axis = axis
+        self.ddof = ddof
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _Answer[
-        Self.along, _Inputs[*Xs].Result[Self.N]
+        Self.paired, Self.along, _Inputs[*Xs].Result[Self.N]
     ]:
         """Complete a floating vector or matrix reduction on the input context."""
-        comptime Out = _Answer[Self.along, _Inputs[*Xs].Result[Self.N]]
+        comptime Out = _Answer[Self.paired, Self.along, _Inputs[*Xs].Result[Self.N]]
         var shape: _RowShape
         comptime if Self.along:
             comptime assert Self.N._pointwise, "matrix sums must preserve input positions"
@@ -711,16 +739,19 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
         comptime reduction = "sum" if Self.op == "count" else Self.op
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            _check_statistic[reduction, gpu](shape)
+            _check_statistic[reduction, gpu, Self.paired](shape, self.ddof)
+
+            def finish[X: TensorLike](x: X) raises {imm} -> Out:
+                return rebind_var[Out](_statistic[reduction, Self.along, gpu, Self.paired](x, self.axis, shape, self.ddof))
 
             comptime if Plan[Self.N] == _First:
-                return rebind_var[Out](_statistic[reduction, Self.along, gpu](inputs[0], self.axis, shape))
+                return finish(inputs[0])
             else:
                 # The statistics API takes a tensor. Retain the completed
                 # projection on the input context through its last use.
                 comptime Values = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
                 var x = rebind_var[Values](self.plan.run(*inputs))
-                return rebind_var[Out](_statistic[reduction, Self.along, gpu](x, self.axis, shape))
+                return finish(x)
 
         return _execute(host, launch)
 
