@@ -1,6 +1,6 @@
 """Ordered scalar monoids over indexed NuMax vectors."""
 
-from fp.arrays._terminals import _identity_only, _width, _position
+from fp.arrays._terminals import _identity_only, _position
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
@@ -10,7 +10,8 @@ from std.builtin.rebind import rebind_var
 from std.utils.coord import Coord
 from fp.iteration._sources import _IndexedView
 from numax.core.tensor import Dynamic, empty_dyn
-from ._placement import _Context, _each, _scalar_destination
+from ._matrix import _row_buffer, _row_width, _RowValues
+from ._placement import _linear, _Context, _each, _scalar_destination
 from ._read import _each_read
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
@@ -21,8 +22,8 @@ comptime _Group = 32
 
 def _ordered[
     V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool, d: DType, P: ParallelMonoid,
-    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
-](ctx: _Context, view: V, rows: Int, var width: Int, mut totals: O) raises -> Dynamic[d, 1]:
+    prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False,
+](ctx: _Context, view: V, rows: Int, var width: Int, mut totals: O) raises -> _RowValues[d, matrix]:
     _check_parallel[P]()
     comptime T = Scalar[d]
     comptime K = _Combine[P.Algebra]
@@ -47,10 +48,10 @@ def _ordered[
         if _identity_only[P](view):
             width = 0
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
-    var output = empty_dyn[d, 1](len(view) if prefixes else 0, ctx=ctx)
+    var output = _row_buffer[d, matrix](ctx, rows, width if prefixes else 0)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)
     var sums = totals.tile_as[d]()
-    var dst = output.tile()
+    var dst = _linear(output)
     var work = scratch.tile()
     var stride = plan.rows
 
@@ -131,15 +132,16 @@ def _ordered[
 
 
 @fieldwise_init
-struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False](_Action, _Writer where not prefixes):
-    comptime Out = Tuple[Dynamic[Self.d, 1], Dynamic[Self.d, 1]] if Self.prefixes else Scalar[Self.d]
+struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = False, exclusive: Bool = False, matrix: Bool = False](_Action, _Writer where not prefixes):
+    comptime Out = Tuple[Dynamic[Self.d, 1], _RowValues[Self.d, Self.matrix]] if Self.prefixes else Scalar[Self.d]
     var rows: Int
     var allow_empty: Bool
+    var columns: Int
 
     def _prepare(self, n: Int) raises -> Int:
         if not self.allow_empty:
             _require_reduction(n)
-        var width = _width(n, self.rows)
+        var width = _row_width[Self.matrix](n, self.rows, self.columns)
         if n > _MaxPositions or self.rows > _MaxPositions:
             raise Error("ordered tensor exceeds the supported range")
         return width
@@ -147,7 +149,7 @@ struct _Ordered[d: DType, P: ParallelMonoid, prefixes: Bool, reverse: Bool = Fal
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare(len(view))
         var totals = empty_dyn[Self.d, 1](self.rows, ctx=ctx)
-        var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive](
+        var output = _ordered[gpu, Self.d, Self.P, Self.prefixes, Self.reverse, Self.exclusive, Self.matrix](
             ctx, view, self.rows, width, totals
         )
         comptime if Self.prefixes:

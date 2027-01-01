@@ -11,40 +11,40 @@ from fp.iteration.consumers import Fold
 from fp.arrays._plan import _Node
 from ._binding import _Writer, _run
 from ._read import _each_read
-from ._placement import _Context, _MetalBelow, _on_host, _vector
+from ._matrix import _row_buffer, _row_width, _RowValues
+from ._placement import _linear, _Context, _MetalBelow, _on_host, _vector
 
 
-comptime _Outputs[R: _Seeded] = Tuple[
-    Dynamic[_ScalarDType[R.Carry], 1], Dynamic[_ScalarDType[R.Emission], 1]
+comptime _Outputs[R: _Seeded, matrix: Bool = False] = Tuple[
+    Dynamic[_ScalarDType[R.Carry], 1], _RowValues[_ScalarDType[R.Emission], matrix]
 ]
 
 
-def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
-    node: N, request: R, seeds: S, *inputs: *Xs,
-) raises -> _Outputs[R]:
+def _scan[matrix: Bool, R: _Seeded, N: _Node, S: TensorLike, *Xs: TensorLike](
+    node: N, rows: Int, columns: Int, seeds: S, *inputs: *Xs,
+) raises -> _Outputs[R, matrix]:
     comptime assert R.Carry == Scalar[S.dtype], "seed dtype must match the carry"
     comptime assert _NativeScalar[R.Emission], "tensor scan must emit a native scalar"
     comptime out_type = _ScalarDType[R.Emission]
     _ = _on_host(seeds, inputs[0])
     _vector(seeds)
-    var rows = request._rows()
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
-    ) raises {imm seeds, var rows} -> _Outputs[R]:
+    ) raises {imm seeds, var rows, var columns} -> _Outputs[R, matrix]:
         comptime assert R.Input == V.Element, "input dtype must match the transition"
-        var width = _width(len(view), rows)
+        var width = _row_width[matrix](len(view), rows, columns)
         if seeds.size() != rows:
             raise Error("scan requires one seed per sequence")
         # With Mojo 1.3 on Metal the transition can be skipped at O0–O2,
         # returning unchanged seeds and leaving the emissions unwritten.
         comptime if _MetalBelow[gpu, 3]:
-            if width:
+            if rows and width:
                 raise Error("nonempty tensor scan on Metal requires -O3")
         var final = empty_dyn[S.dtype, 1](rows, ctx=ctx)
-        var output = empty_dyn[out_type, 1](len(view), ctx=ctx)
+        var output = _row_buffer[out_type, matrix](ctx, rows, width)
         var initial = seeds.tile()
-        var dst = output.tile()
+        var dst = _linear(output)
         var sums = final.tile()
         var extent = Int64(width)
 
@@ -69,17 +69,17 @@ def _scan[N: _Node, R: _Seeded, S: TensorLike, *Xs: TensorLike](
         ctx.synchronize()
         return (rebind_var[Dynamic[_ScalarDType[R.Carry], 1]](final^), output^)
 
-    return _run[False](node, consume, *inputs)
+    return _run[matrix](node, consume, *inputs)
 
 
 @fieldwise_init
-struct _FoldEach[C: Fold, make: def() thin -> C](_Writer, _RowSink):
+struct _FoldEach[C: Fold, make: def() thin -> C, matrix: Bool = False](_Writer, _RowSink):
     comptime d = _ScalarDType[Self.C.Out]
     comptime Out = Dynamic[Self.d, 1]
     var rows: Int
 
     def _prepare[gpu: Bool](self, n: Int) raises -> Int64:
-        var width = _width(n, self.rows)
+        var width = 0 if Self.matrix and not self.rows else _width(n, self.rows)
         # At O0 Metal can skip the fold and at O1/O2 the linker can
         # fail on its kernel. Even empty rows must call start and finish.
         comptime if _MetalBelow[gpu, 3]:

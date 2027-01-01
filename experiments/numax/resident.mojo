@@ -3,6 +3,9 @@
 from max.gpu.host import DeviceContext
 from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
+from fp.algebra import SIMDSumMonoid
+from fp.arrays import ParallelMonoid
+from fp.iteration import sum
 from fp.numax import indexed
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
@@ -102,10 +105,61 @@ def axes(ctx: DeviceContext.Unknown) raises:
     assert_equal(diff^.sum(axis=1).run(x, x).to_host(), [Int32(0), 0])
 
 
+def total() -> type_of(sum[.int32, 1]().take(2)):
+    return sum[.int32, 1]().take(2)
+
+
+def advance(var carry: Int32, var x: Int32) -> Tuple[Int32, Float32]:
+    return (carry + x, Float32(carry))
+
+
+struct Add(ParallelMonoid):
+    comptime Algebra = SIMDSumMonoid[.int32, 1]
+
+
+def rows(ctx: DeviceContext.Unknown) raises:
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx).as_dynamic()
+    var prefix = indexed().prefix[Add, True, True]()
+    var (totals, values) = prefix.run(x)
+    assert_equal(totals.to_host(), [Int32(6), 15])
+    assert_equal(values.dim_at(1), 3)
+    assert_equal(values.to_host(), [Int32(5), 3, 0, 11, 6, 0])
+    var scan = indexed().scan[advance, True]()
+    var seeds = Static[.int32, 2]([10, 20], ctx)
+    var empty = empty_dyn[.int32, 2](2, 0, ctx=ctx)
+    var (kept, none) = scan.run(seeds, empty)
+    assert_equal(kept.to_host(), seeds.to_host())
+    assert_equal(none.dim_at(0), 2)
+    assert_equal(none.dim_at(1), 0)
+    var no_rows = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    var (no_totals, matrix) = prefix.run(no_rows)
+    assert_equal(no_totals.size(), 0)
+    assert_equal(matrix.dim_at(0), 0)
+    assert_equal(matrix.dim_at(1), 3)
+    var fold = indexed().fold_rows[total]()
+    if ctx.api() == "metal" and Int(optimization_level) < 3:
+        var rejected = False
+        try:
+            _ = fold.run(x)
+        except e:
+            rejected = "-O3" in String(e)
+        assert_true(rejected)
+        return
+    assert_equal(fold.run(x).to_host(), [Int32(3), 9])
+    assert_equal(fold.run(no_rows).size(), 0)
+    assert_equal(fold.run(empty).to_host(), [Int32(0), 0])
+    var (final, out) = scan.run(seeds, x)
+    assert_equal(final.to_host(), [Int32(16), 35])
+    assert_equal(out.dim_at(0), 2)
+    assert_equal(out.dim_at(1), 3)
+    assert_equal(out.to_host(), [Float32(15), 13, 10, 31, 26, 20])
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
     singleton(ctx)
     axes(ctx)
+    rows(ctx)
 
 
 def main() raises:

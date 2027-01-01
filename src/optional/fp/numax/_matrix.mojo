@@ -3,7 +3,9 @@
 from numax.core import TensorLike, is_row_major
 from numax.core.rowwise import sum_axis as _sum_axis
 from numax.core.tensor import Dynamic, empty_dyn
-from ._placement import _layout, _shape
+from std.builtin.rebind import rebind_var
+from fp.arrays._terminals import _width
+from ._placement import _layout, _shape, _Context
 
 
 def _matrix[*Xs: TensorLike](axis: Int, *inputs: *Xs) raises -> Tuple[Int, Int]:
@@ -34,3 +36,24 @@ def _axis_total[X: TensorLike, //, gpu: Bool](
             _sum_axis[axis=1, gpu=gpu](x.tile(), out.tile(), Optional(ctx))
     ctx.synchronize()
     return out^
+
+
+# A vector request has a positive row count. A matrix can have no rows
+# and still needs its column count to allocate the correct result.
+def _row_width[matrix: Bool](n: Int, rows: Int, columns: Int) raises -> Int:
+    comptime if matrix:
+        return columns
+    return _width(n, rows)
+
+
+comptime _RowValues[d: DType, matrix: Bool] = Dynamic[d, 2 if matrix else 1]
+
+
+def _row_buffer[d: DType, matrix: Bool](
+    ctx: _Context, rows: Int, width: Int,
+) raises -> _RowValues[d, matrix]:
+    comptime Out = _RowValues[d, matrix]
+    comptime if matrix:
+        return rebind_var[Out](empty_dyn[d, 2](rows, width, ctx=ctx))
+    else:
+        return rebind_var[Out](empty_dyn[d, 1](rows * width, ctx=ctx))

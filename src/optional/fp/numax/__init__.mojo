@@ -25,9 +25,12 @@ from ._placement import _MetalBelow, _on_host, _execute, _floating_sum, _vector,
 from ._binding import _Inputs, _run, _Writer
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
-from ._targets import _Targets, _natural, _into
-from ._scan import _scan, _Outputs
-from fp.arrays._terminals import _Seeded
+from fp.iteration.consumers import Fold
+from fp.algebra._parallel import ParallelMonoid
+from ._ordered import _Ordered
+from ._targets import _apply, _Targets, _natural, _into
+from ._scan import _scan, _Outputs, _FoldEach
+from fp.arrays._terminals import _Seeded, _Recurrence
 from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
 from fp.arrays._stages import _StaticFilters
 from fp.callables.protocols import Unary
@@ -572,6 +575,77 @@ __extension Plan:
         return _AxisTotal(self^, axis)
 
 
+@fieldwise_init
+struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C]:
+    var node: Self.N
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make, True].Out:
+        """Return one completed scalar per matrix row."""
+        var shape = _matrix(1, *inputs)
+        var action = _FoldEach[Self.C, Self.make, True](shape[0])
+        return _apply[True](self.node, action, *inputs)
+
+
+@fieldwise_init
+struct _MatrixPrefix[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Bool]:
+    var node: Self.N
+    comptime Action[d: DType] = _Ordered[d, Self.P, True, Self.reverse, Self.exclusive, True]
+
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Self.Action[_Inputs[*Xs].Result[Self.N]].Out:
+        """Return the vector of row totals and the matrix of prefix values."""
+        var (rows, columns) = _matrix(1, *inputs)
+        var action = Self.Action[_Inputs[*Xs].Result[Self.N]](rows, True, columns)
+        return _apply[True](self.node, action, *inputs)
+
+
+@fieldwise_init
+struct _MatrixScan[N: _Node, R: _Seeded]:
+    var node: Self.N
+
+    def run[S: TensorLike, *Xs: TensorLike](
+        self, seeds: S, *inputs: *Xs,
+    ) raises -> _Outputs[Self.R, True]:
+        """Scan each matrix row with its own seed and preserve emission coordinates."""
+        var (rows, columns) = _matrix(1, *inputs)
+        return _scan[True, Self.R](self.node, rows, columns, seeds, *inputs)
+
+
+__extension Plan:
+    def fold_rows[C: Fold, //, make_consumer: def() thin -> C](
+        deinit self,
+    ) -> _MatrixFold[Self.N, C, make_consumer]:
+        """Infer the row count for a contiguous matrix.
+
+        Use `indexed().fold_rows[total]().run(x)` with a pure, non-raising
+        factory returning a fresh consumer. Each row stops independently
+        and produces a scalar. Metal requires `-O3`.
+        """
+        return _MatrixFold[Self.N, C, make_consumer](self^._take())
+
+    def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
+        deinit self,
+    ) -> _MatrixPrefix[Self.N, P, reverse, exclusive]:
+        """Compute an ordered prefix along each row of a contiguous matrix.
+
+        Unpack `var (totals, values) = indexed().prefix[Add]().run(x)`.
+        Each total belongs to one row. Values keep the matrix shape even
+        with `reverse=True` or `exclusive=True`.
+        """
+        return _MatrixPrefix[Self.N, P, reverse, exclusive](self^._take())
+
+    def scan[
+        C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
+        //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
+    ](deinit self) -> _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]]:
+        """Infer rows for a seeded scan on a contiguous matrix.
+
+        Use `indexed().scan[step]().run(seeds, x)` to return final carries
+        and the matrix of emissions. Supply one seed per row. Nonempty
+        scans on Metal require `-O3`. Reverse scans retain coordinates.
+        """
+        return _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]](self^._take())
+
+
 __extension _Rows:
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises where (
         conforms_to(Self.R._Consumer[_Targets[Self.N, *Xs]], _Writer)
@@ -605,7 +679,8 @@ __extension _Rows:
         Reverse scans preserve emission positions.
         Nonempty scans on Metal require `-O3`.
         """
-        return _scan(self._producer(), rebind[downcast[Self.R, _Seeded]](self.request), seeds, *inputs)
+        comptime R = downcast[Self.R, _Seeded]
+        return _scan[False, R](self._producer(), rebind[R](self.request)._rows(), 0, seeds, *inputs)
 
 
 __extension _Summing:

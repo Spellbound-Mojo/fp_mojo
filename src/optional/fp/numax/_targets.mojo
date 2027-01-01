@@ -80,13 +80,13 @@ struct _Targets[N: _Node, *Xs: TensorLike](_Natural):
 
     @staticmethod
     def total[P: ParallelMonoid](request: Reduction[P], allow_empty: Bool) -> Self.Total[P]:
-        return Self.Total[P](1, allow_empty)
+        return Self.Total[P](1, allow_empty, 0)
 
     @staticmethod
     def prefixes[P: ParallelMonoid, reverse: Bool, exclusive: Bool](
         request: Prefix[P, reverse, exclusive],
     ) -> Self.Prefixes[P, reverse, exclusive]:
-        return Self.Prefixes[P, reverse, exclusive](request.rows, True)
+        return Self.Prefixes[P, reverse, exclusive](request.rows, True, 0)
 
 
 def _natural[J: ArrayJob, *Xs: TensorLike](
@@ -95,13 +95,19 @@ def _natural[J: ArrayJob, *Xs: TensorLike](
     comptime Target = _Targets[J._Parent, *Xs]
     var action = job._natural[Target]()
     comptime A = downcast[type_of(action), _Action]
+    return rebind_var[J._Default[Target].Out](_apply[False](job._producer(), rebind[A](action), *inputs))
+
+
+def _apply[dense: Bool, N: _Node, A: _Action, *Xs: TensorLike](
+    node: N, action: A, *inputs: *Xs,
+) raises -> A.Out:
 
     def consume[gpu: Bool, V: _IndexedView & Copyable](
         ctx: _Context, view: V,
     ) raises {imm action} -> A.Out:
-        return rebind[A](action).run[gpu, V](ctx, view)
+        return action.run[gpu, V](ctx, view)
 
-    return rebind_var[J._Default[Target].Out](_run[False](job._producer(), consume, *inputs))
+    return _run[dense](node, consume, *inputs)
 
 
 def _into[J: ArrayJob, O: TensorLike, *Xs: TensorLike](
