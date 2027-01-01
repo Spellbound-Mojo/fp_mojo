@@ -9,7 +9,7 @@ from fp.arrays._terminals import _width
 from fp._internal.levels import _MaxPositions
 from fp.callables._static import _ScalarFields
 from fp.iteration._sources import _IndexedView
-from ._placement import _MetalBelow, _layout, _shape, _Context
+from ._placement import _MetalBelow, _domain, _Context
 
 
 @fieldwise_init
@@ -44,12 +44,7 @@ def _matrix[broadcast: Bool, *Xs: TensorLike](axis: Int, *inputs: *Xs) raises ->
     comptime assert Xs[0].rank == 2, "expected a matrix"
     _check_axis(axis)
     ref x = inputs[0]
-    comptime for i in range(Xs.length):
-        comptime if broadcast and i == 1:
-            comptime assert Xs[i].rank == 1, "axis broadcast requires a vector"
-        elif i:
-            _shape(x, inputs[i])
-        _layout[False](inputs[i])
+    _domain[broadcast](x, *inputs)
     return _RowShape(x.dim_at(1 - axis), x.dim_at(axis))
 
 

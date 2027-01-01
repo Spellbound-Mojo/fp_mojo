@@ -21,10 +21,10 @@ Example:
 
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
-from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
+from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape, _domain
 from ._binding import _Inputs, _run, _Along, _Writer
 from ._results import _Storage
-from ._read import _write as _write_vector
+from ._read import _materialize, _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
@@ -256,10 +256,15 @@ def _matrix_values[N: _Node, *Xs: TensorLike](
     node: N, *inputs: *Xs,
 ) raises -> Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]:
     ref x = inputs[0]
-    _layout[False](x)
-    var result = Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType](x.tile().layout, x.context())
-    _write_plan(node, result, *inputs)
-    return result^
+    _domain[N._across[1]](x, *inputs)
+    var layout = x.tile().layout
+    comptime Storage = _Storage[_Inputs[*Xs].Element[N]]
+    comptime Out = Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm layout} -> Out:
+        return rebind_var[Out](_materialize[gpu, Storage](ctx, view, layout))
+
+    return _run[True](node, consume, *inputs)
 
 
 def _write_plan[N: _Node, O: TensorLike, *Xs: TensorLike](

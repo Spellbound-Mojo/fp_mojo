@@ -101,20 +101,25 @@ def _linear[X: TensorLike](ref x: X) -> TileTensor[X.dtype, _Linear[X.LayoutType
         return rebind_var[TileTensor[X.dtype, _Linear[X.LayoutType], origin_of(x)]](flat)
 
 
+def _domain[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
+    # Validate extents even if one axis is empty. A repeated operand
+    # has its own length check when the axis is bound.
+    comptime for i in range(Xs.length):
+        comptime if broadcast and i == 1:
+            comptime assert O.rank == 2 and Xs[i].rank == 1, "axis broadcast requires a vector"
+        elif O.rank != 1 or Xs[i].rank != 1:
+            _shape(target, inputs[i])
+        _layout[False](inputs[i])
+
+
 def _destination[broadcast: Bool, O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
     _ = _on_host(target, *inputs)
     _layout[True](target)
+    _domain[broadcast](target, *inputs)
     # Separate TensorView values may refer to the same storage. Compare
     # byte distances, since a map may change the element width.
     comptime for i in range(Xs.length):
         ref x = inputs[i]
-        # A zero-element destination still has a shape. For example,
-        # (0, n) and (n, 0) have different row counts.
-        comptime if broadcast and i == 1:
-            comptime assert O.rank == 2 and Xs[i].rank == 1
-        elif O.rank != 1 or Xs[i].rank != 1:
-            _shape(target, x)
-        _layout[False](x)
         if target.size() and x.size():
             var start = UInt(target.tile().unsafe_ptr())
             var src = UInt(x.tile().unsafe_ptr())

@@ -4,9 +4,10 @@ from fp.callables._static import _ScalarFields
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from fp.iteration.consumers import _ResultForm
 from std.builtin.rebind import downcast
-from layout import TileTensor, TensorLayout
-from numax.core.tensor import Dynamic, empty_dyn
-from ._placement import _Context
+from layout import TileTensor, TensorLayout, row_major
+from std.utils.coord import Coord
+from numax.core import Tensor
+from ._placement import _Context, _linear
 
 
 # Tile borrows carry the owners' origins through submission. A native
@@ -43,41 +44,48 @@ struct _Fields[A: _Destination, B: _Destination](_Destination):
 comptime _Use = def[D: _Destination](var D) raises
 
 
+# Use the NuMax dynamic vector layout for an extent computed at binding
+# time. A shape-preserving job can pass the original layout instead.
+def _vector_layout(n: Int) -> type_of(row_major(Coord(Int64(0)))):
+    return row_major(Coord(Int64(n)))
+
+
 trait _Columns:
-    comptime Out: Movable & Deinitable
+    comptime Output[L: TensorLayout]: Movable & Deinitable
+    comptime Out = Self.Output[type_of(_vector_layout(0))]
 
     @staticmethod
-    def allocate[K: _Use](ctx: _Context, n: Int, use: K) raises -> Self.Out: ...
+    def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]: ...
 
 
 struct _Column[T: Movable & Deinitable](_Columns):
     comptime d = _ScalarDType[Self.T]
-    comptime Out = Dynamic[Self.d, 1]
+    comptime Output[L: TensorLayout] = Tensor[Self.d, L]
 
     @staticmethod
-    def allocate[K: _Use](ctx: _Context, n: Int, use: K) raises -> Self.Out:
+    def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
         comptime assert _NativeScalar[Self.T], "tensor results require native scalar leaves"
-        var result = empty_dyn[Self.d, 1](n, ctx=ctx)
-        use(_Cell(result.tile()))
+        var result = Tensor[Self.d, L](layout, ctx)
+        use(_Cell(_linear(result)))
         return result^
 
 
 struct _Product[A: _Columns, B: _Columns](_Columns):
-    comptime Out = Tuple[Self.A.Out, Self.B.Out]
+    comptime Output[L: TensorLayout] = Tuple[Self.A.Output[L], Self.B.Output[L]]
 
     @staticmethod
-    def allocate[K: _Use](ctx: _Context, n: Int, use: K) raises -> Self.Out:
+    def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
         # Each field has a distinct mutable origin. Pass both native
         # borrows to the launch before either owner leaves this scope.
-        var right = Optional[Self.B.Out]()
+        var right = Optional[Self.B.Output[L]]()
 
-        def left[A: _Destination](var a: A) raises {ref right, imm use, imm ctx, var n}:
+        def left[A: _Destination](var a: A) raises {ref right, imm use, imm ctx, imm layout}:
             def both[B: _Destination](var b: B) raises {var a, imm use}:
                 use(_Fields(a, b))
 
-            right = Optional(Self.B.allocate(ctx, n, both))
+            right = Optional(Self.B.allocate(ctx, layout, both))
 
-        var first = Self.A.allocate(ctx, n, left)
+        var first = Self.A.allocate(ctx, layout, left)
         return (first^, right.take())
 
 
