@@ -27,11 +27,15 @@ up automatically.
 | **Fused map + floating-point sum (no intermediate vector)** | `indexed().map[ndtr]().sum().run(x)` | Host scalar (reassociates; `-O2`/`-O3` on Metal) |
 | **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
 | **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
+| **Use a resident singleton** | `indexed().zip_with[delta](indexed[1]().broadcast()).run(x, total)` | Vector with the length of `x` |
+| **Sum matrix rows** | `indexed().sum(axis=1).run(x)` | One scalar per row, on the input context |
+| **Project two outputs** | `indexed().fork(left, right).run(x)` | Two completed vectors with independent dtypes |
+| **Keep present results** | `indexed().filter_map[positive_ratio]().run(x)` | Vector of payloads in input order |
 | **Reuse storage for a typed map or zip** | `indexed().map[widen]().run_into(out, x)` | Fills a disjoint contiguous vector or a matching higher-rank tensor and completes |
 | **Keep a sum on the input device** | `job.sum().run_into(total, x)` | Completes with the result in a one-element vector |
 | **Reserve space for a selection** | `var n = query.run_into(out, x)` | Writes the first `n` slots, then returns the count |
 | **Sum guarded projections** | `indexed().filter(Above(Int32(0))).map[ratio]().sum().run(x)` | Host integer in the projected dtype, with no compacted vector |
-| **Write a generic numerical map, zip, or broadcast into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint static `out` and **completes** |
+| **Write a generic numerical map, zip, or broadcast into existing storage** | `job.run_into(out, xs)` / `job.run_into(out, xs, ys)` | Writes into disjoint `out` of the same shape and **completes** |
 | **Fix the type for slices or `Dual` values** | `job.specialize[Float32]()` | Standard [`Plan`](arrays.md#Plan) |
 | **Filter and project a vector in order** | `indexed().filter(Above(Int32(0))).map[ratio]().run(x)` | Exact-length vector on `x`'s context (completed) |
 | **Reuse a unary `flow` or `compose` after a guard** | [`indexed().filter(p).map(transform^).run(x)`](#guarded-selection-and-counts) | Completed tensor on the input context |
@@ -82,9 +86,14 @@ return the same type `T` it received.
 |---|---|---|
 | **Unary `.run(xs)`** | Returns a `List[Scalar[d]]` | Returns a new tensor with matching shape, dtype, and context (accepts vectors, matrices, and `TensorView`s). **Queued asynchronously on GPU**—keep input owners alive and untouched until `to_host()` or `ctx.synchronize()`. |
 | **Unary `.sum().run(xs)` or `.sum(xs)`** | Use `iterated(xs^).sum()` for an ordered host sum | Accepts contiguous floating vectors and returns a host scalar (`0` on empty). Fuses the map inside the reduction with no intermediate vector. May reassociate floating-point additions; requires `-O2` or `-O3` on Metal for nonempty vectors. |
-| **Unary `.run_into(out, xs)`** | Writes into disjoint `List` or `Span` | Writes into an existing, disjoint static row-major `Tensor` of the same shape, dtype, and residency, and **waits for completion**. |
-| **Zip `.run(xs, ys)` / `.run_into(out, xs, ys)`** | Runs up to the shorter length (accepts any mix of `List` and `Span`) | Use equal-shape static tensors or equal-length contiguous vectors of the same dtype and context. Both calls complete. `run_into` requires static tensors. |
-| **Bound right scalar `.map[f](s)`** | Works with `.run(xs)` and `.run_into(out, xs)` | Both calls complete. `run(xs)` also accepts a contiguous vector of runtime length. `run_into` requires static tensors. |
+| **Unary `.run_into(out, xs)`** | Writes into disjoint `List` or `Span` | Writes into an existing, disjoint row-major `Tensor` of the same shape, dtype, and residency, and **waits for completion**. |
+| **Zip `.run(xs, ys)` / `.run_into(out, xs, ys)`** | Runs up to the shorter length (accepts any mix of `List` and `Span`) | Use equal shapes, dtype and context, including runtime extents. Both calls complete. |
+| **Bound right scalar `.map[f](s)`** | Works with `.run(xs)` and `.run_into(out, xs)` | Both calls complete and accept contiguous tensors with runtime extents. |
+
+Static numerical writes use matching NuMax tensor layouts. When an
+extent is known only at runtime, the completing operations specialize
+the function at the input scalar type and use the typed job. A numerical
+destination must match the entire shape, including for vectors.
 
 For a floating total, call `both.sum().run(xs, ys)` or
 `scaled.sum().run(xs)`. NuMax computes each contribution inside the sum,
@@ -129,8 +138,10 @@ and any destination must have the same rank and extents. A `3 × 2`
 matrix cannot substitute for a `2 × 3` matrix. Empty axes are preserved.
 A `0 × 3` input still needs a `0 × 3` destination, even though a `3 × 0`
 destination also has zero elements.
-Use only inputs, maps and positional zips in these plans. Slices,
-`take`, `drop`, guards and ordered terminals still require vectors.
+Use only inputs, maps and positional zips to build the matrix. Slices,
+`take`, `drop`, guarded selection, singleton operands and forks require
+vectors. See [matrix reductions and rows](#matrix-reductions-and-rows)
+for terminals that preserve the remaining coordinates.
 
 The operation can use a copyable record as a bound argument.
 `indexed().map[adjust](settings)` stores a copy of `settings` and passes
@@ -168,6 +179,37 @@ view of `[3, 99, 7, 99, 5, 99]` exposes `[3, 7, 5]`. Slicing that view
 with `.slice(0, 3, 2)` gives `[3, 5]`. A strict slice checks its bounds
 against the current length. Use `take` and `drop` for clipped bounds.
 
+### Reuse a one-element result
+
+A scalar parameter like `map[scale](Float32(2))` is a value you already
+have. When a previous job wrote a one-element vector, use that vector
+as the right operand of a typed zip. For example, subtract a vector's
+sum from each of its entries without transferring the sum to the host.
+
+```text
+def delta(var x: Int32, var value: Int32) -> Int32:
+    return x - value
+
+var scalar = Static[.int32, 1](raw.context())
+indexed().sum().run_into(scalar, raw)
+var differences = indexed().zip_with[delta](indexed[1]().broadcast())
+var centered = differences.run(raw, scalar)
+```
+
+With `raw` equal to `[2, 4, 5]`, the result is `[-9, -7, -6]`.
+The broadcast plan reads position zero for each left value. It requires
+exactly one right value even for an empty left input. Omitting
+`.broadcast()` keeps the ordinary shortest-vector zip and yields `[-9]`.
+The same job accepts lists and spans.
+
+### Produce two vectors
+
+Use `var (a, b) = indexed().fork(left, right).run(x)` to apply two
+stages to the same scalar at each position. Each output uses the
+matching stage's dtype. The pair is local to the operation. For an
+expensive shared producer, `plan.fork[True](left, right)` first stores
+its values once in a separate tensor. Both calls complete before return.
+
 ### Writing into an existing tensor
 
 Use `job.run_into(out, x)` or `job.run_into(out, x, y)` to keep the result
@@ -179,6 +221,7 @@ The call validates the destination before writing.
 | Job | Required capacity | Result |
 |---|---|---|
 | Typed vector map or zip | At least the logical output length | Writes the output prefix |
+| Numerical map, zip or scalar broadcast | Same shape as every input | Writes the entire tensor |
 | Higher-rank typed map or zip | Same shape as every input | Writes the entire tensor |
 | Numerical or integral `sum`, `combine_all`, `reduce` | Exactly one vector slot | Leaves the scalar in `out` without a host read |
 | `fold_rows[make](rows)` | At least `rows` vector slots | Writes one result per row |
@@ -266,6 +309,36 @@ Row and sizing rules:
   count the length of a mapped or zipped job even if an unused map has
   host-only state.
 
+## Matrix reductions and rows
+
+For a contiguous matrix, the axis specifies which dimension to add
+over. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
+
+| Job | Completed vector on the input context |
+|---|---|
+| `indexed().sum(axis=0).run(x)` | Column totals `[5, 7, 9]` |
+| `indexed().sum(axis=1).run(x)` | Row totals `[6, 15]` |
+
+NuMax may regroup the additions. Every integer partial sum must fit the
+dtype. For a bare input the reduction reads the original tile. A typed
+map or zip first writes its completed matrix on the same device. Use
+`.specialize[Float32]()` to turn a generic numerical job into a typed
+plan first. Reducing each row of a `3 × 0` matrix gives three zeros.
+Reducing each row of a `0 × 3` matrix gives an empty vector.
+
+Omit the row count on a matrix to work along its last dimension.
+
+| Job | Result |
+|---|---|
+| `indexed().fold_rows[first_two]().run(x)` | One answer per row, with independent early stopping |
+| `indexed().prefix[Add]().run(x)` | Vector of row totals and a prefix matrix |
+| `indexed().scan[advance]().run(seeds, x)` | Vector of final carries and a matrix of emissions |
+
+The vector jobs still take an explicit row count. Both forms use the
+same ordering, seed and stopping rules. A reverse traversal preserves
+the original column of every emission. Keep one seed per row, even
+when there are no columns.
+
 ## Guarded selection and counts
 
 Filter a rank-1 vector and project only the accepted elements in
@@ -284,6 +357,15 @@ var total = indexed().filter(Above(Int32(0))).map[ratio]().sum().run(x)
 var matches = query.run(x)           # exact-length Int64 vector on x's context
 var count = query^.count().run(x)    # host Int; skips ratio completely
 ```
+
+If a single operation already returns an `Optional`, use
+`indexed().filter_map[positive_ratio]().run(x)`. For example, a function
+returning `Optional(120 // Int64(x))` for positive `Int32` values and
+`None` otherwise gives `[40, 24, 12]` on `[0, 3, -2, 5, 0, 10]`.
+The optional is local. A count checks presence and a projection can
+repeat the function on accepted positions. Use a pure repeatable stage.
+If testing membership is cheaper than computing the result, separate
+`.filter(...).map(...)` calls let a count skip the expensive part.
 
 - **Projection runs only on matches:** Values rejected by the predicate never
   reach `ratio`, so partial projections like division stay safe.
@@ -344,11 +426,12 @@ clear error instead of returning wrong answers:
 
 | Operation on Metal GPU | Minimum optimization flag | Behavior below minimum |
 |---|---|---|
+| Nonempty matrix `.sum(axis=0)` or `.sum(axis=1)` | `-O1` | Raises `nonempty matrix sum on Metal requires at least -O1` |
 | Nonempty floating `.sum().run(x)` or `.sum(x)` | `-O2` (or `-O3`) | Raises `NuMax sum on Metal requires -O2 or -O3` |
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |
-| Nonempty `.scan[step](rows).run(seeds, x)` | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
-| `.fold_rows[make](rows).run(x)`, including empty rows | `-O3` | Raises `tensor row fold on Metal requires -O3` |
+| Nonempty vector or matrix scan | `-O3` | Raises `nonempty tensor scan on Metal requires -O3` |
+| Vector or matrix row fold, including empty rows | `-O3` | Raises `tensor row fold on Metal requires -O3` |
 | Other empty inputs, dense `.count()`, guarded `.run(x)`, reductions, prefixes, unary/binary maps | Any (`-O0`–`-O3`) | Runs normally |
 
 See [Support and limitations](../guides/status.md) and

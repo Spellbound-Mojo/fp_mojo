@@ -50,8 +50,9 @@ Here are four ways to use the same numerical functions.
   writes 146 into a one-element tensor. The write completes on the input
   context. Only the example's `to_host()` reads the value back. Use
   `broadcast.sum().run(left)` to return 32 directly to the host.
-  The same jobs also work with contiguous
-  vectors of runtime length. A numerical zip requires equal lengths.
+  The same jobs also work with contiguous vectors of runtime length.
+  A numerical zip requires equal lengths. To pass a completed total
+  to a typed vector zip, use [a singleton operand](../reference/numax.md#reuse-a-one-element-result).
 - **Dropping back with `.specialize[T]()`.** Calling `.specialize[Dual[Float64]]()`
   turns the exact same `zipped` plan into an ordinary `fp.arrays` plan over
   NuMax dual numbers. For `f(x, y) = (2x)^2 + y` at `(3, 4)`, `ad_view.at(0)`
@@ -101,9 +102,15 @@ in [Lesson 17](arrays.md) directly on the tensor's own CPU or GPU context:
   tensor job. Both produce `[43, 27, 15]`. The iterator borrows the chain
   during collection. The tensor job takes ownership with `.map(transform^)`
   and can run again on another input.
+- **Reusing the result.** A typed zip with `indexed[1]().broadcast()`
+  reads the one-element sum directly. The two-output `fork` produces
+  a vector of successors and a separate vector of quotients. Neither
+  example needs an intermediate host list.
 - **Keeping matrix coordinates.** All four divisors in the last matrix
   are positive, so the example can map `ratio` directly. The result
-  still has two rows and two columns. Use the same approach with a zip
+  still has two rows and two columns. Calling `sum(axis=1)` on the
+  original matrix gives row totals `[5, 9]`. Using `axis=0` gives column
+  totals `[6, 8]`. Use the same approach with a zip
   when both inputs have the same shape. See the
   [layout rules](../reference/numax.md#typed-maps-and-zips).
 

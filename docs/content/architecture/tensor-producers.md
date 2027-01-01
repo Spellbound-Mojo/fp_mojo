@@ -605,3 +605,54 @@ entry points instead of 19. GNU `size` reported 73,232 fewer text bytes
 for both the source and precompiled clients. These are measurements of
 that client. Wall time also varied under concurrent builds, so these
 counts say more about specialization than elapsed compilation time.
+
+### Borrowed operands and matrix axes
+
+A numerical job with a runtime extent specializes its operation at the
+actual scalar type before a completed write. A numerical zip validates
+equal extents first, since an ordinary typed vector zip ends with its
+shorter input. NuMax still owns the static numerical kernels and the
+queued generic unary map. The destination checks compare even zero
+extents before deciding whether any addresses need an overlap check.
+
+In a typed zip, `indexed[1]().broadcast()` requests a single right value.
+Binding validates its length and reuses the ordinary indexed position
+view with a zero step. This is an internal repeated read of position
+zero. The public slice step stays positive. An empty left side cannot
+hide an invalid right side. The input remains borrowed through completion.
+
+Matrix jobs require a position-preserving plan. All inputs must have the
+same row and column counts. The two axes have distinct roles.
+
+- A numerical axis sum retains the dimension other than the one requested.
+  NuMax's `sum_axis` reads a tile. A bare input supplies that tile directly.
+  A preceding typed projection or zip completes a temporary matrix on
+  the same context. No result has to move to the host.
+- A row consumer retains matrix coordinates for each emission and writes
+  one total per row. The existing vector implementations of ordered
+  prefixes, seeded transitions and short-circuit folds receive the same
+  borrowed linear view. The dimensions come from the input, including
+  when a `0 × n` matrix has no elements from which to infer its width.
+
+On the A18 Pro, a direct NuMax axis reduction of two rows of three
+`Float32` values at `-O0` left zeros in place of 6 and 15. The small
+case and a matrix with 65,539 columns passed at `-O1`, `-O2` and `-O3`.
+FP checks the optimization level before launching a nonempty Metal
+axis sum. This is separate from the Metal checks for a vector sum,
+scan or fold.
+
+### Local intermediate values
+
+The `fork` tensor target uses the ordinary `merge` operation to compute
+a local pair and writes its fields into separate typed tensors. The
+explicit `fork[True]` policy first completes one shared tensor. A direct
+fork has no shared allocation. Both forms keep the inputs alive until
+the writes complete.
+
+An indexed `filter_map` composes an optional stage with the presence
+test and payload extraction. The existing selection consumer performs
+the guard before extraction. A count needs only the test. Producing
+values can recompute the optional at a retained position, so this
+operation relies on the same purity and repeatability rule as other
+indexed stages. Iterator callbacks with effects keep their own
+single-pass traversal.

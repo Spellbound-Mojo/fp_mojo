@@ -37,6 +37,16 @@ def first_two() -> type_of(sum[.int32, 1]().take(2)):
     return sum[.int32, 1]().take(2)
 
 
+def delta(var x: Int32, var value: Int32) -> Int32:
+    return x - value
+
+
+def positive_ratio(var x: Int32) -> Optional[Int64]:
+    if x > 0:
+        return Optional(ratio(x))
+    return None
+
+
 def main() raises:
     # 1. Ordered reduction and per-row prefix with a non-commutative ParallelMonoid.
     var raw_vals: List[Int32] = [0, 7, 3, 0, 0, 5]
@@ -84,8 +94,31 @@ def main() raises:
     assert_equal(matches.to_host(), [Int64(40), 24, 12])
     assert_equal(count, 3)
 
+    # The optional result stays local to a position.
+    var accepted = indexed().filter_map[positive_ratio]().run(divisors)
+    assert_equal(accepted.to_host(), matches.to_host())
+
+    # Supply the completed sum as a borrowed singleton, without reading it.
+    var scalar = Static[.int32, 1](raw.context())
+    indexed().sum().run_into(scalar, raw)
+    var differences = indexed().zip_with[delta](indexed[1]().broadcast())
+    var centered = differences.run(raw, scalar)
+    assert_equal(centered.to_host(), [Int32(-15), -8, -12, -15, -15, -10])
+
+    # Each branch produces an ordinary vector, with its own dtype.
+    var branches = indexed().fork(add(Int32(1)), stage[ratio]())
+    var (next, inverse) = branches.run(Static[.int32, 2]([3, 5]))
+    assert_equal(next.to_host(), [Int32(4), 6])
+    assert_equal(inverse.to_host(), [Int64(40), 24])
+
     # Keep both axes while changing the type at each coordinate.
     var matrix = Static[.int32, 2, 2]([2, 3, 4, 5])
+    var row_sums = indexed().sum(axis=1).run(matrix)
+    var column_sums = indexed().sum(axis=0).run(matrix)
+    assert_equal(row_sums.to_host(), [Int32(5), 9])
+    assert_equal(column_sums.to_host(), [Int32(6), 8])
+    var heads = indexed().fold_rows[first_two]().run(matrix)
+    assert_equal(heads.to_host(), row_sums.to_host())
     var quotients = indexed().map[ratio]().run(matrix)
     assert_equal(quotients.dim_at(0), 2)
     assert_equal(quotients.dim_at(1), 2)

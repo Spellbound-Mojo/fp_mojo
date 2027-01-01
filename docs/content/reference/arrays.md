@@ -46,7 +46,14 @@ from fp.arrays import (
 - **Slicing, drops, and takes:** Use `drop(n)` and `take(n)` before a filter
   (measured at that point in the plan; nonpositive `take` keeps nothing,
   nonpositive `drop` skips nothing). Strict `slice` still validates bounds even
-  if a later `take` discards everything. Host zips stop at the shorter input.
+  if a later `take` discards everything. Ordinary zips stop at the shorter input.
+- **One right value.** For `indexed().zip_with[shift](indexed[1]().broadcast())`,
+  the second input must supply exactly one value. The result has the
+  first input's length. This also works with [an existing tensor result](numax.md#reuse-a-one-element-result).
+- **Optional results.** Use `indexed().filter_map[positive]()` if `positive`
+  returns an `Optional` scalar. It keeps present values in order. A
+  matching position can be evaluated again. When a predicate alone
+  determines membership, `.filter(...).map(...)` lets a count skip the map.
 - **Static functions & `stage`:** Pass pure, non-raising functions as
   compile-time parameters: `.map[transform]()`, `.filter[positive]()`,
   `.zip_with[difference](other)`, or `.map[offset_by](Int32(2))` to copy and
