@@ -29,7 +29,8 @@ from ._ordered import _Targets, _rows
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _CombineAll
 from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
-from fp.arrays._stages import _GuardChain
+from fp.arrays._stages import _GuardChain, _StaticFilters
+from fp.callables.protocols import Unary
 from fp.iteration._selection import _ValidGuard
 from ._selection import _count as _matches, _compact
 from fp.algebra.monoids import _ExactSum
@@ -40,7 +41,7 @@ from fp.iteration._properties import _ScalarDType, _NativeScalar
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord, reduce_all
-from numax.core.tensor import Static, Dynamic
+from numax.core.tensor import Static, Dynamic, empty_like
 from numax.core import FloatLike, Tensor, TensorLike, is_row_major, map_kernel
 
 
@@ -60,11 +61,21 @@ def _then_binary[first: _Binary, second: _Unary, T: FloatLike](x: T, y: T) -> T:
 
 # Keep specialization at the FP boundary. A generic producer has no
 # concrete result dtype until Mojo binds the actual host input pack.
-trait _Specializable:
+trait _Specializable(_StaticFilters):
     comptime _Producer[T: FloatLike]: _Node
     comptime _Arity: Int
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]: ...
+
+    # A typed predicate fixes the scalar type of the whole numerical
+    # branch. Keep the ordinary filter and its static overloads.
+    comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Plan[
+        Self._Producer[downcast[P.Arg, FloatLike]]
+    ]._Filtered[P]
+
+    def filter[P: Unary & Copyable](deinit self, var predicate: P) -> Self._Filtered[P]:
+        """Use the predicate's scalar type for a numerical map followed by a guard."""
+        return rebind_var[Self._Filtered[P]](self.specialize[downcast[P.Arg, FloatLike]]().filter(predicate^))
 
     def run_into[d: DType, *Xs: Sized & Movable & Deinitable](
         self, mut output: List[Scalar[d]], *inputs: *Xs,
@@ -173,7 +184,7 @@ __extension Plan(_Branch):
 
 
 @fieldwise_init
-struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
+struct _Mapped[kernel: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
     """A numerical function whose element type and lane width are still open."""
 
     @staticmethod
@@ -196,9 +207,9 @@ struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
         # Keep the original input as a borrow, even for a conformer whose
         # copy is observable. Intermediate values live only inside this call.
         comptime if _Bare[Self.Source]:
-            return Self.f[T](x)
+            return Self.kernel[T](x)
         else:
-            return Self.f[T](Self.Source._apply[T](x))
+            return Self.kernel[T](Self.Source._apply[T](x))
 
     def map[g: _Unary](self) -> _Mapped[g, Self]:
         """Compose pure, total, lane-independent functions without allocating."""
@@ -224,6 +235,11 @@ struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
             return map_kernel[Self._apply, gpu=gpu](x)
 
         return _execute(_on_host(x), launch)
+
+    def sum(self) -> _FloatingSum[Self.kernel, Self.Source]:
+        """Build a reassociated sum for a floating vector, as in `score.sum().run(x)`."""
+        Self._require[_First]()
+        return _FloatingSum[Self.kernel, Self.Source]()
 
     def sum[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
         """Sum a mapped vector with reassociation. Return one host scalar.
@@ -275,35 +291,59 @@ struct _Mapped[f: _Unary, Source: _Branch](_Specializable, _Branch, Copyable):
         _execute(host, launch)
 
 
+@fieldwise_init
+struct _FloatingSum[f: _Unary, Source: _Branch](Copyable):
+    def run[X: TensorLike](self, x: X) raises -> Scalar[X.dtype] where X.rank == 1 and _Dense[X]:
+        """Complete the mapped floating sum and return one host scalar."""
+        return _Mapped[Self.f, Self.Source]().sum(x)
+
+
 # A zip keeps both inputs open. Binding the second operand stores exactly
 # one scalar. Both forms compose the same binary function until NuMax
 # chooses its width. Its native steps take a full vector or one scalar.
 @fieldwise_init
-struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Copyable):
+struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializable, Copyable):
     var value: Self.Capture
 
-    def map[g: _Unary](self) -> _BinaryMap[_then_binary[Self.f, g, ...], Self.Capture]:
+    def map[g: _Unary](self) -> _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture]:
         """Compose inside the binary traversal and retain any right scalar."""
-        return _BinaryMap[_then_binary[Self.f, g, ...], Self.Capture](self.value.copy())
+        return _BinaryMap[_then_binary[Self.kernel, g, ...], Self.Capture](self.value.copy())
 
     comptime _Zip = Self.Capture == NoneType
     comptime _Arity = 2 if Self._Zip else 1
     comptime _Scalar[T: FloatLike] = Scalar[_ScalarDType[T]]
     comptime _Producer[T: FloatLike] = (
-        type_of(indexed().zip_with[Self.f[T]](indexed[1]())).N
+        type_of(indexed().zip_with[Self.kernel[T]](indexed[1]())).N
         if Self._Zip
-        else type_of(indexed().map[Self.f[Self._Scalar[T]]](Self._Scalar[T](0))).N
+        else type_of(indexed().map[Self.kernel[Self._Scalar[T]]](Self._Scalar[T](0))).N
     )
 
     def specialize[T: FloatLike](self) -> Plan[Self._Producer[T]]:
         """Use a normal FP zip or the existing scalar stage for this type."""
         comptime if Self._Zip:
-            return rebind_var[Plan[Self._Producer[T]]](indexed().zip_with[Self.f[T]](indexed[1]()))
+            return rebind_var[Plan[Self._Producer[T]]](indexed().zip_with[Self.kernel[T]](indexed[1]()))
         else:
             comptime assert Self.Capture == T, "scalar and input must have the same type"
             comptime U = Self._Scalar[T]
             comptime assert T == U, "specialize a scalar capture at its scalar type"
-            return rebind_var[Plan[Self._Producer[T]]](indexed().map[Self.f[U]](rebind[U](self.value)))
+            return rebind_var[Plan[Self._Producer[T]]](indexed().map[Self.kernel[U]](rebind[U](self.value)))
+
+    def run[d: DType, L: TensorLayout](
+        self, left: Tensor[d, L], right: Tensor[d, L],
+    ) raises -> Tensor[d, L] where Self._Zip and _Writable[d, L]:
+        """Complete an equal-shape numerical zip in new storage on the input context."""
+        _ = _on_host(left, right)
+        var result = empty_like(left)
+        self.run_into(result, left, right)
+        return result^
+
+    def run[d: DType, L: TensorLayout](
+        self, x: Tensor[d, L],
+    ) raises -> Tensor[d, L] where Self.Capture == Scalar[d] and _Writable[d, L]:
+        """Complete a scalar broadcast in new storage on the input context."""
+        var result = empty_like(x)
+        self.run_into(result, x)
+        return result^
 
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], left: Tensor[d, L], right: Tensor[d, L],
@@ -312,7 +352,7 @@ struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Co
         var host = _on_host(left, right, output)
 
         def step[w: Int](a: SIMD[d, w], b: SIMD[d, w]) -> SIMD[d, w]:
-            return Self.f(a, b)
+            return Self.kernel(a, b)
 
         def launch[gpu: Bool]() raises {imm left, imm right, mut output}:
             _write[step, width=simd_width_of[d](), gpu=gpu](left, right, output)
@@ -329,7 +369,7 @@ struct _BinaryMap[f: _Binary, Capture: Copyable & Deinitable](_Specializable, Co
         # NuMax passes the scalar as a separate runtime operand, including
         # in the width-one tail. It never becomes a captured device closure.
         def step[w: Int](v: SIMD[d, w], b: Scalar[d]) -> SIMD[d, w]:
-            return Self.f(v, SIMD[d, w](b))
+            return Self.kernel(v, SIMD[d, w](b))
 
         def launch[gpu: Bool]() raises {imm x, mut output, imm value}:
             _write[step, width=simd_width_of[d](), gpu=gpu](x, output, value)

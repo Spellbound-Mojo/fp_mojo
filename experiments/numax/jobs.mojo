@@ -93,6 +93,8 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     assert_true(on_input.on_host() == owner.on_host())
     assert_equal(on_input.to_host(), custom.run(original))
     assert_equal(custom.run(Span(original)[1:]), [Float32(0), 2, 4])
+    var selected = custom^.filter(Above(Float32(0)))
+    assert_equal(selected.run(owner).to_host(), [Float32(2), 4])
     var first = job.run(owner)
     var combined = job.map[log_expit]()
     var second = combined.run(view)
@@ -159,6 +161,7 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     var result = zeros[DType.float32, 17](ctx)
     if can_sum:
         assert_equal(job.sum(right), Float32(8.5))
+        assert_equal(job.sum().run(right), Float32(8.5))
     job.run_into(right, left)
     combined.run_into(left, right)
     var paired = indexed().zip_with[xlogy](indexed[1]())
@@ -181,6 +184,11 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
     var fixed = indexed().map[combine](Float32(0.5)).map[twice]()
     fixed.run_into(result, left)
     var broadcast = result.to_host()
+    var allocated = both.run(left, right)
+    var scaled = fixed.run(left)
+    assert_true(allocated.context() == left.context() and scaled.context() == left.context())
+    assert_equal(allocated.to_host(), fused)
+    assert_equal(scaled.to_host(), broadcast)
     # The concrete FP job is the reference for numerical composition.
     # Use the same stored inputs so device math rounding is immaterial.
     var a_values = left.to_host()
