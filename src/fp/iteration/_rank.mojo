@@ -1,10 +1,8 @@
 """Count independent predicate matches at a caller-selected width."""
 
-from std.algorithm import vectorize
 from std.builtin.rebind import rebind_var
 from ._accumulation import _CountAccepted
-from ._exact_addition import _contribution
-from ._packs import _load
+from ._cpu_lanes import _each_pack
 from ._selection import _SelectionRule
 from ._sources import _IndexedView
 
@@ -20,14 +18,13 @@ def _count_matches[w: SIMDLength, V: _IndexedView, R: _SelectionRule](
     var lanes = SIMD[DType.int64, w]()
     var total = _CountAccepted.start()
 
-    def count[width: Int](i: Int) {imm view, imm rule, mut lanes, mut total}:
-        var x = _load[width, V, R.Input](view, i)
+    def count[width: Int](i: Int, x: SIMD[R.Input, width]) {imm rule, mut lanes, mut total}:
         var mask = rule.matches(x)
         comptime if width == 1:
             total = _CountAccepted.combine(total, Bool(mask))
         else:
             comptime assert width == w
-            lanes += rebind_var[type_of(lanes)](_contribution[True](rule, x, mask))
+            lanes += rebind_var[type_of(lanes)](mask.cast[DType.int64]())
 
-    vectorize[w](len(view), count)
+    _each_pack[w, R.Input](view, count)
     return total + Int(lanes.reduce_add())

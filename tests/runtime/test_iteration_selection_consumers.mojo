@@ -187,18 +187,8 @@ def limits(reads: Trace) raises:
 def verify_plan[S: _SelectionStrategy](query: _Query[S], needs_input: Bool) raises:
     # Equal answers can require different work. Both host traversals must
     # make the same decision before touching any input or output.
-    var total = query._plan[.total]()
-    var scan = query._plan[.scan]()
-    var compact = query._plan[.compact]()
-    assert_equal(total.needs_input, needs_input)
-    assert_equal(scan.needs_input, needs_input)
-    assert_equal(compact.needs_input, needs_input)
-    assert_equal(total.required_space(), 0)
-    assert_equal(scan.required_space(), 5)
-    assert_equal(compact.required_space(), 5)
-    assert_equal(scan.zero_prefix(), 0 if needs_input else 5)
-    assert_equal(compact.zero_prefix(), 0)
-    assert_equal(total.zero_prefix(), 0)
+    assert_equal(not query._empty(), needs_input)
+    assert_equal(not S._membership(query.positions).rejects_all(), needs_input)
 
 
 def planned(reads: Trace) raises:
@@ -272,7 +262,6 @@ def partial_dispatch() raises:
     items[512] = 10
     var rule = _Rule(Above(Int32(0)), Divide(calls.copy()))
     var query = _cpu(_select(_SpanView(Span(items)), rule^))
-    comptime assert type_of(query).S.Project == 1
     assert_equal(query.count(), 3)
     assert_true(query.any() and not query.all())
     expect(calls, [])

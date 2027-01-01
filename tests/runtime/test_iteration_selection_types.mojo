@@ -3,13 +3,12 @@
 from std.testing import assert_equal, assert_true
 from std.os import abort
 from support.selection import _cpu, _packed, _scalar, _Query, _SelectionStrategy
-from fp.iteration._properties import _IntFacts
 from fp.iteration._lanes import AtLeast, Above, _LaneOp
 from support.lanes import _Equal, _Then, _AtWidth, _Maximum, _Minimum, _matching
 from fp.iteration._selection import _Rule
 from fp.iteration._selection_views import _select
 from fp.iteration._views import _map_independent
-from fp.iteration._selection_plan import _SelectionPlan
+from support.exact_addition import _ExactAddition
 from fp.iteration._sources import _SpanView
 from support.profile import _IntegerProfile
 from fp.iteration._view_facts import _facts
@@ -117,12 +116,11 @@ def outputs[dtype: DType]() raises:
 
 def arithmetic() raises:
     # Signed input no longer determines the exact sum's unsigned output limit.
-    var none = _Rule(Above(Int32.max), Convert[.int32, .uint32]())
     var rule = _Rule(AtLeast(Int32(0)), Convert[.int32, .uint32]())
-    _ = _SelectionPlan[.total, .int32, .uint32](2147483648, rule, _IntFacts.unknown())
+    _ExactAddition[type_of(rule).Output].check_length(2147483648)
     var rejected = False
     try:
-        _ = _SelectionPlan[.total, .int32, .uint32](2147483649, none, _IntFacts.unknown())
+        _ExactAddition[type_of(rule).Output].check_length(2147483649)
     except:
         rejected = True
     assert_true(rejected)

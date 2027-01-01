@@ -3,7 +3,6 @@
 from std.sys import simd_width_of
 from ._placement import _Backend
 from ._pack_policy import _use_packs
-from ._exact_addition import _ExactAddition
 from ._masked import _Batches
 from ._packs import _pack_width
 from ._selection_count import _selection_count
@@ -21,13 +20,9 @@ struct _CPU[V: _IndexedView, R: _SelectionRule, route: _Backend = .unavailable](
     comptime Positions = _Selection[Self.V, Self.R]
     comptime One = _Batches[1, Self.V, Self.R]
 
-    # Search and rank only inspect membership. A partial projection can
-    # still use them. Projecting a mixed pack can require a scalar loop.
     comptime Membership = _pack_width[Self.V, Self.R.Input]()
     # Compaction already checks every mixed mask before projecting.
-    # A sum uses scalar contributions for a partial projection.
     comptime Compact = min(Self.Membership, simd_width_of[Self.R.Output]())
-    comptime Project = Self.Compact if Self.R.TotalProjection else 1
 
     @staticmethod
     @inline(.always)
@@ -36,25 +31,11 @@ struct _CPU[V: _IndexedView, R: _SelectionRule, route: _Backend = .unavailable](
 
     @staticmethod
     @inline(.always)
-    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.Input]]:
-        if _use_packs[Self.R.Input, Self.Membership](positions.source):
-            return _Batches[Self.Membership, Self.V, Self.R].first[accepted](positions)
-        return Self.One.first[accepted](positions)
-
-    @staticmethod
-    @inline(.always)
-    def reduce[rank: Bool](positions: Self.Positions) -> Int64:
-        comptime width = Self.Membership if rank else Self.Project
-        comptime result = Self.R.Input if rank else _ExactAddition[Self.R.Output].Accumulator
-        if Self.route == .simd or (Self.route == .unavailable and _use_packs[Self.R.Input, width, result](positions.source)):
-            return _Batches[width, Self.V, Self.R].reduce[rank](positions)
-        return Self.One.reduce[rank](positions)
-
-    @staticmethod
-    @inline(.always)
-    def scan(positions: Self.Positions, mut output: List[Int64]) -> Int64:
-        # A positional prefix carries a dependency between adjacent packs.
-        return Self.One.scan(positions, output)
+    def linear(positions: Self.Positions) -> Int:
+        comptime w = Self.Membership
+        if Self.route == .simd or (Self.route == .unavailable and _use_packs[Self.R.Input, w](positions.source)):
+            return _Batches[w, Self.V, Self.R].linear(positions)
+        return Self.One.linear(positions)
 
     @staticmethod
     @inline(.always)

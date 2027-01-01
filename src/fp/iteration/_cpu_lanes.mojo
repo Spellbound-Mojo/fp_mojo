@@ -1,4 +1,4 @@
-"""Fixed-shape CPU output for independently mapped positions."""
+"""Shared pack traversal for dense outputs, forks and selection."""
 
 from std.algorithm import vectorize
 from ._sources import _IndexedView

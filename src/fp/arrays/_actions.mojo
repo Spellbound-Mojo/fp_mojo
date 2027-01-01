@@ -203,16 +203,13 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool, into: Bo
         comptime w = Plan.Width
         var spec = _needs[Self.D, w, Self.Y if Self.compact else Self.D](job._binding._view)
         var q = job^.select(self.pred.copy(), self.project.copy())
+        # Keep the proof with this selection for ordered or unique counts.
+        var proof = Plan.Query._membership(q._positions)
+        spec.hits = proof.count()
         comptime if Self.compact:
-            var plan = Plan.Query._plan_for[.compact](q._positions)
-            spec.hits = plan.known_count.copy()
-            spec.needs_input = plan.needs_input
+            spec.needs_input = not spec.hits or spec.hits.value() != 0
             return (spec^, Plan(q^, rebind_var[Plan.Proof](None)))
         else:
-            # An unresolved rank can still use order or uniqueness. Keep
-            # its proof with the exact selection that established it.
-            var proof = Plan.Query._membership(q._positions)
-            spec.hits = proof.count()
             spec.needs_input = not spec.hits
             return (spec^, Plan(q^, rebind_var[Plan.Proof](proof^)))
 

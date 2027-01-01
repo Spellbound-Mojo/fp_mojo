@@ -52,19 +52,11 @@ struct Linear[V: _ContiguousView, R: _SelectionRule](_SelectionStrategy):
     @staticmethod
     def count(positions: Self.Positions, plan: _Membership) -> Int:
         positions.source.widths[].append(0)
-        return Int(Self.Batch.reduce[True](positions))
+        return Self.linear(positions)
 
     @staticmethod
-    def first[accepted: Bool](positions: Self.Positions) -> Optional[Scalar[Self.R.Input]]:
-        return Self.Batch.first[accepted](positions)
-
-    @staticmethod
-    def reduce[rank: Bool](positions: Self.Positions) -> Int64:
-        return Self.Batch.reduce[rank](positions)
-
-    @staticmethod
-    def scan(positions: Self.Positions, mut output: List[Int64]) -> Int64:
-        return Self.Batch.scan(positions, output)
+    def linear(positions: Self.Positions) -> Int:
+        return Self.Batch.linear(positions)
 
     @staticmethod
     def compact[o: MutOrigin](positions: Self.Positions, output: Span[Scalar[Self.R.Output], o]) -> Int:
@@ -121,12 +113,13 @@ def dispatch(n: Int, var width: Int) raises:
     comptime assert not conforms_to(type_of(query), Copyable)
     comptime if simd_width_of[DType.int32]() != 8 or simd_width_of[DType.int64]() != 4:
         width = 1
+    # Ordered iterator searches stop at the exact deciding element.
     assert_equal(query.find(), Optional(Int32(-1)))
-    expect(log, n, width)
+    expect(log, n, 1)
     assert_true(query.any())
-    expect(log, n, width)
+    expect(log, n, 1)
     assert_true(not query.all())
-    expect(log, width, width)
+    expect(log, 1, 1)
     assert_equal(query.count(), 1)
     expect(log, n, width)
     assert_equal(query.total(), Int64(-1))
@@ -184,7 +177,7 @@ def typed_reads[dtype: DType]() raises:
     assert_equal(query.count(), 1)
     expect(log, n, width)
     assert_equal(query.find(), Optional(Item(0)))
-    expect(log, n, width)
+    expect(log, n, 1)
     var result = List[Item](length=n + 1, fill=3)
     assert_equal(query.compact(result), 1)
     expect(log, n, width)

@@ -6,10 +6,15 @@ from std.time import perf_counter_ns
 from fp.iteration._sources import _SpanView
 from support.selection import _cpu, _packed, _Query, _SelectionStrategy
 from fp.iteration._selection_views import _select
-from fp.iteration._selection_plan import _SelectionOutput as Operation
 from indexed_pairs import Limit
 from masked_inputs import Automatic, Guard, Sample, Sentinel, below, shapes
 from fp._internal.levels import LevelLayout
+
+
+enum Operation:
+    case compact
+    case total
+    case scan
 
 
 @no_inline
@@ -67,14 +72,15 @@ def measure[op: Operation, width: Int](
 
 def compare[op: Operation](name: String, data: Sample, repeats: Int) raises:
     var n = len(data.values)
-    comptime routes = (0, 1, 4, 8, Automatic)
+    comptime routes = (0, Automatic, 1, 4, 8)
+    comptime choices = 2 if op == .scan else len(routes)
     for round in range(repeats):
-        for code in range(len(routes)):
+        for code in range(choices):
             # Cycle the first method. The native control has width zero.
-            var slot = (code + round) % len(routes)
+            var slot = (code + round) % choices
             var packed = List[Int32](length=n + Guard, fill=Sentinel)
             var prefix = List[Int64](length=n + Guard, fill=Sentinel)
-            comptime for i in range(len(routes)):
+            comptime for i in range(choices):
                 if slot == i:
                     comptime width = routes[i]
                     var ns = measure[op, width](data, packed, prefix)

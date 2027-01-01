@@ -144,7 +144,7 @@ class ModuleLayerTests(unittest.TestCase):
                    ('_sources', '_views', '_properties', '_view_terminals', '_selection',
                     '_selection_plan', '_queries', '_masked', '_cpu_selection',
                     '_count_plan', '_count_policy', '_count_dispatch',
-                    '_indexed_count', '_selection_count', '_exact_addition')}
+                    '_indexed_count', '_selection_count')}
         private |= {'iteration.' + name for name in (
             '_view_facts', '_selection_views', '_packs', '_pack_policy', '_rank',
             '_lanes', '_cpu_lanes')}
@@ -188,16 +188,14 @@ class ModuleLayerTests(unittest.TestCase):
             'iteration._sources', 'iteration._views', 'iteration._queries', 'iteration._masked',
             '_internal.levels', 'iteration._cpu_selection'})
 
-    def test_exact_addition_policy_is_shared_and_independent_of_execution(self):
+    def test_experimental_widening_stays_outside_the_library(self):
         graph = dependencies(ROOT)
-        policy = 'iteration._exact_addition'
-        self.assertNotIn(policy, reachable(graph, 'iteration._selection'))
-        self.assertIn(policy, graph['iteration._masked'])
-        self.assertIn(policy, graph['iteration._selection_plan'])
-        self.assertFalse(reachable(graph, policy) & {
-            'iteration._queries', 'iteration._selection_plan',
-            'iteration._sources', 'iteration._views', 'iteration._masked',
-            'iteration._cpu_selection'})
+        self.assertNotIn('iteration._exact_addition', graph)
+        policy = ROOT / 'tests/support/exact_addition.mojo'
+        self.assertEqual(declared_imports(policy), {'std.sys.info', 'fp.iteration._properties'})
+        self.assertIn('iteration._cpu_lanes', graph['iteration._masked'])
+        self.assertIn('iteration._cpu_lanes', graph['arrays._actions'])
+        self.assertNotIn('iteration._view_terminals', reachable(graph, 'iteration._masked'))
 
     def test_count_policy_uses_facts_without_reading_or_executing(self):
         graph = dependencies(ROOT)
@@ -246,7 +244,8 @@ class ModuleLayerTests(unittest.TestCase):
     def test_rank_is_shared_and_independent_of_dispatch(self):
         graph = dependencies(ROOT)
         self.assertIn('iteration._rank', graph['iteration._masked'])
-        self.assertIn('iteration._packs', graph['iteration._rank'])
+        self.assertIn('iteration._cpu_lanes', graph['iteration._rank'])
+        self.assertIn('iteration._packs', graph['iteration._cpu_lanes'])
         self.assertFalse(reachable(graph, 'iteration._rank') & {
             'iteration._pack_policy', 'iteration._cpu_selection', 'iteration._masked',
             'iteration._indexed_count', 'iteration._queries', 'iteration._selection_plan'})
@@ -280,7 +279,7 @@ class ModuleLayerTests(unittest.TestCase):
         self.assertEqual(graph[witness], {'algebra.protocols'})
         self.assertEqual(declared_imports(ROOT / 'tests/support/parallel.mojo'),
                          {'fp.algebra._parallel', 'fp.algebra.monoids', 'fp.algebra.protocols'})
-        self.assertNotIn(witness, reachable(graph, 'iteration._exact_addition'))
+        self.assertNotIn(witness, reachable(graph, 'iteration._selection_plan'))
         backend = TENSOR / '_ordered.mojo'
         imports = declared_imports(backend)
         self.assertIn('fp.algebra._parallel', imports)
@@ -330,7 +329,7 @@ class ModuleLayerTests(unittest.TestCase):
             '_masked', '_cpu_selection', '_indexed_count', '_view_terminals')}
         forbidden.add('_internal.levels')
         for module in ('_properties', '_selection', '_selection_plan', '_count_plan',
-                       '_count_policy', '_exact_addition', '_evaluation'):
+                       '_count_policy', '_evaluation'):
             self.assertFalse(reachable(graph, 'iteration.' + module) & forbidden, module)
 
     def test_optional_backend_dependencies_are_checked_transitively(self):

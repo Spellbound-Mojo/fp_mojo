@@ -5,7 +5,6 @@ from fp.iteration._sources import _SpanCursor, _SpanView
 from support.selection import _packed
 from support.lanes import _Less, _matching
 from fp.iteration._selection_views import _select
-from fp.iteration._exact_addition import _contribution
 from support.views import _remaining_view
 
 
@@ -28,7 +27,7 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
             n += 1
             total += Int64(x)
         assert_equal(prefix[i], total)
-        assert_equal(_contribution[True](rule, x, rule.matches(x)), Int64(x < upper))
+        assert_equal(rule.matches(x).cast[DType.int64](), Int64(x < upper))
     assert_equal(selected.count(), n)
     assert_equal(k, n)
     assert_equal(last, total)
@@ -43,18 +42,11 @@ def check[w: SIMDLength](items: Span[Int32, _], upper: Int32) raises:
         assert_equal(values[i], Int32(91))
     for i in range(len(items), len(prefix)):
         assert_equal(prefix[i], Int64(92))
-    var weights = type_of(selected).S.weights(selected.positions)
-    assert_equal(len(weights), (len(items) + w - 1) // w)
+    var weights = selected.weights()
+    assert_equal(len(weights), len(items))
     assert_true(not weights.at(-1) and not weights.at(len(weights)))
-    var full = type_of(selected).S.weights[True](selected.positions)
-    assert_equal(len(full), len(items) // w)
-    assert_true(not full.at(-1) and not full.at(len(full)))
-    for i in range(len(full)):
-        assert_equal(full[i], weights[i])
-    if len(items) % w:
-        var tail = weights[len(weights) - 1]
-        for lane in range(len(items) % w, w):
-            assert_equal(tail[lane], Int64(0))
+    for i in range(len(items)):
+        assert_equal(weights[i], Int64(items[i]) if items[i] < upper else Int64(0))
 
 
 def short_output() raises:

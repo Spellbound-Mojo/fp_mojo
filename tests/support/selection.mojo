@@ -6,9 +6,39 @@ from fp.iteration._masked import _Batches
 from fp.iteration._packs import _MaxPackWidth
 from fp.iteration._queries import _SelectionStrategy
 from fp.iteration._selection import _SelectionRule
-from fp.iteration._selection_plan import _SelectionOutput, _SelectionPlan
+from fp.algebra.monoids import _ExactSum
+from fp.arrays import Expression, Indexed, Prefix, run
+from fp.iteration import find_map, any as any_of, all as all_of
+from fp.iteration._packs import _load, _can_pack
+from fp.iteration._pack_policy import _use_packs
+from fp.iteration._sources import _PackView
+from fp.iteration._view_terminals import _indexed_combine
+from .exact_addition import _ExactAddition
 from fp.iteration._selection_views import _Selection
 from fp.iteration._sources import _IndexedView, _SpanView
+
+
+@fieldwise_init
+struct _Widened[S: _SelectionStrategy, o: ImmOrigin](_PackView):
+    """The experiment sums in Int64 even when the projection is narrow."""
+    comptime Element = Int64
+    var positions: Pointer[_Selection[Self.S.Source, Self.S.Rule], Self.o]
+
+    def __len__(self) -> Int:
+        return len(self.positions[])
+
+    def _can_pack(self) -> Bool:
+        return _can_pack(self.positions[].source)
+
+    def _read(self, i: Int) -> Int64:
+        var item = self.positions[]._read(i)
+        return Int64(item.value()) if item else 0
+
+    def _read_pack[w: SIMDLength, dtype: DType](self, i: Int) -> SIMD[dtype, w]:
+        comptime assert dtype == DType.int64
+        ref rule = self.positions[].operands
+        var values = _load[w, Self.S.Source, Self.S.Rule.Input](self.positions[].source, i)
+        return rule.projected(values, rule.matches(values)).cast[dtype]()
 
 
 @fieldwise_init
@@ -21,15 +51,24 @@ struct _Query[S: _SelectionStrategy](Movable):
     def _into_positions(deinit self) -> Self.Positions:
         return self.positions^
 
-    @inline(.always)
-    def _plan[op: _SelectionOutput](self) raises -> _SelectionPlan[op, Self.S.Rule.Input, Self.S.Rule.Output]:
-        return Self.S._plan_for[op](self.positions)
+    def weights(self) -> _Widened[Self.S, origin_of(self)]:
+        return _Widened[Self.S, origin_of(self)](Pointer(to=self.positions))
+
+    def _empty(self) raises -> Bool:
+        _ExactAddition[Self.S.Rule.Output].check_length(Int64(len(self.positions)))
+        return Self.S._membership(self.positions).rejects_all()
 
     def total(self) raises -> Int64:
-        var plan = self._plan[.total]()
-        if not plan.needs_input:
+        if self._empty():
             return 0
-        return Self.S.reduce[False](self.positions)
+        var terms = self.weights()
+        comptime Sum = _ExactSum[.int64].Algebra
+        comptime w = Self.S.Membership
+        comptime if w > 1:
+            comptime automatic = Self.S == _CPU[Self.S.Source, Self.S.Rule]
+            if not automatic or _use_packs[Self.S.Rule.Input, w, .int64](self.positions.source):
+                return _indexed_combine[Sum, type_of(terms), w](terms)
+        return _indexed_combine[Sum](terms)
 
     def count(self) -> Int:
         return Self.S._count(self.positions)
@@ -37,36 +76,48 @@ struct _Query[S: _SelectionStrategy](Movable):
     def find(self) -> Optional[Self.Item]:
         if Self.S._membership(self.positions).rejects_all():
             return None
-        var first = Self.S.first[True](self.positions)
-        if not first:
-            return None
-        return Optional(self.positions.operands.project(first.unsafe_take()))
+
+        def selected(var i: Int) {imm self} -> Optional[Self.Item]:
+            return self.positions._read(i)
+
+        return find_map(range(len(self.positions)), selected)
+
+    def _truth[some: Bool](self) -> Bool:
+        var known = Self.S._membership(self.positions).count()
+        if known:
+            return known.value() != 0 if some else known.value() == len(self.positions)
+
+        def matches(i: Int) {imm self} -> Bool:
+            var x = _load[1, Self.S.Source, Self.S.Rule.Input](self.positions.source, i)
+            return Bool(self.positions.operands.matches(x))
+
+        comptime if some:
+            return any_of(range(len(self.positions)), matches)
+        else:
+            return all_of(range(len(self.positions)), matches)
 
     def any(self) -> Bool:
-        var known = Self.S._membership(self.positions).count()
-        if known:
-            return known.value() != 0
-        return Bool(Self.S.first[True](self.positions))
+        return self._truth[True]()
 
     def all(self) -> Bool:
-        var known = Self.S._membership(self.positions).count()
-        if known:
-            return known.value() == len(self.positions)
-        return not Self.S.first[False](self.positions)
+        return self._truth[False]()
 
     def scan(self, mut output: List[Int64]) raises -> Int64:
-        """Emit one inclusive prefix per input, including rejected positions."""
-        var plan = self._plan[.scan]()
-        plan.require_space(len(output))
-        if not plan.needs_input:
-            for i in range(plan.zero_prefix()):
+        if self._empty():
+            if len(output) < len(self.positions):
+                raise Error("masked output needs space for every input")
+            for i in range(len(self.positions)):
                 output[i] = 0
             return 0
-        return Self.S.scan(self.positions, output)
+        var totals: List[Int64] = [0]
+        var expression = Expression(Indexed(self.weights()))
+        run(expression, Prefix[_ExactSum[.int64]](1), totals, output)
+        return totals[0]
 
     def compact(self, mut output: List[Self.Item]) raises -> Int:
         """Write matches in order and leave all later positions untouched."""
         return Self.S._compact(self.positions, Span(output))
+
 
 def _cpu[V: _IndexedView, T: Movable & Deinitable, R: _SelectionRule](
     var positions: _Selection[V, R, T]

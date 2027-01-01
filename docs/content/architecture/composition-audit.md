@@ -647,3 +647,38 @@ The [fork contract](../reference/arrays.md) still distinguishes an
 explicit materialization from a local value shared by two branches.
 Independent stages must be pure. A trace of producer reads now records
 one evaluation per position on both hosts and tensors.
+
+### Selection consumers
+
+Host selection needs two operations on packs. Count accumulates the
+membership bits. Stable compaction projects the accepted lanes and
+writes them in order. Both use `iteration._cpu_lanes._each_pack`, the
+same traversal as dense maps and forks. It handles full packs and the
+scalar tail. A known count can still skip the traversal, and a known
+empty result still requires a valid destination.
+
+Only tests and benchmarks used the separate search, widened sum and
+prefix implementations. They now use `find_map`, `any`, `all`, indexed
+combination and the ordinary row prefix. The experiment borrows the
+selection, widens accepted values to `Int64` and contributes zero for
+misses. Its overflow check lives in test support. The benchmarks vary
+SIMD width only for operations that still choose a width.
+
+### Source and build costs
+
+Together these changes remove 263 lines from `src` relative to
+`c65ff9c`. The additional MAX launch definition has a code size cost.
+With only the ordered tree changes, a mapped sum of 1,027 `Int32`
+values grew from 78,696 to 116,700 bytes in the `text` column of
+GNU `size` on Linux. Both builds used Mojo 1.3.0 at `-O3` for
+`sm_75` and `x86-64-v3`. The generated device code shows the mapped
+input only in the leaf kernel. These measurements establish no
+runtime speedup.
+
+The core passed 1,189 runtime programs and rejected all 2,987 negative
+fixtures as expected. The six array examples passed from source and
+bytecode at `-O0` and `-O3`. Ten Linux clients ran without Python.
+The M2 Max passed twelve ARM and Metal checks, including the three-level
+prefix and the host fork and selection tests. The CUDA clients
+cross-compiled from source and bytecode. This check did not include
+execution on NVIDIA hardware.

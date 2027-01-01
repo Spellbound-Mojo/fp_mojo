@@ -7,15 +7,9 @@ from ._selection_views import _Selection
 
 
 @inline(.always)
-def _rank_count[S: _SelectionStrategy](positions: _Selection[S.Source, S.Rule]) -> Int:
-    # Every unit-weight partial sum is bounded by the input length.
-    return Int(S.reduce[True](positions))
-
-
-@inline(.always)
 def _selection_count[S: _SelectionStrategy](
     positions: _Selection[S.Source, S.Rule], plan: _Membership
 ) -> Int:
-    return _count_indexed_or[S.Source, type_of(positions), _rank_count[S]](
+    return _count_indexed_or[S.Source, type_of(positions), S.linear](
         positions.source, plan, positions
     )

@@ -100,11 +100,13 @@ def compare[op: Query](
     name: String, shape: String, items: Span[Int32, _], upper: Int32, rounds: Int
 ) raises:
     var expected = query[op, -1](items, upper)
-    comptime routes = (-1, 0, 1, 4, 8, 16, Automatic)
+    # Only counts and totals have independent width choices.
+    comptime routes = (-1, 0, Automatic, 1, 4, 8, 16)
+    comptime choices = len(routes) if op == .count or op == .total else 3
     for trial in range(rounds):
-        for code in range(len(routes)):
-            comptime for route in range(len(routes)):
-                if (code + trial) % len(routes) == route:
+        for code in range(choices):
+            comptime for route in range(choices):
+                if (code + trial) % choices == route:
                     comptime width = routes[route]
                     var begin = perf_counter_ns()
                     var result = query[op, width](items, upper)

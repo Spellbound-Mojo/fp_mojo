@@ -3,7 +3,7 @@
 from std.testing import assert_equal, assert_true
 from fp.iteration._sources import _SpanCursor
 from support.selection import _packed
-from fp.iteration._exact_addition import _ExactAddition
+from support.exact_addition import _ExactAddition
 from support.views import _remaining_view
 from fp.iteration._selection_views import _select
 from fp.iteration._lanes import AtLeast, Above, _LaneOp
