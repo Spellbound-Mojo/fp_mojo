@@ -16,7 +16,7 @@ from numax.core.tensor import Dynamic, empty_dyn
 from ._matrix import _row_buffer, _RowShape, _RowValues
 from ._placement import _linear, _Context, _each, _scalar_destination, _MetalBelow
 from ._read import _each_read
-from ._results import _vector_layout, _Destination, _Cell, _Columns, _Vectors
+from ._results import _vector_layout, _Buffer, _Destination, _Cell, _Columns, _Vectors
 from ._binding import _Action, _Writer
 from numax.core import TensorLike
 
@@ -241,7 +241,7 @@ struct _FoldEach[C: Fold, make: def() thin -> C, parallel: AnyType](
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         var width = self._prepare[gpu](len(view))
 
-        def output[D: _Destination](var dst: D) raises {imm}:
+        def output[D: _Buffer](var dst: D) raises {imm}:
             self._fill[gpu](ctx, view, width, dst)
 
         return rebind_var[Self.Out](Self.Storage.allocate(ctx, _vector_layout(self.shape.rows), output))

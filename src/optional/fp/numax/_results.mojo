@@ -18,8 +18,14 @@ trait _Destination(_ScalarFields, TrivialRegisterPassable, ImplicitlyCopyable):
     def put(self, i: Int, var value: Self.Value): ...
 
 
+# Ordered scratch and prefix propagation must read values back.
+# A finishing destination can remain write-only.
+trait _Buffer(_Destination):
+    def get(self, i: Int) -> Self.Value: ...
+
+
 @fieldwise_init
-struct _Cell[d: DType, L: TensorLayout, o: MutOrigin](_Destination):
+struct _Cell[d: DType, L: TensorLayout, o: MutOrigin](_Buffer):
     comptime Value = Scalar[Self.d]
     var tile: TileTensor[Self.d, Self.L, Self.o]
 
@@ -27,9 +33,13 @@ struct _Cell[d: DType, L: TensorLayout, o: MutOrigin](_Destination):
     def put(self, i: Int, var value: Self.Value):
         self.tile[i] = value
 
+    @inline(.always)
+    def get(self, i: Int) -> Self.Value:
+        return self.tile[i]
+
 
 @fieldwise_init
-struct _Fields[A: _Destination, B: _Destination](_Destination):
+struct _Fields[A: _Buffer, B: _Buffer](_Buffer):
     comptime Value = Tuple[Self.A.Value, Self.B.Value]
     var left: Self.A
     var right: Self.B
@@ -40,8 +50,12 @@ struct _Fields[A: _Destination, B: _Destination](_Destination):
         self.left.put(i, a^)
         self.right.put(i, b^)
 
+    @inline(.always)
+    def get(self, i: Int) -> Self.Value:
+        return (self.left.get(i), self.right.get(i))
 
-comptime _Use = def[D: _Destination](var D) raises
+
+comptime _Use = def[D: _Buffer](var D) raises
 
 
 # Use the NuMax dynamic vector layout for an extent computed at binding
@@ -70,23 +84,33 @@ struct _Column[T: Movable & Deinitable](_Columns):
         return result^
 
 
+# A pair of columns may have different shapes, as in final states and
+# emissions. Both mutable origins must live through the last device use.
+def _allocate_pair[
+    L: TensorLayout, R: TensorLayout, K: def[X: _Buffer, Y: _Buffer](var X, var Y) raises,
+    //, A: _Columns, B: _Columns,
+](ctx: _Context, first: L, second: R, use: K) raises -> Tuple[A.Output[L], B.Output[R]]:
+    var right = Optional[B.Output[R]]()
+
+    def left[X: _Buffer](var a: X) raises {ref right, imm use, imm ctx, imm second}:
+        def both[Y: _Buffer](var b: Y) raises {var a, imm use}:
+            use(a, b)
+
+        right = Optional(B.allocate(ctx, second, both))
+
+    var result = A.allocate(ctx, first, left)
+    return (result^, right.take())
+
+
 struct _Product[A: _Columns, B: _Columns](_Columns):
     comptime Output[L: TensorLayout] = Tuple[Self.A.Output[L], Self.B.Output[L]]
 
     @staticmethod
     def allocate[L: TensorLayout, K: _Use](ctx: _Context, layout: L, use: K) raises -> Self.Output[L]:
-        # Each field has a distinct mutable origin. Pass both native
-        # borrows to the launch before either owner leaves this scope.
-        var right = Optional[Self.B.Output[L]]()
+        def fields[X: _Buffer, Y: _Buffer](var a: X, var b: Y) raises {imm use}:
+            use(_Fields(a, b))
 
-        def left[A: _Destination](var a: A) raises {ref right, imm use, imm ctx, imm layout}:
-            def both[B: _Destination](var b: B) raises {var a, imm use}:
-                use(_Fields(a, b))
-
-            right = Optional(Self.B.allocate(ctx, layout, both))
-
-        var first = Self.A.allocate(ctx, layout, left)
-        return (first^, right.take())
+        return _allocate_pair[Self.A, Self.B](ctx, layout, layout, fields)
 
 
 struct _Vectors(_ResultForm):

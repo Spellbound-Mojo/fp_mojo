@@ -10,7 +10,7 @@ from max.gpu import global_idx
 from max.gpu.host import DeviceContext
 from numax.core import TensorLike
 from layout import TensorLayout
-from ._results import _vector_layout, _Destination, _Cell, _Storage, _Columns
+from ._results import _vector_layout, _Buffer, _Destination, _Cell, _Storage, _Columns
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
@@ -148,7 +148,7 @@ def _dense[V: _IndexedView & Copyable, //, gpu: Bool, Storage: _Columns = _Stora
 def _materialize[V: _IndexedView & Copyable, L: TensorLayout, //, gpu: Bool, Storage: _Columns](
     ctx: _Context, view: V, layout: L,
 ) raises -> Storage.Output[L]:
-    def output[D: _Destination](var dst: D) raises {imm}:
+    def output[D: _Buffer](var dst: D) raises {imm}:
         _fill[gpu](ctx, view, dst)
 
     return Storage.allocate(ctx, layout, output)
