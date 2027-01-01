@@ -58,25 +58,18 @@ def accumulate(var carry: Int32, var item: Int32) -> Tuple[Int32, Int32]:
 
 
 def axes(ctx: DeviceContext.Unknown) raises:
-    from fp.numax._matrix import _matrix
-    from fp.numax._targets import _apply
-    from fp.numax._ordered import _FoldEach
-    from fp.numax._scan import _scan
-    from fp.numax import _MatrixOrdered
     from ordered import Add
     from coordinate_jobs import total
     from std.sys.compile import optimization_level
     var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
     var seed = Static[.int32, 3]([10, 20, 30], ctx)
-    var plan = indexed()
-    var shape = _matrix[False](0, x)
-    var prefix = _MatrixOrdered[type_of(plan).N, Add, False, False, True](plan._producer().copy(), 0)
+    var prefix = indexed().prefix[Add](axis=0)
     var (sums, incl) = prefix.run(x)
     assert_equal(sums.to_host(), [Int32(5), 7, 9])
     assert_equal(incl.to_host(), [Int32(1), 2, 3, 5, 7, 9])
     assert_equal(incl.dim_at(0), 2)
     assert_equal(incl.dim_at(1), 3)
-    var back = _MatrixOrdered[type_of(plan).N, Add, True, True, True](plan._producer().copy(), 0)
+    var back = indexed().prefix[Add, True, True](axis=0)
     var (_, excl) = back.run(x)
     assert_equal(excl.to_host(), [Int32(4), 5, 6, 0, 0, 0])
     var zero = empty_dyn[.int32, 2](0, 3, ctx=ctx)
@@ -85,12 +78,16 @@ def axes(ctx: DeviceContext.Unknown) raises:
     assert_equal(out.dim_at(1), 3)
     if ctx.api() == "metal" and Int(optimization_level) < 3:
         return
-    comptime Job = type_of(indexed().scan[accumulate]())
-    var (final, values) = _scan[True, Job.R](plan._producer(), shape, seed, x)
+    var (final, values) = indexed().scan[accumulate](axis=0).run(seed, x)
     assert_equal(values.to_host(), [Int32(10), 20, 30, 11, 22, 33])
     assert_equal(final.to_host(), [Int32(15), 27, 39])
-    var action = _FoldEach[type_of(total()), total, NoneType](shape)
-    assert_equal(_apply[True](plan._producer(), action, x).to_host(), sums.to_host())
+    assert_equal(indexed().fold_rows[total](axis=0).run(x).to_host(), sums.to_host())
+    var (g, _) = indexed().filter(Above(Int32(2))).prefix[Add](axis=0).run(x)
+    assert_equal(g.to_host(), [Int32(4), 5, 9])
+    assert_equal(indexed().filter(Above(Int32(2))).fold_rows[total](axis=0).run(x).to_host(), g.to_host())
+    from composed_jobs import advance
+    var (end, _) = indexed().filter(Above(Int32(2))).scan[advance](axis=0).run(seed, x)
+    assert_equal(end.to_host(), [Int32(14), 25, 39])
 
 
 def pair(var x: Tuple[Optional[Int32], Optional[Int32]]) -> Int32:

@@ -749,10 +749,11 @@ __extension Plan:
 @fieldwise_init
 struct _MatrixFold[N: _Node, C: Fold, make: def() thin -> C, parallel: AnyType]:
     var node: Self.N
+    var axis: Int
 
     def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> _FoldEach[Self.C, Self.make, Self.parallel].Out:
         """Return one completed vector per scalar result of the row consumer."""
-        var shape = _matrix[Self.N._across[1]](1, *inputs)
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         var action = _FoldEach[Self.C, Self.make, Self.parallel](shape)
         return _apply[True](self.node, action, *inputs)
 
@@ -773,12 +774,13 @@ struct _MatrixOrdered[N: _Node, P: ParallelMonoid, reverse: Bool, exclusive: Boo
 @fieldwise_init
 struct _MatrixScan[N: _Node, R: _Seeded]:
     var node: Self.N
+    var axis: Int
 
     def run[S: TensorLike, *Xs: TensorLike](
         self, seeds: S, *inputs: *Xs,
     ) raises -> _Outputs[Self.R, True]:
         """Scan each matrix row with its own seed and preserve emission coordinates."""
-        var shape = _matrix[Self.N._across[1]](1, *inputs)
+        var shape = _matrix[Self.N._across[1]](self.axis, *inputs)
         return _scan[True, Self.R](self.node, shape, seeds, *inputs)
 
 
@@ -848,36 +850,38 @@ __extension _Query:
         return self^._contributions[Self._Sum]().sum(axis)
 
     def prefix[M: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
-        deinit self,
+        deinit self, *, axis: Int = 1,
     ) -> _MatrixOrdered[Self._Terms[M], M, reverse, exclusive]:
         """Keep the matrix shape and use the monoid identity at every miss.
 
         Use `indexed().filter(positive).prefix[Add]().run(x)` to return
-        one total per row and a prefix at every input position.
+        one total per row and a prefix at every input position. Pass
+        `axis=0` for a prefix down each column.
         """
-        return self^._contributions[M]().prefix[M, reverse, exclusive]()
+        return self^._contributions[M]().prefix[M, reverse, exclusive](axis=axis)
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
-    ](deinit self) -> _MatrixScan[Self._Items, _Recurrence[C, X, Y, step, reverse]]:
+    ](deinit self, *, axis: Int = 1) -> _MatrixScan[Self._Items, _Recurrence[C, X, Y, step, reverse]]:
         """Scan the original positions, passing an absent Optional for each miss.
 
         For `indexed().filter(positive).scan[step]().run(seeds, x)`,
         the step chooses both the next carry and the emission on a miss.
-        A rejected position never reaches the final projection.
+        A rejected position never reaches the final projection. Pass
+        `axis=0` for one seed per column.
         """
-        return self^._items().scan[step, reverse]()
+        return self^._items().scan[step, reverse](axis=axis)
 
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
-        deinit self,
+        deinit self, *, axis: Int = 1,
     ) -> _MatrixFold[Self._Items, C, make_consumer, parallel]:
         """Feed each matrix row's matches to a fresh consumer without packing them.
 
         Use `indexed().filter(positive).fold_rows[first_two]().run(x)`.
-        A consumer can stop before the end of its own row. Metal requires `-O3`.
+        Pass `axis=0` for a fresh consumer per column. Metal requires `-O3`.
         """
-        return self^._items().fold_rows[make_consumer, parallel]()
+        return self^._items().fold_rows[make_consumer, parallel](axis=axis)
 
 
 comptime _AxisTruth[N: _Node, P: Unary & Copyable, some: Bool] = _MatrixOrdered[
@@ -927,9 +931,9 @@ __extension Plan:
         return _MatrixOrdered[Self.N, M, False, False, False](self^._take(), axis)
 
     def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](
-        deinit self,
+        deinit self, *, axis: Int = 1,
     ) -> _MatrixFold[Self.N, C, make_consumer, parallel]:
-        """Infer the row count for a contiguous matrix.
+        """Fold each row (axis 1) or column (axis 0) of a contiguous matrix.
 
         Use `indexed().fold_rows[total]().run(x)` with a pure, non-raising
         factory returning a fresh consumer. Each row stops independently
@@ -938,30 +942,30 @@ __extension Plan:
         must be pure and repeatable. Metal requires `-O3`.
         """
         _FoldRows[C, make_consumer, parallel]._check()
-        return _MatrixFold[Self.N, C, make_consumer, parallel](self^._take())
+        return _MatrixFold[Self.N, C, make_consumer, parallel](self^._take(), axis)
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](
-        deinit self,
+        deinit self, *, axis: Int = 1,
     ) -> _MatrixOrdered[Self.N, P, reverse, exclusive]:
-        """Compute an ordered prefix along each row of a contiguous matrix.
+        """Compute an ordered prefix along each row (axis 1) or column (axis 0).
 
         Unpack `var (totals, values) = indexed().prefix[Add]().run(x)`.
-        Each total belongs to one row. Values keep the matrix shape even
+        Each total belongs to one slice. Values keep the matrix shape even
         with `reverse=True` or `exclusive=True`.
         """
-        return _MatrixOrdered[Self.N, P, reverse, exclusive](self^._take(), 1)
+        return _MatrixOrdered[Self.N, P, reverse, exclusive](self^._take(), axis)
 
     def scan[
         C: Copyable & Deinitable, X: Copyable & Deinitable, Y: Copyable & Deinitable,
         //, step: def(var C, var X) thin -> Tuple[C, Y], reverse: Bool = False,
-    ](deinit self) -> _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]]:
-        """Infer rows for a seeded scan on a contiguous matrix.
+    ](deinit self, *, axis: Int = 1) -> _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]]:
+        """Scan each row (axis 1) or column (axis 0) of a contiguous matrix.
 
         Use `indexed().scan[step]().run(seeds, x)` to return final carries
-        and the matrix of emissions. Supply one seed per row. Nonempty
+        and the matrix of emissions. Supply one seed per slice. Nonempty
         scans on Metal require `-O3`. Reverse scans retain coordinates.
         """
-        return _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]](self^._take())
+        return _MatrixScan[Self.N, _Recurrence[C, X, Y, step, reverse]](self^._take(), axis)
 
 
 __extension _Rows:
