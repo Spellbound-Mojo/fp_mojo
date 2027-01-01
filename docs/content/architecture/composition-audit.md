@@ -682,3 +682,36 @@ The M2 Max passed twelve ARM and Metal checks, including the three-level
 prefix and the host fork and selection tests. The CUDA clients
 cross-compiled from source and bytecode. This check did not include
 execution on NVIDIA hardware.
+
+## Implementation plan for composable tensor operations
+
+Start from `acc6951`. The goal is for a new composition to reuse a
+producer, a consumer or a storage policy. Count new traversal loops
+separately from public signatures. Keep placement with the input,
+validation before writes, and all GPU execution in native Mojo through
+NuMax or MAX. The core package must still work on its own.
+
+| Pass | Change and existing owner | Acceptance test |
+|---|---|---|
+| 390 | Zip a virtual range of logical positions with the current expression for `map_with_index`. Use the same binding for lists, spans and tensors. | Compare a slice before the map with a slice after it. Include empty inputs, shorter zips, strided views and composed callbacks. No index allocation. |
+| 391 | Derive nested product destinations from the existing row fold columns and field writer. Keep branch types visible for explicit forks. | Use unequal scalar dtypes, nested pairs and a rejected non-scalar leaf. Check early type resolution in a generic client. |
+| 392 | Separate output layout from product structure. Apply the existing coordinate and shape checks to matrix maps and forks. | Keep empty extents and distinct origins. Compare both fork policies and retain the full temporary for an explicitly expensive producer. |
+| 393 | Use the same Boolean indicator and ordered monoid for vector and matrix truth queries. | Check both axes, uniform and mixed predicates, vacuous truth and a composed producer. Keep a resident flag per slice. |
+| 394 | Supply guarded reads to the existing scan transition. Let the step decide the carry and emission for an absent input. | Compare forward and reverse scans with a hand calculation, including an empty row and a partial projection. Apply the existing Metal checks. |
+| 395 | Feed accepted floating values to existing numerical reductions. Preserve the denominator, empty input rules and floating order contract. | Compare mixed, empty and all-rejected selections to explicit stable compaction followed by the same statistic. Never include a rejected value in a mean. |
+| 396 | Derive first matches and prefix boundaries from one ordered position search. Use the existing projection and slice machinery for the answer. | Test no match, first and last positions, a nonmonotone predicate, leftmost ties, empty input and a partial projection. Ordinary iterators must retain their pull order. |
+| 397 | Derive an optional reduction from the checked logical extent and existing nonempty reduction. | Distinguish absence from an actual identity value. Reject invalid slices even when empty. |
+| 398 | Review source, generated declarations, diagnostics, output placement and hardware results. | Check host and tensor clients, Python-free execution, Metal on one Mac, CUDA cross-compilation, package tests, examples and docs. Record unverified cases explicitly. |
+
+A local tuple can stay inside one thread. A product written to memory
+requires a destination for every leaf. A parallel product reduction
+would also need readable intermediate state and evidence for combining
+each component. A product scan needs matching seed, carry and emission
+representations. Test whether existing native storage can supply those
+requirements before extending either contract. Do not infer a parallel
+witness from an arbitrary pair of consumers.
+
+Keep variable-length expansion and dictionary grouping separate. A
+stable `flat_map` needs segment sizes and a scatter contract. A grouped
+consumer needs a key representation, state ownership and an ordering
+rule. Neither follows from a position map alone.
