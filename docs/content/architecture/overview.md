@@ -390,6 +390,9 @@ Copying a mutable or consuming callback could change its behavior.
 
 ### What to verify next
 
+- **API simplification.** Follow the [static callable API plan](static-callables.md)
+  to reuse a composition in a guarded tensor job and shorten iterator calls
+  for functions known at compile time.
 - **Callbacks.** Recheck the native optional, direct field and static
   stage on an M2 Max with Xcode's Metal toolchain. Compare the completed
   outputs as well as compilation.
