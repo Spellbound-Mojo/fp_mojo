@@ -93,4 +93,127 @@ section records what shipped.
 
 ## Results
 
-Implementation evidence follows the pass numbers above.
+### Selected sequences, passes 422–426
+
+A view consumer uses the scoped position buffer. A terminal that needs
+ownership gets the completed list or resident tensor of matches. Both
+replace only slot zero. The target computes the downstream answer with
+that substitution, including nested continuations. Mojo can forward a
+borrowed variadic pack whole, but cannot split it after entry. A
+continuation that replaces slot zero therefore takes the first input
+separately. The remaining inputs keep their positions and origins.
+
+For instance, on `[0, 3, -1, 3, 2]`, selecting positives and then
+selecting values above 2 leaves `[3, 3]`. Zipping those matches with
+slot 1 containing `[1, 1]` and summing differences gives 4 on lists
+and tensors. The selected scan also works with two seed columns.
+An empty selection leaves the seed intact. The seeded scan receives
+its seeds before the data inputs. It is a final continuation.
+A direct guarded scan still visits every original position.
+
+### Product storage, passes 427–430
+
+A grouped fold can use the same nested products as a row fold.
+A sized expansion can emit a pair. A typed map or zip can write a
+pair into existing storage. The two column checks, the mutual overlap
+check and the capacity check precede the write. The negative tests
+supply a short second column and two views of the same storage.
+
+A fold describes the result tree explicitly. An arbitrary callback
+returning a tuple does not carry that description. With Mojo 1.3,
+a recursive type alias and a tuple extension failed to expose the
+required associated types. An indirect encoding failed in the compiler.
+Keep a scalar or one pair for a mapped or expanded value, an ordinary
+ordered product, a scan state or an emission. A fork can still have
+a pair in either branch. Keep caller-owned product destinations to a
+pair of dense columns. No tuple byte layout or depth-specific tuple
+ladder is required.
+
+### Variable ranges, passes 431–434
+
+The start of a run and the next start or end define its half-open
+interval. Both run lengths and group folds use this interval. Grouping
+retains first-seen order and each consumer's stopping rule. NuMax
+sorts value-position pairs on the device. The host path uses the
+standard sort with position ties and NaNs last. Signed zeros share a
+group and NaNs compare unequal, just as they do at run boundaries.
+A 1,031-element case checks equal keys across sort blocks.
+
+Expansion retains the checked prefix and right insertion point for
+each emitted item. The same owner and local offset supply both columns.
+Exact allocation reads the total. There is no general representation
+here for an unsized, effectful or single-use ragged producer. Use an
+iterator for such a producer.
+
+### Tensor axes and statistics, passes 435–440
+
+For dimensions `(outer, width, inner)` around an axis, write the
+sequence number as `outer_index * inner + trailing`. Item `j` of
+that sequence has flat position
+`(outer_index * width + j) * inner + trailing`. Use that position for
+reads and emissions. The inverse supplies the index of a broadcast
+value. Multiplying the dimensions on each side separately preserves
+the number of empty sequences. Contiguous tensors can have rank two
+or higher. Matrix defaults remain at axis 1. The caller supplies a
+flat retained vector for broadcast. Each output axis of a permutation
+names one input axis. A transpose still requires a matrix.
+
+NuMax supplies the unguarded numerical reductions. Guarded sums and
+products use neutral values. Extrema first require a nonempty selection
+per slice and use the corresponding infinity for misses. The means and
+variances use MAX's native Welford state exposed through NuMax. The
+ordinary guarded row fold supplies accepted values. Divide the second
+central moment by the exact accepted count minus the correction.
+One host flag enforces valid populations before projection. This can
+repeat a pure predicate. On Metal the folded moments require `-O3`.
+
+### Resident queries, passes 441–443
+
+Use [`run_resident`](../reference/numax.md#reuse-a-one-element-result)
+for supported totals, counts, truth and optional queries. The ordinary
+`run` calls retain their return types. A completed one-element tensor
+can feed a singleton broadcast directly. Optional answers keep an
+`Int32` presence flag beside the payload. A missing search never reads
+a projected value. A winning index stays on the producing context
+through the one-position lookup. Exact selection sizes and expansion
+totals still cross to the host for allocation.
+
+### Verified parallel products, passes 444–445
+
+Resolve each monoid through transformations and both sides of an
+explicit product witness. Scratch follows the accumulator. Output
+follows the final result. The same ordered tree combines neighboring
+intervals and finalizes each row once. A noncommuting first-nonzero
+consumer paired with two sums checks the grouping order, distinct
+final dtypes, multiple levels and empty identities. Mismatched branch
+algebras and early limits fail at compile time. No implicit parallel
+promise follows from the result type.
+
+### Integration, passes 446–447
+
+The [audit](composition-audit.md#results-of-passes-422447) records
+the ownership review. The executable examples are
+`experiments/numax/result_jobs.mojo`, `axis_jobs.mojo`,
+`resident_answers.mojo` and `segment_jobs.mojo`. They exercise both
+ordinary and empty populations. See the [array](../reference/arrays.md#work-with-the-sequence-of-matches)
+and [tensor](../reference/numax.md#sequences-and-variable-output-sizes)
+references for the public contracts.
+
+The final source uses Mojo 1.3.0, MAX 26.8.0 and NuMax 0.5.0.
+The core inventory still has 1,182 operation names. New extension
+methods and methods of inferred job types are outside that inventory.
+The core package and generated reference were checked independently.
+
+| Verification | Evidence |
+|---|---|
+| Linux core | Precompiled client, 1,189 runtime cases, 2,988 expected compilation failures and 127 tooling tests passed. Both core case audits reported zero failures. |
+| Linux tensor clients | Tested source and precompiled clients on CPU. Executed the four focused clients at `-O0` and `-O3` and five additional package clients at `-O3` in a native-only filesystem without Python. |
+| Apple M2 Max | ARM host client and Metal execution. All four focused clients passed at `-O3`. Nested selections and resident answers also passed at `-O0` for the enabled operations. The axis client checked `-O2`, including refusal of guarded moments. The GPU integration client exercised the NuMax FFT path. |
+| CUDA | Compiled all nine tensor clients for `sm_75` at `-O3`. All 26 device rejection cases produced the expected diagnostics from source and bytecode at both `-O0` and `-O3`. No CUDA hardware run was made. |
+| Documentation | The strict MkDocs site and API checks passed. The separate documentation skill's signature checker reported the same 54 argument diagnostics on the starting and final sources. |
+
+The device rejection and core checks used frozen inputs for their
+final audits. During development, an API refresh invalidated an earlier
+audit. The dependency check also caught a direct import of MAX's
+monoid module. The library now uses the Welford type exposed through
+`numax.core.rowwise`. The core retains its original dependency checks.

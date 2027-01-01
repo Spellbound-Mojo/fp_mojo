@@ -27,6 +27,8 @@ up automatically.
 | **Fused map + floating-point sum (no intermediate vector)** | `indexed().map[ndtr]().sum().run(x)` | Host scalar (reassociates; `-O2`/`-O3` on Metal) |
 | **Allocate a numerical zip or scalar broadcast** | `paired.run(x, y)` or `scaled.run(x)` | Completed tensor on the input context, matching shape and dtype |
 | **Transform a typed vector or a view with positive stride** | `indexed().slice(1, 6, 2).map[widen]().run(x)` | Completed vector of the projected scalar type |
+| **Keep a search result on the device** | `var (present, value) = indexed().find(p).run_resident(x)` | Two completed one-element vectors |
+| **Reorder three axes** | `indexed().permute(2, 0, 1).run(x)` | Owned tensor with axes in the requested order |
 | **Use a resident singleton** | `indexed().zip_with[delta](indexed[1]().broadcast()).run(x, total)` | Vector with the length of `x` |
 | **Compute a floating statistic** | `indexed().mean().run(x)` or `indexed().maximum(axis=1).run(x)` | Host scalar for a vector, resident vector for a matrix axis |
 | **Reuse one value per row** | `indexed().zip_with[normalize](indexed[1]().broadcast(axis=1)).run(x, totals)` | Completed matrix on the input context |
@@ -217,8 +219,7 @@ sum from each of its entries without transferring the sum to the host.
 def delta(var x: Int32, var value: Int32) -> Int32:
     return x - value
 
-var scalar = Static[.int32, 1](raw.context())
-indexed().sum().run_into(scalar, raw)
+var scalar = indexed().sum().run_resident(raw)
 var differences = indexed().zip_with[delta](indexed[1]().broadcast())
 var centered = differences.run(raw, scalar)
 ```
@@ -228,6 +229,25 @@ The broadcast plan reads position zero for each left value. It requires
 exactly one right value even for an empty left input. Omitting
 `.broadcast()` keeps the ordinary shortest-vector zip and yields `[-9]`.
 The same job accepts lists and spans.
+
+Use `job.run_resident(x)` to allocate a completed one-element answer on
+the input context. Use `job.run_into(out, x)` to supply a destination
+where the job supports one. The same operation with `run` still returns
+its usual host answer.
+
+| Vector job | Resident representation |
+|---|---|
+| Integral sum, ordered `combine_all` or `reduce`, generic numerical sum or product | One element in the result dtype. An ordered pair has one vector per field. |
+| `count` | `Int64` for the logical length, `Int32` for a guarded count within its existing size limit |
+| `any`, `all`, `contains`, `is_empty` | One `Int32` flag, 1 for true and 0 for false |
+| `first`, `last`, `find`, `find_map`, `min_by`, `max_by`, scalar `reduce_optional` | `(present, value)` with an `Int32` flag and a separate payload in its own dtype |
+
+For example, `indexed().first().run_resident(x)` on `[0, 4]` gives
+`([1], [0])`. On an empty input the flag is `[0]`. Only read the
+payload when the flag is 1. A search evaluates its final projection
+only for the winning position. A resident query waits for completion
+without reading the answer on the host. The ordinary size and Metal
+rules apply. See `experiments/numax/resident_answers.mojo`.
 
 ### Produce two tensors
 
@@ -249,8 +269,11 @@ type before then, use `fork` to keep both branch types visible.
 
 Either fork branch can itself produce a pair of native scalars. For
 example, `indexed().fork(merge(left, middle), right).run(x)` returns
-`((a, b), c)`. Each leaf owns a tensor. Use `run` for a product result.
-One `run_into` destination can hold only one scalar column.
+`((a, b), c)`. Each leaf owns a tensor. Use `run` for a fork.
+For a typed map or zip producing one pair, supply both columns together
+with `var out = (a^, b^)` and `job.run_into(out, x)`. Both destinations
+must be disjoint from each other and every input. The job checks both
+columns before writing either one.
 
 ### Writing into an existing tensor
 
@@ -364,9 +387,16 @@ You can compose `contramap`, `filter`, `filter_map` and a final `map`.
 All stages and the factory must be pure, repeatable and non-raising.
 A tensor may call the factory for each position and again to finish.
 Misses contribute the identity. Final mappings run once per row, even
-on empty rows. The accumulator and result must each fit one native
-scalar. Limits, arbitrary updates and paired consumers keep the ordinary
-row fold. Metal requires `-O3` for both forms.
+on empty rows.
+
+For `left & right`, name `ProductMonoid[L, R]` in the witness, with
+each algebra matching its own consumer. Products may nest. For example,
+a first-nonzero consumer paired with two sums has the algebra
+`ProductMonoid[First, ProductMonoid[Add, Add]]` when `Add` is the sum
+monoid. Each state and result leaf must fit one native scalar. A final
+map can change the result dtype. The compiler checks the actual monoids
+even when two leaves share a dtype. Limits and arbitrary updates keep
+the ordinary ordered fold. Metal requires `-O3` for both forms.
 
 ### Fold matching values together
 
@@ -411,6 +441,21 @@ sum over `[2, -3, 4]` after filtering for positive numbers gives
 
 ## Matrix reductions and rows
 
+For a contiguous tensor of rank two or higher, an axis names the
+dimension to traverse. Remove that dimension and flatten the remaining
+coordinates in row-major order. This gives the order of totals, fold
+results, flags and seeds. Prefixes and scan emissions keep the input
+shape and original positions, even in reverse. The default axis for
+folds, prefixes and scans is 1. Specify the axis explicitly for clarity
+above rank two.
+
+For example, on a `2 × 3 × 2` tensor containing 1 through 12 in order,
+`indexed().sum(axis=1).run(x)` gives `[9, 12, 27, 30]`. The first slice
+contains `[1, 3, 5]`. A matching `indexed[1]().broadcast(axis=1)` reads
+the first total at exactly those positions. The right operand must be
+a vector with four entries. A `2 × 0 × 3` tensor has six empty slices
+along axis 1 and no slices along axis 0.
+
 For a contiguous matrix, the axis specifies the dimension to reduce. On `[[1, 2, 3], [4, 5, 6]]` the two choices give these results.
 
 | Job | Completed vector on the input context |
@@ -439,7 +484,7 @@ below have the following results.
 
 Counts skip unused final projections. They use a resident `Int32`
 per slice, so the length of the reduced dimension must fit `Int32`.
-Guarded axis sums require integral outputs and every partial sum must fit.
+Guarded sums support integers and floats. Every integer partial sum must fit.
 A miss contributes zero to a sum or the monoid identity to
 `combine_all`. An ordered total can regroup adjacent intervals while
 keeping their order, top to bottom for axis 0 and left to right for
@@ -543,7 +588,28 @@ across devices and reduction orders.
 
 NuMax reads a bare tensor directly. A generic vector product can fuse
 its contributions. Other projected statistics first complete a temporary
-tensor on the same context. No matrix statistic reads a host scalar.
+tensor on the same context. These unguarded axis statistics return resident answers.
+
+### Statistics of accepted values
+
+Use `indexed().filter(p).mean_variance(axis=1, ddof=1).run(x)` to
+compute one sample variance per row. For `[[0, 4, 2], [1, 2, 3]]` and
+`p = Above(Float32(0))`, the accepted counts are 2 and 3. The means
+are `[3, 2]` and the sample variances are `[2, 1]`. A rejected position
+never reaches the final projection.
+
+- A missed value contributes zero to `sum` and one to `product`. Empty
+  slices use the same identities.
+- Floating `minimum`, `maximum` and `mean` require a match in every
+  output slice. For `mean_variance`, each accepted count must exceed
+  the nonnegative `ddof`. With zero output slices, the outputs are empty.
+- These four jobs keep the counts on the input context and read one
+  validity flag before projecting values. The predicate may run again.
+  The count limit is `Int32.max` per slice. Extrema use NuMax's axis
+  reduction. Means and variances use MAX's Welford accumulator in an
+  ordered fold per slice, with a separate division for variance. On
+  Metal the fold requires `-O3`. Use finite values for moments and
+  values without NaNs for extrema.
 
 ## Sequences and variable output sizes
 
@@ -553,6 +619,16 @@ only the matching positions. NuMax reads the count to size that vector.
 A proven empty or full selection needs no index buffer. The subsequent
 job reads projected values at the selected positions. Both operations
 complete before those positions go out of scope.
+
+Terminals that need an owned tensor first complete the projected
+matches on the original context. This includes endpoint and optional
+queries, cuts, partitions, grouping, runs, expansion, a seeded scan
+and a further nested `then`. For example,
+`indexed().filter(p).then(indexed().group_by[total](stage[key]()))`
+groups only the matches. A compacted scan uses
+`query.then(indexed().scan[step](1)).run(seeds, x)`. It accepts a
+single seed column or a pair and emits one item per match. A direct
+guarded scan receives an optional item at every original position.
 
 `first`, `last`, `min_by` and `max_by` return an optional scalar on the
 host. An endpoint evaluates a one-position slice. For a key extremum,
@@ -571,14 +647,16 @@ complete examples.
 | Job | Result and ordering |
 |---|---|
 | `indexed().run_lengths().run(x)` | Two vectors holding the first value of each consecutive run and its `Int64` length. |
-| `indexed().group_by[make](stage[key]()).run(x)` | First-seen integral keys and one scalar result per key. The factory creates a fresh, non-raising fold for each group. |
-| `indexed().flat_map[size, emit]().run(x)` | A flat vector in input order. The pure `size(x)` returns a nonnegative `Int32`. The pure `emit(x, i)` returns the scalar at local index `i`. |
+| `indexed().group_by[make](stage[key]()).run(x)` | First-seen numeric keys and a scalar or a tree of scalar results per key. The factory creates a fresh, non-raising fold for each group. |
+| `indexed().flat_map[size, emit]().run(x)` | One vector per output field in input order. The pure `size(x)` returns a nonnegative `Int32`. The pure `emit(x, i)` returns a scalar or a pair at local index `i`. |
 
 For `[4, 4, 2, 4]`, runs give values `[4, 2, 4]` and lengths
 `[2, 1, 1]`. Grouping by the value gives keys `[4, 2]`. A summing
 consumer gives `[12, 2]`. Within each group the consumer sees original
 input order and can stop independently. Grouping uses temporary vectors
-for keys, values and permutations. Metal group folds require `-O3`.
+for keys, values and permutations. Equal floating keys group together,
+including both signs of zero. Each NaN starts a separate group because
+it compares unequal to every key. Metal group folds require `-O3`.
 
 Input lengths must fit `Int32`. Expansion checks the total before
 allocating the output. That length must also fit `Int32`. A zero-size
@@ -592,13 +670,15 @@ outputs or effectful producers.
 | Job | Result |
 |---|---|
 | `indexed().flatten().run(x)` | The scalar results in an owned row-major vector. |
+| `indexed().permute(2, 0, 1).run(x)` | For a `2 × 3 × 4` input, a `4 × 2 × 3` result. Name each axis exactly once. |
 | `indexed().transpose().run(x)` | An owned matrix with rows and columns exchanged. |
 | `indexed().slice(1, 3, axis=2).run(x)` | An owned tensor of the same rank, keeping positions 1 and 2 along the third axis. |
 
 Use contiguous tensors and shape-preserving producers for multidimensional
 inputs. Bounds are strict and the axis must be in range. A mapped axis
 slice first materializes its producer. The vector form keeps its existing
-step argument. A transpose and a flatten read the producer directly.
+step argument. Permutation, transpose and flatten read the producer directly. A
+preceding `map_with_index` sees the original flat index.
 These terminals complete on the original context.
 
 ## First matches and prefix cuts
@@ -655,7 +735,8 @@ vector on the same context. The existing NuMax reduction then returns
 a host scalar. For example, `[4, 2]` accepted from five positions gives
 a mean of 3. An empty selection gives zero for sum and one for product.
 Minimum, maximum and mean require a nonempty selection. The floating
-reduction can reassociate terms. Guarded axis sums remain integral.
+reduction can reassociate terms. For [guarded axis statistics](#statistics-of-accepted-values),
+the original coordinates determine which values belong to each slice.
 
 Filter a rank-1 vector and project only the accepted elements in
 input order:
@@ -746,7 +827,8 @@ clear error instead of returning wrong answers:
 | Operation on Metal GPU | Minimum optimization flag | Behavior below minimum |
 |---|---|---|
 | Nonempty matrix sum or guarded axis count | `-O1` | Raises `nonempty matrix sum on Metal requires at least -O1` |
-| Nonempty floating product, minimum, maximum, mean or joint mean and variance | `-O2` | Raises before submitting the reduction |
+| Guarded axis mean or joint mean and variance | `-O3` | Requires a row fold even for empty slices |
+| Other nonempty floating product, minimum, maximum, mean or joint mean and variance | `-O2` | Raises before submitting the reduction |
 | Nonempty floating `.sum().run(x)` or `.sum(x)` | `-O2` (or `-O3`) | Raises `NuMax sum on Metal requires -O2 or -O3` |
 | Nonempty guarded `.count().run(x)` (`1..65,535` elements) | `-O1` | Raises `nonempty guarded count on Metal requires at least -O1` |
 | Nonempty guarded `.count().run(x)` (`>= 65,536` elements) | `-O2` (or `-O3`) | Raises `two-pass guarded count on Metal requires -O2 or -O3` |

@@ -160,6 +160,13 @@ number items with `map_with_index`, zip, fork or reduce them. For instance,
 with the second input. Numbering after `drop` starts at zero. To preserve
 source positions, number the values before the filter.
 
+A continuation can itself contain a selection. For example,
+`indexed().filter(p).then(indexed().drop(1).filter(q).then(indexed().last()))`
+skips the first match of `p` and returns the last remaining match of `q`.
+If no value remains, the result is `None`. A seed argument precedes the
+ordinary inputs, so `query.then(indexed().scan[step](1)).run(seeds, xs)`
+scans the matches as one sequence.
+
 On lists and spans the continuation uses a temporary list. On tensors
 it can read through a vector of positions. Use `filter(p).find(q)` to
 search the projected values without collecting them. When you need each

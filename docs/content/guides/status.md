@@ -48,9 +48,10 @@ for Mojo 1.3 lambda annotation rules.
   run on the input tensor's CPU or GPU context. Use floating-point numerical
   maps and zips, or compose typed maps, slices and positional zips
   before ordered reductions, row folds, prefixes, seeded scans and guarded selection.
-  Pair row consumers with `&`, count matches by axis or compute
-  means and variances together. Reuse the resident result in a
-  typed broadcast followed by another map, reduction or row operation.
+  Pair row and group consumers with `&`, count matches along a tensor
+  axis or compute means and variances on just the accepted values.
+  Use [`run_resident`](../reference/numax.md#reuse-a-one-element-result)
+  to feed a scalar or optional answer into another tensor job.
 - **Functional control flow (`fp.control`):** Carry-threading `while_loop`,
   `fori_loop`, `_mut` variants for stateful library bodies, carry/output `scan`
   (forward and reverse), and compile-time loop unrolling (`unroll=0` or fixed

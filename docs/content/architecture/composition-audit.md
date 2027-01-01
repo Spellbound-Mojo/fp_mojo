@@ -6,7 +6,10 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Current result.** [Indexed search](#positions-and-optional-results)
+**Current result.** The [latest composition work](#results-of-passes-422447)
+shares the binding of nested selections, storage of product results,
+tensor axis order and lookup of resident winners.
+[Indexed search](#positions-and-optional-results)
 uses a virtual range, an ordinary zip and an ordered reduction.
 Matrix maps and forks share their product writer. Guarded scans and
 statistics reuse existing consumers. Reusable predicates and static functions share a
@@ -31,14 +34,14 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-After pass 420, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 447, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 923 qualified methods. The **1,182 operation names** have
 4,638 signature entries at 4,604 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **1,844 entries across 107 operation names** whose
+The table groups the **1,864 entries across 120 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -50,7 +53,7 @@ One entry may specialize to several execution paths.
 | `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
 | Free `iteration.partition` | 1 | 7 |
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
-| [Methods declared on `arrays.Plan`](#indexed-jobs) | 25 | 37 |
+| [Methods declared on `arrays.Plan`](#indexed-jobs) | 38 | 57 |
 
 The inventory includes trait requirements. It excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
@@ -310,7 +313,7 @@ Preserving the answer does not license an extra callback.
 
 ## Indexed jobs
 
-The 25 methods declared directly on `arrays.Plan` have 37 signatures.
+The 38 methods declared directly on `arrays.Plan` have 57 signatures.
 An ordinary typed plan binds to indexed views. The tensor extension
 borrows tiles on the input context. Both use the same node for a
 logical operation. A numerical `FloatLike`
@@ -323,6 +326,11 @@ scalar type.
 | `take`, `drop`, `slice` | 3 | Build `_Slice`. A strict slice checks its own domain even when a later operation discards everything. |
 | `map`, `zip_with`, `broadcast` | 6 | Build `_Map` or `_Zip`, adapt a static callback or mark the right operand as a singleton. |
 | `map_with_index` | 2 | Zip logical positions with the bound view. |
+| `chain`, `align_with` | 3 | Join the two input domains or supply a pair of optional reads at the same index. |
+| `first`, `last`, `is_empty` | 3 | Bind length and select an endpoint when requested. |
+| `contains`, `count_where`, `sum_by`, `fold_map` | 7 | Apply equality before `any`, filter before counting, or map before a sum or monoid fold. |
+| `min_by`, `max_by` | 4 | Choose a stable keyed extremum. Tensor jobs retain the winning index in the ordered tree. |
+| `partition`, `partition_map` | 3 | Pair complementary selections or projections of the two branches of a local result. |
 | `find`, `find_map`, `take_while`, `drop_while` | 8 | Reduce to the first accepted or rejected position, then project or slice. |
 | `reduce_optional` | 1 | Check the bound length and request an ordinary reduction only when nonempty. |
 | `filter`, `filter_map` | 3 | Build `_Query` with a predicate and projection, or adapt a static optional stage first. |
@@ -351,7 +359,10 @@ and slice. An optional reduction uses the checked length of the
 original view and the same `reduce` job as a nonempty vector. Only
 the reusable descriptors are copied. Inputs stay borrowed.
 
-On tensors these jobs read a position or a final scalar on the host.
+On tensors `run` reads a position or a final scalar on the host.
+For supported queries, [`run_resident`](../reference/numax.md#reuse-a-one-element-result)
+keeps both the winning position and the resulting scalar on the input
+context.
 A cut returns a new vector on the input context. The first position in
 logical order wins, even if the reduction evaluates every predicate.
 The [iterator stopping contract](#the-stopping-contract) stays separate.
@@ -368,7 +379,8 @@ A zero must never reach division.
 | Membership | The predicate and every preceding projection it needs. A final map can be erased after validation. | A false flag. Column counts are `[0, 1, 1]`. |
 | Accepted values | A guarded read from `_Query._items` for a row fold. Stable compaction separately finds positions before projecting. | No consumer step. A row with no matches still starts and finishes its consumer. |
 | Seeded scan | `_Query._items` supplies the same optional read to the ordinary scan. | The step receives `None` and decides both outputs. |
-| Floating statistic | Stable selection supplies a resident vector to the NuMax reduction. | The denominator excludes the rejected item. |
+| Floating vector statistic | Stable selection supplies a resident vector to the NuMax reduction. | The denominator excludes the rejected item. |
+| Floating axis statistic | Additive and multiplicative identities, a checked extremum or an ordered Welford fold. | A miss leaves the statistic unchanged. The count of accepted values determines validity and the divisor. |
 | One contribution at every coordinate | `_Query._contributions` maps a guarded read into the selected monoid. | The identity. An inclusive sum prefix keeps the previous total at that position. |
 
 The optional stage stays intact through `_OnPresent` and `_NextRead`.
@@ -391,9 +403,9 @@ can justify a per-row shortcut.
 | Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check vector extent and matrix layout before reading. A vector slot cannot also supply a positional matrix. |
 | Ordinary row folds | `_FoldRows._at` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
-| Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. Axis 0 reindexes reads by column. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
+| Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. One axis order maps reads and emissions to their original positions. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
 | Pair outputs | Maps and forks share `_render`, `_materialize` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each scalar field has its own tensor with the chosen layout. A fork marked expensive still stores its shared input once. |
-| Joint statistics | `mean_variance` requests both outputs of NuMax's Welford reduction. The averages can feed an ordinary broadcast zip. | Check the divisor and empty slices. A projected reduction can still need a resident intermediate. |
+| Joint statistics | `mean_variance` requests both outputs of NuMax's Welford reduction or uses its state in a guarded fold. The averages can feed an ordinary broadcast zip. | Check the divisor and empty slices. A projected reduction can still need a resident intermediate. |
 
 The [runnable tensor example](../tutorial/numax.md#ordered-reductions-per-row-prefixes-scans-and-guarded-selection)
 uses row means directly in a subtraction, square and sum. The
@@ -473,14 +485,16 @@ a tensor the same job composes three existing operations.
 1. An independent map starts the consumer and steps it on one item.
    A guarded miss contributes the initial state. The consumer's own
    `contramap`, `filter` and `filter_map` still decide what reaches the fold.
-2. The ordered tree combines adjacent states. Scratch stores scalar
-   states, with no materialized vector of contributions.
+2. The ordered tree combines adjacent states. Scratch stores one
+   column per state leaf, with no materialized vector of contributions.
 3. The final destination applies `finish` exactly once per row, including
-   an empty row. Its scalar output type may differ from the state type.
+   an empty row. Its result and state may have different leaf types.
 
 `_Transformed` identifies wrappers that preserve the child's accumulator
-and demand. Following these wrappers must lead to `_Monoidal[P.Algebra]`.
-A limit, arbitrary update, product or different algebra fails admission.
+and demand. Each branch must lead to the exact monoidal consumer named
+by its witness. At a product, check the left and right children against
+their corresponding `ProductMonoid` components. A limit, arbitrary update
+or different algebra fails admission.
 The witness and consumer must be non-raising. The caller promises purity,
 repeatable factory calls and defined arithmetic for every regrouping.
 
@@ -571,10 +585,10 @@ construction to an earlier time.
 ## Next unification targets
 
 - **Preserve product structure across a generic call.** Keep a
-  [matrix pair](../reference/numax.md#produce-two-tensors) usable
-  before specialization. Only extend a nested product when its
-  structure reaches the existing field writer and the caller can
-  still unpack ordinary pairs.
+  [mapped pair](../reference/numax.md#produce-two-tensors) usable before
+  specialization. Folds already carry a result form through nesting.
+  For an opaque tuple returned by a map, retain a native pair until
+  the caller can infer a deeper structure without another public wrapper.
 - **Compare owned and borrowed matching.** Trace flat matching and
   selective recovery through one decision table. A rejected branch
   must neither consume a retained subject nor construct an unused error.
@@ -820,7 +834,7 @@ methods on inferred private results are outside the core inventory.
 
 | Public computation | Shared implementation | Materialization or synchronization |
 |---|---|---|
-| `filter(p).then(job)` | A scoped selection rebinds slot zero. All other slots still use ordinary input binding. | Lists and spans collect matches. Tensors use the selected indices, with no buffer for proven full or empty membership. |
+| `filter(p).then(job)` | A scoped selection rebinds slot zero. All other slots still use ordinary input binding. | Lists and spans collect matches. For ordinary array jobs, tensors use selected indices with no buffer for proven full or empty membership. |
 | `filter(p).find(q)`, `first`, `last`, `min_by`, `max_by` | A validated position selects one value. A guarded search composes its predicate before reducing positions. | Endpoints need only length and one item. Key extrema reduce pairs of positions and keys through the ordered product tree. |
 | `contains`, `count_where`, `sum_by`, `fold_map` | Equality and truth, filtered count, mapped sum and mapped ordered combination. | The underlying terminal determines completion and arithmetic. |
 | `chain`, `align_with` | A two-source view chooses a side or uses each source's checked optional lookup. | No padded or concatenated input allocation. |
@@ -840,3 +854,28 @@ fold and output ordering.
 See the [array reference](../reference/arrays.md#work-with-the-sequence-of-matches)
 and the [tensor reference](../reference/numax.md#sequences-and-variable-output-sizes)
 for the user contracts.
+
+## Results of passes 422–447
+
+The [plan and qualification](composing-results.md#results) cover the
+new compositions. They add 646 net lines under `src` relative to
+`290f69d`. The additions include type witnesses, validation, native
+signatures and documentation. They add **no device kernel and no new
+loop over input elements**. The permutation code visits axes, and a
+resident optional answer performs one guarded read of the winning
+position. The number of launches depends on the composition.
+
+| Operation | Where its behavior comes from | Cost to keep visible |
+|---|---|---|
+| `filter(p).then(job)` | The target substitutes the projected type in slot zero, recursively. A view can feed an array job. A completed selection can feed another terminal. | Each boundary that needs an owner keeps a temporary on the input context. |
+| Group summaries and parallel product folds | The fold's result form chooses output columns. The accumulator form independently selects scratch. The explicit witness must match every underlying monoid. | Each leaf has its own allocation. The ordinary group and row folds keep their stopping rules. |
+| Sized expansion and pair destinations | Existing segment owners supply the input and local index. The same field writer handles freshly allocated and borrowed columns. | Check both destinations before writing. Read the checked total for exact expansion. |
+| Axis totals, folds, scans and broadcasts | One order maps a slice and offset to an original position. The reverse calculation maps a position to its retained coordinates. | Flatten only the retained dimensions of totals and seeds. Preserve input coordinates on emissions. |
+| Guarded floating statistics | Identity contributions for addition and multiplication. Count accepted items for extrema and moments. Feed accepted items to MAX's Welford state through a normal row fold. | Read one validity flag for nonempty populations. A predicate can run twice. |
+| Resident queries | Keep the existing scalar output or use one winner lookup and a pair of columns. | The result is complete. Avoid reading the winning position or payload on the host. |
+
+The [tensor reference](../reference/numax.md) distinguishes shape
+discovery from endpoint lookup. A resident answer removes a host read
+of that answer. A prior exact-size selection or expansion can still
+need a host size. Keep those decisions separate when assessing a new
+composition.
