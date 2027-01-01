@@ -169,6 +169,25 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable, repeat: Bool = False](_Nod
 
 
 @fieldwise_init
+struct _WithIndex[N: _Node, F: Binary & Copyable](_Node):
+    # A slice outside this zip selects existing coordinates. A slice
+    # inside it determines the domain before numbering starts.
+    comptime Root = Self
+    comptime _pointwise = Self.N._pointwise
+    comptime _slot = Self.N._slot
+    comptime _positional[i: Int] = Self.N._positional[i]
+    comptime _across[i: Int] = Self.N._across[i]
+    comptime Bound[*Bs: ArrayBinding & Copyable] = Indexed[_Stride].Zipped[Self.N.Bound[*Bs], Self.F]
+    var parent: Self.N
+    var stage: Self.F
+
+    def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
+        var values = self.parent._bind[*Bs](args)
+        var indices = Expression(Indexed(_Stride(0, len(values), 1)))
+        return indices^.zip_with(values^, self.stage.copy())
+
+
+@fieldwise_init
 struct _Contribution[R: Unary & Copyable, P: ParallelMonoid](
     _GuardTerms, Copyable, _ScalarFields where _DeviceValue[R],
 ):
