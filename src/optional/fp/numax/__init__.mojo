@@ -29,6 +29,7 @@ from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
 from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _DenseOutput
+from ._shapes import _Reshape, _AxisSlice
 from ._segments import _RunLengths, _Grouping, _Expansion
 from ._selection import _check_size, _matches, _selected
 from ._scan import _scan, _Outputs
@@ -1221,3 +1222,25 @@ __extension Plan:
         The total is read before allocating the resident output.
         """
         return _Expansion[Self.N, A, Y, size, emit](self^._take())
+
+    def flatten(deinit self) -> _Reshape[Self.N, False]:
+        """Return the scalar results in row-major order as one completed vector.
+
+        Use `indexed().map[f]().flatten().run(x)` for a contiguous tensor.
+        """
+        return _Reshape[Self.N, False](self^._take())
+
+    def transpose(deinit self) -> _Reshape[Self.N, True]:
+        """Transpose a contiguous matrix, preserving original input coordinates.
+
+        Use `indexed().transpose().run(x)` to obtain an owned matrix.
+        """
+        return _Reshape[Self.N, True](self^._take())
+
+    def slice(deinit self, start: Int, stop: Int, *, axis: Int) -> _AxisSlice[Self.N]:
+        """Select an interval of a multidimensional tensor along one axis.
+
+        Use `indexed().slice(1, 3, axis=1).run(x)` for columns 1 and 2.
+        Bounds are strict. The result keeps its rank and stays resident.
+        """
+        return _AxisSlice(self^, start, stop, axis)

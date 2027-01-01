@@ -82,7 +82,34 @@ def expansion(ctx: DeviceContext.Unknown) raises:
         assert_true(refused)
 
 
+def shapes(ctx: DeviceContext.Unknown) raises:
+    from fp.arrays import add
+    var x = Static[.int32, 2, 3]([1, 2, 3, 4, 5, 6], ctx)
+    var tr = indexed().transpose().run(x)
+    assert_equal(tr.dim_at(0), 3)
+    assert_equal(tr.dim_at(1), 2)
+    assert_equal(tr.to_host(), [Int32(1), 4, 2, 5, 3, 6])
+    assert_equal(indexed().transpose().run(tr).to_host(), x.to_host())
+    var cube = Static[.int32, 2, 1, 3]([1, 2, 3, 4, 5, 6], ctx)
+    var cut = indexed().slice(1, 3, axis=2).run(cube)
+    assert_equal(cut.to_host(), [Int32(2), 3, 5, 6])
+    assert_equal(cut.dim_at(1), 1)
+    assert_equal(indexed().map(add(Int32(1))).flatten().run(cut).to_host(), [Int32(3), 4, 6, 7])
+    var rows = indexed().map(add(Int32(1))).slice(0, 1, axis=0).run(tr)
+    assert_equal(rows.to_host(), [Int32(2), 5])
+    var empty = indexed().slice(1, 1, axis=1).run(x)
+    assert_equal(empty.dim_at(0), 2)
+    assert_equal(empty.dim_at(1), 0)
+    var refused = False
+    try:
+        _ = indexed().slice(0, 3, axis=0).run(x)
+    except:
+        refused = True
+    assert_true(refused)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    shapes(ctx)
     expansion(ctx)
     var x = Static[.int32, 4]([-1, 3, 0, 7], ctx)
     var (yes, no) = indexed().partition(Above(Int32(0))).run(x)
