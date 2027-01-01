@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._matrix import _matrix, _statistic, _RowShape, _Answer
+from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
 from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer
 from ._results import _Storage
@@ -174,11 +174,10 @@ comptime _RuntimeWrite[J: _Specializable, O: TensorLike, X: TensorLike, *Ys: Ten
 def _numerical[J: _Specializable, X: TensorLike, *Ys: TensorLike](
     job: J, x: X, *others: *Ys,
 ) raises -> Plan[J._Producer[Scalar[X.dtype]]]:
-    comptime if Ys.length == 1:
-        comptime if X.rank == 1:
-            _equal_vectors(x, others[0])
-        else:
-            _shape(x, others[0])
+    # Typed matrix jobs already check every dimension before a write
+    # or reduction. Typed vector zips, in contrast, accept unequal lengths.
+    comptime if Ys.length == 1 and X.rank == 1:
+        _equal_vectors(x, others[0])
     return job.specialize[Scalar[X.dtype]]()
 
 
@@ -712,29 +711,16 @@ struct _Statistic[N: _Node, op: StaticString, along: Bool]:
         comptime reduction = "sum" if Self.op == "count" else Self.op
 
         def launch[gpu: Bool]() raises {imm} -> Out:
-            comptime if reduction == "sum":
-                comptime if _MetalBelow[gpu, 1]:
-                    if shape.rows and shape.columns:
-                        raise Error("nonempty matrix sum on Metal requires at least -O1")
-            else:
-                comptime if _MetalBelow[gpu, 2]:
-                    if shape.rows and shape.columns:
-                        raise Error("nonempty statistics on Metal require -O2 or -O3")
-
-            def finish[X: TensorLike](x: X) raises {imm} -> Out:
-                comptime if reduction != "sum" and reduction != "prod":
-                    if shape.rows and not x.size():
-                        raise Error("statistic requires nonempty slices")
-                return rebind_var[Out](_statistic[reduction, Self.along, gpu](x, self.axis, shape))
+            _check_statistic[reduction, gpu](shape)
 
             comptime if Plan[Self.N] == _First:
-                return finish(inputs[0])
+                return rebind_var[Out](_statistic[reduction, Self.along, gpu](inputs[0], self.axis, shape))
             else:
                 # The statistics API takes a tensor. Retain the completed
                 # projection on the input context through its last use.
                 comptime Values = _Output[_Inputs[*Xs].Result[Self.N], Xs[0]]
                 var x = rebind_var[Values](self.plan.run(*inputs))
-                return finish(x)
+                return rebind_var[Out](_statistic[reduction, Self.along, gpu](x, self.axis, shape))
 
         return _execute(host, launch)
 

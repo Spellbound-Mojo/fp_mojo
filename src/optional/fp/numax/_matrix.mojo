@@ -8,7 +8,7 @@ from std.builtin.rebind import rebind_var
 from fp.arrays._terminals import _width
 from fp.callables._static import _ScalarFields
 from fp.iteration._sources import _IndexedView
-from ._placement import _layout, _shape, _Context
+from ._placement import _MetalBelow, _layout, _shape, _Context
 
 
 @fieldwise_init
@@ -123,6 +123,17 @@ def _by_axis[op: StaticString, gpu: Bool, axis: Int, X: TensorLike](
         return rebind_var[Dynamic[X.dtype, 1]](_prod[axis=axis, gpu=gpu](x))
 
 
+# Check the logical extent before projecting a resident intermediate.
+def _check_statistic[op: StaticString, gpu: Bool](shape: _RowShape) raises:
+    if shape.rows and shape.columns:
+        comptime if op == "sum":
+            comptime if _MetalBelow[gpu, 1]:
+                raise Error("nonempty matrix sum on Metal requires at least -O1")
+        else:
+            comptime if _MetalBelow[gpu, 2]:
+                raise Error("nonempty statistics on Metal require -O2 or -O3")
+
+
 def _statistic[op: StaticString, along: Bool, gpu: Bool, X: TensorLike](
     x: X, axis: Int, shape: _RowShape,
 ) raises -> _Answer[along, X.dtype]:
@@ -132,6 +143,9 @@ def _statistic[op: StaticString, along: Bool, gpu: Bool, X: TensorLike](
         return rebind_var[Out](_axis_total[gpu](x, axis, shape.rows, shape.columns))
     else:
         comptime assert is_row_major[X] and X.dtype.is_floating_point(), "expected dense floating values"
+        comptime if op != "prod":
+            if shape.rows and not x.size():
+                raise Error("statistic requires nonempty slices")
         comptime if along:
             var output: Dynamic[X.dtype, 1]
             if not shape.rows:
