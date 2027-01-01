@@ -26,14 +26,15 @@ def summary() -> type_of(total() & count[Int32]()):
 def main() raises:
     var job = indexed().filter(Above(Int32(0))).map(add(Int32(5)))
     var xs: List[Int32] = [-1, 3, 0, 7]
-    var found = indexed().any[above_zero]().run(xs)
-    assert_equal(found, True)
-    var valid = indexed().all[above_zero]().run(xs)
-    assert_equal(valid, False)
     var values = job.run(xs)
     print(len(xs), len(values))
     for value in values:
         print(value)
+
+    var found = indexed().any[above_zero]().run(xs)
+    assert_equal(found, True)
+    var valid = indexed().all[above_zero]().run(xs)
+    assert_equal(valid, False)
 
     var rows = indexed().fold_rows[total](2)
     var totals = rows.run(xs)

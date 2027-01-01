@@ -348,7 +348,8 @@ class ModuleLayerTests(unittest.TestCase):
             module = 'fp.numax.' + client
             self.assertIn('fp.numax._placement', graph[module])
             self.assertIn('numax.core.tensor', graph[module])
-        self.assertIn('fp._internal.loops', graph['fp.numax._scan'])
+        self.assertIn('fp.arrays.terminals', graph['fp.numax._scan'])
+        self.assertIn('fp._internal.loops', reachable(graph, 'fp.numax._scan'))
         self.assertIn('fp.iteration._views', graph['fp.numax._selection'])
         for module in graph:
             if module.split('.')[:2] != ['fp', 'numax']:
