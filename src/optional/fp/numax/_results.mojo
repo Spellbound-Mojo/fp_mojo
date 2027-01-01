@@ -86,9 +86,13 @@ struct _Vectors(_ResultForm):
     comptime Pair[A: AnyType, B: AnyType] = _Product[downcast[A, _Columns], downcast[B, _Columns]]
 
 
-# Only the tuple itself can inspect its variadic element types in a
-# generic result. Recover the two native dtypes without inspecting the
-# tuple's physical fields or introducing a device tuple representation.
+# Known branches and opaque pair-valued callbacks use the same form.
+# Only the tuple itself can name the elements of its native type pack.
+comptime _PairOf[A: Movable & Deinitable, B: Movable & Deinitable] = _Vectors.Pair[
+    _Vectors.Leaf[A], _Vectors.Leaf[B]
+]
+
+
 trait _PairResult:
     @staticmethod
     def _column_dtype[i: Int]() -> DType: ...
@@ -102,7 +106,7 @@ __extension Tuple(_PairResult):
         return _ScalarDType[Self.Ts[i]]
 
 
-comptime _Field[T: AnyType, i: Int] = _Column[Scalar[downcast[T, _PairResult]._column_dtype[i]()]]
+comptime _Field[T: AnyType, i: Int] = Scalar[downcast[T, _PairResult]._column_dtype[i]()]
 comptime _Storage[T: Movable & Deinitable] = (
-    _Column[T] if _NativeScalar[T] else _Product[_Field[T, 0], _Field[T, 1]]
+    _Vectors.Leaf[T] if _NativeScalar[T] else _PairOf[_Field[T, 0], _Field[T, 1]]
 )

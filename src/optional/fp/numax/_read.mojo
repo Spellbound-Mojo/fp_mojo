@@ -9,7 +9,7 @@ from fp.iteration._views import _Pointwise, _Reindexed, _Stride, _ZipView, _map_
 from max.gpu import global_idx
 from max.gpu.host import DeviceContext
 from numax.core import TensorLike
-from ._results import _Destination, _Cell, _Storage
+from ._results import _Destination, _Cell, _Storage, _Columns
 from std.builtin.rebind import downcast, rebind_var
 from std.builtin.device_passable import DevicePassable
 from std.math import ceildiv
@@ -138,13 +138,13 @@ def _each_read[
         _each[False](ctx, n, visit)
 
 
-def _dense[V: _IndexedView & Copyable, //, gpu: Bool](
+def _dense[V: _IndexedView & Copyable, //, gpu: Bool, Storage: _Columns = _Storage[V.Element]](
     ctx: _Context, view: V,
-) raises -> _Storage[V.Element].Out:
+) raises -> Storage.Out:
     def output[D: _Destination](var dst: D) raises {imm}:
         _fill[gpu](ctx, view, dst)
 
-    return _Storage[V.Element].allocate(ctx, len(view), output)
+    return Storage.allocate(ctx, len(view), output)
 
 
 def _write[V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool](

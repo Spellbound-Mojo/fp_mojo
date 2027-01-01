@@ -13,7 +13,7 @@ from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
 from ._matrix import _RowShape
-from ._results import _Storage, _Product, _Column
+from ._results import _Storage, _PairOf
 from ._ordered import _Ordered
 from ._scan import _FoldEach
 from ._selection import _matches, _project, _count
@@ -69,7 +69,8 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
     # Keep branch result types visible to generic callers before specialization.
-    comptime Out = _Product[_Column[Self.L.Out], _Column[Self.R.Out]].Out
+    comptime Storage = _PairOf[Self.L.Out, Self.R.Out]
+    comptime Out = Self.Storage.Out
     var left: Self.L
     var right: Self.R
 
@@ -91,7 +92,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
         var both = _map_independent(view.copy(), pair^)
 
-        return rebind_var[Self.Out](_dense[gpu](ctx, both))
+        return _dense[gpu, Self.Storage](ctx, both)
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
