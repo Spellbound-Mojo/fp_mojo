@@ -1383,8 +1383,6 @@ def methods():
             )
             if name == "or_else":
                 expr = f"_IntrinsicOrElse.apply({a['build']}, rebind_var[{Source}](self.value^))"
-            if name in ("redeem", "redeem_with"):
-                expr = f"_IntrinsicOutcome[{ERROR_OPERATIONS[name].effect}].apply(rebind_var[{Source}](self.value^), {a['build']}, {b['build']})"
             prelude = "".join(c.get("prelude", "") for c in callbacks)
             emit(name, {"prelude": prelude}, params, ", ".join(c["argument"] for c in callbacks),
                  result, effect, family, conditions, expr, summary, inline=False)
