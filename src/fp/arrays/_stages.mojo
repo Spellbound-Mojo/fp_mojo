@@ -152,10 +152,10 @@ comptime _DeviceStage[F: Unary & Copyable] = _DeviceValue[F]
 
 
 @fieldwise_init
-struct _After[F: Unary & Copyable, G: Unary & Copyable](
+struct _After[F: Unary & Copyable, G: Unary & Copyable, guarded: Bool = False](
     Unary, _StageSource, Copyable, _ScalarFields where _DeviceStage[F] and _DeviceStage[G],
 ):
-    comptime Arg = Self.F.Arg
+    comptime Arg = Scalar[_ScalarDType[Self.F.Arg]] if Self.guarded else Self.F.Arg
     comptime Out = Self.G.Out
     var first: Self.F
     var second: Self.G
@@ -166,29 +166,19 @@ struct _After[F: Unary & Copyable, G: Unary & Copyable](
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:
-        # Borrow the fields directly. On Metal at -O0, building a flow of
-        # pointer views here lost scalar captures. Indexed invocation keeps
-        # the same shared receivers without copying either stage.
-        return _apply_independent(self.second, _apply_independent(self.first, x^))
+        # Borrow the fields directly. At -O0 on Metal a flow of pointer
+        # views lost scalar captures. A guard must keep partial projections
+        # on the right unevaluated until this particular lane passes.
+        comptime if Self.guarded:
+            comptime assert Self.F.Out == Bool and Self.G.Out == Bool
+            if not rebind_var[Bool](_apply_independent(self.first, x)):
+                return rebind_var[Self.Out](False)
+            return _apply_independent(self.second, x)
+        else:
+            return _apply_independent(self.second, _apply_independent(self.first, x^))
 
 
-@fieldwise_init
-struct _And[P: Unary & Copyable, Q: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where _DeviceStage[P] and _DeviceStage[Q],
-):
-    # Membership runs on native scalars. The second test may contain a
-    # partial projection, so even a SIMD lane must pass the first test.
-    comptime Arg = Scalar[_ScalarDType[Self.P.Arg]]
-    comptime Out = Bool
-    var first: Self.P
-    var second: Self.Q
-
-    @inline(.always)
-    def call(self, var x: Self.Arg) -> Bool:
-        comptime assert Self.P.Out == Bool and Self.Q.Out == Bool
-        if not rebind_var[Bool](_apply_independent(self.first, x)):
-            return False
-        return rebind_var[Bool](_apply_independent(self.second, x))
+comptime _And[P: Unary & Copyable, Q: Unary & Copyable] = _After[P, Q, True]
 
 
 # Guarded plans and composed tensor arguments concatenate the same pair
@@ -313,4 +303,4 @@ trait _GuardChain(_Fluent):
             return rebind_var[Self._Filtered[Q]](Self._build(base^, test^, next^))
         else:
             var test = _Append[Self._Test.Arg, Self._Project, Q].join(projection.copy(), predicate^)
-            return rebind_var[Self._Filtered[Q]](Self._build(base^, _And(first^, test^), projection^))
+            return rebind_var[Self._Filtered[Q]](Self._build(base^, _And[Self._Test, type_of(test)](first^, test^), projection^))

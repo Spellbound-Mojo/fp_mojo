@@ -2,7 +2,7 @@
 
 from fp.arrays._plan import _Contribution
 from fp.iteration._selection import _guarded, _Rule, _ValidGuard
-from fp.arrays._stages import _After, _And, _Append, _DeviceStage, _OnPresent
+from fp.arrays._stages import _After, _Append, _DeviceStage, _OnPresent
 from fp.callables._static import _StageSource
 from fp.callables.protocols import Binary, Unary
 from fp.functions.tupled import Tupled
@@ -30,7 +30,7 @@ def _with_operand[F: Unary & Copyable, K: _Submit](var stage: F, submit: K) rais
 
 
 # A projection can also occur inside a later predicate. Retain the
-# original node so _And still guards the entire right side at execution.
+# original node so a guard still protects the entire right side at execution.
 def _prepare_pair[
     F: Unary & Copyable, G: Unary & Copyable,
     K: def[A: Unary & Copyable, B: Unary & Copyable](var A, var B) raises,
@@ -49,7 +49,7 @@ def _prepare_pair[
 __extension _After(_Prepared):
     def _prepare[K: _Submit](self, submit: K) raises:
         def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
-            submit(_After(a^, b^))
+            submit(_After[A, B, Self.guarded](a^, b^))
 
         _prepare_pair(self.first, self.second, join)
 
@@ -60,14 +60,6 @@ __extension _OnPresent(_Prepared):
             submit(_OnPresent[G, Self.filtering](stage^))
 
         _with_operand(self.stage.copy(), wrap)
-
-
-__extension _And(_Prepared):
-    def _prepare[K: _Submit](self, submit: K) raises:
-        def join[A: Unary & Copyable, B: Unary & Copyable](var a: A, var b: B) raises {imm submit}:
-            submit(_And(a^, b^))
-
-        _prepare_pair(self.first, self.second, join)
 
 
 # A positional zip has already made its two inputs a local pair.
