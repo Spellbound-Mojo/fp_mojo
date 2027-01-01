@@ -229508,50 +229508,6 @@
         "name": "step",
         "type": "F",
         "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "F.Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "BinaryContract & Movable & Deinitable",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "A"
-      },
-      "signature": "def reduce[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]",
-      "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
-     },
-     {
-      "args": [
-       {
-        "convention": "var",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
        }
       ],
       "description": "",
@@ -229584,7 +229540,7 @@
         "variadic": false
        }
       ],
-      "description": "A non-empty input of length `n` calls the step `n - 1` times. The overload\nwith `initial=` instead folds every element from that accumulator. Raising\nuninitialized reductions distinguish empty input and step failure with\n`ReductionError[E]`; initialized reductions propagate `E` directly.\nLibrary `Binary` steps preserve the same contracts.",
+      "description": "A non-empty input of length `n` calls the step `n - 1` times. Use\n`fold_left` to supply an accumulator. Raising reductions distinguish\nempty input and step failure with `ReductionError[E]`.\nLibrary `Binary` steps preserve the same contracts.",
       "error": "EmptyReductionError",
       "parameters": [
        {
@@ -229684,159 +229640,6 @@
       },
       "signature": "def reduce[F: Binary](deinit self, step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out",
       "summary": "Reduce from the first element with a library `Binary` step."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": true,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": true,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "def(var A, var T) -> A",
-        "variadic": false
-       }
-      ],
-      "raises": false,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "A"
-      },
-      "signature": "def reduce[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A](deinit self, step: F, *, var initial: A) -> A where Self.I.Element == T",
-      "summary": "Reduce from an explicit initial accumulator, as `fold_left` does."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "E",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": true,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": true,
-        "name": "T",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": true,
-        "name": "E",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "def(var A, var T) raises E -> A",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "A"
-      },
-      "signature": "def reduce[A: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](deinit self, step: F, *, var initial: A) raises E -> A where Self.I.Element == T",
-      "summary": "Reduce from an initial accumulator, preserving the step's error."
-     },
-     {
-      "args": [
-       {
-        "convention": "",
-        "description": "",
-        "name": "step",
-        "type": "F",
-        "variadic": false
-       },
-       {
-        "convention": "var",
-        "description": "",
-        "name": "initial",
-        "type": "A",
-        "variadic": false
-       }
-      ],
-      "description": "",
-      "error": "F.Error",
-      "parameters": [
-       {
-        "description": "",
-        "inferred": false,
-        "name": "A",
-        "type": "Movable & Deinitable",
-        "variadic": false
-       },
-       {
-        "description": "",
-        "inferred": false,
-        "name": "F",
-        "type": "Binary",
-        "variadic": false
-       }
-      ],
-      "raises": true,
-      "raises_doc": "",
-      "returns": {
-       "doc": "",
-       "type": "A"
-      },
-      "signature": "def reduce[A: Movable & Deinitable, F: Binary](deinit self, step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A",
-      "summary": "Reduce from an initial accumulator with a library `Binary` step."
      }
     ],
     "reduce_optional": [
@@ -247892,92 +247695,6 @@
       },
       {
        "convention": "",
-       "description": "The step, borrowed; it is called once per element.",
-       "name": "step",
-       "type": "F",
-       "variadic": false
-      },
-      {
-       "convention": "var",
-       "description": "The first accumulator, consumed; returned for empty input.",
-       "name": "initial",
-       "type": "A",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "The accumulator type.",
-       "inferred": true,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The callback accumulator input, inferred with its origins.",
-       "inferred": true,
-       "name": "P",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The callback element input, inferred with its origins.",
-       "inferred": true,
-       "name": "Q",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The callback result, inferred with its origins.",
-       "inferred": true,
-       "name": "R",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The source's type: a native iterator, or an owned collection\n    (`IterableOwned`, such as `List`), which is consumed.",
-       "inferred": true,
-       "name": "I",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The step's type: a plain function or a closure.",
-       "inferred": false,
-       "name": "F",
-       "type": "def(var P, var Q) -> R",
-       "variadic": false
-      },
-      {
-       "description": "The requested element type, which must match the callback and source.",
-       "inferred": false,
-       "name": "T",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "The final accumulator.",
-      "type": "A"
-     },
-     "signature": "def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //, F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F, *, var initial: A) -> A where _Source[I].Element == T and P == A and Q == T and R == A",
-     "summary": "Reduce a source from an initial value: the same as `fold_left`."
-    },
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "The source, consumed.",
-       "name": "iterator",
-       "type": "I",
-       "variadic": false
-      },
-      {
-       "convention": "",
        "description": "The step, borrowed; it is called once per element after the first.",
        "name": "step",
        "type": "F",
@@ -248038,99 +247755,6 @@
      },
      "signature": "def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //, F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F) raises EmptyReductionError -> T where _Source[I].Element == T and P == T and Q == T and R == T",
      "summary": "Reduce a source with its first element as the accumulator."
-    },
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "",
-       "name": "iterator",
-       "type": "I",
-       "variadic": false
-      },
-      {
-       "convention": "",
-       "description": "",
-       "name": "step",
-       "type": "F",
-       "variadic": false
-      },
-      {
-       "convention": "var",
-       "description": "",
-       "name": "initial",
-       "type": "A",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "E",
-     "parameters": [
-      {
-       "description": "",
-       "inferred": true,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": true,
-       "name": "P",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": true,
-       "name": "Q",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": true,
-       "name": "R",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": true,
-       "name": "I",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": true,
-       "name": "E",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "F",
-       "type": "def(var P, var Q) raises E -> R",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "T",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      }
-     ],
-     "raises": true,
-     "raises_doc": "",
-     "returns": {
-      "doc": "",
-      "type": "A"
-     },
-     "signature": "def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var P, var Q) raises E -> R, T: Movable & Deinitable = Q](var iterator: I, step: F, *, var initial: A) raises E -> A where _Source[I].Element == T and P == A and Q == T and R == A",
-     "summary": "Reduce from an initial value with a raising step; its error is kept."
     },
     {
      "args": [
@@ -248226,64 +247850,6 @@
        "name": "step",
        "type": "F",
        "variadic": false
-      },
-      {
-       "convention": "var",
-       "description": "",
-       "name": "initial",
-       "type": "A",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "F.Error",
-     "parameters": [
-      {
-       "description": "",
-       "inferred": false,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "I",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "F",
-       "type": "Binary",
-       "variadic": false
-      }
-     ],
-     "raises": true,
-     "raises_doc": "",
-     "returns": {
-      "doc": "",
-      "type": "A"
-     },
-     "signature": "def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: Binary](var iterator: I, step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A",
-     "summary": "Reduce from an initial value with a library `Binary` step."
-    },
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "",
-       "name": "iterator",
-       "type": "I",
-       "variadic": false
-      },
-      {
-       "convention": "",
-       "description": "",
-       "name": "step",
-       "type": "F",
-       "variadic": false
       }
      ],
      "description": "",
@@ -248312,64 +247878,6 @@
      },
      "signature": "def reduce[I: Movable & Deinitable, F: Binary](var iterator: I, step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out",
      "summary": "Reduce with a library `Binary` step and no initial value."
-    },
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "",
-       "name": "iterator",
-       "type": "I",
-       "variadic": false
-      },
-      {
-       "convention": "var",
-       "description": "",
-       "name": "step",
-       "type": "F",
-       "variadic": false
-      },
-      {
-       "convention": "var",
-       "description": "",
-       "name": "initial",
-       "type": "A",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "F.Error",
-     "parameters": [
-      {
-       "description": "",
-       "inferred": false,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "I",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "",
-       "inferred": false,
-       "name": "F",
-       "type": "BinaryContract & Movable & Deinitable",
-       "variadic": false
-      }
-     ],
-     "raises": true,
-     "raises_doc": "",
-     "returns": {
-      "doc": "",
-      "type": "A"
-     },
-     "signature": "def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]",
-     "summary": "Consume a repeatable library step, preserving its mutable receiver and exact fold contract."
     },
     {
      "args": [
@@ -279483,7 +278991,7 @@
    "summary": "Pipelines, compositions, argument flipping and partial application."
   },
   "iteration": {
-   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` consumes the iterator like the free `collect_list(source)`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- Only `run_lengths` looks ahead across a run boundary. It retains the first\n  item of the next run. Other adapters pull only what each output needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
+   "description": "Every operation consumes a **source**: a native iterator, used as it is and\nnever restarted, or an owned collection (any `IterableOwned`, such as `List`,\n`Set` or `Dict`), consumed as `iter(values^)` would. Pass `values^` to consume\na collection, or `iter(values)` to borrow it. Standard adapters (`chain`, `zip`,\n`enumerate`, `take`, `drop`, `peekable`, ...) come from `std.iter` and\n`std.itertools` and combine freely with these.\n\n`iterated(source)` adds consuming method syntax to the same native iterators:\n`iterated(values^).map(f).filter(p).to_list()`. Its `Iter` wrapper implements\n`Iterator` and `IterableOwned`, so standard consuming adapters accept it\ndirectly. Native `take`, `drop`, `enumerate`, variadic `zip` and `chain` are\nalso consuming methods. Wrap another standard adapter's result with `iterated`\nto continue chaining.\n`to_list()` consumes the iterator like the free `collect_list(source)`.\nNamed chains are consumed explicitly, as in `stream^.to_list()`.\n`pipeline(value)` adds the same named methods to eager value chains. Its fold\nkeeps the accumulator inside the chain, while `Iter.fold_left` returns the\naccumulator directly.\n\n**Lazy adapters** (`map`, `filter`, `filter_not`, `filter_map`, `flatten`, `flat_map`,\n`scan_left`, `run_lengths`, `zip_with`, `map_with_index` and value-taking `take_while`/`drop_while`)\nare native iterators whose advancement raises only\n`StopIteration`:\n\n- Construction is inert: nothing is pulled and no callback runs until the first\n  `next`.\n- They are fused: after a source reports exhaustion it is never pulled again.\n- Only `run_lengths` looks ahead across a run boundary. It retains the first\n  item of the next run. Other adapters pull only what each output needs.\n- Abandoning one destroys its owned state without evaluating the rest.\n\nLazy callbacks do not raise, because a native iterator can raise only\n`StopIteration`; to carry a domain failure, yield `Result` elements and\naggregate them with `collect_results`. A callback is a plain function, a\ncapturing closure or a library callable such as a `Partial`. `map`, `filter_map`\nand `flat_map` accept shared or mutable unary receivers; `scan_left` accepts\nshared or mutable binary callbacks. Move a closure that\nowns non-trivial state in with `callback^`. On Mojo 1.1, some native closures\nwith move-only inputs/output and owned mutable state require `@always_inline`\non the callback to preserve state writes at O3; see the native-boundaries\narchitecture chapter. Owners of borrowed captures must\nstay alive and unmoved while the adapter is used. A generic function that\nreturns an adapter names its type with `MapIterator`, `ScanIterator`,\n`FilterIterator`, `FilterNotIterator`, `FilterMapIterator` or `FlatMapIterator`, declares\n`I: Iterator` and `where I.Element == T`, and builds the value through the\nfunction; the types add no storage, and the source origin stays part of the\ntype.\n\n**Folds and terminals** (`fold_left`, `fold_until`, `reduce`,\n`reduce_optional`, `collect_list`, `find`, `any`, `all`) run at once:\n\n| Operation | Non-empty input | Empty input |\n|---|---|---|\n| `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |\n| `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |\n| `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |\n| `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |\n| `collect_list(source)` | A `List` of every element, moved | An empty list |\n| `first(source)` / `last(source)` | First / last remaining element | `None` |\n| `is_empty(source)` | Pulls at most one value; returns `False` | `True` |\n| `count(source)` / `count_where(source, p)` | Visits and counts values / matches | `0` |\n| `contains(source, value)` | Borrows for equality, stops at first match | `False` |\n| `for_each(source, f)` | Moves each value into a callback returning `NoneType` | `None`, no calls |\n| `to_non_empty_list(source)` | `Some(NonEmptyList)` | `None` |\n| `combine_all_optional[S](source)` | Left-to-right Semigroup reduction | `None` |\n| `collect_fold[M](source, f)` | Combines present Optional results with the Monoid | Monoid identity |\n| `find(source, p)` | The first accepted element | `None` |\n| `any(source, p)` / `all(source, p)` | Stops at the first decisive element | `False` / `True` |\n\nSteps are never reassociated. Pure and raising callbacks have separate\noverloads, and a callback's error type propagates unchanged; a callback that\nraises `StopIteration` fails as a callback, never as exhaustion. The first\ndecisive result or failure stops without another pull. On failure, native\ncleanup destroys the source, the current accumulator and the pulled element;\nside effects are not rolled back. Every operation makes `O(n)` callback calls,\nor fewer after an early stop, with constant extra state.\n\nA generic function forwards to these with the native callback constraint and\n`where I.Element == T`. A raising wrapper passes `E=E` at every call and must\nnot read `F.E` or `F.T` from a callback type: Mojo 1.1 does not reliably expose\nthose attributes through a precompiled package. Keep the parameter names shown\nin the tutorial's generic examples; on Mojo 1.1 some renamings lose callback\nconformance.",
    "summary": "Lazy adapters, folds, reductions and terminal operations over native iterators."
   },
   "matching": {

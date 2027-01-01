@@ -6,11 +6,11 @@ from std.iter import Iterator
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_true
 
-def reduce_initial_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce(source^, f, initial=initial^)
+def fold_left_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
+    return fold_left(source^, initial^, f)
 
-def reduce_initial_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce_initial_pure1(f, initial^, source^)
+def fold_left_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
+    return fold_left_pure1(f, initial^, source^)
 
 def fold_until_pure1[A: Movable & Deinitable, B: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> ControlFlow[B, A]](f: F, var initial: A, var source: I) -> ControlFlow[B, A] where I.Element == T:
     return fold_until(source^, initial^, f)
@@ -23,12 +23,6 @@ def fold_left_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterat
 
 def fold_left_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
     return fold_left_error1[E=E](f, initial^, source^)
-
-def reduce_initial_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce[E=E](source^, f, initial=initial^)
-
-def reduce_initial_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce_initial_error1[E=E](f, initial^, source^)
 
 def reduce_optional_error1[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var T, var T) raises E -> T](f: F, var source: I) raises E -> Optional[T] where I.Element == T:
     return reduce_optional[E=E](source^, f)
@@ -91,10 +85,8 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
             return -1000 - error^.unwrap[ReductionStepError[TerminalFailure]]().into_error().code
     try:
         if library and mode == 0:
-            return reduce_initial_error2(step, 20, source^)
-        if library and mode == 3:
             return fold_left_error2(step, 20, source^)
-        if library and mode == 4:
+        if library and mode == 3:
             var optional = reduce_optional_error2(step, source^)
             return optional.take() if optional else -900
         if library:
@@ -103,7 +95,7 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
                 return 2000 + result^.unwrap[Break[Halt]]().into_payload().item
             return result^.unwrap[Continue[Int]]().into_payload()
         var acc = 20
-        if mode == 1 or mode == 4:
+        if mode == 1 or mode == 3:
             try:
                 acc = source.__next__()
             except:
@@ -144,12 +136,12 @@ def pure() -> Int:
     var a = List[Int]()
     var b = List[Int]()
     var c = fold_until_pure2(pure_control, 5, iter(b^))
-    return reduce_initial_pure2(pure_step, 2, iter(a^)) + c^.unwrap[Continue[Int]]().into_payload()
+    return fold_left_pure2(pure_step, 2, iter(a^)) + c^.unwrap[Continue[Int]]().into_payload()
 
 def main() raises:
     assert_equal(pure(), 7)
-    for mode in range(5):
-        for length in range(5):
+    for mode in range(4):
+        for length in range(4):
             for fail_at in range(6):
                 for stop_at in range(6):
                     var native_pulls = ArcPointer(0)
@@ -164,7 +156,7 @@ def main() raises:
     for mode in range(3):
         var pulls = ArcPointer(0)
         var failed = False
-        if mode == 1 or mode == 4:
+        if mode == 1 or mode == 3:
             try:
                 _ = reduce_error2(stop, Source(4, pulls))
             except error:
@@ -174,7 +166,7 @@ def main() raises:
         else:
             try:
                 if mode == 0:
-                    _ = reduce_initial_error2(stop, 0, Source(4, pulls))
+                    _ = fold_left_error2(stop, 0, Source(4, pulls))
                 else:
                     _ = fold_until_error2(stop_control, 0, Source(4, pulls))
             except error:

@@ -60,7 +60,7 @@ def exercise[mode:Int](length:Int,fail:Bool) raises:
     var observed=0
     try:
         comptime if mode==0: result=Optional(fold_left(source^,Token(0,state),step^))
-        elif mode==1: result=Optional(iterated(source^).reduce(step^,initial=Token(0,state)))
+        elif mode==1: result=Optional(iterated(source^).fold_left(step^,Token(0,state)))
         elif mode==2: result=iterated(source^).reduce_optional(step^)
         elif mode==3: result=reduced(step^,source^,observed)
         else:

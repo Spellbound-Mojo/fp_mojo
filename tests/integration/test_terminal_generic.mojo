@@ -10,12 +10,6 @@ def fold_left_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterato
 def fold_left_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
     return fold_left_pure1(f, initial^, source^)
 
-def reduce_initial_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce(source^, f, initial=initial^)
-
-def reduce_initial_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce_initial_pure1(f, initial^, source^)
-
 def reduce_optional_pure1[T: Movable & Deinitable, I: Iterator, //, F: def(var T, var T) -> T](f: F, var source: I) -> Optional[T] where I.Element == T:
     return reduce_optional(source^, f)
 
@@ -57,12 +51,6 @@ def fold_left_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterat
 
 def fold_left_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
     return fold_left_error1[E=E](f, initial^, source^)
-
-def reduce_initial_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce[E=E](source^, f, initial=initial^)
-
-def reduce_initial_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce_initial_error1[E=E](f, initial^, source^)
 
 def reduce_optional_error1[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var T, var T) raises E -> T](f: F, var source: I) raises E -> Optional[T] where I.Element == T:
     return reduce_optional[E=E](source^, f)
@@ -143,7 +131,6 @@ def control_never(var a: String, var t: Int) raises Never -> ControlFlow[Halt, S
 def pred_never(t: Int) raises Never -> Bool: return t == 1
 def main() raises:
     assert_equal(fold_left_pure2(append, String("s"), iter(range(3))), "s012")
-    assert_equal(reduce_initial_pure2(append, String("s"), iter(range(3))), "s012")
     var optional = reduce_optional_pure2(add, iter(range(4)))
     assert_equal(optional.take(), 6)
     assert_false(reduce_optional_pure2(add, iter(range(0))))
@@ -167,7 +154,6 @@ def main() raises:
     assert_true(empty)
     try:
         debug_assert[assert_mode="safe"](fold_left_error2(append_error, String("s"), iter(range(3))) == "s012")
-        debug_assert[assert_mode="safe"](reduce_initial_error2(append_error, String("s"), iter(range(3))) == "s012")
         var optional_error = reduce_optional_error2(add_error, iter(range(4)))
         debug_assert[assert_mode="safe"](optional_error.take() == 6)
         debug_assert[assert_mode="safe"](not reduce_optional_error2(add_error, iter(range(0))))
@@ -183,7 +169,6 @@ def main() raises:
     except: raise Error("unexpected reduction failure")
     # Explicit Never stays callable without a try boundary through two layers.
     assert_equal(fold_left_error2[E=Never](append_never, String("n"), iter(range(2))), "n01")
-    assert_equal(reduce_initial_error2[E=Never](append_never, String("n"), iter(range(2))), "n01")
     var n = reduce_optional_error2[E=Never](add_never, iter(range(2)))
     assert_equal(n.take(), 1)
     var c = fold_until_error2[E=Never](control_never, String("n"), iter(range(2)))

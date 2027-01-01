@@ -21803,10 +21803,6 @@
     ],
     "reduce": [
      {
-      "sha256": "15ca9f31815337a98f4cf3731332b2a3974d8c05428acf2774060f28e1352096",
-      "signature": "def reduce[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:"
-     },
-     {
       "sha256": "0b2c4b8461b3a1dd41118dc48ffd118f52caa0231d934e4e2f53a039e11121b3",
       "signature": "def reduce[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]:"
      },
@@ -21821,18 +21817,6 @@
      {
       "sha256": "b953a05d45e37afb5b028653c6e1cffd86c32a8f44b78c1f56f82ae721a66632",
       "signature": "def reduce[F: Binary](deinit self, step: F ) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out:"
-     },
-     {
-      "sha256": "cfb55d75a148b3b15ebb0e05365bf624f294b6c6339dd2214027b6a063ec1193",
-      "signature": "def reduce[A: Movable & Deinitable, T: Movable & Deinitable, //, F: def(var A, var T) -> A]( deinit self, step: F, *, var initial: A ) -> A where Self.I.Element == T:"
-     },
-     {
-      "sha256": "0780b0b8e7f9c47f53c97bc9ac1af6a1328f155b1cfdcb220f18c47fbd132206",
-      "signature": "def reduce[A: Movable & Deinitable, T: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A]( deinit self, step: F, *, var initial: A ) raises E -> A where Self.I.Element == T:"
-     },
-     {
-      "sha256": "c7e6aad1ace3bb78b1cfd68ac8871ff900ff901c0adb63781872afc61e05bf5c",
-      "signature": "def reduce[A: Movable & Deinitable, F: Binary]( deinit self, step: F, *, var initial: A ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:"
      }
     ],
     "reduce_optional": [
@@ -23512,32 +23496,16 @@
    "kind": "function",
    "overloads": [
     {
-     "sha256": "53f8914f35496a85839a3d7c350268f6c855b3fbc716746910ca19fd42a1c086",
-     "signature": "def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //, F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F, *, var initial: A) -> A where _Source[I].Element == T and P == A and Q == T and R == A:"
-    },
-    {
      "sha256": "0292b11cb7cad56a67229282f701f3933829b838fdb1ee5e95bacf54c7b698ca",
      "signature": "def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //, F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F) raises EmptyReductionError -> T where _Source[I].Element == T and P == T and Q == T and R == T:"
-    },
-    {
-     "sha256": "6c5fca77a70a7a9ef87b674b6f3019774fe9a339cb0edcd8db71b7998b5f1580",
-     "signature": "def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var P, var Q) raises E -> R, T: Movable & Deinitable = Q]( var iterator: I, step: F, *, var initial: A ) raises E -> A where _Source[I].Element == T and P == A and Q == T and R == A:"
     },
     {
      "sha256": "d83589e17b9d961e98d0b612c7f5cb85de5dfd5234f4e9a709c3028ea5ce8cac",
      "signature": "def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //, F: def(var P, var Q) raises E -> R, T: Movable & Deinitable = Q]( var iterator: I, step: F ) raises ReductionError[E] -> T where _Source[I].Element == T and P == T and Q == T and R == T:"
     },
     {
-     "sha256": "7fa1ebf22aa2821139cba59eee3a8366b832a1c0d6f9306a1f126a08ae4b2960",
-     "signature": "def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: Binary]( var iterator: I, step: F, *, var initial: A ) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A:"
-    },
-    {
      "sha256": "509f5ba6dccf71d283ab940d9f6fc8567258ec4e01d7121859e13f89f47a5c15",
      "signature": "def reduce[I: Movable & Deinitable, F: Binary]( var iterator: I, step: F ) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out:"
-    },
-    {
-     "sha256": "4659649eeb10c74e9c42d01f158664ed3e02cc339ea171f06e0aaafb80ef8b10",
-     "signature": "def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]:"
     },
     {
      "sha256": "0eddcedb919817105905c90d92521fd171ca9ed542109a142ba3a68ea2e02a06",

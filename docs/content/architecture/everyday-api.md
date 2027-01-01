@@ -46,3 +46,7 @@ For both native dictionaries, change `pipeline_values(d^)` to
 returned by `.then(build)` without extracting the dictionary first.
 Use `from fp import indexed` for host jobs. Import the same declaration
 from `fp_numax` when its numerical extensions are needed.
+
+Use `fold_left(xs^, seed, step)` in place of `reduce(xs^, step, initial=seed)`.
+A raised step error retains its type. Empty input returns the supplied seed.
+Use `reduce(step)` on an iterator when the first item should seed the calculation.

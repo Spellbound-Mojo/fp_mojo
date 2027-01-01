@@ -1,5 +1,5 @@
 """Native cleanup of fold inputs, accumulators, callback state and typed errors."""
-from fp.iteration import reduce, fold_until, EmptyReductionError, ReductionStepError
+from fp.iteration import fold_left, reduce, fold_until, EmptyReductionError, ReductionStepError
 from fp.data import ControlFlow, Continue, Break
 from std.iter import Iterator
 from std.memory import ArcPointer
@@ -63,7 +63,7 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
             return -1000 - failure.code
     try:
         if library and mode == 0:
-            var output = reduce(source^, step, initial=FoundationFoldCleanupToken(20, drops))
+            var output = fold_left(source^, FoundationFoldCleanupToken(20, drops), step)
             return output.value
         if library:
             var output = fold_until(source^, FoundationFoldCleanupToken(20, drops), control)

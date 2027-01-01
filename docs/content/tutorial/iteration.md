@@ -62,8 +62,7 @@ them with `project^`. A present Result error is an ordinary output, not a
 failure of iteration.
 
 The method names and callback arguments match the free functions, with the
-source coming from the receiver. For example, `stream^.fold_left(step, initial)`
-and `stream^.reduce(step, initial=initial)` preserve the existing fold contracts.
+source coming from the receiver. Use `stream^.fold_left(step, initial)` when you have a seed.
 `scan_left` still yields the initial snapshot before reading the source.
 Use `stream^.to_list()` to collect a chain or `collect_list(source)` to
 collect a source directly. Both consume the remaining elements in order.
@@ -121,7 +120,7 @@ shows the same callback across these forms.
 
 | Need | Operation | Empty input |
 |---|---|---|
-| A known initial accumulator | `fold_left` or initialized `reduce` | Returns the initializer |
+| A known initial accumulator | `fold_left` | Returns the initializer |
 | Same input/accumulator type, no initializer | `reduce` | Raises a distinct empty-reduction error |
 | Absence instead of an empty error | `reduce_optional` | Returns native Optional absence |
 | Explicit early termination | `fold_until` | Returns `Continue(initial)` |

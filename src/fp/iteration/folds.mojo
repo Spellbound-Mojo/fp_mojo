@@ -149,31 +149,6 @@ struct EmptyReductionError(Copyable, Movable, Writable):
     pass
 
 
-def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //,
-           F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F, *, var initial: A) -> A where _Source[I].Element == T and P == A and Q == T and R == A:
-    """Reduce a source from an initial value: the same as `fold_left`.
-
-    Parameters:
-        A: The accumulator type.
-        P: The callback accumulator input, inferred with its origins.
-        Q: The callback element input, inferred with its origins.
-        R: The callback result, inferred with its origins.
-        I: The source's type: a native iterator, or an owned collection
-            (`IterableOwned`, such as `List`), which is consumed.
-        F: The step's type: a plain function or a closure.
-        T: The requested element type, which must match the callback and source.
-
-    Args:
-        iterator: The source, consumed.
-        step: The step, borrowed; it is called once per element.
-        initial: The first accumulator, consumed; returned for empty input.
-
-    Returns:
-        The final accumulator.
-    """
-    return fold_left[A=A, P=P, Q=Q, R=R, T=T, I=I, F=F](iterator^, initial^, step)
-
-
 def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, //,
            F: def(var P, var Q) -> R, T: Movable & Deinitable = Q](var iterator: I, step: F) raises EmptyReductionError -> T where _Source[I].Element == T and P == T and Q == T and R == T:
     """Reduce a source with its first element as the accumulator.
@@ -236,15 +211,6 @@ Parameters:
 """
 
 
-def reduce[A: Movable & Deinitable, P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable,
-           E: Movable & Deinitable, //,
-           F: def(var P, var Q) raises E -> R, T: Movable & Deinitable = Q](
-    var iterator: I, step: F, *, var initial: A
-) raises E -> A where _Source[I].Element == T and P == A and Q == T and R == A:
-    """Reduce from an initial value with a raising step; its error is kept."""
-    return fold_left[A=A, P=P, Q=Q, R=R, T=T, I=I, E=E, F=F](iterator^, initial^, step)
-
-
 def reduce[P: Movable & Deinitable, Q: Movable & Deinitable, R: Movable & Deinitable, I: Movable & Deinitable, E: Movable & Deinitable, //,
            F: def(var P, var Q) raises E -> R, T: Movable & Deinitable = Q](
     var iterator: I, step: F
@@ -292,13 +258,6 @@ def reduce_optional[I: Movable & Deinitable, F: Binary](
 ) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out:
     """Reduce with a library `Binary` step; empty input gives `None`."""
     return _reduce_optional[F.Out, I, F.Error, F, _binary_fixed[F.Out, F.Out, F]](step, iterator^)
-
-
-def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: Binary](
-    var iterator: I, step: F, *, var initial: A
-) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A:
-    """Reduce from an initial value with a library `Binary` step."""
-    return fold_left(iterator^, initial^, step)
 
 
 def reduce[I: Movable & Deinitable, F: Binary](
@@ -352,11 +311,6 @@ def fold_left[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContrac
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
     """
     return _fold_left[A, F.Second, I, F.Error, Pointer[F, origin_of(step)], _binary_repeated[A, F.Second, F, origin_of(step), A]](Pointer(to=step), initial^, iterator^)
-
-def reduce[A: Movable & Deinitable, I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == _Source[I].Element and F.Out == A and RepeatableBinary[F]:
-    """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
-    """
-    return fold_left[A=A, F=F](iterator^, initial^, step^)
 
 def reduce_optional[I: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](var iterator: I, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and _Source[I].Element == F.Out and RepeatableBinary[F]:
     """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.

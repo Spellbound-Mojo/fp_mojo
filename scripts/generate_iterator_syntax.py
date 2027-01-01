@@ -408,7 +408,7 @@ def folds(mode):
     it = '_Source[I]' if free else 'Self.I'
     source = 'iterator^' if free else 'self._iterator^'
     out = ''
-    for name, initialized, control in [('fold_left', True, False), ('reduce', True, False),
+    for name, initialized, control in [('fold_left', True, False),
                                       ('reduce_optional', False, False), ('reduce', False, False),
                                       ('fold_until', True, True)]:
         params = ([f'B: {MD}'] if control else []) + ([f'A: {MD}'] if initialized else [])
@@ -419,25 +419,18 @@ def folds(mode):
         t = 'F.Second' if initialized else 'F.Out'
         result = f'ControlFlow[B, A]' if control else a
         returned = f'Optional[{a}]' if name == 'reduce_optional' else result
-        error = '_ReductionFailure[F.Error]' if name == 'reduce' and not initialized else 'F.Error'
+        error = '_ReductionFailure[F.Error]' if name == 'reduce' else 'F.Error'
         condition = (f'F.First == {a} and F.Second == {it}.Element and F.Out == {result}' if initialized
                      else f'F.First == F.Out and F.Second == F.Out and {it}.Element == F.Out') + ' and RepeatableBinary[F]'
         args = ([] if free else ['deinit self']) + ['var step: F']
-        if initialized and name != 'reduce':
+        if initialized:
             args += ['var initial: A']
         if free:
             args += ['var iterator: I']
-        if initialized and name == 'reduce':
-            args += ['*', 'var initial: A']
-        if not free or name == 'reduce' and initialized:
+        if not free:
             explicit = (['B=B'] if control else []) + (['A=A'] if initialized else []) + ['F=F']
-            target = '_' + name if not free else 'fold_left'
-            values = [source] + (['initial^'] if initialized and name != 'reduce' else []) + ['step^']
-            if initialized and name == 'reduce' and not free:
-                values += ['initial=initial^']
-            if free:
-                values = ['iterator^', 'initial^', 'step^']  # the value-first free fold_left
-            body = f'return {target}[{", ".join(explicit)}]({", ".join(values)})'
+            values = [source] + (['initial^'] if initialized else []) + ['step^']
+            body = f'return _{name}[{", ".join(explicit)}]({", ".join(values)})'
         else:
             driver = '_fold_until' if control else '_fold_left' if initialized else '_reduce_value' if name == 'reduce' else '_reduce_optional'
             types = ([a, 'B', t] if control else [a, t] if initialized else [t])

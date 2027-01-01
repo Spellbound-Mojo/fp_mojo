@@ -180,7 +180,7 @@ def iteration() raises:
     assert_equal(collect_list(scan_left(iter(xs), 0, partial(add3, 0))), [0, 1, 12, 123])
     assert_equal(fold_left(iter(xs), 0, partial(add3, 0)), 123)
     assert_equal(reduce(iter(xs), partial(add)), 6)
-    assert_equal(reduce(iter(xs), partial(add), initial=100), 106)
+    assert_equal(fold_left(iter(xs), 100, partial(add)), 106)
     assert_equal(reduce_optional(iter(xs), partial(add)).value(), 6)
     var empty = List[Int]()
     assert_false(Bool(reduce_optional(iter(empty), partial(add))))

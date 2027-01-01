@@ -450,7 +450,7 @@ preserved through mutable callbacks and their returned snapshots.
 ```text
 fold_left(iterator, initial, step) -> A       step: (A, T) -> A
 fold_until(iterator, initial, step) -> ControlFlow[B, A]
-reduce(iterator, step[, initial=]) -> A or T
+reduce(iterator, step) -> T
 reduce_optional(iterator, step) -> Optional[T]
 ```
 
@@ -462,7 +462,7 @@ reduce_optional(iterator, step) -> Optional[T]
 - `fold_until` returns `Break(result)` immediately, without pulling another
   element. Normal exhaustion returns `Continue(final_accumulator)`.
 
-Reduction without an initial value follows Python's model:
+Choose the operation by how the accumulator starts.
 
 | Input | Initial value | Result and calls |
 |---|---|---|
@@ -472,11 +472,10 @@ Reduction without an initial value follows Python's model:
 | One element | Omitted | That element; no calls |
 | `n > 1` elements | Omitted | The first element seeds the fold; `n − 1` calls |
 
-The omitted initial value is a separate overload, never a sentinel such as
-`None`. Without an initial value the accumulator type is the element type; a
-type-changing reduction supplies an initial value.
+Use `fold_left` for the seeded cases, including type-changing folds.
+Both forms of reduction use the first element as the accumulator.
 
-A raising uninitialized `reduce` needs to report two different failures, so it
+A raising `reduce` needs to report two different failures, so it
 raises `ReductionError[E]`, a `Variant` of `EmptyReductionError` and
 `ReductionStepError[E]`. A step that itself raises `EmptyReductionError` still
 lands in the step alternative. `reduce_optional` turns only empty input into

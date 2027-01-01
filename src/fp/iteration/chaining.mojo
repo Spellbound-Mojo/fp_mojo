@@ -1012,11 +1012,6 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
         """
         return _fold_left[A=A, F=F](self._iterator^, initial^, step^)
 
-    def reduce[A: Movable & Deinitable, F: BinaryContract & Movable & Deinitable](deinit self, var step: F, *, var initial: A) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A and RepeatableBinary[F]:
-        """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
-        """
-        return _reduce[A=A, F=F](self._iterator^, step^, initial=initial^)
-
     def reduce_optional[F: BinaryContract & Movable & Deinitable](deinit self, var step: F) raises F.Error -> Optional[F.Out] where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out and RepeatableBinary[F]:
         """Consume a repeatable library step, preserving its mutable receiver and exact fold contract.
         """
@@ -2506,10 +2501,9 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     ) raises EmptyReductionError -> T where Self.I.Element == T:
         """Reduce from the first element; empty input raises `EmptyReductionError`.
 
-        A non-empty input of length `n` calls the step `n - 1` times. The overload
-        with `initial=` instead folds every element from that accumulator. Raising
-        uninitialized reductions distinguish empty input and step failure with
-        `ReductionError[E]`; initialized reductions propagate `E` directly.
+        A non-empty input of length `n` calls the step `n - 1` times. Use
+        `fold_left` to supply an accumulator. Raising reductions distinguish
+        empty input and step failure with `ReductionError[E]`.
         Library `Binary` steps preserve the same contracts.
 
         Parameters:
@@ -2538,26 +2532,6 @@ struct Iter[I: Iterator](Iterator, IterableOwned, _Remaining, _Push where confor
     ) raises _ReductionFailure[F.Error] -> F.Out where F.First == F.Out and F.Second == F.Out and Self.I.Element == F.Out:
         """Reduce from the first element with a library `Binary` step."""
         return _reduce(self._iterator^, step)
-
-    def reduce[A: Movable & Deinitable, T: Movable & Deinitable, //,
-               F: def(var A, var T) -> A](
-        deinit self, step: F, *, var initial: A
-    ) -> A where Self.I.Element == T:
-        """Reduce from an explicit initial accumulator, as `fold_left` does."""
-        return _reduce(self._iterator^, step, initial=initial^)
-
-    def reduce[A: Movable & Deinitable, T: Movable & Deinitable,
-               E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](
-        deinit self, step: F, *, var initial: A
-    ) raises E -> A where Self.I.Element == T:
-        """Reduce from an initial accumulator, preserving the step's error."""
-        return _reduce[E=E](self._iterator^, step, initial=initial^)
-
-    def reduce[A: Movable & Deinitable, F: Binary](
-        deinit self, step: F, *, var initial: A
-    ) raises F.Error -> A where F.First == A and F.Second == Self.I.Element and F.Out == A:
-        """Reduce from an initial accumulator with a library `Binary` step."""
-        return _reduce(self._iterator^, step, initial=initial^)
 
     def reduce_optional[T: Movable & Deinitable, //, F: def(var T, var T) -> T](
         deinit self, step: F

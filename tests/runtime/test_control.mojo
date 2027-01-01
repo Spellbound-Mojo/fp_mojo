@@ -1,4 +1,4 @@
-from fp.iteration import fold_until, reduce, EmptyReductionError
+from fp.iteration import fold_left, fold_until, reduce, EmptyReductionError
 from fp.data import Break, Continue, ControlFlow
 from std.iter import Iterator, StopIteration, iter
 from std.testing import assert_equal, assert_true
@@ -36,7 +36,7 @@ def main() raises:
     var exhausted = fold_until(iter(range(0)), 5, step)
     assert_equal(exhausted[Continue[Int]].value, 5)
     assert_equal(reduce(iter(range(4)), add), 6)
-    assert_equal(reduce(iter(range(4)), add, initial=10), 16)
+    assert_equal(fold_left(iter(range(4)), 10, add), 16)
     var caught = False
     try:
         _ = reduce(iter(range(0)), add)

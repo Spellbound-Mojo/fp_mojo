@@ -1,5 +1,5 @@
 """Native fold error channels, exact pulls, and empty/singleton boundaries."""
-from fp.iteration import reduce, fold_until, ReductionError, ReductionStepError, EmptyReductionError
+from fp.iteration import fold_left, reduce, fold_until, ReductionError, ReductionStepError, EmptyReductionError
 from fp.data import ControlFlow, Continue, Break
 from std.iter import Iterator
 from std.memory import ArcPointer
@@ -48,7 +48,7 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
             return -1000 - error^.unwrap[ReductionStepError[Failure]]().into_error().code
     try:
         if library and mode == 0:
-            return reduce(source^, step, initial=20)
+            return fold_left(source^, 20, step)
         if library:
             var result = fold_until(source^, 20, control)
             if result.isa[Break[Halt]]():
@@ -96,7 +96,7 @@ def pure() -> Int:
     var a = List[Int]()
     var b = List[Int]()
     var c = fold_until(iter(b^), 5, pure_control)
-    return reduce(iter(a^), pure_step, initial=2) + c^.unwrap[Continue[Int]]().into_payload()
+    return fold_left(iter(a^), 2, pure_step) + c^.unwrap[Continue[Int]]().into_payload()
 
 def main() raises:
     assert_equal(pure(), 7)
@@ -126,7 +126,7 @@ def main() raises:
         else:
             try:
                 if mode == 0:
-                    _ = reduce(Source(4, pulls), stop, initial=0)
+                    _ = fold_left(Source(4, pulls), 0, stop)
                 else:
                     _ = fold_until(Source(4, pulls), 0, stop_control)
             except error:

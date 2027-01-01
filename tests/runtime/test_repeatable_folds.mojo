@@ -35,12 +35,10 @@ struct Failure(MutableBinary):
 def main() raises:
     assert_equal(fold_left([1,2],0,Add(0)),6)
     assert_equal(iterated([1,2]).fold_left(Add(0),0),6)
-    assert_equal(iterated([1,2]).reduce(Add(0),initial=0),6)
     assert_equal(iterated([1,2]).reduce(Add(0)),4)
     assert_equal(Bool(iterated(List[Int]()).reduce_optional(Add(0))),False)
     var early=iterated([1,2,3]).fold_until(Until(0),0)
     assert_equal(early^.unwrap[Break[String]]().into_payload(),"3")
-    assert_equal(reduce([1,2],Add(0),initial=0),6)
     assert_equal(reduce([1,2],Add(0)),4)
     var optional=reduce_optional([1,2],Add(0))
     assert_equal(optional.take(),4)

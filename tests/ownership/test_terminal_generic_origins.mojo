@@ -10,12 +10,6 @@ def fold_left_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterato
 def fold_left_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
     return fold_left_pure1(f, initial^, source^)
 
-def reduce_initial_pure1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce(source^, f, initial=initial^)
-
-def reduce_initial_pure2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, //, F: def(var A, var T) -> A](f: F, var initial: A, var source: I) -> A where I.Element == T:
-    return reduce_initial_pure1(f, initial^, source^)
-
 def reduce_optional_pure1[T: Movable & Deinitable, I: Iterator, //, F: def(var T, var T) -> T](f: F, var source: I) -> Optional[T] where I.Element == T:
     return reduce_optional(source^, f)
 
@@ -57,12 +51,6 @@ def fold_left_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterat
 
 def fold_left_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
     return fold_left_error1[E=E](f, initial^, source^)
-
-def reduce_initial_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce[E=E](source^, f, initial=initial^)
-
-def reduce_initial_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce_initial_error1[E=E](f, initial^, source^)
 
 def reduce_optional_error1[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var T, var T) raises E -> T](f: F, var source: I) raises E -> Optional[T] where I.Element == T:
     return reduce_optional[E=E](source^, f)
@@ -131,8 +119,6 @@ def exercise(first: List[Int], second: List[Int], third: List[Int], fourth: List
     var values: List[V] = [V(value, halted, failure), V(value, halted, failure)]
     var a = fold_left_pure2(keep[A, V], acc, iter(values))
     assert_true(Pointer(to=a[0]) == Pointer(to=first[0]))
-    var b = reduce_initial_pure2(keep[A, V], acc, iter(values))
-    assert_true(Pointer(to=b[0]) == Pointer(to=first[0]))
     var c = fold_until_pure2(stop[A, T, B, E], acc, iter(values))
     var broken = c^.unwrap[Break[B]]().into_payload()
     assert_true(Pointer(to=broken[0]) == Pointer(to=third[0]))
@@ -149,8 +135,6 @@ def exercise(first: List[Int], second: List[Int], third: List[Int], fourth: List
     try:
         var raised_a = fold_left_error2(keep_raising[A, V, E], acc, iter(values))
         debug_assert[assert_mode="safe"](Pointer(to=raised_a[0]) == Pointer(to=first[0]))
-        var raised_b = reduce_initial_error2(keep_raising[A, V, E], acc, iter(values))
-        debug_assert[assert_mode="safe"](Pointer(to=raised_b[0]) == Pointer(to=first[0]))
         var raised_c = fold_until_error2(stop_raising[A, T, B, E], acc, iter(values))
         var halted_c = raised_c^.unwrap[Break[B]]().into_payload()
         debug_assert[assert_mode="safe"](Pointer(to=halted_c[0]) == Pointer(to=third[0]))
@@ -172,13 +156,6 @@ def exercise(first: List[Int], second: List[Int], third: List[Int], fourth: List
         assert_true(Pointer(to=error[0]) == Pointer(to=fourth[0]))
         caught_fold_left = True
     assert_true(caught_fold_left)
-    var caught_reduce_initial = False
-    try: _ = reduce_initial_error2(fail[A, T, B, E], acc, iter(values))
-    except error:
-        comptime assert type_of(error) == E
-        assert_true(Pointer(to=error[0]) == Pointer(to=fourth[0]))
-        caught_reduce_initial = True
-    assert_true(caught_reduce_initial)
     var caught_reduce_optional = False
     try: _ = reduce_optional_error2(fail[V, T, B, E], iter(values))
     except error:

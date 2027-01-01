@@ -48,7 +48,7 @@ struct IteratedRaisingControl(Binary):
         raise IteratedTerminalFault(second)
 
 def main() raises:
-    for mode in range(7):
+    for mode in range(6):
         var calls = 0
         def step(var total: Int, var value: Int) raises IteratedTerminalFault {mut calls} -> Int:
             calls += 1
@@ -64,20 +64,18 @@ def main() raises:
             calls += 1
             if value == 2:
                 raise IteratedTerminalFault(42)
-            return mode == 6
+            return mode == 5
         var caught = False
         try:
             if mode == 0:
                 _ = folded(step, 0, range(1, 5))
             elif mode == 1:
-                _ = iterated(range(1, 5)).reduce(step, initial=0)
-            elif mode == 2:
                 _ = iterated(range(0, 5)).reduce_optional(step)
-            elif mode == 3:
+            elif mode == 2:
                 _ = iterated(range(1, 5)).fold_until(control, 0)
-            elif mode == 4:
+            elif mode == 3:
                 _ = iterated(range(1, 5)).find(predicate)
-            elif mode == 5:
+            elif mode == 4:
                 _ = iterated(range(1, 5)).any(predicate)
             else:
                 _ = iterated(range(1, 5)).all(predicate)
@@ -109,20 +107,18 @@ def main() raises:
             caught = True
         assert_equal(caught, True)
 
-    for mode in range(7):
+    for mode in range(6):
         var caught = False
         try:
             if mode == 0:
                 _ = iterated(range(1, 5)).fold_left(IteratedRaisingStep(), 0)
             elif mode == 1:
-                _ = iterated(range(1, 5)).reduce(IteratedRaisingStep(), initial=0)
-            elif mode == 2:
                 _ = iterated(range(0, 5)).reduce_optional(IteratedRaisingStep())
-            elif mode == 3:
+            elif mode == 2:
                 _ = iterated(range(1, 5)).fold_until(IteratedRaisingControl(), 0)
-            elif mode == 4:
+            elif mode == 3:
                 _ = iterated(range(1, 5)).find(IteratedRaisingPredicate())
-            elif mode == 5:
+            elif mode == 4:
                 _ = iterated(range(1, 5)).any(IteratedRaisingPredicate())
             else:
                 _ = iterated(range(1, 5)).all(IteratedRaisingPredicate())

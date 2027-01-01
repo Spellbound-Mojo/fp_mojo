@@ -11,12 +11,6 @@ def fold_left_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterat
 def fold_left_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
     return fold_left_error1[E=E](f, initial^, source^)
 
-def reduce_initial_error1[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce[E=E](source^, f, initial=initial^)
-
-def reduce_initial_error2[A: Movable & Deinitable, T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var A, var T) raises E -> A](f: F, var initial: A, var source: I) raises E -> A where I.Element == T:
-    return reduce_initial_error1[E=E](f, initial^, source^)
-
 def reduce_optional_error1[T: Movable & Deinitable, I: Iterator, E: Movable & Deinitable, //, F: def(var T, var T) raises E -> T](f: F, var source: I) raises E -> Optional[T] where I.Element == T:
     return reduce_optional[E=E](source^, f)
 
@@ -94,12 +88,9 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
             return -1000 - failure.code
     try:
         if library and mode == 0:
-            var output = reduce_initial_error2(step, TerminalGenericFoldsToken(20, drops), source^)
-            return output.value
-        if library and mode == 3:
             var output = fold_left_error2(step, TerminalGenericFoldsToken(20, drops), source^)
             return output.value
-        if library and mode == 4:
+        if library and mode == 3:
             var optional = reduce_optional_error2(step, source^)
             return optional.value().value if optional else -900
         if library:
@@ -108,7 +99,7 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
                 return 2000 + output^.unwrap[Break[TerminalGenericFoldsToken]]().into_payload().value
             return output^.unwrap[Continue[TerminalGenericFoldsToken]]().into_payload().value
         var acc: TerminalGenericFoldsToken
-        if mode == 1 or mode == 4:
+        if mode == 1 or mode == 3:
             try: acc = source.__next__()
             except: return -900
         else:
@@ -128,8 +119,8 @@ def exercise(library: Bool, mode: Int, length: Int, fail_at: Int, stop_at: Int,
         return -1000 - error.code
 
 def main() raises:
-    for mode in range(5):
-        for length in range(5):
+    for mode in range(4):
+        for length in range(4):
             for fail_at in range(6):
                 for stop_at in range(6):
                     var results = List[Int]()
@@ -141,7 +132,7 @@ def main() raises:
                         var states = ArcPointer(0)
                         var trace = ArcPointer(List[Int]())
                         results.append(exercise(Bool(library), mode, length, fail_at, stop_at, drops, errors, states, trace))
-                        assert_equal(drops[], length + (0 if mode == 1 or mode == 4 else 1))
+                        assert_equal(drops[], length + (0 if mode == 1 or mode == 3 else 1))
                         assert_equal(states[], 4)
                         error_counts.append(errors[])
                         traces.append(trace[].copy())

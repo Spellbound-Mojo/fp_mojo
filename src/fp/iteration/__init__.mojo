@@ -54,7 +54,6 @@ type.
 | Operation | Non-empty input | Empty input |
 |---|---|---|
 | `fold_left(source, initial, step)` | `n` calls of `step(var A, var T) -> A`, in order | `initial`, no calls |
-| `reduce(source, step, initial=value)` | The same as `fold_left` | `initial`, no calls |
 | `reduce(source, step)` | The first element seeds the accumulator; `n - 1` calls | Raises `EmptyReductionError` |
 | `reduce_optional(source, step)` | As above, wrapped in `Optional` | `None` |
 | `fold_until(source, initial, step)` | Each call returns `ControlFlow[B, A]`; `Break(b)` returns at once | `Continue(initial)` |
