@@ -20898,6 +20898,75 @@
       "summary": "Skip up to n positions. A nonpositive count skips none."
      }
     ],
+    "drop_while": [
+     {
+      "args": [],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var suffix = indexed().drop(1).drop_while[above_zero]()\nassert_equal(suffix.run(xs), [Int32(0), 7])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input item type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Pure, total, repeatable function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning the retained vector.",
+       "type": "_Cut[Self.N, type_of(_stage[f]()), False]"
+      },
+      "signature": "def drop_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](deinit self,) -> _Cut[Self.N, type_of(_stage[f]()), False]",
+      "summary": "Skip the longest initial run of matches."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Pure, total, repeatable operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var suffix_stage = indexed().drop(1).drop_while(Above(Int32(0)))\nassert_equal(suffix_stage.run(xs), [Int32(0), 7])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Copyable unary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning the retained vector.",
+       "type": "_Cut[Self.N, F, False]"
+      },
+      "signature": "def drop_while[F: Unary & Copyable](deinit self, var stage: F,) -> _Cut[Self.N, F, False]",
+      "summary": "Skip the longest initial run of matches."
+     }
+    ],
     "filter": [
      {
       "args": [
@@ -21000,6 +21069,151 @@
       },
       "signature": "def filter_map[F: Unary & Copyable](deinit self, var stage: F,) -> _OptionalQuery[Self.N, F, _OptionalElement[F.Out]] where (F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never)",
       "summary": "Select the present results of a repeatable optional stage."
+     }
+    ],
+    "find": [
+     {
+      "args": [],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var located = indexed().find[above_zero]()\nassert_equal(located.run(xs), Optional(Int32(3)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input item type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Pure, total, repeatable function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning an optional host scalar.",
+       "type": "_Match[Self.N, type_of(_stage[f]()), _Pass[A]]"
+      },
+      "signature": "def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](deinit self,) -> _Match[Self.N, type_of(_stage[f]()), _Pass[A]]",
+      "summary": "Return the first matching item or None."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Pure, total, repeatable operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var match_stage = indexed().find(Above(Int32(0)))\nassert_equal(match_stage.run(xs), Optional(Int32(3)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Copyable unary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning an optional host scalar.",
+       "type": "_Match[Self.N, F, _Pass[F.Arg]]"
+      },
+      "signature": "def find[F: Unary & Copyable](deinit self, var stage: F,) -> _Match[Self.N, F, _Pass[F.Arg]]",
+      "summary": "Return the first matching item or None."
+     }
+    ],
+    "find_map": [
+     {
+      "args": [],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var mapped = indexed().find_map[positive]()\nassert_equal(mapped.run(xs), Optional(Int32(3)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input item type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Projected item type.",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Pure, total, repeatable function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Optional[B]",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning an optional host scalar.",
+       "type": "_Match[ Self.N, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Test, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Project, ]"
+      },
+      "signature": "def find_map[A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B]](deinit self,) -> _Match[ Self.N, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Test, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Project, ]",
+      "summary": "Return the first present projection or None."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Pure, total, repeatable operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var mapped_stage = indexed().find_map(stage[positive]())\nassert_equal(mapped_stage.run(xs), Optional(Int32(3)))",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Copyable unary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning an optional host scalar.",
+       "type": "_Match[ Self.N, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Test, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Project, ]"
+      },
+      "signature": "def find_map[F: Unary & Copyable](deinit self, var stage: F,) -> _Match[ Self.N, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Test, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Project, ] where F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never",
+      "summary": "Return the first present projection or None."
      }
     ],
     "fold_rows": [
@@ -21516,6 +21730,75 @@
       },
       "signature": "def take(deinit self, n: Int) -> Plan[_Slice[Self.N]]",
       "summary": "Keep at most n positions. A nonpositive count keeps none."
+     }
+    ],
+    "take_while": [
+     {
+      "args": [],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var prefix = indexed().drop(1).take_while[above_zero]()\nassert_equal(prefix.run(xs), [Int32(3)])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Input item type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Pure, total, repeatable function.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Bool",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning the retained vector.",
+       "type": "_Cut[Self.N, type_of(_stage[f]()), True]"
+      },
+      "signature": "def take_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](deinit self,) -> _Cut[Self.N, type_of(_stage[f]()), True]",
+      "summary": "Keep the longest initial run of matches."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "Pure, total, repeatable operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "Indexed searches may evaluate every position and repeat a match.",
+      "error": "",
+      "example": {
+       "code": "var prefix_stage = indexed().drop(1).take_while(Above(Int32(0)))\nassert_equal(prefix_stage.run(xs), [Int32(3)])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "Copyable unary stage type.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning the retained vector.",
+       "type": "_Cut[Self.N, F, True]"
+      },
+      "signature": "def take_while[F: Unary & Copyable](deinit self, var stage: F,) -> _Cut[Self.N, F, True]",
+      "summary": "Keep the longest initial run of matches."
      }
     ],
     "zip_with": [

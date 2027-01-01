@@ -158,11 +158,47 @@ def statistics(ctx: DeviceContext.Unknown) raises:
     assert_equal(indexed().filter_map[positive_ratio]().maximum().run(input), Float32(4))
 
 
+def searches(ctx: DeviceContext.Unknown) raises:
+    from coordinate_jobs import positive
+    var values: List[Int32] = [0, -1, 3, -5, 6]
+    var x = asarray(Span(values), ctx)
+    var find = indexed().find(Above(Int32(0)))
+    var first = indexed().find_map[positive_ratio]()
+    assert_equal(find.run(x), Optional(Int32(3)))
+    assert_equal(find.run(x), find.run(Span(values)))
+    assert_equal(first.run(x), Optional(Float32(4)))
+    assert_equal(first.run(x), first.run(values))
+    var empty = empty_dyn[.int32, 1](0, ctx=ctx)
+    assert_true(not find.run(empty))
+    assert_true(not first.run(empty))
+    var none = Static[.int32, 2]([0, -3], ctx)
+    assert_true(not find.run(none))
+    var y = Static[.int32, 4]([5, 3, 0, 7], ctx)
+    var take = indexed().take_while(Above(Int32(0)))
+    var drop = indexed().drop_while(Above(Int32(0)))
+    assert_equal(take.run(y).to_host(), [Int32(5), 3])
+    assert_equal(drop.run(y).to_host(), [Int32(0), 7])
+    assert_equal(take.run(x).size(), 0)
+    assert_equal(drop.run(x).to_host(), values)
+    assert_equal(drop.run(x).to_host(), drop.run(values))
+    assert_equal(take.run(empty).size(), 0)
+    var every = Static[.int32, 2]([5, 2], ctx)
+    assert_equal(drop.run(every).size(), 0)
+    assert_equal(take.run(every).to_host(), every.to_host())
+    var big = List[Int32](length=1027, fill=0)
+    big[1025] = 4
+    big[1026] = 5
+    assert_equal(find.run(asarray(Span(big), ctx)), Optional(Int32(4)))
+    var last = indexed().slice(3, 5).find_map(stage[positive]())
+    assert_equal(last.run(x), Optional(Int32(6)))
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     positions(ctx)
     truth(ctx)
     scans(ctx)
     statistics(ctx)
+    searches(ctx)
     columns[False](ctx)
     columns[True](ctx)
 

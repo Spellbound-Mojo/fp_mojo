@@ -14,7 +14,7 @@ from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
-    _RowRequest, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical,
+    _RowRequest, _Recurrence, _Result, Scan, _FoldRows, _Indicator, _indicator, _Logical, _LeastPosition, _candidate,
 )
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
@@ -267,6 +267,59 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
         return downcast[C, _PairTargets].pair[Self.expensive](self.left, self.right)
 
 
+comptime _Positions[N: _Node, P: Unary & Copyable, hit: Bool] = _Rows[
+    _WithIndex[_Map[N, P], type_of(_stage[_candidate[hit]]())], _CombineAll[_LeastPosition]
+]
+
+
+def _positions[N: _Node, P: Unary & Copyable, //, hit: Bool](
+    parent: N, predicate: P,
+) -> _Positions[N, P, hit]:
+    comptime assert P.Error == Never and P.Out == Bool, "expected a total Boolean predicate"
+    return Plan(parent.copy()).map(predicate.copy()).map_with_index[_candidate[hit]]().combine_all[_LeastPosition]()
+
+
+@fieldwise_init
+struct _Match[N: _Node, P: Unary & Copyable, F: Unary & Copyable]:
+    var query: _Query[Self.N, Self.P, Self.F]
+
+    def _index(self) -> _Positions[Self.N, Self.P, True]:
+        return _positions[True](self.query.parent, self.query.predicate)
+
+    def _one(self, i: Int64) -> Plan[_Map[_Slice[_Slice[Self.N]], Self.F]]:
+        return Plan(self.query.parent.copy()).drop(Int(i)).take(1).map(self.query.projection.copy())
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
+        """Return the first accepted projection, if present."""
+        var i = self._index().run(*inputs)
+        if i == _LeastPosition.empty():
+            return None
+        var one = self._one(i).run(*inputs)
+        return Optional(rebind_var[Self.F.Out](one[0]))
+
+
+@fieldwise_init
+struct _Cut[N: _Node, P: Unary & Copyable, keep: Bool]:
+    var parent: Self.N
+    var predicate: Self.P
+
+    def _end(self) -> _Positions[Self.N, Self.P, False]:
+        return _positions[False](self.parent, self.predicate)
+
+    def _part(self, end: Int64) -> Plan[_Slice[Self.N]]:
+        var plan = Plan(self.parent.copy())
+        comptime if Self.keep:
+            return plan^.take(Int(end))
+        else:
+            return plan^.drop(Int(end))
+
+    def run[*Xs: Sized & Movable & Deinitable](
+        self, *inputs: *Xs,
+    ) raises -> Plan[_Slice[Self.N]]._Default[_Arguments[*Xs]].Out:
+        """Collect the retained positions in their original order."""
+        return self._part(self._end().run(*inputs)).run(*inputs)
+
+
 comptime _OptionalQuery[N: _Node, F: Unary & Copyable, T: Movable & Deinitable] = _Query[
     N, _After[F, type_of(_stage[_present[T]]())], _After[F, type_of(_stage[_payload[T]]())],
 ]
@@ -363,6 +416,221 @@ struct Plan[N: _Node](_Steps):
             Error: A slice is invalid for the supplied inputs.
         """
         return self._node._bind[*Bs](args)
+
+    def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Match[Self.N, type_of(_stage[f]()), _Pass[A]]:
+        """Return the first matching item or None.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            A: Input item type.
+            f: Pure, total, repeatable function.
+
+        Returns:
+            A reusable job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var located = indexed().find[above_zero]()
+            assert_equal(located.run(xs), Optional(Int32(3)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.find(_stage[f]())
+
+    def find[F: Unary & Copyable](
+        deinit self, var stage: F,
+    ) -> _Match[Self.N, F, _Pass[F.Arg]]:
+        """Return the first matching item or None.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            F: Copyable unary stage type.
+
+        Args:
+            stage: Pure, total, repeatable operation.
+
+        Returns:
+            A reusable job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var match_stage = indexed().find(Above(Int32(0)))
+            assert_equal(match_stage.run(xs), Optional(Int32(3)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Match(self^.filter(stage^))
+
+    def find_map[A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B]](
+        deinit self,
+    ) -> _Match[
+        Self.N, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Test,
+        _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Project,
+    ]:
+        """Return the first present projection or None.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            A: Input item type.
+            B: Projected item type.
+            f: Pure, total, repeatable function.
+
+        Returns:
+            A reusable job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var mapped = indexed().find_map[positive]()
+            assert_equal(mapped.run(xs), Optional(Int32(3)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.find_map(_stage[f]())
+
+    def find_map[F: Unary & Copyable](
+        deinit self, var stage: F,
+    ) -> _Match[
+        Self.N, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Test,
+        _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Project,
+    ] where F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never:
+        """Return the first present projection or None.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            F: Copyable unary stage type.
+
+        Args:
+            stage: Pure, total, repeatable operation.
+
+        Returns:
+            A reusable job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var mapped_stage = indexed().find_map(stage[positive]())
+            assert_equal(mapped_stage.run(xs), Optional(Int32(3)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Match(self^.filter_map(stage^))
+
+    def take_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Cut[Self.N, type_of(_stage[f]()), True]:
+        """Keep the longest initial run of matches.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            A: Input item type.
+            f: Pure, total, repeatable function.
+
+        Returns:
+            A reusable job returning the retained vector.
+
+        Examples:
+            ```mojo
+            var prefix = indexed().drop(1).take_while[above_zero]()
+            assert_equal(prefix.run(xs), [Int32(3)])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.take_while(_stage[f]())
+
+    def take_while[F: Unary & Copyable](
+        deinit self, var stage: F,
+    ) -> _Cut[Self.N, F, True]:
+        """Keep the longest initial run of matches.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            F: Copyable unary stage type.
+
+        Args:
+            stage: Pure, total, repeatable operation.
+
+        Returns:
+            A reusable job returning the retained vector.
+
+        Examples:
+            ```mojo
+            var prefix_stage = indexed().drop(1).take_while(Above(Int32(0)))
+            assert_equal(prefix_stage.run(xs), [Int32(3)])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Cut[Self.N, F, True](self._node^, stage^)
+
+    def drop_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
+        deinit self,
+    ) -> _Cut[Self.N, type_of(_stage[f]()), False]:
+        """Skip the longest initial run of matches.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            A: Input item type.
+            f: Pure, total, repeatable function.
+
+        Returns:
+            A reusable job returning the retained vector.
+
+        Examples:
+            ```mojo
+            var suffix = indexed().drop(1).drop_while[above_zero]()
+            assert_equal(suffix.run(xs), [Int32(0), 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.drop_while(_stage[f]())
+
+    def drop_while[F: Unary & Copyable](
+        deinit self, var stage: F,
+    ) -> _Cut[Self.N, F, False]:
+        """Skip the longest initial run of matches.
+
+        Indexed searches may evaluate every position and repeat a match.
+
+        Parameters:
+            F: Copyable unary stage type.
+
+        Args:
+            stage: Pure, total, repeatable operation.
+
+        Returns:
+            A reusable job returning the retained vector.
+
+        Examples:
+            ```mojo
+            var suffix_stage = indexed().drop(1).drop_while(Above(Int32(0)))
+            assert_equal(suffix_stage.run(xs), [Int32(0), 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Cut[Self.N, F, False](self._node^, stage^)
 
     def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](
         deinit self,

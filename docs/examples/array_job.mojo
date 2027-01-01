@@ -67,3 +67,27 @@ def main() raises:
 
     var tagged = indexed().map_with_index(stage[label]())
     assert_equal(tagged.run(xs), [Int32(-1), 13, 20, 37])
+
+    var located = indexed().find[above_zero]()
+    assert_equal(located.run(xs), Optional(Int32(3)))
+
+    var match_stage = indexed().find(Above(Int32(0)))
+    assert_equal(match_stage.run(xs), Optional(Int32(3)))
+
+    var mapped = indexed().find_map[positive]()
+    assert_equal(mapped.run(xs), Optional(Int32(3)))
+
+    var mapped_stage = indexed().find_map(stage[positive]())
+    assert_equal(mapped_stage.run(xs), Optional(Int32(3)))
+
+    var prefix = indexed().drop(1).take_while[above_zero]()
+    assert_equal(prefix.run(xs), [Int32(3)])
+
+    var prefix_stage = indexed().drop(1).take_while(Above(Int32(0)))
+    assert_equal(prefix_stage.run(xs), [Int32(3)])
+
+    var suffix = indexed().drop(1).drop_while[above_zero]()
+    assert_equal(suffix.run(xs), [Int32(0), 7])
+
+    var suffix_stage = indexed().drop(1).drop_while(Above(Int32(0)))
+    assert_equal(suffix_stage.run(xs), [Int32(0), 7])

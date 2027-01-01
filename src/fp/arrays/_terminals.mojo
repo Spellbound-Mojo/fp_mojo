@@ -58,6 +58,25 @@ def _indicator[P: Unary & Copyable](var predicate: P) -> _Indicator[P]:
     return _After(predicate^, _stage[_flag]())
 
 
+# Logical positions are nonnegative. The sentinel exceeds every valid
+# index and take/drop already clip it to the length of the bound view.
+struct _LeastPosition(Monoid, ParallelMonoid):
+    comptime Algebra = Self
+    comptime Value = Int64
+
+    @staticmethod
+    def empty() -> Int64:
+        return Int64.max
+
+    @staticmethod
+    def combine(var left: Int64, var right: Int64) -> Int64:
+        return min(left, right)
+
+
+def _candidate[hit: Bool](var i: Int, var matches: Bool) -> Int64:
+    return Int64(i) if matches == hit else _LeastPosition.empty()
+
+
 # Native Bool differs from a scalar tensor element. Reuse the count
 # representation for storage and the Boolean algebra for combination.
 struct _Flags[some: Bool](Monoid):

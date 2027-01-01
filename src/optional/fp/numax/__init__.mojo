@@ -32,8 +32,8 @@ from ._targets import _apply, _Targets, _natural, _into, _Length, _render, _Dens
 from ._selection import _check_size
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
-from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth
-from fp.arrays._terminals import _Indicator, _indicator, _Logical
+from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting, _Truth, _Match, _Cut
+from fp.arrays._terminals import _Indicator, _indicator, _Logical, _LeastPosition
 from fp.arrays._stages import _Fluent, stage as _stage
 from fp.callables.protocols import Unary, Binary
 from layout import TensorLayout
@@ -999,6 +999,23 @@ __extension _Rows:
         """
         comptime R = downcast[Self.R, _Seeded]
         return _scan[False, R](self._producer(), _RowShape(rebind[R](self.request)._rows()), seeds, *inputs)
+
+
+__extension _Match:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Optional[Self.F.Out]:
+        """Complete the position reduction and read only the winning projection."""
+        var i = self._index().run(*inputs)
+        if i == _LeastPosition.empty():
+            return None
+        var one = rebind_var[Dynamic[_ScalarDType[Self.F.Out], 1]](self._one(i).run(*inputs))
+        return Optional(rebind_var[Self.F.Out](one[0]))
+
+
+__extension _Cut:
+    def run[*Xs: TensorLike](self, *inputs: *Xs) raises -> Dynamic[_Inputs[*Xs].Result[Self.N], 1]:
+        """Complete the boundary search and retain the selected vector on its context."""
+        comptime Out = Dynamic[_Inputs[*Xs].Result[Self.N], 1]
+        return rebind_var[Out](self._part(self._end().run(*inputs)).run(*inputs))
 
 
 __extension _Truth:

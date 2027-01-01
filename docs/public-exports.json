@@ -11914,6 +11914,46 @@
             "sha256": "14b409b541eff65a23271e948dd003816991308657444faa7376a51e7b669448"
           }
         ],
+        "find": [
+          {
+            "signature": "def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool]( deinit self, ) -> _Match[Self.N, type_of(_stage[f]()), _Pass[A]]:",
+            "sha256": "6cf3ac798f0b7baec13b3eccb94546b4e1555046a33f4d69d274240ddf9c5060"
+          },
+          {
+            "signature": "def find[F: Unary & Copyable]( deinit self, var stage: F, ) -> _Match[Self.N, F, _Pass[F.Arg]]:",
+            "sha256": "447312ffcdac4385dd5d431656841c69c4e3c6407b32c0a646f02b57fc303af4"
+          }
+        ],
+        "find_map": [
+          {
+            "signature": "def find_map[A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B]]( deinit self, ) -> _Match[ Self.N, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Test, _OptionalQuery[Self.N, type_of(_stage[f]()), B]._Project, ]:",
+            "sha256": "d12af99b88c18dae8bd98e026bab94e26d711d2391d05663ddb9aafd15d211e5"
+          },
+          {
+            "signature": "def find_map[F: Unary & Copyable]( deinit self, var stage: F, ) -> _Match[ Self.N, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Test, _OptionalQuery[Self.N, F, _OptionalElement[F.Out]]._Project, ] where F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never:",
+            "sha256": "6214789bd43e4f805182d42005b54159c7ba5a70e86ade8302b1e1dd3a81b853"
+          }
+        ],
+        "take_while": [
+          {
+            "signature": "def take_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool]( deinit self, ) -> _Cut[Self.N, type_of(_stage[f]()), True]:",
+            "sha256": "a006116c4354464c26fbe93ded4bfb89934f0e586e4c11f63d02520a813a6dae"
+          },
+          {
+            "signature": "def take_while[F: Unary & Copyable]( deinit self, var stage: F, ) -> _Cut[Self.N, F, True]:",
+            "sha256": "f1b9110a6a9152154e92d6a8c0f485404986ccdb6738e33cb18060208493ad1b"
+          }
+        ],
+        "drop_while": [
+          {
+            "signature": "def drop_while[A: Movable & Deinitable, //, f: def(var A) thin -> Bool]( deinit self, ) -> _Cut[Self.N, type_of(_stage[f]()), False]:",
+            "sha256": "56beb0aa94be64ca738dafb583678178cdbd20cfd5bf65c162bfc28c6939209b"
+          },
+          {
+            "signature": "def drop_while[F: Unary & Copyable]( deinit self, var stage: F, ) -> _Cut[Self.N, F, False]:",
+            "sha256": "76572c65cdfc5cf14afda2b04445f622c78e02044dc380d825254b6129b0314a"
+          }
+        ],
         "any": [
           {
             "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[Self.N, type_of(_stage[p]()), True]:",

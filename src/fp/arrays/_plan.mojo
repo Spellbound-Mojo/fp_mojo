@@ -14,7 +14,7 @@ from ._terminals import _GuardRequest, _Result, _RowTargets, _GuardTerms, _Order
 from ._expression import ArrayBinding, Expression
 
 
-trait _Node(Movable, Deinitable):
+trait _Node(Copyable, Deinitable):
     comptime Bound[*Bs: ArrayBinding & Copyable]: ArrayBinding
     comptime Root: _Node
     # Does every input position keep its original coordinates? Equal
