@@ -511,3 +511,52 @@ On the Apple A18 Pro with Xcode 27.3, the Metal source and package clients
 passed at `-O0` and `-O3`. The ARM host package passed at `-O3`. The
 low-optimization checks exercised the documented refusals for affected
 operations. The optimized runs checked the computed values.
+
+## Composing jobs with resident results
+
+**A device-compatible result should be usable by another compatible job
+on that device without an intermediate host representation.** A caller
+can choose an explicit read. A completed write still waits for the result.
+The next job borrows that storage through its own completion. No plan
+captures a tensor owner or silently transfers data.
+
+### Plan for passes 331–344
+
+| Pass | Implementation | Acceptance criteria |
+|---|---|---|
+| 331 | Trace shared producers, selection rules, numerical contributions and terminal storage through the current bindings. | Record which layer owns validation, execution and completion. Identify which upstream calls can preserve those contracts. |
+| 332 | Use the existing membership proof for a guarded job at the point where its input view is known. | Check integer bounds, unknown facts, empty input and a second guard that depends on the first projection. Do not sample the data. |
+| 333 | Bypass unnecessary packing for uniform membership. Examine the identity case for reductions. | An empty selection never evaluates a partial projection. An all-match result preserves order. Unknown membership still uses NuMax. Check capacity before skipping work and preserve unused slots. |
+| 334 | Share numerical reduction dispatch across unary, zipped and scalar-bound contributions. | Retain the native lane function and the original coordinate of the right operand, including tails. Both scalar and resident results must go through the same NuMax reduction. |
+| 335 | Extend numerical maps, zips and broadcasts to runtime shapes and writable destinations via typed specialization. | Keep static NuMax kernels, equal shapes for numerical zips, the existing queued unary call, and completed disjoint writes. Test mismatches and zero extents. |
+| 336 | Treat an explicitly broadcast singleton as a borrowed right operand. | Run the same logical job on host and tensor inputs. Require exactly one element even if the left input is empty. No host read, repeated buffer or change to ordinary zip lengths. |
+| 337 | Define the axes of a contiguous matrix and the dimension retained by a reduction. | Distinguish zero rows from zero columns. Reject mismatched extents, invalid axes and shape-changing input plans before execution. |
+| 338 | Check NuMax rowwise axis sums on both devices and the host. | Compare both directions against independently computed answers. Preserve identity, dtype, placement and the numerical reassociation contract. Accept only verified configurations. |
+| 339 | Reuse the row consumers for shaped folds, prefixes and scans. | Infer rows from the input matrix. Keep row order, early stops, reverse positions, seeds, outputs and Metal checks. Reuse vector execution without copying the input. |
+| 340 | Supply the existing pair target for tensor forks. | Give each branch its own scalar output. Honor explicit storage of an expensive producer. Check mixed result dtypes, order, empty inputs and lifetimes. |
+| 341 | Investigate a paired reduction with the existing product monoid. | Check partial-state storage and stopping laws. Do not implicitly reassociate an arbitrary fold or invent a record layout. |
+| 342 | Express a pure optional projection through existing guarded selection machinery where feasible. | Check absence, full membership, repeated reads, count, chaining and type changes. Keep non-scalar values local to a position. |
+| 343 | Measure compilation cost and identify redundant launch specializations. | Compare equivalent source and package clients at the same optimization level. Preserve diagnostics, device admission and operation coverage. |
+| 344 | Publish examples, contracts, measured limits and qualification results. | Run Linux host and Python-free checks, expected compiler rejections and the documentation gates. Run Metal on one Apple device and CUDA on a High-RAM T4. Distinguish device execution from compilation. |
+
+### Owners and boundaries
+
+- A plan binds positions through `_Node` and native indexed views. Its
+  consumer decides which values it needs. Membership belongs to
+  `_Membership` and the rule supplying its predicate. An exact count
+  between zero and the full length gives no information about positions.
+- The tensor target owns shape, context and disjointness checks. Its
+  operand preparation keeps the original lifetime of each tile. A scalar
+  stored in a tensor remains a borrow, unlike a copied runtime parameter.
+- NuMax 0.5.0 provides `reduce_all`, `sum_axis` and stable `nonzero`.
+  `broadcast_to` materializes a tensor. `broadcast_op_axis` combines an
+  input with values missing one axis, using a thin scalar function. Its
+  GPU form requires static layouts. Check those restrictions before
+  choosing it for a composed operation.
+- The existing `_PairTargets` contract separates two independent outputs
+  from an intermediate pair. The host fork's explicit storage policy
+  applies even when the final branches could use a local pair.
+- A terminal returns after its scratch and borrowed inputs are safe to
+  release, except for the already documented queued numerical unary map.
+  None of these changes allows implicit CPU fallback, a new scheduler or
+  a dependency on Python at execution time.
