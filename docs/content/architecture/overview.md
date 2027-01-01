@@ -289,7 +289,16 @@ still owns every remaining stage and releases it on exit.
 For a known pure function, `fp.arrays.stage` delegates to the stateless
 unary and binary adapters in `fp.callables._static`. They keep the
 function in a compile-time parameter and implement the ordinary `Unary`
-and `Binary` protocols. Arrays still own scalar binding and range facts.
+and `Binary` protocols. The same values work in an algebraic map, an
+iterator and a composition. A separate static callable trait would duplicate
+those protocols. Keep scalar binding with array range analysis. Its
+`_WithScalar` stage depends on facts from `fp.iteration`, which already
+depends on `fp.callables`.
+
+Mojo 1.3 rejected extending a re-exported `stage` with the scalar overload
+in `fp.arrays`. In a prototype, private factories in `fp.callables` let
+the iterator and array methods share construction while `fp.arrays` kept
+its public overloads together.
 
 ### How Mojo infers a callback
 
@@ -337,6 +346,47 @@ stored a function in an `Optional` still crashed the linker at `-O3`.
 These observations concern kernel-local calls. The
 [NuMax tensor rules](../reference/numax.md#residency-lifetimes-and-metal-optimization-rules)
 cover the separate case of submitting work over a tensor.
+
+### Where a composition crosses the device boundary
+
+**Inside a kernel**, `flow`, `compose`, `flip`, iterator mapping, scanning
+and zipping all accepted static stages on the A18 Pro and T4 at `-O0`.
+For repeated use, name the factory with `comptime Double = stage[twice]`
+and call `Double()` wherever a fresh stage is needed. On the Linux host
+`flow(flip(stage[sub]()), Double())` occupied zero bytes and supported
+both shared and consuming calls.
+
+The choice matters at each step. On the A18 Pro, `flow(twice, inc)`,
+`flow(stage[twice](), inc)` and `partial(sub, x)` failed to link at
+`-O0`. All three passed at `-O3` and on the T4 at both levels. For
+a runtime scalar, `stage[times](factor)` binds the **second** argument.
+`partial(sub, x)` binds the **first**. Preserve argument order when
+adapting a function, especially for subtraction or division. The existing
+private `_BindFirst` also worked with `stage[sub]()` in both kernels at
+`-O0`. It supports mutable and consuming calls. A guarded projection
+requires a shared call, so this binder cannot directly replace a scalar
+stage.
+
+An indirect call alone does not predict a link failure. A kernel that
+chose between two functions at runtime passed on the A18 Pro at `-O3`
+even though the emitted Apple intermediate representation still contained
+an indirect call. Check the result on the device.
+
+**At tensor submission**, `fp.numax` also needs to encode the stage as
+a kernel argument. A single `flow` of two static stages failed the
+`DevicePassable` check for a guarded projection. The native field encoder
+could encode each stage individually but rejected the tuple inside
+`Composition`. Consecutive `.map` calls already solve this problem.
+`_GuardChain` stores the projections in separate fields of `_After`,
+which builds an ordinary `flow` over borrowed stages inside the kernel.
+
+An isolated prototype walked a shared unary composition in execution
+order and appended each eligible stage to the same guarded plan before
+one `run`. Forward and reverse order, four stages, runtime scalar values
+and a guarded `Int32` to `Int64` division passed on the A18 Pro and T4.
+Keep this conversion at the tensor boundary if adopted. Require trivial,
+device-encodable stages and preserve the guard before each projection.
+Copying a mutable or consuming callback could change its behavior.
 
 ### What to verify next
 

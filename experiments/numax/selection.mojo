@@ -4,7 +4,7 @@ from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
-from fp.arrays import Above
+from fp.arrays import Above, add
 from fp.callables import Unary
 from fp.numax import indexed
 
@@ -36,17 +36,24 @@ def check(ctx: DeviceContext.Unknown) raises:
         var matches = query.run(x)
         assert_true(matches.context() == ctx)
         assert_equal(matches.to_host(), expected)
+        # Carry a runtime scalar through a second static projection. The
+        # guard must still run before division, even on an empty selection.
+        var shifted = query^.map(add(Int64(n)))
+        var values_out = shifted.run(x).to_host()
+        assert_equal(len(values_out), len(expected))
+        for i in range(len(expected)):
+            assert_equal(Int64(values_out[i]), expected[i] + Int64(n))
         assert_equal(indexed().count().run(x), n)
         var minimum = 2 if n >= 65536 else 1
         if n > 0 and ctx.api() == "metal" and Int(optimization_level) < minimum:
             var rejected = False
             try:
-                _ = query^.count().run(x)
+                _ = shifted^.count().run(x)
             except e:
                 rejected = String("-O", minimum) in String(e)
             assert_true(rejected)
             continue
-        assert_equal(query^.count().run(x), len(expected))
+        assert_equal(shifted^.count().run(x), len(expected))
         # The final projection would trap and cannot be a GPU operand.
         var unused = indexed().filter(Above(Int32(-1))).map(HostOnly(List[Int32]()))
         assert_equal(unused^.count().run(x), n)

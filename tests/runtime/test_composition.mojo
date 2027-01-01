@@ -171,6 +171,11 @@ def static_stages() raises:
     comptime assert conforms_to(type_of(stage[add]()), Binary)
     comptime assert size_of[type_of(Double())]() == 0
     comptime assert size_of[type_of(stage[add]())]() == 0
+    var difference = flow(flip(stage[sub]()), Double())
+    comptime assert size_of[type_of(difference)]() == 0
+    assert_equal(difference(3, 7), 8)
+    assert_equal(call_once(difference^, 7, 3), -8)
+    assert_equal(compose(Double(), stage[inc]())(3), 8)
     assert_equal(iterated(range(4)).map(Double()).scan_left(0, stage[add]()).sum(), 20)
     assert_equal(algebra_map[OptionalFamily](Optional(3), Double()).value(), 6)
 

@@ -167,6 +167,11 @@ var count = query^.count().run(x)    # host Int; skips ratio completely
 
 - **Projection runs only on matches:** Values rejected by the predicate never
   reach `ratio`, so partial projections like division stay safe.
+- **Chaining projections:** Use one `.map` per step. For example, with
+  `add` from `fp.arrays`, `.map[ratio]().map(add(Int64(n)))` divides
+  first and then adds a runtime offset. Both steps run only on matches.
+  Passing `flow(...)` as one projection fails the GPU argument check
+  because its tuple of stages cannot be passed to the device.
 - **Exact output length:** `run(x)` reads the match count and returns a newly
   allocated rank-1 tensor of the exact matching length on `x`'s context,
   completing before it returns. Call `.to_host()` when you want a host `List`.
