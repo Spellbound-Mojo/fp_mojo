@@ -20690,6 +20690,26 @@
       "summary": "Bind this job to native inputs in slot order."
      }
     ],
+    "broadcast": [
+     {
+      "args": [],
+      "description": "The right plan must yield exactly one value, even when the left\nvector is empty. Each read borrows that position on the input\ndevice. An ordinary zip still stops at the shorter vector.",
+      "error": "",
+      "example": {
+       "code": "var offsets = indexed().zip_with[shift](indexed[1]().broadcast())\nvar base: List[Int32] = [2]\nvar changed = offsets.run(xs, base)\nassert_equal(changed, [Int32(1), 5, 2, 9])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A right operand for `zip_with` that validates its size at binding.",
+       "type": "_Singleton[Self.N]"
+      },
+      "signature": "def broadcast(deinit self) -> _Singleton[Self.N]",
+      "summary": "Use one right-hand value at every position of a vector zip."
+     }
+    ],
     "combine_all": [
      {
       "args": [],
@@ -20768,6 +20788,78 @@
       },
       "signature": "def filter[P: Unary & Copyable](deinit self, var predicate: P) -> _Query[Self.N, P, _Pass[P.Arg]]",
       "summary": "Keep matching values in input order, optionally mapping them later."
+     }
+    ],
+    "filter_map": [
+     {
+      "args": [],
+      "description": "As with other indexed operations, the function must be repeatable.\nOutput can evaluate a matching position again. A count only needs\nto check presence. No optional value is stored in a tensor.",
+      "error": "",
+      "example": {
+       "code": "var kept = indexed().filter_map[positive]()\nassert_equal(kept.run(xs), [Int32(3), 7])",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "The producer's scalar type.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The retained scalar type.",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "A pure function returning an optional value.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A) thin -> Optional[B]",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A guarded plan supporting further maps, filters and reductions.",
+       "type": "_OptionalQuery[Self.N, type_of(_stage[f]()), B]"
+      },
+      "signature": "def filter_map[ A: Movable & Deinitable, B: Movable & Deinitable, //, f: def(var A) thin -> Optional[B], ](deinit self) -> _OptionalQuery[Self.N, type_of(_stage[f]()), B]",
+      "summary": "Keep the present results of a pure optional projection in input order."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure projection that may run again on accepted positions.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "A copyable non-raising unary operation returning an Optional.",
+        "inferred": false,
+        "name": "F",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A guarded plan that preserves the native payload type.",
+       "type": "_OptionalQuery[Self.N, F, _OptionalElement[F.Out]]"
+      },
+      "signature": "def filter_map[F: Unary & Copyable](deinit self, var stage: F,) -> _OptionalQuery[Self.N, F, _OptionalElement[F.Out]] where (F.Out == Optional[_OptionalElement[F.Out]] and F.Error == Never)",
+      "summary": "Select the present results of a repeatable optional stage."
      }
     ],
     "fold_rows": [
@@ -21204,6 +21296,108 @@
      }
     ],
     "zip_with": [
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "The result of calling `broadcast()` on a one-element plan.",
+        "name": "other",
+        "type": "_Singleton[R]",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "Element type on the left.",
+        "inferred": true,
+        "name": "A",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Element type on the right.",
+        "inferred": true,
+        "name": "B",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "Result of the operation.",
+        "inferred": true,
+        "name": "Y",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The right input plan.",
+        "inferred": true,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "Pure binary function taking the left value first.",
+        "inferred": false,
+        "name": "f",
+        "type": "def(var A, var B) thin -> Y",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan with the left operand's length.",
+       "type": "Plan[_Zip[Self.N, R, type_of(_stage[f]()), True]]"
+      },
+      "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: _Singleton[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]()), True]]",
+      "summary": "Combine each position with one explicitly broadcast value."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A one-element plan marked with `broadcast()`.",
+        "name": "other",
+        "type": "_Singleton[R]",
+        "variadic": false
+       },
+       {
+        "convention": "var",
+        "description": "The owned operation.",
+        "name": "stage",
+        "type": "F",
+        "variadic": false
+       }
+      ],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The right computation.",
+        "inferred": false,
+        "name": "R",
+        "type": "_Node",
+        "variadic": false
+       },
+       {
+        "description": "A pure binary operation.",
+        "inferred": false,
+        "name": "F",
+        "type": "Binary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A plan retaining the stage and both inputs.",
+       "type": "Plan[_Zip[Self.N, R, F, True]]"
+      },
+      "signature": "def zip_with[R: _Node, F: Binary & Copyable](deinit self, var other: _Singleton[R], var stage: F,) -> Plan[_Zip[Self.N, R, F, True]]",
+      "summary": "Apply a binary stage to each position and a singleton operand."
+     },
      {
       "args": [
        {
