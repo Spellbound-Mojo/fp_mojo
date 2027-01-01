@@ -30,7 +30,7 @@ from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered
 from ._targets import _apply, _Targets, _natural, _into
 from ._scan import _scan, _Outputs, _FoldEach
-from fp.arrays._terminals import _Seeded, _Recurrence
+from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
 from fp.arrays._jobs import _Forked, _Rows, _Summing, _Query, _Counting
 from fp.arrays._stages import _Fluent
 from fp.callables.protocols import Unary
@@ -647,6 +647,7 @@ __extension Plan:
         factory returning a fresh consumer. Each row stops independently
         and produces a scalar. Metal requires `-O3`.
         """
+        _FoldRows[C, make_consumer]._check()
         return _MatrixFold[Self.N, C, make_consumer](self^._take())
 
     def prefix[P: ParallelMonoid, reverse: Bool = False, exclusive: Bool = False](

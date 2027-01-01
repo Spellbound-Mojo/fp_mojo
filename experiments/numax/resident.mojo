@@ -5,7 +5,7 @@ from numax.core import FloatLike
 from numax.core.tensor import Static, empty_dyn, asarray
 from fp.algebra import SIMDSumMonoid
 from fp.arrays import ParallelMonoid, Above, add, stage
-from fp.iteration import sum
+from fp.iteration import sum, partition
 from fp.numax import indexed
 from std.sys.compile import optimization_level
 from std.testing import assert_equal, assert_true
@@ -124,6 +124,14 @@ def paired() -> type_of(total() & sum[.int32, 1]().map(stage[widen]())):
     return total() & sum[.int32, 1]().map(stage[widen]())
 
 
+def even(x: Int32) -> Bool:
+    return x % 2 == 0
+
+
+def split() -> type_of(partition(even, paired(), total()).take(3)):
+    return partition(even, paired(), total()).take(3)
+
+
 def first_two() -> type_of(sum[.int64, 1]().take(2)):
     return sum[.int64, 1]().take(2)
 
@@ -194,16 +202,27 @@ def rows(ctx: DeviceContext.Unknown) raises:
     assert_equal(a.to_host(), [Int32(0), 0])
     assert_equal(b.to_host(), [Int64(0), 0])
     var cells = Static[.int32, 3, 4]([0, 3, 0, 4, 0, -3, 0, 0, 2, 5, 6, 8], ctx)
+    var ((even_first, even_all), odd) = indexed().fold_rows[split]().run(x)
+    assert_equal(even_first.to_host(), [Int32(2), 10])
+    assert_equal(even_all.to_host(), [Int64(4), 20])
+    assert_equal(odd.to_host(), [Int32(4), 5])
+    var flat = indexed().fold_rows[split](2)
+    var local = x.to_host()
+    var expected_split = flat.run(local)
+    var ((ea, eb), o) = flat.run(asarray(Span(local), ctx))
+    assert_equal(ea.to_host()[0], expected_split[0][0][0])
+    assert_equal(eb.to_host()[1], expected_split[1][0][1])
+    assert_equal(o.to_host()[0], expected_split[0][1])
     var guarded = indexed().filter(Above(Int32(0))).map[divide]().fold_rows[first_two]()
     var expected: List[Int64] = [70, 0, 84]
     assert_equal(guarded.run(cells).to_host(), expected)
     assert_equal(guarded.run(empty).to_host(), [Int64(0), 0])
     var sparse = indexed().filter_map[reciprocal]().fold_rows[first_two]()
     assert_equal(sparse.run(cells).to_host(), expected)
-    var flat = indexed().filter_map[reciprocal]().fold_rows[first_two](3)
+    var flat_guard = indexed().filter_map[reciprocal]().fold_rows[first_two](3)
     var xs = cells.to_host()
-    assert_equal(flat.run(xs), expected)
-    assert_equal(flat.run(asarray(Span(xs), ctx)).to_host(), expected)
+    assert_equal(flat_guard.run(xs), expected)
+    assert_equal(flat_guard.run(asarray(Span(xs), ctx)).to_host(), expected)
     assert_equal(fold.run(x).to_host(), [Int32(3), 9])
     assert_equal(fold.run(no_rows).size(), 0)
     assert_equal(fold.run(empty).to_host(), [Int32(0), 0])

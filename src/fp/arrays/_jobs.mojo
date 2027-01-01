@@ -411,7 +411,7 @@ struct Plan[N: _Node](_Steps):
 
         A row stops pulling positions when its consumer finishes. Empty
         rows still start and finish their consumer. Use a pure, non-raising
-        factory and consumer with a native scalar result. On a GPU all
+        factory with a scalar consumer or a product of them. On a GPU all
         local values must also be device-compatible.
 
         Examples:
@@ -432,10 +432,9 @@ struct Plan[N: _Node](_Steps):
             rows: A positive row count dividing the number of positions.
 
         Returns:
-            A job producing one scalar per row in row order.
+            One result per row. Paired consumers keep their native tuples on the host.
         """
-        comptime assert C.Error == Never, "row folds require a non-raising consumer"
-        comptime assert _NativeScalar[C.Out], "row folds require a native scalar result"
+        _FoldRows[C, make_consumer]._check()
         return _Rows(self._node^, _FoldRows[C, make_consumer](rows))
 
     def scan[

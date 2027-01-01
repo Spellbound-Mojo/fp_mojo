@@ -347,7 +347,8 @@ struct _Component[C: Fold, E: Movable & Deinitable]:
 
 
 @fieldwise_init
-struct _Limited[C: Fold](Fold):
+struct _Limited[C: Fold](Fold, _StructuredFold):
+    comptime _Form[M: _ResultForm] = _FormOf[Self.C, M]
     var child: Self.C
     var limit: Int
     comptime Input = Self.C.Input
@@ -400,7 +401,8 @@ struct _Mapped[C: Fold, F: UnaryContract & Movable & Deinitable](Fold):
 
 
 @fieldwise_init
-struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filtering: Bool = False](Fold):
+struct _Projected[C: Fold, F: BorrowCallContract & Movable & Deinitable, filtering: Bool = False](Fold, _StructuredFold):
+    comptime _Form[M: _ResultForm] = _FormOf[Self.C, M]
     var child: Self.C
     var function: Self.F
     comptime Input = downcast[Self.F.Payload, Movable & Deinitable]
@@ -447,16 +449,16 @@ trait _ResultForm:
     comptime Pair[A: AnyType, B: AnyType]: AnyType
 
 
-trait _ProductFold:
+trait _StructuredFold:
     comptime _Form[M: _ResultForm]: AnyType
 
 
 comptime _FormOf[C: Fold, M: _ResultForm] = (
-    downcast[C, _ProductFold]._Form[M] if conforms_to(C, _ProductFold) else M.Leaf[C.Out]
+    downcast[C, _StructuredFold]._Form[M] if conforms_to(C, _StructuredFold) else M.Leaf[C.Out]
 )
 
 
-struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold, _ProductFold):
+struct _Pair[L: Fold, R: Fold, P: Movable & Deinitable = NoneType](Fold, _StructuredFold):
     comptime _Form[M: _ResultForm] = M.Pair[_FormOf[Self.L, M], _FormOf[Self.R, M]]
     # A plain product has no classifier. Both routes share lifecycle and demand.
     var left: Self.L

@@ -6,7 +6,8 @@ from fp.callables.protocols import Unary
 from fp.algebra._parallel import ParallelMonoid
 from fp._internal.errors import _propagate_error
 from fp.iteration.adapters import map, filter_map
-from fp.iteration.consumers import Fold, fold
+from fp.iteration.consumers import Fold, fold, _ResultForm, _FormOf
+from fp.iteration._properties import _NativeScalar
 from fp.iteration._sources import _IndexedView
 
 
@@ -87,10 +88,22 @@ trait _RowRequest(Copyable, Deinitable):
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]: ...
 
 
+struct _RowResults(_ResultForm):
+    comptime Leaf[T: Movable & Deinitable] = T if _NativeScalar[T] else Never
+    comptime Pair[A: AnyType, B: AnyType] = Tuple[
+        downcast[A, Movable & Deinitable], downcast[B, Movable & Deinitable]
+    ]
+
+
 @fieldwise_init
 struct _FoldRows[C: Fold, make: def() thin -> C](_RowRequest):
     var rows: Int
     comptime _Consumer[T: _RowTargets] = T.Folded[Self.C, Self.make]
+
+    @staticmethod
+    def _check():
+        comptime assert Self.C.Error == Never, "row folds require a non-raising consumer"
+        comptime assert Self.C.Out == _FormOf[Self.C, _RowResults], "row folds require native scalar leaves"
 
     def _resolve[T: _RowTargets](self) -> Self._Consumer[T]:
         return Self._Consumer[T](self.rows)
