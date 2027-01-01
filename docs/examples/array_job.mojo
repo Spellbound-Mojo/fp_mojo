@@ -36,6 +36,10 @@ def double(var x: Int32) -> Int32:
     return x * 2
 
 
+def magnitude(var x: Int32) -> Int32:
+    return x if x >= 0 else -x
+
+
 def main() raises:
     var job = indexed().filter(Above(Int32(0))).map(add(Int32(5)))
     var xs: List[Int32] = [-1, 3, 0, 7]
@@ -144,3 +148,15 @@ def main() raises:
 
     var fold_map_stage = indexed().fold_map[Sum](stage[double]())
     assert_equal(fold_map_stage.run(xs), Int32(18))
+
+    var min_by_static = indexed().min_by[magnitude]()
+    assert_equal(min_by_static.run(xs), Optional(Int32(0)))
+
+    var min_by_stage = indexed().min_by(stage[magnitude]())
+    assert_equal(min_by_stage.run(xs), Optional(Int32(0)))
+
+    var max_by_static = indexed().max_by[magnitude]()
+    assert_equal(max_by_static.run(xs), Optional(Int32(7)))
+
+    var max_by_stage = indexed().max_by(stage[magnitude]())
+    assert_equal(max_by_stage.run(xs), Optional(Int32(7)))

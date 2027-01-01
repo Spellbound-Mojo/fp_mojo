@@ -387,6 +387,28 @@ struct _Empty[N: _Node]:
 
 
 @fieldwise_init
+struct _Extreme[N: _Node, F: Unary & Copyable, largest: Bool]:
+    var parent: Self.N
+    var key: Self.F
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Optional[Self.F.Arg]:
+        from fp.iteration import min_by, max_by
+        from fp.iteration._views import _apply_independent
+        comptime T = Scalar[_Arguments[*Xs].Result[Self.N]]
+        comptime K = downcast[Self.F.Out, Comparable & Movable & Deinitable]
+        comptime assert Self.F.Arg == T and Self.F.Error == Never
+        var values = rebind_var[List[T]](Plan(self.parent.copy()).run(*inputs))
+
+        def project(x: T) {imm self} -> K:
+            return rebind_var[K](_apply_independent(self.key, x))
+
+        comptime if Self.largest:
+            return rebind_var[Optional[Self.F.Arg]](max_by(values^, project))
+        else:
+            return rebind_var[Optional[Self.F.Arg]](min_by(values^, project))
+
+
+@fieldwise_init
 struct _Endpoint[N: _Node, last: Bool]:
     var parent: Self.N
 
@@ -835,6 +857,108 @@ struct Plan[N: _Node](_Steps):
             `docs/examples/array_job.mojo`
         """
         return self^.map(operation^).combine_all[M]()
+
+    def min_by[
+        A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y,
+    ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), False]:
+        """Return the first item with the least key.
+
+        The key must define a total order. Floating keys must be finite.
+
+        Parameters:
+            A: Input scalar.
+            Y: Key scalar.
+            f: A pure, total projection.
+
+        Returns:
+            A job returning the original host scalar or None on empty input.
+
+        Examples:
+            ```mojo
+            var min_by_static = indexed().min_by[magnitude]()
+            assert_equal(min_by_static.run(xs), Optional(Int32(0)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.min_by(_stage[f]())
+
+    def min_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, False]:
+        """Return the first item with the least key.
+
+        The key must define a total order. Floating keys must be finite.
+
+        Parameters:
+            F: The reusable projection type.
+
+        Args:
+            key: A pure, total key function.
+
+        Returns:
+            A job returning the original host scalar or None on empty input.
+
+        Examples:
+            ```mojo
+            var min_by_stage = indexed().min_by(stage[magnitude]())
+            assert_equal(min_by_stage.run(xs), Optional(Int32(0)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Extreme[Self.N, F, False](self^._take(), key^)
+
+    def max_by[
+        A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y,
+    ](deinit self) -> _Extreme[Self.N, type_of(_stage[f]()), True]:
+        """Return the first item with the greatest key.
+
+        The key must define a total order. Floating keys must be finite.
+
+        Parameters:
+            A: Input scalar.
+            Y: Key scalar.
+            f: A pure, total projection.
+
+        Returns:
+            A job returning the original host scalar or None on empty input.
+
+        Examples:
+            ```mojo
+            var max_by_static = indexed().max_by[magnitude]()
+            assert_equal(max_by_static.run(xs), Optional(Int32(7)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.max_by(_stage[f]())
+
+    def max_by[F: Unary & Copyable](deinit self, var key: F) -> _Extreme[Self.N, F, True]:
+        """Return the first item with the greatest key.
+
+        The key must define a total order. Floating keys must be finite.
+
+        Parameters:
+            F: The reusable projection type.
+
+        Args:
+            key: A pure, total key function.
+
+        Returns:
+            A job returning the original host scalar or None on empty input.
+
+        Examples:
+            ```mojo
+            var max_by_stage = indexed().max_by(stage[magnitude]())
+            assert_equal(max_by_stage.run(xs), Optional(Int32(7)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Extreme[Self.N, F, True](self^._take(), key^)
 
     def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
         deinit self,

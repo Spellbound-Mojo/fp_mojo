@@ -110,6 +110,10 @@ def joining(ctx: DeviceContext.Unknown) raises:
     assert_equal(align.run(empty, empty).size(), 0)
 
 
+def square(var x: Int32) -> Int32:
+    return x * x
+
+
 def endpoints(ctx: DeviceContext.Unknown) raises:
     var xs: List[Int32] = [0, -1, 5, 2, 7]
     var x = asarray(Span(xs), ctx)
@@ -118,6 +122,10 @@ def endpoints(ctx: DeviceContext.Unknown) raises:
     assert_equal(first.run(x).value(), 0)
     assert_equal(first.run(xs).value(), 0)
     assert_true(not first.run(empty))
+    var ties = Static[.int32, 5]([-2, 4, 2, -4, 3], ctx)
+    assert_equal(indexed().min_by[square]().run(ties).value(), -2)
+    assert_equal(indexed().max_by(stage[square]()).run(ties).value(), 4)
+    assert_true(not indexed().max_by[square]().run(empty))
     assert_true(indexed().is_empty().run(empty))
     assert_true(indexed().contains(Int32(0)).run(x))
     assert_equal(indexed().count_where(Above(Int32(0))).run(x), 3)
