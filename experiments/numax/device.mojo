@@ -9,6 +9,7 @@ from numax.fft import rfft
 from fp_numax import indexed
 from jobs import tensors, twice
 from ordered import advance, check as check_ordered
+from selection import check as check_selection
 
 
 def power[T: FloatLike](re: T, im: T) -> T:
@@ -62,6 +63,7 @@ def check_residency(ctx: DeviceContext[]) raises:
     var host = zeros[DType.float32, 17]()
     var device = zeros[DType.float32, 17](ctx)
     check_ordered(device.context())
+    check_selection(device.context())
     var seeds = Static[.int32, 2]([1, 2])
     var items = Static[.int16, 2]([3, 4], ctx)
     var mixed = False

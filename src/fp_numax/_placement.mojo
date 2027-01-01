@@ -24,8 +24,10 @@ def _on_host[X: TensorLike, *Others: TensorLike](x: X, *others: *Others) raises 
     # Resolve residency before borrowing a mutable destination for launch.
     # CPU memory is directly addressable even across distinct CPU contexts.
     var host = x.on_host()
+    var ctx = x.context()
+    if (ctx.api() == "cpu") != host:
+        raise Error("inconsistent tensor context")
     comptime if Others.length:
-        var ctx = x.context()
         comptime for i in range(Others.length):
             if others[i].on_host() != host or (not host and others[i].context() != ctx):
                 raise Error("numerical tensors must share a device context")
@@ -47,8 +49,6 @@ def _each[
     if n:
         # TensorLike erases the context target. Restore it only after checking
         # the context, since MAX requires a static target for elementwise.
-        if (ctx.api() == "cpu") == gpu:
-            raise Error("inconsistent tensor context")
         comptime if gpu:
             elementwise[1](f, Coord(n), rebind_var[DeviceContext[]](ctx))
         else:

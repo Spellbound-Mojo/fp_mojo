@@ -1,0 +1,100 @@
+"""NuMax owns stable index packing. FP evaluates only the requested stages."""
+
+from fp.callables.protocols import Unary
+from fp._internal.native_collections import _TrivialArrayElement
+from fp.iteration._views import _apply_independent
+from fp.iteration._properties import _NativeScalar, _ScalarDType
+from numax.core import TensorLike, count_nonzero, nonzero
+from numax.core.tensor import Dynamic, empty_dyn
+from std.builtin.rebind import downcast, rebind_var
+from std.builtin.device_passable import DevicePassable
+from std.math import ceildiv
+from layout import ImmTileTensor, MutTileTensor
+from max.gpu import global_idx
+from max.gpu.host import DeviceContext
+from ._placement import _execute, _on_host, _vector
+
+
+@inline(.always)
+def _write[
+    F: Unary, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
+](
+    stage: F, src: ImmTileTensor[X.dtype, X.LayoutType, _],
+    indices: ImmTileTensor[I.dtype, I.LayoutType, _],
+    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, _], i: Int,
+):
+    comptime if mark:
+        comptime assert F.Out == Bool
+        dst[i] = Scalar[d](Int(rebind_var[Bool](_apply_independent(stage, src[i]))))
+    else:
+        dst[i] = rebind_var[Scalar[d]](_apply_independent(stage, src[Int(indices[i])]))
+
+
+def _kernel[
+    F: Unary, X: TensorLike, I: TensorLike, d: DType, mark: Bool,
+](
+    stage: F, src: ImmTileTensor[X.dtype, X.LayoutType, ImmAnyOrigin],
+    indices: ImmTileTensor[I.dtype, I.LayoutType, ImmAnyOrigin],
+    dst: MutTileTensor[d, Dynamic[d, 1].LayoutType, MutAnyOrigin], n: Int32,
+):
+    var i = global_idx.x
+    if i < Int(n):
+        _write[F, X, I, d, mark](stage, src, indices, dst, i)
+
+
+def _apply[
+    F: Unary & Copyable, X: TensorLike, I: TensorLike, //, gpu: Bool, d: DType, mark: Bool,
+](stage: F, x: X, indices: I) raises -> Dynamic[d, 1]:
+    var n = indices.size()
+    var ctx = x.context()
+    var out = empty_dyn[d, 1](n, ctx=ctx)
+    if n:
+        var src = x.tile()
+        var positions = indices.tile()
+        var dst = out.tile()
+        comptime if gpu:
+            # MAX elementwise requires implicitly copyable register captures.
+            # FP stages instead supply a native device argument encoder.
+            comptime assert conforms_to(F, DevicePassable), "tensor stages must be DevicePassable"
+            comptime Arg = downcast[F, DevicePassable]
+            comptime assert _TrivialArrayElement[F] and F == Arg.device_type
+            var device = rebind_var[DeviceContext[]](ctx)
+            device.enqueue_function[
+                _kernel[F, X, I, d, mark]
+            ](rebind[Arg](stage), src, positions, dst, Int32(n), grid_dim=ceildiv(n, 128), block_dim=128)
+        else:
+            for i in range(n):
+                _write[F, X, I, d, mark](stage, src, positions, dst, i)
+        ctx.synchronize()
+    return out^
+
+
+def _mask[X: TensorLike, P: Unary & Copyable, //, gpu: Bool](
+    x: X, predicate: P,
+) raises -> Dynamic[.int32, 1]:
+    _vector(x)
+    if x.size() > Int(Int32.max):
+        raise Error("selection exceeds the native count range")
+    return _apply[gpu, .int32, True](predicate, x, x)
+
+
+def _count[X: TensorLike, P: Unary & Copyable](x: X, predicate: P) raises -> Int:
+    def launch[gpu: Bool]() raises {imm x, imm predicate} -> Int:
+        var mask = _mask[gpu](x, predicate)
+        return count_nonzero[gpu=gpu](mask)
+
+    return _execute(_on_host(x), launch)
+
+
+def _compact[X: TensorLike, P: Unary & Copyable, F: Unary & Copyable](
+    x: X, predicate: P, projection: F,
+) raises -> Dynamic[_ScalarDType[F.Out], 1]:
+    comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
+    comptime d = _ScalarDType[F.Out]
+
+    def launch[gpu: Bool]() raises {imm x, imm predicate, imm projection} -> Dynamic[d, 1]:
+        var mask = _mask[gpu](x, predicate)
+        var indices = nonzero[gpu=gpu](mask)
+        return _apply[gpu, d, False](projection, x, indices)
+
+    return _execute(_on_host(x), launch)

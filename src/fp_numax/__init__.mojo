@@ -13,16 +13,19 @@ from ._placement import _on_host, _execute, _vector
 from ._ordered import _Targets, _Action
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded
-from fp.arrays._jobs import _Rows, _Summing
+from fp.arrays._jobs import _Rows, _Summing, _Query, _Counting
+from fp.arrays._stages import _GuardChain
+from fp.iteration._selection import _ValidGuard
+from ._selection import _count as _matches, _compact
 from fp.algebra.monoids import _ExactSum
 from layout import TensorLayout
 from fp.arrays import Plan, indexed
 from fp.arrays._plan import _Node
-from fp.iteration._properties import _ScalarDType
+from fp.iteration._properties import _ScalarDType, _NativeScalar
 from std.builtin.rebind import downcast, rebind_var
 from numax.core.functional import map as _write
 from numax.core.rowwise import RowCoord, reduce_all
-from numax.core.tensor import Static
+from numax.core.tensor import Static, Dynamic
 from numax.core import FloatLike, Tensor, TensorLike, is_row_major, map_kernel
 
 
@@ -326,3 +329,24 @@ __extension _Summing:
         """Return an exact integral total. Every subset sum must fit."""
         _ExactSum[X.dtype].check()
         return indexed().combine_all[_ExactSum[X.dtype]]().run(x)
+
+
+__extension _Query:
+    def run[X: TensorLike](self, x: X) raises -> Dynamic[_ScalarDType[Self.F.Out], 1] where Self.N == _First.N:
+        """Project matching positions in order into a completed tensor."""
+        comptime assert _ValidGuard[Self.P, Self.F], "selection requires matching non-raising stages"
+        return _compact(x, self.predicate, self.projection)
+
+
+__extension _Counting:
+    def run[X: TensorLike](self, x: X) raises -> Int where Self._Parent == _First.N:
+        """Count matches on the tensor's context without evaluating the final projection."""
+        comptime if conforms_to(Self.J, _GuardChain):
+            comptime G = downcast[Self.J, _GuardChain]
+            comptime assert _ValidGuard[G._Test, G._Project], "selection requires matching non-raising stages"
+            comptime assert _NativeScalar[G._Project.Out], "selection requires a scalar projection"
+            ref query = rebind[_Query[_First.N, G._Test, G._Project]](self.job)
+            return _matches(x, query.predicate)
+        else:
+            _vector(x)
+            return x.size()
