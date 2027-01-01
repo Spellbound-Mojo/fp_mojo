@@ -170,8 +170,11 @@ var count = query^.count().run(x)    # host Int; skips ratio completely
 - **Chaining projections:** Use one `.map` per step. For example, with
   `add` from `fp.arrays`, `.map[ratio]().map(add(Int64(n)))` divides
   first and then adds a runtime offset. Both steps run only on matches.
-  Passing `flow(...)` as one projection fails the GPU argument check
-  because its tuple of stages cannot be passed to the device.
+  To reuse the same transformation, build
+  `var transform = flow(stage[ratio](), add(Int64(n)))` and pass
+  `.map(transform^)` after the guard. Each stage of a unary `flow` or
+  `compose` must meet the GPU stage contract below. Import `flow` or
+  `compose` from `fp.functions` and `stage` from `fp.arrays`.
 - **Exact output length:** `run(x)` reads the match count and returns a newly
   allocated rank-1 tensor of the exact matching length on `x`'s context,
   completing before it returns. Call `.to_host()` when you want a host `List`.

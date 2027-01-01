@@ -4,7 +4,8 @@ from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
-from fp.arrays import Above, add
+from fp.arrays import Above, add, stage
+from fp.functions import compose, flow
 from fp.callables import Unary
 from fp.numax import indexed
 
@@ -23,7 +24,33 @@ struct HostOnly(Unary, Copyable):
         return x + self.offsets[0]
 
 
+def double(var x: Int64) -> Int64:
+    return x * 2
+
+
+def check_composition(ctx: DeviceContext.Unknown) raises:
+    var values: List[Int32] = [-1, 0, 1, 3, 7]
+    var x = asarray(values^, ctx)
+    for offset in [Int64(3), Int64(-4)]:
+        var expected: List[Int64] = [120 + offset, 40 + offset, 17 + offset]
+        var transform = flow(stage[ratio](), add(offset))
+        var job = indexed().filter(Above(Int32(0))).map(transform^)
+        var result = job.run(x)
+        assert_true(result.context() == ctx)
+        assert_equal(result.to_host(), expected)
+        assert_equal(job.run(x).to_host(), expected)
+        var steps = indexed().filter(Above(Int32(0))).map[ratio]().map(add(offset))
+        assert_equal(steps.run(x).to_host(), expected)
+        # Reversing the fields or dropping either capture changes the result.
+        var reverse = compose(add(Int64(-1)), stage[double](), add(offset), stage[ratio]())
+        var other = indexed().filter(Above(Int32(0))).map(reverse^)
+        for i in range(len(expected)):
+            expected[i] = expected[i] * 2 - 1
+        assert_equal(other.run(x).to_host(), expected)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
+    check_composition(ctx)
     for n in [0, 1, 5, 1027, 65535, 65536]:
         var values = List[Int32](length=n, fill=0)
         var expected = List[Int64]()

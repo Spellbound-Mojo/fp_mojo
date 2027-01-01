@@ -2,7 +2,8 @@
 
 from fp.callables.protocols import Unary
 from fp.callables._static import _ScalarFields
-from fp._internal.native_collections import _TrivialArrayElement
+from fp.arrays._stages import _Append, _DeviceStage
+from fp.functions.composition import Composition
 from fp.iteration._views import _apply_independent
 from fp.iteration._properties import _NativeScalar, _ScalarDType
 from numax.core import TensorLike, count_nonzero, nonzero
@@ -52,6 +53,35 @@ def _kernel[
         _write[F, X, I, d, mark](task.stage, src, indices, dst, i)
 
 
+# Mojo cannot pass a tuple of stages as one GPU operand. Pass the
+# concrete result of the compile-time fold straight to the launch so
+# the fold needs no separate recursive calculation of its result type.
+comptime _Submit = def[T: Unary & Copyable](var T) raises
+
+
+trait _Prepared:
+    def _prepare[K: _Submit](self, var submit: K) raises: ...
+
+
+__extension Composition(_Prepared):
+    def _prepare[K: _Submit](self, var submit: K) raises:
+        self._append[1](self._part[0](), submit^)
+
+    def _part[i: Int](self) -> downcast[Self.Stage[i], Unary & Copyable]:
+        comptime F = downcast[Self.Stage[i], Unary & Copyable]
+        return rebind[F](self._stage[i]()).copy()
+
+    def _append[A: Unary & Copyable, K: _Submit, //, i: Int](
+        self, var prefix: A, var submit: K,
+    ) raises:
+        comptime if i == Self.Fs.length:
+            submit(prefix^)
+        else:
+            var next = self._part[i]()
+            var joined = _Append[A.Arg, A, type_of(next)].join(prefix^, next^)
+            self._append[i + 1](joined^, submit^)
+
+
 def _apply[
     F: Unary & Copyable, X: TensorLike, I: TensorLike, //, gpu: Bool, d: DType, mark: Bool,
 ](stage: F, x: X, indices: I) raises -> Dynamic[d, 1]:
@@ -65,16 +95,21 @@ def _apply[
         comptime if gpu:
             # MAX elementwise requires implicitly copyable register captures.
             # FP stages instead supply a native device argument encoder.
-            comptime assert conforms_to(F, DevicePassable), "tensor stages must be DevicePassable"
-            comptime Arg = downcast[F, Unary & DevicePassable & Copyable]
-            comptime assert _TrivialArrayElement[F] and F == Arg.device_type, (
-                "tensor stages must be DevicePassable trivial values with device_type equal to Self"
-            )
-            var device = rebind_var[DeviceContext[]](ctx)
-            var task = _Task[Arg](Int32(n), rebind[Arg](stage).copy())
-            device.enqueue_function[_kernel[Arg, X, I, d, mark]](
-                task, src, positions, dst, grid_dim=ceildiv(n, 128), block_dim=128
-            )
+            def submit[T: Unary & Copyable](var op: T) raises {imm}:
+                comptime assert _DeviceStage[T], (
+                    "tensor stages must be DevicePassable trivial values with device_type equal to Self"
+                )
+                comptime Arg = downcast[T, Unary & DevicePassable & Copyable]
+                var device = rebind_var[DeviceContext[]](ctx)
+                var task = _Task[Arg](Int32(n), rebind_var[Arg](op^))
+                device.enqueue_function[_kernel[Arg, X, I, d, mark]](
+                    task, src, positions, dst, grid_dim=ceildiv(n, 128), block_dim=128
+                )
+
+            comptime if conforms_to(F, _Prepared):
+                rebind[downcast[F, _Prepared]](stage)._prepare(submit)
+            else:
+                submit(stage.copy())
         else:
             for i in range(n):
                 _write[F, X, I, d, mark](stage, src, positions, dst, i)

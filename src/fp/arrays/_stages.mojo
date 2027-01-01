@@ -1,6 +1,8 @@
 """Keep static functions out of the device argument list."""
 
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import downcast, rebind_var
+from std.builtin.device_passable import DevicePassable
+from fp._internal.native_collections import _TrivialArrayElement
 from fp.callables._receiver import _SharedUnaryRef, _unary_shared_as
 from fp.functions.composition import flow
 from fp.functions.pipeline import identity
@@ -136,9 +138,17 @@ trait _Fluent(_StaticMaps, _StaticFilters):
     def map[F: Unary & Copyable](deinit self, var stage: F) -> Self._Mapped[F]: ...
 
 
+# A field encoder can retain a custom stage in place only if its device
+# representation matches its native storage, including trivial ownership.
+comptime _DeviceStage[F: Unary & Copyable] = (
+    conforms_to(F, DevicePassable) and _TrivialArrayElement[F]
+    and downcast[F, DevicePassable].device_type == F
+)
+
+
 @fieldwise_init
 struct _After[F: Unary & Copyable, G: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(F, _ScalarFields) and conforms_to(G, _ScalarFields),
+    Unary, Copyable, _ScalarFields where _DeviceStage[F] and _DeviceStage[G],
 ):
     # MAX encodes the two original fields. Construct the ordinary flow
     # from shared receivers at the point of use, never encode pointers.
@@ -157,7 +167,7 @@ struct _After[F: Unary & Copyable, G: Unary & Copyable](
 
 @fieldwise_init
 struct _And[P: Unary & Copyable, Q: Unary & Copyable](
-    Unary, Copyable, _ScalarFields where conforms_to(P, _ScalarFields) and conforms_to(Q, _ScalarFields),
+    Unary, Copyable, _ScalarFields where _DeviceStage[P] and _DeviceStage[Q],
 ):
     # Membership runs on native scalars. The second test may contain a
     # partial projection, so even a SIMD lane must pass the first test.
@@ -176,6 +186,25 @@ struct _And[P: Unary & Copyable, Q: Unary & Copyable](
         return rebind_var[Bool](_unary_shared_as[Never](self.second, rebind_var[Self.Q.Arg](x)))
 
 
+# Guarded plans and composed tensor arguments concatenate the same pair
+# of projections. Preserve the input check when dropping an identity.
+struct _Append[A: Movable & Deinitable, F: Unary & Copyable, G: Unary & Copyable]:
+    comptime _Unchanged = _IsIdentity[Self.F] and Self.F.Arg == Self.A
+    comptime _Skip = _IsIdentity[Self.G] and Self.F.Out == Self.G.Arg
+    comptime Result: Unary & Copyable = (
+        Self.G if Self._Unchanged else (Self.F if Self._Skip else _After[Self.F, Self.G])
+    )
+
+    @staticmethod
+    def join(var first: Self.F, var next: Self.G) -> Self.Result:
+        comptime if Self._Unchanged:
+            return rebind_var[Self.Result](next^)
+        elif Self._Skip:
+            return rebind_var[Self.Result](first^)
+        else:
+            return rebind_var[Self.Result](_After(first^, next^))
+
+
 # Composition depends only on the predicate and projection. A reusable
 # plan retains its node, while an indexed selection owns a borrowed view.
 trait _GuardChain(_Fluent):
@@ -191,38 +220,24 @@ trait _GuardChain(_Fluent):
         var parent: Self._Base, var predicate: Q, var projection: G,
     ) -> Self._With[Q, G]: ...
 
-    comptime _Unchanged = _IsIdentity[Self._Project] and Self._Project.Arg == Self._Test.Arg
-    comptime _Skip[G: Unary] = _IsIdentity[G] and Self._Project.Out == G.Arg
-    comptime _Then[G: Unary & Copyable]: Unary & Copyable = (
-        G if Self._Unchanged else (Self._Project if Self._Skip[G] else _After[Self._Project, G])
-    )
-
+    comptime _Join[G: Unary & Copyable] = _Append[Self._Test.Arg, Self._Project, G]
     comptime _Mapped[F: Unary & Copyable]: Movable & Deinitable = Self._With[
-        Self._Test, Self._Then[F]
+        Self._Test, Self._Join[F].Result
     ]
     comptime _Filtered[P: Unary & Copyable]: Movable & Deinitable = Self._With[
-        _And[Self._Test, Self._Then[P]], Self._Project
+        _And[Self._Test, Self._Join[P].Result], Self._Project
     ]
-
-    @staticmethod
-    def _then[G: Unary & Copyable](var first: Self._Project, var next: G) -> Self._Then[G]:
-        # Drop the identity before binding or encoding the job.
-        comptime if Self._Unchanged:
-            return rebind_var[Self._Then[G]](next^)
-        elif Self._Skip[G]:
-            return rebind_var[Self._Then[G]](first^)
-        else:
-            return rebind_var[Self._Then[G]](_After(first^, next^))
 
     def map[G: Unary & Copyable](deinit self, var stage: G) -> Self._Mapped[G]:
         """Append a projection that a final count can skip."""
         var (base, test, projection) = self^._parts()
-        return rebind_var[Self._Mapped[G]](Self._build(base^, test^, Self._then(projection^, stage^)))
+        var next = _Append[Self._Test.Arg, Self._Project, G].join(projection^, stage^)
+        return rebind_var[Self._Mapped[G]](Self._build(base^, test^, next^))
 
     def filter[Q: Unary & Copyable](deinit self, var predicate: Q) -> Self._Filtered[Q]:
         """Test the current projected value only after all preceding guards."""
         # Membership and output are separate native consumers. Both can
         # need the same pure stage. Copy its descriptor, never its results.
         var (base, first, projection) = self^._parts()
-        var test = Self._then(projection.copy(), predicate^)
+        var test = _Append[Self._Test.Arg, Self._Project, Q].join(projection.copy(), predicate^)
         return rebind_var[Self._Filtered[Q]](Self._build(base^, _And(first^, test^), projection^))
