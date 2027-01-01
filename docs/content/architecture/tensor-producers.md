@@ -373,3 +373,19 @@ Use the [shared mechanisms](overview.md#shared-mechanisms) for the core
 contracts. A new tensor composition should first try to express the
 operation through these owners. Keep FP independent of Python and
 accelerator libraries until the optional tensor integration is imported.
+
+### Regrouping transformed folds
+
+An input transformation can run independently on each position only
+when it is pure, total and independent of previous visits. A filter can
+omit an input under the same condition. Neither permits dividing a
+stateful consumer into chunks. Require its own `ParallelMonoid` witness
+before regrouping, including bounds on every partial result. Apply a
+final transformation once after combining all partial states.
+
+The regrouping test sums the squares of even numbers from 0 through 6
+and adds one at the end. Every split, including an empty side, gives
+57. Finalizing both sides first would give 58. Taking only the first of
+1 through 4 gives 1, while restarting the consumer at 3 would give 4.
+A generic `Fold` exposes no merge law and may have private mutable
+state. Keep its ordered execution within each row.
