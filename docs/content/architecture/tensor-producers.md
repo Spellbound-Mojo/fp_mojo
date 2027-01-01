@@ -175,3 +175,24 @@ Investigations may establish a narrower useful boundary. Record the
 evidence before committing to new public operations. Keep arbitrary folds
 sequential within a row and require an explicit algebraic law for parallel
 regrouping.
+
+### Numerical contributions and other monoids
+
+A generic zip can use the coordinate NuMax passes to the contribution
+function. The left operand arrives as a SIMD tile. The function loads
+the right tile at that coordinate and applies the composed numerical
+operation. NuMax supplies global positions even in the tail of a two-pass
+sum. A bound scalar travels as one value and expands to the width of the
+current tile. Neither call needs a vector of transformed values.
+
+NuMax 0.5.0 also accepts product, minimum and maximum. A Linux CPU probe
+at `-O3` returned 24 for the product of 1 through 4 and NaN for infinity
+times zero. Product would require a documented reassociation policy,
+including intermediate overflow, underflow and the empty identity of one.
+
+The same probe reduced two `Float32` NaNs to the largest finite value for
+minimum and its negative for maximum. With one NaN and 4, both operations
+returned 4 in either order. Both retained the first sign when comparing
+positive and negative zero. These outcomes need an explicit policy for
+missing values, ties and empty input before exposing a general extrema
+operation. Keep the existing ordered consumers and numerical sum separate.
