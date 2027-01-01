@@ -11974,7 +11974,21 @@
             "sha256": "0d59161b7e025c38d1093d9e9938b3f5a45007980b144f5d35524d2d5550c5d4"
           }
         ],
+        "broadcast": [
+          {
+            "signature": "def broadcast(deinit self) -> _Singleton[Self.N]:",
+            "sha256": "dde44453b2b10867f75ca6c8f5a3335103e4cec136ac9d1b9847c7ed38c155cf"
+          }
+        ],
         "zip_with": [
+          {
+            "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: _Singleton[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]()), True]]:",
+            "sha256": "64e7067f8963bdc64d65c6515e467d227123c2aec526fa3a5796eba5152926ea"
+          },
+          {
+            "signature": "def zip_with[R: _Node, F: Binary & Copyable]( deinit self, var other: _Singleton[R], var stage: F, ) -> Plan[_Zip[Self.N, R, F, True]]:",
+            "sha256": "050962c11da14864ff58bc7b9cc99e412c9d1297ec913355c9b6944cb275ea43"
+          },
           {
             "signature": "def zip_with[ A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable, R: _Node, //, f: def(var A, var B) thin -> Y, ](deinit self, var other: Plan[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]())]]:",
             "sha256": "d580bb576279e9bb892113af77cd182c412a40a1a50dab5f20ada8d7c29b1c35"

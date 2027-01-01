@@ -204,6 +204,14 @@ struct _Forked[N: _Node, L: Unary & Copyable, R: Unary & Copyable, expensive: Bo
 
 
 @fieldwise_init
+struct _Singleton[N: _Node]:
+    var node: Self.N
+
+    def _take(deinit self) -> Self.N:
+        return self.node^
+
+
+@fieldwise_init
 struct Plan[N: _Node](_Steps):
     """A reusable expression without storage, sizes or an executor.
 
@@ -443,6 +451,66 @@ struct Plan[N: _Node](_Steps):
             A plan with the stage appended.
         """
         return Plan(_Map(self._node^, stage^))
+
+    def broadcast(deinit self) -> _Singleton[Self.N]:
+        """Use one right-hand value at every position of a vector zip.
+
+        The right plan must yield exactly one value, even when the left
+        vector is empty. Each read borrows that position on the input
+        device. An ordinary zip still stops at the shorter vector.
+
+        Returns:
+            A right operand for `zip_with` that validates its size at binding.
+
+        Examples:
+            ```mojo
+            def offset(var x: Int32, var base: Int32) -> Int32:
+                return x - base
+
+            var job = indexed().zip_with[offset](indexed[1]().broadcast())
+            var values = job.run(List[Int32](4, 7), List[Int32](2))
+            ```
+        """
+        return _Singleton(self^._take())
+
+    def zip_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
+        R: _Node, //, f: def(var A, var B) thin -> Y,
+    ](deinit self, var other: _Singleton[R]) -> Plan[_Zip[Self.N, R, type_of(_stage[f]()), True]]:
+        """Combine each position with one explicitly broadcast value.
+
+        Parameters:
+            A: Element type on the left.
+            B: Element type on the right.
+            Y: Result of the operation.
+            R: The right input plan.
+            f: Pure binary function taking the left value first.
+
+        Args:
+            other: The result of calling `broadcast()` on a one-element plan.
+
+        Returns:
+            A plan with the left operand's length.
+        """
+        return self^.zip_with(other^, _stage[f]())
+
+    def zip_with[R: _Node, F: Binary & Copyable](
+        deinit self, var other: _Singleton[R], var stage: F,
+    ) -> Plan[_Zip[Self.N, R, F, True]]:
+        """Apply a binary stage to each position and a singleton operand.
+
+        Parameters:
+            R: The right computation.
+            F: A pure binary operation.
+
+        Args:
+            other: A one-element plan marked with `broadcast()`.
+            stage: The owned operation.
+
+        Returns:
+            A plan retaining the stage and both inputs.
+        """
+        return Plan(_Zip[Self.N, R, F, True](self^._take(), other^._take(), stage^))
 
     def zip_with[
         A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,

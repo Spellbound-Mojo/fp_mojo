@@ -2,7 +2,7 @@
 
 from max.gpu.host import DeviceContext
 from numax.core import FloatLike
-from numax.core.tensor import Static, empty_dyn
+from numax.core.tensor import Static, empty_dyn, asarray
 from fp.numax import indexed
 from std.testing import assert_equal, assert_true
 
@@ -46,8 +46,36 @@ def numerical(ctx: DeviceContext.Unknown) raises:
     assert_equal(pairs.run(empty, empty).size(), 0)
 
 
+def shift(var x: Int32, var y: Int32) -> Int32:
+    return x - y
+
+
+def singleton(ctx: DeviceContext.Unknown) raises:
+    var xs: List[Int32] = [2, 4, 5]
+    var scale: List[Int32] = [11]
+    var x = asarray(Span(xs), ctx)
+    var total = Static[.int32, 1](ctx)
+    indexed().sum().run_into(total, x)
+    var job = indexed().zip_with[shift](indexed[1]().broadcast())
+    var expected: List[Int32] = [-9, -7, -6]
+    assert_equal(job.run(xs, scale), expected)
+    assert_equal(job.run(Span(xs), Span(scale)), expected)
+    assert_equal(job.run(x, total).to_host(), expected)
+    var empty = asarray(Span(xs)[:0], ctx)
+    assert_equal(job.run(empty, total).size(), 0)
+    var rejected = False
+    try:
+        _ = job.run(empty, x)
+    except e:
+        rejected = "exactly one" in String(e)
+    assert_true(rejected)
+    assert_equal(indexed().zip_with[shift](indexed[1]()).run(x, total).size(), 1)
+    assert_equal(job^.sum().run(x, total), Int32(-22))
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     numerical(ctx)
+    singleton(ctx)
 
 
 def main() raises:

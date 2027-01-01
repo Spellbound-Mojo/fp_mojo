@@ -1,13 +1,14 @@
 """Specialize a reusable computation against the caller's native input types."""
 
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import rebind_var, downcast
 from fp.iteration._sources import _IndexedView
 from fp.iteration._view_facts import _facts
 from fp.iteration._selection_plan import _Membership
 from fp.callables._static import _ScalarFields
 from fp.iteration._selection import _Guarded, _SelectionRule
 from fp._internal.errors import _propagate_error
-from fp.iteration._views import _Stride
+from fp.iteration._views import _Stride, _Reindexed
+from .indexed import Indexed
 from fp.callables._identity import Identity
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid, _check_parallel
@@ -116,17 +117,41 @@ struct _Map[N: _Node, F: Unary & Copyable](_Node):
         return (self._apply(root^), domain^)
 
 
+def _repeat[B: ArrayBinding](var right: Expression[B], n: Int) raises -> Expression[B.Sliced]:
+    if len(right) != 1:
+        raise Error("broadcast requires exactly one right-hand element")
+    # Both host and tensor plans bind to Indexed. Its slice representation
+    # already admits validated repetitions. Public slices still require a
+    # positive step. The original source stays borrowed, even for n == 0.
+    comptime V = downcast[B._Source, _IndexedView]
+    comptime assert B == Indexed[V]
+    var source = rebind_var[Indexed[V]](right^.into_binding())._into_view()
+    var repeated = Indexed(_Reindexed(source^, _Stride(0, n, 0)))
+    comptime assert type_of(repeated) == B.Sliced
+    return Expression(rebind_var[B.Sliced](repeated^))
+
+
 @fieldwise_init
-struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
-    comptime _pointwise = Self.N._pointwise and Self.R._pointwise
+struct _Zip[N: _Node, R: _Node, F: Binary & Copyable, repeat: Bool = False](_Node):
+    comptime _pointwise = not Self.repeat and Self.N._pointwise and Self.R._pointwise
     comptime Root = Self
-    comptime Bound[*Bs: ArrayBinding & Copyable] = Self.N.Bound[*Bs].Zipped[Self.R.Bound[*Bs], Self.F]
+    comptime Right[B: ArrayBinding] = B.Sliced if Self.repeat else B
+    comptime Bound[*Bs: ArrayBinding & Copyable] = Self.N.Bound[*Bs].Zipped[
+        Self.Right[Self.R.Bound[*Bs]], Self.F
+    ]
     var left: Self.N
     var right: Self.R
     var stage: Self.F
 
     def _bind[*Bs: ArrayBinding & Copyable](self, args: VariadicPack[False, *Bs]) raises -> Expression[Self.Bound[*Bs]]:
-        return self.left._bind[*Bs](args).zip_with(self.right._bind[*Bs](args), self.stage.copy())
+        var lhs = self.left._bind[*Bs](args)
+        var rhs = self.right._bind[*Bs](args)
+        comptime Out = Expression[Self.Bound[*Bs]]
+        comptime if Self.repeat:
+            var repeated = _repeat(rhs^, len(lhs))
+            return rebind_var[Out](lhs^.zip_with(repeated^, self.stage.copy()))
+        else:
+            return rebind_var[Out](lhs^.zip_with(rhs^, self.stage.copy()))
 
 
 @fieldwise_init
