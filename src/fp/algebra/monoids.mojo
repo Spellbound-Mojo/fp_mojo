@@ -1,4 +1,5 @@
 """Canonical concatenation monoids; user monoids implement the same protocol."""
+from ._parallel import ParallelMonoid
 from .protocols import Monoid, Semigroup, _start_as, _combine_as
 from ._accumulation import _Combine, _OptionalCombine
 from ._selection import _Keep
@@ -190,6 +191,15 @@ struct SIMDSumMonoid[dtype: DType, size: SIMDLength](Monoid):
         """
         comptime assert Self.Admitted, "sum: numeric dtype required"
         return left + right
+
+
+struct _ExactSum[dtype: DType](ParallelMonoid):
+    """The caller bounds every subset sum, including nonadjacent lanes."""
+    comptime Algebra = SIMDSumMonoid[Self.dtype, 1]
+
+    @staticmethod
+    def check():
+        comptime assert Self.dtype.is_integral(), "indexed sum requires an integral result"
 
 
 struct BoolAllMonoid(Monoid):

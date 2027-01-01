@@ -3,7 +3,7 @@
 from std.collections import Array
 from std.builtin.rebind import rebind_var
 from fp.algebra._parallel import ParallelMonoid
-from fp.algebra.monoids import SIMDSumMonoid
+from fp.algebra.monoids import SIMDSumMonoid, _ExactSum
 from ._value_codec import _ValueCodec, _ScalarWords
 
 
@@ -33,9 +33,6 @@ struct _Encoded[P: ParallelMonoid, C: _ValueCodec](_ReductionCodec):
 
 
 comptime _ScalarCodec[P: ParallelMonoid, dtype: DType] = _Encoded[P, _ScalarWords[dtype]]
-struct _ExactSum[dtype: DType](ParallelMonoid):
-    """The caller bounds every subset sum, including nonadjacent lanes."""
-    comptime Algebra = SIMDSumMonoid[Self.dtype, 1]
 
 
 comptime _SumCodec = _ScalarCodec[_ExactSum[.int64], .int64]

@@ -3,9 +3,10 @@
 from fp._internal.native_collections import _TrivialArrayElement
 from fp.iteration._sources import _SpanView
 from .indexed import Indexed, _borrow
-from fp.iteration._selection import _guarded, _ValidGuard
+from fp.iteration._selection import _guarded, _Guarded, _ValidGuard
 from fp.callables.protocols import Binary, Unary
 from fp.algebra._parallel import ParallelMonoid
+from fp.algebra.monoids import _ExactSum
 from fp.iteration._placement import _Backend
 from ._terminals import (
     scan as _scan, Count, Compact, Reduction, _CombineAll, Prefix,
@@ -72,6 +73,22 @@ struct _Rows[N: _Node, R: _RowRequest](_Runnable):
 
 
 @fieldwise_init
+struct _Summing[N: _Node](_Runnable):
+    # A plain input slot acquires its dtype only when the caller binds it.
+    var parent: Self.N
+    comptime _Parent = Self.N
+    comptime _Request[C: _Natural] = _CombineAll[_ExactSum[C.Result[Self.N]]]
+    comptime _Default[C: _Natural] = Self._Request[C]._Consumer[C]
+
+    def _producer(ref self) -> ref[self] Self.N:
+        return self.parent
+
+    def _natural[C: _Natural](self) -> Self._Default[C]:
+        _ExactSum[C.Result[Self.N]].check()
+        return Self._Request[C]()._resolve[C]()
+
+
+@fieldwise_init
 struct _Counting[J: _Steps](_Runnable):
     var job: Self.J
     comptime _Parent = Self.J._Parent
@@ -110,6 +127,15 @@ struct _Query[N: _Node, P: Unary & Copyable, F: Unary & Copyable](_Steps, _Guard
 
     def _count[C: _Natural](self, request: Count) -> Self._Count[C]:
         return C.keep(self.predicate, self.projection, request)
+
+    comptime _Sum = _ExactSum[_Guarded[Self.P, Self.F].Output]
+
+    def sum(deinit self) -> _Rows[
+        _Map[Self.N, _Contribution[Self.P, Self.F, Self._Sum]], _CombineAll[Self._Sum],
+    ]:
+        """Sum integral matches in their projected type. Every subset sum must fit."""
+        Self._Sum.check()
+        return self^.combine_all[Self._Sum]()
 
     def combine_all[M: ParallelMonoid](deinit self) -> _Rows[
         _Map[Self.N, _Contribution[Self.P, Self.F, M]], _CombineAll[M],
@@ -241,6 +267,17 @@ struct Plan[N: _Node](_Steps):
             Error: A slice is invalid for the supplied inputs.
         """
         return self._node._bind[*Bs](args)
+
+    def sum(deinit self) -> _Summing[Self.N]:
+        """Sum integral results using the existing parallel addition algebra.
+
+        Every subset sum must fit the projected type. Use an ordered iterator
+        for floating-point summation.
+
+        Returns:
+            A reusable job returning zero on empty input in the projected type.
+        """
+        return _Summing(self._node^)
 
     def combine_all[P: ParallelMonoid](deinit self) -> _Rows[Self.N, _CombineAll[P]]:
         """Combine values in order, returning the monoid identity on empty input.

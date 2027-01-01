@@ -80,3 +80,11 @@ Replace `par_map_n` and `par_product_n` on Results with
 `accumulate_errors().map_n` and `accumulate_errors().product_n`.
 Move an explicit error policy to the selector. Concurrent effect
 combinations and the two traversal operations keep their existing names.
+
+Indexed `sum()` selects the same integral addition witness used by MAX
+codecs. Callers must bound all subset sums. Dense slots pick the result
+dtype at binding through the existing host argument description. Guarded
+plans already know the projection type and use their existing
+`combine_all` lowering. Neither needs a new traversal or kernel.
+The host job accepts lists and spans. NuMax's completing vector sum and
+explicit resident MAX terminals keep their own execution contracts.

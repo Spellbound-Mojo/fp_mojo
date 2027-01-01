@@ -487,6 +487,7 @@ you reuse a plan for different results.
 | Filter or selection, including later maps | Matching values in order | No separate request |
 | Fork | Two independent lists | No separate request |
 | `.count()` on a dense or filtered plan | Length or number of matches | `Count()` |
+| `.sum()` on an integral dense or guarded plan | One scalar of the projected type, zero when empty | No separate request |
 | `.combine_all[P]()` on a dense or guarded plan | One value, including the identity for no matches | No separate request |
 | `.reduce[P]()` | One combined value | `Reduction[P]()` |
 | `.prefix[P](rows)` | Totals and prefixes | `Prefix[P](rows)` |
@@ -501,6 +502,15 @@ Attach `reduce[P]()` or `prefix[P](rows)` to a dense plan to reuse
 the same request for inspection and execution. Both require
 an explicit `ParallelMonoid`. A reduction requires a nonempty input.
 A prefix over empty rows gives one identity per row.
+
+For an integral sum, use `indexed().sum().run(xs)` or
+`indexed().filter[positive]().map[divide]().sum().run(xs)`.
+Rejected positions never call `divide`. Every subset sum must fit the
+projected integer type, including partial sums. This is a caller guarantee.
+The job uses native addition without widening or checking for overflow.
+For ordered floating-point addition, use `iterated(xs^).sum()`.
+The [NuMax vector sum](#run-one-numerical-job-on-cpu-or-gpu) has its own
+regrouping and completion contract.
 
 Use `indexed().filter[positive]().map[divide]().combine_all[Sum]()` to
 combine only the matches in input order. Rejected positions contribute

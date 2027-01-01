@@ -149,6 +149,7 @@ struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: Pa
 # A job describes its natural consumer without depending on the actions
 # that implement it. The executor supplies the input types at the call.
 trait _Natural(_RowTargets):
+    comptime Result[N: _Node]: DType
     comptime Length: _Result & Defaultable
     comptime Write[N: _Node]: _Result & Defaultable
     comptime Keep[P: Unary & Copyable, F: Unary & Copyable, T: _GuardRequest]: _Result

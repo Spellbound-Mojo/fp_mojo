@@ -18784,6 +18784,22 @@
       "summary": "Record a half-open restriction checked at binding time."
      }
     ],
+    "sum": [
+     {
+      "args": [],
+      "description": "Every subset sum must fit the projected type. Use an ordered iterator\nfor floating-point summation.",
+      "error": "",
+      "parameters": [],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable job returning zero on empty input in the projected type.",
+       "type": "_Summing[Self.N]"
+      },
+      "signature": "def sum(deinit self) -> _Summing[Self.N]",
+      "summary": "Sum integral results using the existing parallel addition algebra."
+     }
+    ],
     "take": [
      {
       "args": [

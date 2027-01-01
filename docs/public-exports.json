@@ -2525,6 +2525,12 @@
       "signature": "def slice(deinit self, start: Int, stop: Int, step: Int = 1) -> Plan[_Slice[Self.N]]:"
      }
     ],
+    "sum": [
+     {
+      "sha256": "7a3952c4bb5eb721906fc22a10adb97bd4a6f3ae97dae0afed01fc4ed0a008ce",
+      "signature": "def sum(deinit self) -> _Summing[Self.N]:"
+     }
+    ],
     "take": [
      {
       "sha256": "a96f13f880242a21d9aaef1bb94b9cf150795199dd456ca6ea60b04fc0b08f7d",

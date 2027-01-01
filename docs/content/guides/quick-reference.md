@@ -85,6 +85,7 @@ for host diagnostics and `fp_gpu.Executor(ctx)` for native MAX submissions.
 | Count without the final map | `ex.run(job, Count(), xs)` |
 | Combine two lists through the shorter one | `indexed().zip_with[combine](indexed[1]()).run(xs, ys)` |
 | Apply named static functions | `indexed().filter[positive]().map[transform]()` |
+| Sum integers when every subset sum fits | `indexed().sum().run(xs)` |
 | Reduce under an explicit parallel algebra | `indexed().reduce[Sum]()` |
 | Compute per-row suffixes | `indexed().prefix[Sum, reverse=True](rows=2)` |
 | Run a seeded scan | `indexed().scan[advance](rows=2).run(seeds, xs)` |
