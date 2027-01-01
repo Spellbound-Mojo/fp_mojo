@@ -1,5 +1,6 @@
 from fp.arrays import Above, add, indexed, stage
 from fp.iteration import sum, count
+from array_rows import Sum
 from std.testing import assert_equal
 
 
@@ -25,6 +26,14 @@ def total() -> type_of(sum[.int32, 1]()):
 
 def summary() -> type_of(total() & count[Int32]()):
     return total() & count[Int32]()
+
+
+def coalesce(var x: Optional[Int32], var y: Optional[Int32]) -> Int32:
+    return x.or_else(Int32(0)) + y.or_else(Int32(0))
+
+
+def double(var x: Int32) -> Int32:
+    return x * 2
 
 
 def main() raises:
@@ -96,3 +105,42 @@ def main() raises:
     assert_equal(rest.run(xs), [Int32(7)])
     var winner = indexed().filter_map[positive]().find[above_zero]()
     assert_equal(winner.run(xs), Optional(Int32(3)))
+
+    var joined = indexed().drop(2).chain(indexed().take(2))
+    assert_equal(joined.run(xs), [Int32(0), 7, -1, 3])
+
+    var padded = indexed().align_with[coalesce](indexed().take(2))
+    assert_equal(padded.run(xs), [Int32(-2), 6, 0, 7])
+
+    var aligned = indexed().take(1).align_with(indexed(), stage[coalesce]())
+    assert_equal(aligned.run(xs), [Int32(-2), 3, 0, 7])
+
+    var first_item = indexed().first()
+    assert_equal(first_item.run(xs), Optional(Int32(-1)))
+
+    var last_item = indexed().last()
+    assert_equal(last_item.run(xs), Optional(Int32(7)))
+
+    var no_values = indexed().take(0).is_empty()
+    assert_equal(no_values.run(xs), True)
+
+    var has_zero = indexed().contains(Int32(0))
+    assert_equal(has_zero.run(xs), True)
+
+    var count_where_static = indexed().count_where[above_zero]()
+    assert_equal(count_where_static.run(xs), 2)
+
+    var count_where_stage = indexed().count_where(Above(Int32(0)))
+    assert_equal(count_where_stage.run(xs), 2)
+
+    var sum_by_static = indexed().sum_by[double]()
+    assert_equal(sum_by_static.run(xs), Int32(18))
+
+    var sum_by_stage = indexed().sum_by(stage[double]())
+    assert_equal(sum_by_stage.run(xs), Int32(18))
+
+    var fold_map_static = indexed().fold_map[Sum, double]()
+    assert_equal(fold_map_static.run(xs), Int32(18))
+
+    var fold_map_stage = indexed().fold_map[Sum](stage[double]())
+    assert_equal(fold_map_stage.run(xs), Int32(18))

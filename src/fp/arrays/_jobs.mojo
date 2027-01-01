@@ -18,7 +18,8 @@ from ._terminals import (
 )
 from ._stages import stage as _stage, _After, _Fluent, _Pass, _GuardChain, _present, _payload, _OptionalRead
 from ._expression import ArrayBinding, Expression
-from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Contribution, _WithIndex
+from ._plan import ArrayJob, _Natural, _PairTargets, _Node, _Input, _Map, _Slice, _Zip, _Join, _Contribution, _WithIndex
+from fp.functions.tupled import Tupled, tupled
 from ._actions import _Write
 from ._execution import _Arguments, _Evaluate, Report
 
@@ -373,6 +374,18 @@ struct _Pick[N: _Node]:
         return _when_present(self._present(), read)
 
 
+def _equal[T: Copyable & Deinitable & Equatable](var a: T, var b: T) -> Bool:
+    return a == b
+
+
+@fieldwise_init
+struct _Empty[N: _Node]:
+    var length: _Counting[Plan[Self.N]]
+
+    def run[*Xs: Sized & Movable & Deinitable](self, *inputs: *Xs) raises -> Bool:
+        return self.length.run(*inputs) == 0
+
+
 @fieldwise_init
 struct _Endpoint[N: _Node, last: Bool]:
     var parent: Self.N
@@ -523,6 +536,305 @@ struct Plan[N: _Node](_Steps):
             Error: A slice is invalid for the supplied inputs.
         """
         return self._node._bind[*Bs](args)
+
+    def chain[R: _Node](deinit self, var other: Plan[R]) -> Plan[_Join[Self.N, R, True]]:
+        """Read two vectors of the same element type in order.
+
+        Parameters:
+            R: The second producer.
+
+        Args:
+            other: The job supplying the suffix.
+
+        Returns:
+            One lazy plan. Its combined length must fit Int.
+
+        Examples:
+            ```mojo
+            var joined = indexed().drop(2).chain(indexed().take(2))
+            assert_equal(joined.run(xs), [Int32(0), 7, -1, 3])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return Plan(_Join[Self.N, R, True](self^._take(), other^._take()))
+
+    def align_with[
+        A: Movable & Deinitable, B: Movable & Deinitable, Y: Movable & Deinitable,
+        R: _Node, //, f: def(var Optional[A], var Optional[B]) thin -> Y,
+    ](deinit self, var other: Plan[R]) -> Plan[_Map[_Join[Self.N, R, False], Tupled[type_of(_stage[f]())]]]:
+        """Combine values to the longer input length, passing None for a missing side.
+
+        Parameters:
+            A: Left element.
+            B: Right element.
+            Y: Result element.
+            R: Right producer.
+            f: Pure, total binary operation on optional inputs.
+
+        Args:
+            other: The right job.
+
+        Returns:
+            A plan with one result per aligned position.
+
+        Examples:
+            ```mojo
+            var padded = indexed().align_with[coalesce](indexed().take(2))
+            assert_equal(padded.run(xs), [Int32(-2), 6, 0, 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.align_with(other^, _stage[f]())
+
+    def align_with[R: _Node, F: Binary & Copyable](
+        deinit self, var other: Plan[R], var operation: F,
+    ) -> Plan[_Map[_Join[Self.N, R, False], Tupled[F]]]:
+        """Align two vectors and combine their optional values with a reusable stage.
+
+        Parameters:
+            R: Right producer.
+            F: Binary stage type.
+
+        Args:
+            other: The right job.
+            operation: A pure operation receiving two optional values.
+
+        Returns:
+            A plan retaining positions from both inputs.
+
+        Examples:
+            ```mojo
+            var aligned = indexed().take(1).align_with(indexed(), stage[coalesce]())
+            assert_equal(aligned.run(xs), [Int32(-2), 3, 0, 7])
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        var both = Plan(_Join[Self.N, R, False](self^._take(), other^._take()))
+        return both^.map(tupled(operation^))
+
+    def first(deinit self) -> _Endpoint[Self.N, False]:
+        """Read the first scalar if the bound vector has any positions.
+
+        Returns:
+            A job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var first_item = indexed().first()
+            assert_equal(first_item.run(xs), Optional(Int32(-1)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Endpoint[Self.N, False](self^._take())
+
+    def last(deinit self) -> _Endpoint[Self.N, True]:
+        """Read the last scalar if the bound vector has any positions.
+
+        Returns:
+            A job returning an optional host scalar.
+
+        Examples:
+            ```mojo
+            var last_item = indexed().last()
+            assert_equal(last_item.run(xs), Optional(Int32(7)))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Endpoint[Self.N, True](self^._take())
+
+    def is_empty(deinit self) -> _Empty[Self.N]:
+        """Check whether the bound vector has zero positions.
+
+        Returns:
+            A Boolean job that only needs the validated length.
+
+        Examples:
+            ```mojo
+            var no_values = indexed().take(0).is_empty()
+            assert_equal(no_values.run(xs), True)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return _Empty(self^.count())
+
+    def contains[T: Copyable & Deinitable & Equatable](
+        deinit self, value: T,
+    ) -> _Truth[Self.N, type_of(_stage[_equal[T]](value)), True]:
+        """Test membership with native equality.
+
+        Parameters:
+            T: The comparable element type.
+
+        Args:
+            value: A value to look for.
+
+        Returns:
+            A Boolean job. It can compare all positions.
+
+        Examples:
+            ```mojo
+            var has_zero = indexed().contains(Int32(0))
+            assert_equal(has_zero.run(xs), True)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.any(_stage[_equal[T]](value))
+
+    def count_where[
+        A: Movable & Deinitable, //, f: def(var A) thin -> Bool,
+    ](deinit self) -> _Counting[_Query[Self.N, type_of(_stage[f]()), _Pass[type_of(_stage[f]()).Arg]]]:
+        """Count the positions satisfying a predicate.
+
+        Parameters:
+            A: Input element.
+            f: A pure, total static function.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var count_where_static = indexed().count_where[above_zero]()
+            assert_equal(count_where_static.run(xs), 2)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.count_where(_stage[f]())
+
+    def count_where[F: Unary & Copyable](deinit self, var operation: F) -> _Counting[_Query[Self.N, F, _Pass[F.Arg]]]:
+        """Count the positions satisfying a predicate.
+
+        Parameters:
+            F: The reusable stage type.
+
+        Args:
+            operation: A pure, total stage.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var count_where_stage = indexed().count_where(Above(Int32(0)))
+            assert_equal(count_where_stage.run(xs), 2)
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.filter(operation^).count()
+
+    def sum_by[
+        A: Movable & Deinitable, Y: Movable & Deinitable, //, f: def(var A) thin -> Y,
+    ](deinit self) -> _Summing[_Map[Self.N, type_of(_stage[f]())]]:
+        """Sum integral projections. Every subset sum must fit.
+
+        Parameters:
+            A: Input element.
+            Y: Projected element.
+            f: A pure, total static function.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var sum_by_static = indexed().sum_by[double]()
+            assert_equal(sum_by_static.run(xs), Int32(18))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.sum_by(_stage[f]())
+
+    def sum_by[F: Unary & Copyable](deinit self, var operation: F) -> _Summing[_Map[Self.N, F]]:
+        """Sum integral projections. Every subset sum must fit.
+
+        Parameters:
+            F: The reusable stage type.
+
+        Args:
+            operation: A pure, total stage.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var sum_by_stage = indexed().sum_by(stage[double]())
+            assert_equal(sum_by_stage.run(xs), Int32(18))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.map(operation^).sum()
+
+    def fold_map[
+        A: Movable & Deinitable, Y: Movable & Deinitable, //, M: ParallelMonoid, f: def(var A) thin -> Y,
+    ](deinit self) -> _Rows[_Map[Self.N, type_of(_stage[f]())], _CombineAll[M]]:
+        """Project each item and combine the results in input order.
+
+        Parameters:
+            A: Input element.
+            Y: Projected element.
+            M: A parallel monoid for projected values.
+            f: A pure, total static function.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var fold_map_static = indexed().fold_map[Sum, double]()
+            assert_equal(fold_map_static.run(xs), Int32(18))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.fold_map[M](_stage[f]())
+
+    def fold_map[F: Unary & Copyable, //, M: ParallelMonoid](deinit self, var operation: F) -> _Rows[_Map[Self.N, F], _CombineAll[M]]:
+        """Project each item and combine the results in input order.
+
+        Parameters:
+            F: The reusable stage type.
+            M: A parallel monoid for projected values.
+
+        Args:
+            operation: A pure, total stage.
+
+        Returns:
+            A reusable scalar job.
+
+        Examples:
+            ```mojo
+            var fold_map_stage = indexed().fold_map[Sum](stage[double]())
+            assert_equal(fold_map_stage.run(xs), Int32(18))
+            ```
+
+        See also:
+            `docs/examples/array_job.mojo`
+        """
+        return self^.map(operation^).combine_all[M]()
 
     def find[A: Movable & Deinitable, //, f: def(var A) thin -> Bool](
         deinit self,

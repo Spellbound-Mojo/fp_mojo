@@ -89,25 +89,19 @@ def axes(ctx: DeviceContext.Unknown) raises:
     assert_equal(end.to_host(), [Int32(14), 25, 39])
 
 
-def pair(var x: Tuple[Optional[Int32], Optional[Int32]]) -> Int32:
-    return x[0].or_else(Int32(0)) + x[1].or_else(Int32(0))
+def pair(var x: Optional[Int32], var y: Optional[Int32]) -> Int32:
+    return x.or_else(Int32(0)) + y.or_else(Int32(0))
 
 
 def joining(ctx: DeviceContext.Unknown) raises:
-    from fp.arrays._plan import _Join
-    from fp.arrays import Plan
     var xs: List[Int32] = [1, 2, 3]
     var ys: List[Int32] = [7, 8]
     var x = asarray(Span(xs), ctx)
     var y = asarray(Span(ys), ctx)
-    var left = indexed().drop(1)
-    var right = indexed[1]()
-    var job = Plan(_Join[type_of(left).N, type_of(right).N, True](left^._take(), right^._take())).slice(1, 4)
+    var job = indexed().drop(1).chain(indexed[1]()).slice(1, 4)
     assert_equal(job.run(x, y).to_host(), [Int32(3), 7, 8])
     assert_equal(job.run(xs, ys), job.run(x, y).to_host())
-    var first = indexed()
-    var other = indexed[1]()
-    var align = Plan(_Join[type_of(first).N, type_of(other).N, False](first^._take(), other^._take())).map[pair]()
+    var align = indexed().align_with[pair](indexed[1]())
     assert_equal(align.run(x, y).to_host(), [Int32(8), 10, 3])
     assert_equal(align.run(y, x).to_host(), align.run(ys, xs))
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
@@ -117,17 +111,20 @@ def joining(ctx: DeviceContext.Unknown) raises:
 
 
 def endpoints(ctx: DeviceContext.Unknown) raises:
-    from fp.arrays._jobs import _Endpoint
     var xs: List[Int32] = [0, -1, 5, 2, 7]
     var x = asarray(Span(xs), ctx)
     var empty = empty_dyn[.int32, 1](0, ctx=ctx)
-    var input = indexed()
-    var first = _Endpoint[type_of(input).N, False](input^._take())
+    var first = indexed().first()
     assert_equal(first.run(x).value(), 0)
     assert_equal(first.run(xs).value(), 0)
     assert_true(not first.run(empty))
-    var slice = indexed().slice(1, 5, 2).map[widen]()
-    var last = _Endpoint[type_of(slice).N, True](slice^._take())
+    assert_true(indexed().is_empty().run(empty))
+    assert_true(indexed().contains(Int32(0)).run(x))
+    assert_equal(indexed().count_where(Above(Int32(0))).run(x), 3)
+    assert_equal(indexed().sum_by[widen]().run(x), 26)
+    from ordered import Add
+    assert_equal(indexed().fold_map[Add](add(Int32(1))).run(x), 18)
+    var last = indexed().slice(1, 5, 2).map[widen]().last()
     assert_equal(last.run(x).value(), 4)
     assert_equal(last.run(Span(xs)).value(), 4)
     var found = indexed().filter(Above(Int32(0))).map[ratio]().find(Above(Int32(20)))
