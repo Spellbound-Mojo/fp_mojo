@@ -21,15 +21,15 @@ Example:
 
 from std.sys import simd_width_of
 from ._matrix import _matrix, _statistic, _check_statistic, _RowShape, _Answer
-from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape, _domain
+from ._placement import _MetalBelow, _on_host, _execute, _floating, _vector, _destination, _Context, _equal_vectors, _layout, _shape
 from ._binding import _Inputs, _run, _Along, _Writer
 from ._results import _Storage
-from ._read import _materialize, _write as _write_vector
+from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
 from fp.iteration.consumers import Fold
 from fp.algebra._parallel import ParallelMonoid
 from ._ordered import _Ordered, _FoldEach
-from ._targets import _apply, _Targets, _natural, _into, _Length
+from ._targets import _apply, _Targets, _natural, _into, _Length, _Write, _shaped
 from ._selection import _check_size
 from ._scan import _scan, _Outputs
 from fp.arrays._terminals import _Seeded, _Recurrence, _FoldRows
@@ -252,21 +252,6 @@ comptime _Output[d: DType, X: TensorLike] = (
 )
 
 
-def _matrix_values[N: _Node, *Xs: TensorLike](
-    node: N, *inputs: *Xs,
-) raises -> Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]:
-    ref x = inputs[0]
-    _domain[N._across[1]](x, *inputs)
-    var layout = x.tile().layout
-    comptime Storage = _Storage[_Inputs[*Xs].Element[N]]
-    comptime Out = Tensor[_Inputs[*Xs].Result[N], Xs[0].LayoutType]
-
-    def consume[gpu: Bool, V: _IndexedView & Copyable](ctx: _Context, view: V) raises {imm layout} -> Out:
-        return rebind_var[Out](_materialize[gpu, Storage](ctx, view, layout))
-
-    return _run[True](node, consume, *inputs)
-
-
 def _write_plan[N: _Node, O: TensorLike, *Xs: TensorLike](
     node: N, mut output: O, *inputs: *Xs,
 ) raises:
@@ -334,7 +319,8 @@ __extension Plan(_Branch):
         comptime if Xs[0].rank == 1:
             return rebind_var[Out](_natural(self, *others))
         else:
-            return rebind_var[Out](_matrix_values(self._producer(), *others))
+            var write = _Write[_Inputs[*Xs].Element[Self.N]]()
+            return rebind_var[Out](_shaped(self._producer(), write, *others))
 
     def run_into[O: TensorLike, *Xs: TensorLike](self, mut output: O, *inputs: *Xs) raises:
         """Fill a disjoint tensor on the input context.

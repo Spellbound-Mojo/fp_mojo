@@ -40,8 +40,41 @@ def positions(ctx: DeviceContext.Unknown) raises:
     assert_equal(tagged.run(matrix).to_host(), [Int32(1), 12, 23, 34])
 
 
+def widen(var x: Int32) -> Int64:
+    return Int64(x) * 2
+
+
+def columns[store: Bool](ctx: DeviceContext.Unknown) raises:
+    from fp.numax._targets import _shaped, _Targets
+    from fp.functions import merge
+    var matrix = Static[.int32, 2, 2]([1, 2, 3, 4], ctx)
+    var job = indexed().map(add(Int32(2))).fork[store](stage[widen](), add(Int32(-1)))
+    comptime Targets = _Targets[type_of(job)._Parent, type_of(matrix)]
+    var pair = job._natural[Targets]()
+    var (a, b) = _shaped(job._producer(), pair, matrix)
+    assert_equal(a.to_host(), [Int64(6), 8, 10, 12])
+    assert_equal(b.to_host(), [Int32(2), 3, 4, 5])
+    assert_equal(a.dim_at(0), 2)
+    assert_equal(b.dim_at(1), 2)
+    assert_true(a.context() == ctx and b.context() == ctx)
+    var empty = empty_dyn[.int32, 2](0, 3, ctx=ctx)
+    var (c, d) = _shaped(job._producer(), pair, empty)
+    assert_equal(c.dim_at(1), 3)
+    assert_equal(d.dim_at(0), 0)
+    var mapped = indexed().map(merge(stage[widen](), add(Int32(-1))))
+    var write = mapped._natural[_Targets[type_of(mapped)._Parent, type_of(matrix)]]()
+    var (wide, narrow) = _shaped(mapped._producer(), write, matrix)
+    from selection import expect_values
+    var left: List[Int64] = [2, 4, 6, 8]
+    var right: List[Int32] = [0, 1, 2, 3]
+    expect_values(wide.to_host(), left)
+    expect_values(narrow.to_host(), right)
+
+
 def check(ctx: DeviceContext.Unknown) raises:
     positions(ctx)
+    columns[False](ctx)
+    columns[True](ctx)
 
 
 def main() raises:

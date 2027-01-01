@@ -11,12 +11,13 @@ from numax.core import TensorLike
 from numax.core.tensor import Dynamic, empty_dyn
 from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
-from ._placement import _Context, _destination
+from ._placement import _Context, _destination, _domain
 from ._matrix import _RowShape
-from ._results import _Storage, _PairOf
+from ._results import _Storage, _PairOf, _Columns, _vector_layout
 from ._ordered import _Ordered, _FoldEach
 from ._selection import _matches, _project, _count
-from ._read import _dense
+from ._read import _dense, _materialize
+from layout import TensorLayout
 from ._binding import _tile
 from fp.iteration._evaluation import _Evaluation
 from fp.iteration._views import _map_independent
@@ -31,12 +32,44 @@ struct _Length(_Action, Defaultable):
         return len(view)
 
 
-@fieldwise_init
-struct _Write[T: Movable & Deinitable](_Action, Defaultable):
-    comptime Out = _Storage[Self.T].Out
+trait _Dense(_Action):
+    comptime Storage: _Columns
+    comptime Out = Self.Storage.Out
+
+    def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
+        self, ctx: _Context, view: V, layout: Layout,
+    ) raises -> Self.Storage.Output[Layout]: ...
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
-        return rebind_var[Self.Out](_dense[gpu](ctx, view))
+        var layout = _vector_layout(len(view))
+        return rebind_var[Self.Out](self.render[gpu, V, type_of(layout)](ctx, view, layout))
+
+
+@fieldwise_init
+struct _Write[T: Movable & Deinitable](_Dense, Defaultable):
+    comptime Storage = _Storage[Self.T]
+
+    def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
+        self, ctx: _Context, view: V, layout: Layout,
+    ) raises -> Self.Storage.Output[Layout]:
+        return _materialize[gpu, Self.Storage](ctx, view, layout)
+
+
+def _shaped[N: _Node, A: _Dense, *Xs: TensorLike](
+    node: N, action: A, *inputs: *Xs,
+) raises -> A.Storage.Output[Xs[0].LayoutType]:
+    comptime assert Xs[0].rank > 1
+    ref x = inputs[0]
+    _domain[N._across[1]](x, *inputs)
+    var layout = x.tile().layout
+    comptime L = Xs[0].LayoutType
+
+    def consume[gpu: Bool, V: _IndexedView & Copyable](
+        ctx: _Context, view: V,
+    ) raises {imm layout, imm action} -> A.Storage.Output[L]:
+        return action.render[gpu, V, L](ctx, view, layout)
+
+    return _run[True](node, consume, *inputs)
 
 
 @fieldwise_init
@@ -66,23 +99,26 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 
 
 @fieldwise_init
-struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
+struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Dense):
     # Keep branch result types visible to generic callers before specialization.
     comptime Storage = _PairOf[Self.L.Out, Self.R.Out]
-    comptime Out = Self.Storage.Out
     var left: Self.L
     var right: Self.R
 
-    def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
+    def render[gpu: Bool, V: _IndexedView & Copyable, Layout: TensorLayout](
+        self, ctx: _Context, view: V, layout: Layout,
+    ) raises -> Self.Storage.Output[Layout]:
         comptime assert V.Element == Self.L.Arg == Self.R.Arg
         comptime assert _NativeScalar[V.Element] and _NativeScalar[Self.L.Out] and _NativeScalar[Self.R.Out]
         comptime if _Evaluation[2, Self.expensive].Store:
             var shared = rebind_var[Dynamic[_ScalarDType[V.Element], 1]](_dense[gpu](ctx, view))
-            return self._outputs[gpu](ctx, _tile(shared))
+            return self._outputs[gpu](ctx, _tile(shared), layout)
         else:
-            return self._outputs[gpu](ctx, view)
+            return self._outputs[gpu](ctx, view, layout)
 
-    def _outputs[V: _IndexedView & Copyable, //, gpu: Bool](self, ctx: _Context, view: V) raises -> Self.Out:
+    def _outputs[V: _IndexedView & Copyable, Layout: TensorLayout, //, gpu: Bool](
+        self, ctx: _Context, view: V, layout: Layout,
+    ) raises -> Self.Storage.Output[Layout]:
         # Only a local pair is needed. Each branch has its own native
         # dtype and its own allocation on the input context.
         comptime assert Self.L.Arg == Self.R.Arg and conforms_to(Self.L.Arg, Copyable)
@@ -91,7 +127,7 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
         var both = _map_independent(view.copy(), pair^)
 
-        return _dense[gpu, Self.Storage](ctx, both)
+        return _materialize[gpu, Self.Storage](ctx, both, layout)
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
