@@ -87,6 +87,15 @@ class GeneratedOverloadTests(unittest.TestCase):
         self.assertIn("conforms_to(Self.B, TrivialRegisterPassable)", body)
         self.assertIn("conforms_to(R, RegisterPassable)", body)
 
+    def test_native_invocation_reuses_admitted_effect_and_result(self):
+        # Admission distinguishes explicit Never, pure and implicit void.
+        # Once the callback is bound, only closures need a void witness.
+        body = capture.native(("m", "r", "o"), True)
+        self.assertNotIn("raises Never", body)
+        self.assertIn("var **kwargs: Self.K) raises E thin -> R", body)
+        self.assertIn("var **kwargs: Self.K) raises E]", body)
+        self.assertNotIn(" thin:", body)
+
     def test_native_invocation_matches_the_generator(self):
         self.assertEqual(native.OUTPUT.read_text(), native.source())
         self.assertEqual(native.RESOURCE_OUTPUT.read_text(), native.resource_source())

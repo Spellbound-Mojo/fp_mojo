@@ -8,6 +8,7 @@ from native_signatures import (
     source_default,
     defaulted,
     native_dispatch,
+    function_signature,
     NATIVE_INVOCATIONS,
     native_factories,
     native_adapter,
@@ -54,10 +55,7 @@ def body(name):
     shape, types, values = invocation.shape, invocation.types, invocation.values
     keywords, view = invocation.keywords, invocation.view
     prefix = "Self." if view else ""
-    prefix_body = ""
-    if name in ("unary", "borrow"):
-        prefix_body = register_void(types[0], values[0])
-    return prefix_body + native_dispatch(
+    return native_dispatch(
         shape,
         [prefix + t for t in types],
         values,
@@ -70,29 +68,6 @@ def body(name):
         raising=prefix + "raising",
         indent="        " if view else "    ",
     )
-
-
-def register_void(payload, value):
-    """Keep the specialized no-value register closure boundary in one place.
-
-    Eager unary/borrowing callbacks share this rule. Lazy callbacks own mutable
-    captures between pulls and keep their distinct receiver implementation.
-    """
-    return f"""    comptime if R == type_of(None) and conforms_to({payload}, TrivialRegisterPassable):
-        comptime Arg = downcast[{payload}, TrivialRegisterPassable]
-        comptime if raising and E == Never:
-            comptime if F == def(Arg) raises Never thin or conforms_to(F, def(Arg) raises Never):
-                _call_native_register_void[Arg, Never, F, True](function, rebind_var[Arg]({value}))
-                return rebind_var[R](None)
-        elif raising:
-            comptime if F == def(Arg) raises E thin or conforms_to(F, def(Arg) raises E):
-                _call_native_register_void[Arg, E, F, True](function, rebind_var[Arg]({value}))
-                return rebind_var[R](None)
-        else:
-            comptime if F == def(Arg) thin or conforms_to(F, def(Arg)):
-                _call_native_register_void[Arg, Never, F, False](function, rebind_var[Arg]({value}))
-                return rebind_var[R](None)
-"""
 
 
 def unary_factories():
@@ -165,9 +140,8 @@ def capture_methods(mode):
         for void in (False, True):
             failure = "Self.E" if effect_kind == 'typed' else "Never"
             if void or effect_kind == 'never':
-                bound = "def(" + native_inputs + ")" + (" raises " + failure if raising else "")
-                if not void:
-                    bound += ' -> Self.R'
+                bound = function_signature(native_inputs, error=failure if raising else None,
+                                           result=None if void else "Self.R")
             else:
                 bound = (effect if raising else pure) + '[' + ', '.join(
                     [*payloads, 'Self.R', *(['Self.E'] if raising else [])]) + ']'
@@ -214,7 +188,8 @@ def borrow_capture_pointers():
                     selected = 'Self.A' if name == 'B' else 'Self.R'
                     default = f'downcast[{selected}, {bound}]' if 'RegisterPassable' in bound else selected
                     declarations.append(f'{name}: {bound} = {default}')
-                signature = f'def({abi.payloads[0]})' + (' raises ' + failure if raising else '') + ' thin' + ('' if void else ' -> S')
+                signature = function_signature(abi.payloads[0], error=failure if raising else None,
+                                               result=None if void else "S", thin=True)
                 owner = native_adapter('borrow', ['Self.A'], 'Self.R', failure, 'F', raising, owner='NativeBorrow')
                 guards = [condition.replace('conforms_to(S,', 'conforms_to(Self.R,') for condition in abi.conditions]
                 guards += [f'conforms_to({"Self.A" if name == "B" else "Self.R"}, {"TrivialRegisterPassable" if name == "B" else "RegisterPassable"})'

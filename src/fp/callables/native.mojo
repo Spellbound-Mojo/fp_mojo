@@ -29,53 +29,29 @@ comptime _RaisingThunk[R: Movable & Deinitable, E: Movable & Deinitable] = def()
 def _call_native_thunk[R: Movable & Deinitable, E: Movable & Deinitable,
                        F: Movable & Deinitable, raising: Bool](function: F) raises E -> R:
     # --- native invocation: thunk (generated) ---
+    comptime assert raising or E == Never
     comptime if conforms_to(R, RegisterPassable):
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def() raises Never thin -> Out:
-            return rebind_var[R](rebind[def() raises Never thin -> Out](function)())
-        elif raising and F == def() raises E thin -> Out:
+        comptime if raising and F == def() raises E thin -> Out:
             return rebind_var[R](rebind[def() raises E thin -> Out](function)())
         elif not raising and F == def() thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def() thin -> Out](function)())
-    comptime if R == type_of(None) and raising and E == Never and F == def() raises Never thin:
-        _ = rebind[def() raises Never thin](function)()
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and raising and F == def() raises E thin:
-        _ = rebind[def() raises E thin](function)()
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and not raising and F == def() thin:
-        comptime assert E == Never
-        _ = rebind[def() thin](function)()
-        return rebind_var[R](None)
-    comptime if raising and E == Never and F == def() raises Never thin -> R:
-        return rebind[def() raises Never thin -> R](function)()
     comptime if raising and F == def() raises E thin -> R:
         return rebind[def() raises E thin -> R](function)()
-    comptime if not raising and F == def() thin -> R:
-        comptime assert E == Never
+    elif not raising and F == def() thin -> R:
         return rebind[def() thin -> R](function)()
-    comptime if R == type_of(None) and raising and E == Never:
-        comptime Fn = downcast[F, def() raises Never]
-        _ = rebind[Fn](function)()
-        return rebind_var[R](None)
-    elif R == type_of(None) and raising:
+    comptime if R == type_of(None) and raising:
         comptime Fn = downcast[F, def() raises E]
         _ = rebind[Fn](function)()
         return rebind_var[R](None)
     elif R == type_of(None) and not raising:
-        comptime assert E == Never
         comptime Fn = downcast[F, def()]
         _ = rebind[Fn](function)()
         return rebind_var[R](None)
-    elif raising and E == Never:
-        comptime Fn = downcast[F, def() raises Never -> R]
-        return rebind[Fn](function)()
     elif raising:
         comptime Fn = downcast[F, def() raises E -> R]
         return rebind[Fn](function)()
-    elif True:
-        comptime assert E == Never
+    else:
         comptime Fn = downcast[F, def() -> R]
         return rebind[Fn](function)()
     # --- end native invocation ---
@@ -112,149 +88,70 @@ def _call_native_binary[A: Movable & Deinitable, B: Movable & Deinitable, R: Mov
     function: F, var first: A, var second: B
 ) raises X -> R:
     # --- native invocation: binary (generated) ---
-    comptime if not conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and R == type_of(None):
-        comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var A, var Arg1) raises Never thin:
-            _ = rebind[def(var A, var Arg1) raises Never thin](function)(first^, rebind_var[Arg1](second^))
-            return rebind_var[R](None)
-        elif raising and F == def(var A, var Arg1) raises X thin:
-            _ = rebind[def(var A, var Arg1) raises X thin](function)(first^, rebind_var[Arg1](second^))
-            return rebind_var[R](None)
-        elif not raising and F == def(var A, var Arg1) thin:
-            comptime assert X == Never
-            _ = rebind[def(var A, var Arg1) thin](function)(first^, rebind_var[Arg1](second^))
-            return rebind_var[R](None)
-    comptime if conforms_to(A, RegisterPassable & Deinitable) and not conforms_to(B, RegisterPassable & Deinitable) and R == type_of(None):
-        comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var B) raises Never thin:
-            _ = rebind[def(var Arg0, var B) raises Never thin](function)(rebind_var[Arg0](first^), second^)
-            return rebind_var[R](None)
-        elif raising and F == def(var Arg0, var B) raises X thin:
-            _ = rebind[def(var Arg0, var B) raises X thin](function)(rebind_var[Arg0](first^), second^)
-            return rebind_var[R](None)
-        elif not raising and F == def(var Arg0, var B) thin:
-            comptime assert X == Never
-            _ = rebind[def(var Arg0, var B) thin](function)(rebind_var[Arg0](first^), second^)
-            return rebind_var[R](None)
-    comptime if conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and R == type_of(None):
-        comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
-        comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var Arg1) raises Never thin:
-            _ = rebind[def(var Arg0, var Arg1) raises Never thin](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^))
-            return rebind_var[R](None)
-        elif raising and F == def(var Arg0, var Arg1) raises X thin:
-            _ = rebind[def(var Arg0, var Arg1) raises X thin](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^))
-            return rebind_var[R](None)
-        elif not raising and F == def(var Arg0, var Arg1) thin:
-            comptime assert X == Never
-            _ = rebind[def(var Arg0, var Arg1) thin](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^))
-            return rebind_var[R](None)
+    comptime assert raising or X == Never
     comptime if not conforms_to(A, RegisterPassable & Deinitable) and not conforms_to(B, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var A, var B) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var A, var B) raises Never thin -> Out](function)(first^, second^))
-        elif raising and F == def(var A, var B) raises X thin -> Out:
+        comptime if raising and F == def(var A, var B) raises X thin -> Out:
             return rebind_var[R](rebind[def(var A, var B) raises X thin -> Out](function)(first^, second^))
         elif not raising and F == def(var A, var B) thin -> Out:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var A, var B) thin -> Out](function)(first^, second^))
     comptime if not conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and not conforms_to(R, RegisterPassable):
         comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var A, var Arg1) raises Never thin -> R:
-            return rebind_var[R](rebind[def(var A, var Arg1) raises Never thin -> R](function)(first^, rebind_var[Arg1](second^)))
-        elif raising and F == def(var A, var Arg1) raises X thin -> R:
+        comptime if raising and F == def(var A, var Arg1) raises X thin -> R:
             return rebind_var[R](rebind[def(var A, var Arg1) raises X thin -> R](function)(first^, rebind_var[Arg1](second^)))
         elif not raising and F == def(var A, var Arg1) thin -> R:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var A, var Arg1) thin -> R](function)(first^, rebind_var[Arg1](second^)))
     comptime if not conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var A, var Arg1) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var A, var Arg1) raises Never thin -> Out](function)(first^, rebind_var[Arg1](second^)))
-        elif raising and F == def(var A, var Arg1) raises X thin -> Out:
+        comptime if raising and F == def(var A, var Arg1) raises X thin -> Out:
             return rebind_var[R](rebind[def(var A, var Arg1) raises X thin -> Out](function)(first^, rebind_var[Arg1](second^)))
         elif not raising and F == def(var A, var Arg1) thin -> Out:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var A, var Arg1) thin -> Out](function)(first^, rebind_var[Arg1](second^)))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and not conforms_to(B, RegisterPassable & Deinitable) and not conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var B) raises Never thin -> R:
-            return rebind_var[R](rebind[def(var Arg0, var B) raises Never thin -> R](function)(rebind_var[Arg0](first^), second^))
-        elif raising and F == def(var Arg0, var B) raises X thin -> R:
+        comptime if raising and F == def(var Arg0, var B) raises X thin -> R:
             return rebind_var[R](rebind[def(var Arg0, var B) raises X thin -> R](function)(rebind_var[Arg0](first^), second^))
         elif not raising and F == def(var Arg0, var B) thin -> R:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var Arg0, var B) thin -> R](function)(rebind_var[Arg0](first^), second^))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and not conforms_to(B, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var B) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var Arg0, var B) raises Never thin -> Out](function)(rebind_var[Arg0](first^), second^))
-        elif raising and F == def(var Arg0, var B) raises X thin -> Out:
+        comptime if raising and F == def(var Arg0, var B) raises X thin -> Out:
             return rebind_var[R](rebind[def(var Arg0, var B) raises X thin -> Out](function)(rebind_var[Arg0](first^), second^))
         elif not raising and F == def(var Arg0, var B) thin -> Out:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var Arg0, var B) thin -> Out](function)(rebind_var[Arg0](first^), second^))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and not conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
         comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var Arg1) raises Never thin -> R:
-            return rebind_var[R](rebind[def(var Arg0, var Arg1) raises Never thin -> R](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
-        elif raising and F == def(var Arg0, var Arg1) raises X thin -> R:
+        comptime if raising and F == def(var Arg0, var Arg1) raises X thin -> R:
             return rebind_var[R](rebind[def(var Arg0, var Arg1) raises X thin -> R](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
         elif not raising and F == def(var Arg0, var Arg1) thin -> R:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var Arg0, var Arg1) thin -> R](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and conforms_to(B, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
         comptime Arg1 = downcast[B, RegisterPassable & Deinitable]
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and X == Never and F == def(var Arg0, var Arg1) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var Arg0, var Arg1) raises Never thin -> Out](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
-        elif raising and F == def(var Arg0, var Arg1) raises X thin -> Out:
+        comptime if raising and F == def(var Arg0, var Arg1) raises X thin -> Out:
             return rebind_var[R](rebind[def(var Arg0, var Arg1) raises X thin -> Out](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
         elif not raising and F == def(var Arg0, var Arg1) thin -> Out:
-            comptime assert X == Never
             return rebind_var[R](rebind[def(var Arg0, var Arg1) thin -> Out](function)(rebind_var[Arg0](first^), rebind_var[Arg1](second^)))
-    comptime if R == type_of(None) and raising and X == Never and F == def(var A, var B) raises Never thin:
-        _ = rebind[def(var A, var B) raises Never thin](function)(first^, second^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and raising and F == def(var A, var B) raises X thin:
-        _ = rebind[def(var A, var B) raises X thin](function)(first^, second^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and not raising and F == def(var A, var B) thin:
-        comptime assert X == Never
-        _ = rebind[def(var A, var B) thin](function)(first^, second^)
-        return rebind_var[R](None)
-    comptime if raising and X == Never and F == def(var A, var B) raises Never thin -> R:
-        return rebind[def(var A, var B) raises Never thin -> R](function)(first^, second^)
     comptime if raising and F == def(var A, var B) raises X thin -> R:
         return rebind[def(var A, var B) raises X thin -> R](function)(first^, second^)
-    comptime if not raising and F == def(var A, var B) thin -> R:
-        comptime assert X == Never
+    elif not raising and F == def(var A, var B) thin -> R:
         return rebind[def(var A, var B) thin -> R](function)(first^, second^)
-    comptime if R == type_of(None) and raising and X == Never:
-        comptime Fn = downcast[F, def(var A, var B) raises Never]
-        _ = rebind[Fn](function)(first^, second^)
-        return rebind_var[R](None)
-    elif R == type_of(None) and raising:
+    comptime if R == type_of(None) and raising:
         comptime Fn = downcast[F, def(var A, var B) raises X]
         _ = rebind[Fn](function)(first^, second^)
         return rebind_var[R](None)
     elif R == type_of(None) and not raising:
-        comptime assert X == Never
         comptime Fn = downcast[F, def(var A, var B)]
         _ = rebind[Fn](function)(first^, second^)
         return rebind_var[R](None)
-    elif raising and X == Never:
-        comptime Fn = downcast[F, def(var A, var B) raises Never -> R]
-        return rebind[Fn](function)(first^, second^)
     elif raising:
         comptime Fn = downcast[F, def(var A, var B) raises X -> R]
         return rebind[Fn](function)(first^, second^)
-    elif True:
-        comptime assert X == Never
+    else:
         comptime Fn = downcast[F, def(var A, var B) -> R]
         return rebind[Fn](function)(first^, second^)
     # --- end native invocation ---
@@ -489,153 +386,55 @@ comptime _RaisingUnary[A: Movable & Deinitable, R: Movable & Deinitable, E: Mova
 comptime _LazyUnary[T: Movable & Deinitable, U: Movable & Deinitable] = def(var T) -> U
 
 
-def _call_native_register_void[A: TrivialRegisterPassable, E: Movable & Deinitable,
-                               F: Movable & Deinitable, raising: Bool](
-    function: F, value: A
-) raises E -> type_of(None):
-    # A must retain its register bound while the native signature is rebuilt.
-    # A generic Movable argument instead describes an argument passed in memory.
-    comptime if raising and E == Never:
-        comptime if F == def(A) raises Never thin:
-            rebind[def(A) raises Never thin](function)(value)
-        else:
-            comptime Fn = downcast[F, def(A) raises Never]
-            rebind[Fn](function)(value)
-    elif raising:
-        comptime if F == def(A) raises E thin:
-            rebind[def(A) raises E thin](function)(value)
-        else:
-            comptime Fn = downcast[F, def(A) raises E]
-            rebind[Fn](function)(value)
-    else:
-        comptime assert E == Never
-        comptime if F == def(A) thin:
-            rebind[def(A) thin](function)(value)
-        else:
-            comptime Fn = downcast[F, def(A)]
-            rebind[Fn](function)(value)
-    return None
-
-
-def _call_native_never[A: Movable, R: Movable, F: Movable & Deinitable](
-    function: F, var value: A
-) raises Never -> R:
-    # Keep the literal Never signature; generic E loses its native witness.
-    # Movable inputs/results also support one-stage pipe without narrowing it.
-    comptime if F == def(var A) raises Never thin -> R:
-        return rebind[def(var A) raises Never thin -> R](function)(value^)
-    elif R == type_of(None):
-        comptime if conforms_to(A, TrivialRegisterPassable):
-            comptime Arg = downcast[A, TrivialRegisterPassable]
-            comptime if F == def(Arg) raises Never thin or conforms_to(F, def(Arg) raises Never):
-                _call_native_register_void[Arg, Never, F, True](function, rebind_var[Arg](value))
-                return rebind_var[R](None)
-        comptime if F == def(var A) raises Never thin:
-            _ = rebind[def(var A) raises Never thin](function)(value^)
-        else:
-            comptime Fn = downcast[F, def(var A) raises Never]
-            _ = rebind[Fn](function)(value^)
-        return rebind_var[R](None)
-    else:
-        comptime Fn = downcast[F, def(var A) raises Never -> R]
-        return rebind[Fn](function)(value^)
-
-
 def _call_native[A: Movable & Deinitable, R: Movable & Deinitable, E: Movable & Deinitable,
                  F: Movable & Deinitable, raising: Bool](function: F, var value: A) raises E -> R:
     # --- native invocation: unary (generated) ---
-    comptime if R == type_of(None) and conforms_to(A, TrivialRegisterPassable):
-        comptime Arg = downcast[A, TrivialRegisterPassable]
-        comptime if raising and E == Never:
-            comptime if F == def(Arg) raises Never thin or conforms_to(F, def(Arg) raises Never):
-                _call_native_register_void[Arg, Never, F, True](function, rebind_var[Arg](value))
-                return rebind_var[R](None)
-        elif raising:
-            comptime if F == def(Arg) raises E thin or conforms_to(F, def(Arg) raises E):
-                _call_native_register_void[Arg, E, F, True](function, rebind_var[Arg](value))
-                return rebind_var[R](None)
-        else:
-            comptime if F == def(Arg) thin or conforms_to(F, def(Arg)):
-                _call_native_register_void[Arg, Never, F, False](function, rebind_var[Arg](value))
-                return rebind_var[R](None)
-    comptime if conforms_to(A, RegisterPassable & Deinitable) and R == type_of(None):
-        comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(var Arg0) raises Never thin:
-            _ = rebind[def(var Arg0) raises Never thin](function)(rebind_var[Arg0](value^))
-            return rebind_var[R](None)
-        elif raising and F == def(var Arg0) raises E thin:
-            _ = rebind[def(var Arg0) raises E thin](function)(rebind_var[Arg0](value^))
-            return rebind_var[R](None)
-        elif not raising and F == def(var Arg0) thin:
-            comptime assert E == Never
-            _ = rebind[def(var Arg0) thin](function)(rebind_var[Arg0](value^))
-            return rebind_var[R](None)
+    comptime assert raising or E == Never
     comptime if not conforms_to(A, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(var A) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var A) raises Never thin -> Out](function)(value^))
-        elif raising and F == def(var A) raises E thin -> Out:
+        comptime if raising and F == def(var A) raises E thin -> Out:
             return rebind_var[R](rebind[def(var A) raises E thin -> Out](function)(value^))
         elif not raising and F == def(var A) thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(var A) thin -> Out](function)(value^))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and not conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(var Arg0) raises Never thin -> R:
-            return rebind_var[R](rebind[def(var Arg0) raises Never thin -> R](function)(rebind_var[Arg0](value^)))
-        elif raising and F == def(var Arg0) raises E thin -> R:
+        comptime if raising and F == def(var Arg0) raises E thin -> R:
             return rebind_var[R](rebind[def(var Arg0) raises E thin -> R](function)(rebind_var[Arg0](value^)))
         elif not raising and F == def(var Arg0) thin -> R:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(var Arg0) thin -> R](function)(rebind_var[Arg0](value^)))
     comptime if conforms_to(A, RegisterPassable & Deinitable) and conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[A, RegisterPassable & Deinitable]
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(var Arg0) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var Arg0) raises Never thin -> Out](function)(rebind_var[Arg0](value^)))
-        elif raising and F == def(var Arg0) raises E thin -> Out:
+        comptime if raising and F == def(var Arg0) raises E thin -> Out:
             return rebind_var[R](rebind[def(var Arg0) raises E thin -> Out](function)(rebind_var[Arg0](value^)))
         elif not raising and F == def(var Arg0) thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(var Arg0) thin -> Out](function)(rebind_var[Arg0](value^)))
-    comptime if R == type_of(None) and raising and E == Never and F == def(var A) raises Never thin:
-        _ = rebind[def(var A) raises Never thin](function)(value^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and raising and F == def(var A) raises E thin:
-        _ = rebind[def(var A) raises E thin](function)(value^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and not raising and F == def(var A) thin:
-        comptime assert E == Never
-        _ = rebind[def(var A) thin](function)(value^)
-        return rebind_var[R](None)
-    comptime if raising and E == Never and F == def(var A) raises Never thin -> R:
-        return rebind[def(var A) raises Never thin -> R](function)(value^)
     comptime if raising and F == def(var A) raises E thin -> R:
         return rebind[def(var A) raises E thin -> R](function)(value^)
-    comptime if not raising and F == def(var A) thin -> R:
-        comptime assert E == Never
+    elif not raising and F == def(var A) thin -> R:
         return rebind[def(var A) thin -> R](function)(value^)
-    comptime if R == type_of(None) and raising and E == Never:
-        comptime Fn = downcast[F, def(var A) raises Never]
-        _ = rebind[Fn](function)(value^)
-        return rebind_var[R](None)
-    elif R == type_of(None) and raising:
+    comptime if R == type_of(None) and conforms_to(A, TrivialRegisterPassable):
+        comptime Arg0 = downcast[A, TrivialRegisterPassable]
+        comptime if raising and conforms_to(F, def(Arg0) raises E):
+            comptime Fn = downcast[F, def(Arg0) raises E]
+            _ = rebind[Fn](function)(rebind[Arg0](value))
+            return rebind_var[R](None)
+        elif not raising and conforms_to(F, def(Arg0)):
+            comptime Fn = downcast[F, def(Arg0)]
+            _ = rebind[Fn](function)(rebind[Arg0](value))
+            return rebind_var[R](None)
+    comptime if R == type_of(None) and raising:
         comptime Fn = downcast[F, def(var A) raises E]
         _ = rebind[Fn](function)(value^)
         return rebind_var[R](None)
     elif R == type_of(None) and not raising:
-        comptime assert E == Never
         comptime Fn = downcast[F, def(var A)]
         _ = rebind[Fn](function)(value^)
         return rebind_var[R](None)
-    elif raising and E == Never:
-        comptime Fn = downcast[F, def(var A) raises Never -> R]
-        return rebind[Fn](function)(value^)
     elif raising:
         comptime Fn = downcast[F, def(var A) raises E -> R]
         return rebind[Fn](function)(value^)
-    elif True:
-        comptime assert E == Never
+    else:
         comptime Fn = downcast[F, def(var A) -> R]
         return rebind[Fn](function)(value^)
     # --- end native invocation ---
@@ -1889,98 +1688,52 @@ struct BorrowSignature[A: AnyType, R: Movable & Deinitable, E: Movable & Deinita
 def _call_native_borrow[P: AnyType, R: Movable & Deinitable, E: Movable & Deinitable,
                         F: Movable & Deinitable, raising: Bool](function: F, ref payload: P) raises E -> R:
     # --- native invocation: borrow (generated) ---
-    comptime if R == type_of(None) and conforms_to(P, TrivialRegisterPassable):
-        comptime Arg = downcast[P, TrivialRegisterPassable]
-        comptime if raising and E == Never:
-            comptime if F == def(Arg) raises Never thin or conforms_to(F, def(Arg) raises Never):
-                _call_native_register_void[Arg, Never, F, True](function, rebind_var[Arg](payload))
-                return rebind_var[R](None)
-        elif raising:
-            comptime if F == def(Arg) raises E thin or conforms_to(F, def(Arg) raises E):
-                _call_native_register_void[Arg, E, F, True](function, rebind_var[Arg](payload))
-                return rebind_var[R](None)
-        else:
-            comptime if F == def(Arg) thin or conforms_to(F, def(Arg)):
-                _call_native_register_void[Arg, Never, F, False](function, rebind_var[Arg](payload))
-                return rebind_var[R](None)
-    comptime if conforms_to(P, TrivialRegisterPassable) and R == type_of(None):
-        comptime Arg0 = downcast[P, TrivialRegisterPassable]
-        comptime if raising and E == Never and F == def(Arg0) raises Never thin:
-            _ = rebind[def(Arg0) raises Never thin](function)(rebind[Arg0](payload))
-            return rebind_var[R](None)
-        elif raising and F == def(Arg0) raises E thin:
-            _ = rebind[def(Arg0) raises E thin](function)(rebind[Arg0](payload))
-            return rebind_var[R](None)
-        elif not raising and F == def(Arg0) thin:
-            comptime assert E == Never
-            _ = rebind[def(Arg0) thin](function)(rebind[Arg0](payload))
-            return rebind_var[R](None)
+    comptime assert raising or E == Never
     comptime if not conforms_to(P, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(P) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(P) raises Never thin -> Out](function)(payload))
-        elif raising and F == def(P) raises E thin -> Out:
+        comptime if raising and F == def(P) raises E thin -> Out:
             return rebind_var[R](rebind[def(P) raises E thin -> Out](function)(payload))
         elif not raising and F == def(P) thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(P) thin -> Out](function)(payload))
     comptime if conforms_to(P, TrivialRegisterPassable) and not conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[P, TrivialRegisterPassable]
-        comptime if raising and E == Never and F == def(Arg0) raises Never thin -> R:
-            return rebind_var[R](rebind[def(Arg0) raises Never thin -> R](function)(rebind[Arg0](payload)))
-        elif raising and F == def(Arg0) raises E thin -> R:
+        comptime if raising and F == def(Arg0) raises E thin -> R:
             return rebind_var[R](rebind[def(Arg0) raises E thin -> R](function)(rebind[Arg0](payload)))
         elif not raising and F == def(Arg0) thin -> R:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(Arg0) thin -> R](function)(rebind[Arg0](payload)))
     comptime if conforms_to(P, TrivialRegisterPassable) and conforms_to(R, RegisterPassable):
         comptime Arg0 = downcast[P, TrivialRegisterPassable]
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(Arg0) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(Arg0) raises Never thin -> Out](function)(rebind[Arg0](payload)))
-        elif raising and F == def(Arg0) raises E thin -> Out:
+        comptime if raising and F == def(Arg0) raises E thin -> Out:
             return rebind_var[R](rebind[def(Arg0) raises E thin -> Out](function)(rebind[Arg0](payload)))
         elif not raising and F == def(Arg0) thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(Arg0) thin -> Out](function)(rebind[Arg0](payload)))
-    comptime if R == type_of(None) and raising and E == Never and F == def(P) raises Never thin:
-        _ = rebind[def(P) raises Never thin](function)(payload)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and raising and F == def(P) raises E thin:
-        _ = rebind[def(P) raises E thin](function)(payload)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and not raising and F == def(P) thin:
-        comptime assert E == Never
-        _ = rebind[def(P) thin](function)(payload)
-        return rebind_var[R](None)
-    comptime if raising and E == Never and F == def(P) raises Never thin -> R:
-        return rebind[def(P) raises Never thin -> R](function)(payload)
     comptime if raising and F == def(P) raises E thin -> R:
         return rebind[def(P) raises E thin -> R](function)(payload)
-    comptime if not raising and F == def(P) thin -> R:
-        comptime assert E == Never
+    elif not raising and F == def(P) thin -> R:
         return rebind[def(P) thin -> R](function)(payload)
-    comptime if R == type_of(None) and raising and E == Never:
-        comptime Fn = downcast[F, def(P) raises Never]
-        _ = rebind[Fn](function)(payload)
-        return rebind_var[R](None)
-    elif R == type_of(None) and raising:
+    comptime if R == type_of(None) and conforms_to(P, TrivialRegisterPassable):
+        comptime Arg0 = downcast[P, TrivialRegisterPassable]
+        comptime if raising and conforms_to(F, def(Arg0) raises E):
+            comptime Fn = downcast[F, def(Arg0) raises E]
+            _ = rebind[Fn](function)(rebind[Arg0](payload))
+            return rebind_var[R](None)
+        elif not raising and conforms_to(F, def(Arg0)):
+            comptime Fn = downcast[F, def(Arg0)]
+            _ = rebind[Fn](function)(rebind[Arg0](payload))
+            return rebind_var[R](None)
+    comptime if R == type_of(None) and raising:
         comptime Fn = downcast[F, def(P) raises E]
         _ = rebind[Fn](function)(payload)
         return rebind_var[R](None)
     elif R == type_of(None) and not raising:
-        comptime assert E == Never
         comptime Fn = downcast[F, def(P)]
         _ = rebind[Fn](function)(payload)
         return rebind_var[R](None)
-    elif raising and E == Never:
-        comptime Fn = downcast[F, def(P) raises Never -> R]
-        return rebind[Fn](function)(payload)
     elif raising:
         comptime Fn = downcast[F, def(P) raises E -> R]
         return rebind[Fn](function)(payload)
-    elif True:
-        comptime assert E == Never
+    else:
         comptime Fn = downcast[F, def(P) -> R]
         return rebind[Fn](function)(payload)
     # --- end native invocation ---
@@ -2040,53 +1793,29 @@ def _call_native_keywords[K: Movable & Deinitable, R: Movable & Deinitable,
                           E: Movable & Deinitable, F: Movable & Deinitable,
                           raising: Bool](function: F, /, var **values: K) raises E -> R:
     # --- native invocation: keywords (generated) ---
+    comptime assert raising or E == Never
     comptime if conforms_to(R, RegisterPassable):
         comptime Out = downcast[R, RegisterPassable & Deinitable]
-        comptime if raising and E == Never and F == def(var **kwargs: K) raises Never thin -> Out:
-            return rebind_var[R](rebind[def(var **kwargs: K) raises Never thin -> Out](function)(**values^))
-        elif raising and F == def(var **kwargs: K) raises E thin -> Out:
+        comptime if raising and F == def(var **kwargs: K) raises E thin -> Out:
             return rebind_var[R](rebind[def(var **kwargs: K) raises E thin -> Out](function)(**values^))
         elif not raising and F == def(var **kwargs: K) thin -> Out:
-            comptime assert E == Never
             return rebind_var[R](rebind[def(var **kwargs: K) thin -> Out](function)(**values^))
-    comptime if R == type_of(None) and raising and E == Never and F == def(var **kwargs: K) raises Never thin:
-        _ = rebind[def(var **kwargs: K) raises Never thin](function)(**values^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and raising and F == def(var **kwargs: K) raises E thin:
-        _ = rebind[def(var **kwargs: K) raises E thin](function)(**values^)
-        return rebind_var[R](None)
-    comptime if R == type_of(None) and not raising and F == def(var **kwargs: K) thin:
-        comptime assert E == Never
-        _ = rebind[def(var **kwargs: K) thin](function)(**values^)
-        return rebind_var[R](None)
-    comptime if raising and E == Never and F == def(var **kwargs: K) raises Never thin -> R:
-        return rebind[def(var **kwargs: K) raises Never thin -> R](function)(**values^)
     comptime if raising and F == def(var **kwargs: K) raises E thin -> R:
         return rebind[def(var **kwargs: K) raises E thin -> R](function)(**values^)
-    comptime if not raising and F == def(var **kwargs: K) thin -> R:
-        comptime assert E == Never
+    elif not raising and F == def(var **kwargs: K) thin -> R:
         return rebind[def(var **kwargs: K) thin -> R](function)(**values^)
-    comptime if R == type_of(None) and raising and E == Never:
-        comptime Fn = downcast[F, def(var **kwargs: K) raises Never]
-        _ = rebind[Fn](function)(**values^)
-        return rebind_var[R](None)
-    elif R == type_of(None) and raising:
+    comptime if R == type_of(None) and raising:
         comptime Fn = downcast[F, def(var **kwargs: K) raises E]
         _ = rebind[Fn](function)(**values^)
         return rebind_var[R](None)
     elif R == type_of(None) and not raising:
-        comptime assert E == Never
         comptime Fn = downcast[F, def(var **kwargs: K)]
         _ = rebind[Fn](function)(**values^)
         return rebind_var[R](None)
-    elif raising and E == Never:
-        comptime Fn = downcast[F, def(var **kwargs: K) raises Never -> R]
-        return rebind[Fn](function)(**values^)
     elif raising:
         comptime Fn = downcast[F, def(var **kwargs: K) raises E -> R]
         return rebind[Fn](function)(**values^)
-    elif True:
-        comptime assert E == Never
+    else:
         comptime Fn = downcast[F, def(var **kwargs: K) -> R]
         return rebind[Fn](function)(**values^)
     # --- end native invocation ---
@@ -2105,53 +1834,29 @@ struct _NativeMutatingRef[A: Movable & Deinitable, R: Movable & Deinitable,
 
     def invoke(self, mut value: Self.A) raises Self.E -> Self.R:
         # --- native invocation: mutating (generated) ---
+        comptime assert Self.raising or Self.E == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A) raises Never thin -> Out](self.function[])(value))
-            elif Self.raising and Self.F == def(mut Self.A) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A) raises Self.E thin -> Out](self.function[])(value))
             elif not Self.raising and Self.F == def(mut Self.A) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A) thin -> Out](self.function[])(value))
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never and Self.F == def(mut Self.A) raises Never thin:
-            _ = rebind[def(mut Self.A) raises Never thin](self.function[])(value)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(mut Self.A) raises Self.E thin:
-            _ = rebind[def(mut Self.A) raises Self.E thin](self.function[])(value)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(mut Self.A) thin:
-            comptime assert Self.E == Never
-            _ = rebind[def(mut Self.A) thin](self.function[])(value)
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A) raises Never thin -> Self.R:
-            return rebind[def(mut Self.A) raises Never thin -> Self.R](self.function[])(value)
         comptime if Self.raising and Self.F == def(mut Self.A) raises Self.E thin -> Self.R:
             return rebind[def(mut Self.A) raises Self.E thin -> Self.R](self.function[])(value)
-        comptime if not Self.raising and Self.F == def(mut Self.A) thin -> Self.R:
-            comptime assert Self.E == Never
+        elif not Self.raising and Self.F == def(mut Self.A) thin -> Self.R:
             return rebind[def(mut Self.A) thin -> Self.R](self.function[])(value)
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A) raises Never]
-            _ = rebind[Fn](self.function[])(value)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A) raises Self.E]
             _ = rebind[Fn](self.function[])(value)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.E == Never
             comptime Fn = downcast[Self.F, def(mut Self.A)]
             _ = rebind[Fn](self.function[])(value)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(value)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A) raises Self.E -> Self.R]
             return rebind[Fn](self.function[])(value)
-        elif True:
-            comptime assert Self.E == Never
+        else:
             comptime Fn = downcast[Self.F, def(mut Self.A) -> Self.R]
             return rebind[Fn](self.function[])(value)
         # --- end native invocation ---
@@ -2164,84 +1869,42 @@ struct _NativeMutOwnedRef[A: Movable & Deinitable, B: Movable & Deinitable,
     var function: Pointer[Self.F, Self.o]
     def invoke(self, mut first: Self.A, var second: Self.B) raises Self.E -> Self.R:
         # --- native invocation: mut_owned (generated) ---
-        comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and Self.R == type_of(None):
-            comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1) raises Never thin:
-                _ = rebind[def(mut Self.A, var Arg1) raises Never thin](self.function[])(first, rebind_var[Arg1](second^))
-                return rebind_var[Self.R](None)
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1) raises Self.E thin:
-                _ = rebind[def(mut Self.A, var Arg1) raises Self.E thin](self.function[])(first, rebind_var[Arg1](second^))
-                return rebind_var[Self.R](None)
-            elif not Self.raising and Self.F == def(mut Self.A, var Arg1) thin:
-                comptime assert Self.E == Never
-                _ = rebind[def(mut Self.A, var Arg1) thin](self.function[])(first, rebind_var[Arg1](second^))
-                return rebind_var[Self.R](None)
+        comptime assert Self.raising or Self.E == Never
         comptime if not conforms_to(Self.B, RegisterPassable & Deinitable) and conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B) raises Never thin -> Out](self.function[])(first, second^))
-            elif Self.raising and Self.F == def(mut Self.A, var Self.B) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Self.B) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B) raises Self.E thin -> Out](self.function[])(first, second^))
             elif not Self.raising and Self.F == def(mut Self.A, var Self.B) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B) thin -> Out](self.function[])(first, second^))
         comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and not conforms_to(Self.R, RegisterPassable):
             comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1) raises Never thin -> Self.R:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) raises Never thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^)))
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1) raises Self.E thin -> Self.R:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Arg1) raises Self.E thin -> Self.R:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) raises Self.E thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^)))
             elif not Self.raising and Self.F == def(mut Self.A, var Arg1) thin -> Self.R:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^)))
         comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and conforms_to(Self.R, RegisterPassable):
             comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) raises Never thin -> Out](self.function[])(first, rebind_var[Arg1](second^)))
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Arg1) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) raises Self.E thin -> Out](self.function[])(first, rebind_var[Arg1](second^)))
             elif not Self.raising and Self.F == def(mut Self.A, var Arg1) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1) thin -> Out](self.function[])(first, rebind_var[Arg1](second^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B) raises Never thin:
-            _ = rebind[def(mut Self.A, var Self.B) raises Never thin](self.function[])(first, second^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(mut Self.A, var Self.B) raises Self.E thin:
-            _ = rebind[def(mut Self.A, var Self.B) raises Self.E thin](self.function[])(first, second^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(mut Self.A, var Self.B) thin:
-            comptime assert Self.E == Never
-            _ = rebind[def(mut Self.A, var Self.B) thin](self.function[])(first, second^)
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B) raises Never thin -> Self.R:
-            return rebind[def(mut Self.A, var Self.B) raises Never thin -> Self.R](self.function[])(first, second^)
         comptime if Self.raising and Self.F == def(mut Self.A, var Self.B) raises Self.E thin -> Self.R:
             return rebind[def(mut Self.A, var Self.B) raises Self.E thin -> Self.R](self.function[])(first, second^)
-        comptime if not Self.raising and Self.F == def(mut Self.A, var Self.B) thin -> Self.R:
-            comptime assert Self.E == Never
+        elif not Self.raising and Self.F == def(mut Self.A, var Self.B) thin -> Self.R:
             return rebind[def(mut Self.A, var Self.B) thin -> Self.R](self.function[])(first, second^)
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B) raises Never]
-            _ = rebind[Fn](self.function[])(first, second^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B) raises Self.E]
             _ = rebind[Fn](self.function[])(first, second^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.E == Never
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B)]
             _ = rebind[Fn](self.function[])(first, second^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(first, second^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B) raises Self.E -> Self.R]
             return rebind[Fn](self.function[])(first, second^)
-        elif True:
-            comptime assert Self.E == Never
+        else:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B) -> Self.R]
             return rebind[Fn](self.function[])(first, second^)
         # --- end native invocation ---
@@ -2254,84 +1917,42 @@ struct _NativeMutOwnedKeywordsRef[A: Movable & Deinitable, B: Movable & Deinitab
     var function: Pointer[Self.F, Self.o]
     def invoke(self, mut first: Self.A, var second: Self.B, /, var **values: Self.K) raises Self.E -> Self.R:
         # --- native invocation: mut_owned_keywords (generated) ---
-        comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and Self.R == type_of(None):
-            comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin:
-                _ = rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin](self.function[])(first, rebind_var[Arg1](second^), **values^)
-                return rebind_var[Self.R](None)
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin:
-                _ = rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin](self.function[])(first, rebind_var[Arg1](second^), **values^)
-                return rebind_var[Self.R](None)
-            elif not Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin:
-                comptime assert Self.E == Never
-                _ = rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin](self.function[])(first, rebind_var[Arg1](second^), **values^)
-                return rebind_var[Self.R](None)
+        comptime assert Self.raising or Self.E == Never
         comptime if not conforms_to(Self.B, RegisterPassable & Deinitable) and conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin -> Out](self.function[])(first, second^, **values^))
-            elif Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin -> Out](self.function[])(first, second^, **values^))
             elif not Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin -> Out](self.function[])(first, second^, **values^))
         comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and not conforms_to(Self.R, RegisterPassable):
             comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin -> Self.R:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^), **values^))
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Self.R:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Self.R:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^), **values^))
             elif not Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin -> Self.R:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin -> Self.R](self.function[])(first, rebind_var[Arg1](second^), **values^))
         comptime if conforms_to(Self.B, RegisterPassable & Deinitable) and conforms_to(Self.R, RegisterPassable):
             comptime Arg1 = downcast[Self.B, RegisterPassable & Deinitable]
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Never thin -> Out](self.function[])(first, rebind_var[Arg1](second^), **values^))
-            elif Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) raises Self.E thin -> Out](self.function[])(first, rebind_var[Arg1](second^), **values^))
             elif not Self.raising and Self.F == def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, var Arg1, /, var **kwargs: Self.K) thin -> Out](self.function[])(first, rebind_var[Arg1](second^), **values^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin:
-            _ = rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin](self.function[])(first, second^, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin:
-            _ = rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin](self.function[])(first, second^, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin:
-            comptime assert Self.E == Never
-            _ = rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin](self.function[])(first, second^, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin -> Self.R:
-            return rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never thin -> Self.R](self.function[])(first, second^, **values^)
         comptime if Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin -> Self.R:
             return rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E thin -> Self.R](self.function[])(first, second^, **values^)
-        comptime if not Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin -> Self.R:
-            comptime assert Self.E == Never
+        elif not Self.raising and Self.F == def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin -> Self.R:
             return rebind[def(mut Self.A, var Self.B, /, var **kwargs: Self.K) thin -> Self.R](self.function[])(first, second^, **values^)
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never]
-            _ = rebind[Fn](self.function[])(first, second^, **values^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E]
             _ = rebind[Fn](self.function[])(first, second^, **values^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.E == Never
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K)]
             _ = rebind[Fn](self.function[])(first, second^, **values^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(first, second^, **values^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K) raises Self.E -> Self.R]
             return rebind[Fn](self.function[])(first, second^, **values^)
-        elif True:
-            comptime assert Self.E == Never
+        else:
             comptime Fn = downcast[Self.F, def(mut Self.A, var Self.B, /, var **kwargs: Self.K) -> Self.R]
             return rebind[Fn](self.function[])(first, second^, **values^)
         # --- end native invocation ---
@@ -2347,53 +1968,29 @@ struct _NativeMutatingKeywordsRef[A: Movable & Deinitable, K: Movable & Deinitab
     var function: Pointer[Self.F, Self.o]
     def invoke(self, mut first: Self.A, /, var **values: Self.K) raises Self.E -> Self.R:
         # --- native invocation: mutating_keywords (generated) ---
+        comptime assert Self.raising or Self.E == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> Out](self.function[])(first, **values^))
-            elif Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin -> Out:
+            comptime if Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin -> Out:
                 return rebind_var[Self.R](rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin -> Out](self.function[])(first, **values^))
             elif not Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) thin -> Out:
-                comptime assert Self.E == Never
                 return rebind_var[Self.R](rebind[def(mut Self.A, /, var **kwargs: Self.K) thin -> Out](self.function[])(first, **values^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Never thin:
-            _ = rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Never thin](self.function[])(first, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin:
-            _ = rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin](self.function[])(first, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) thin:
-            comptime assert Self.E == Never
-            _ = rebind[def(mut Self.A, /, var **kwargs: Self.K) thin](self.function[])(first, **values^)
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.E == Never and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> Self.R:
-            return rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Never thin -> Self.R](self.function[])(first, **values^)
         comptime if Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin -> Self.R:
             return rebind[def(mut Self.A, /, var **kwargs: Self.K) raises Self.E thin -> Self.R](self.function[])(first, **values^)
-        comptime if not Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) thin -> Self.R:
-            comptime assert Self.E == Never
+        elif not Self.raising and Self.F == def(mut Self.A, /, var **kwargs: Self.K) thin -> Self.R:
             return rebind[def(mut Self.A, /, var **kwargs: Self.K) thin -> Self.R](self.function[])(first, **values^)
-        comptime if Self.R == type_of(None) and Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K) raises Never]
-            _ = rebind[Fn](self.function[])(first, **values^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K) raises Self.E]
             _ = rebind[Fn](self.function[])(first, **values^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.E == Never
             comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K)]
             _ = rebind[Fn](self.function[])(first, **values^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.E == Never:
-            comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(first, **values^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K) raises Self.E -> Self.R]
             return rebind[Fn](self.function[])(first, **values^)
-        elif True:
-            comptime assert Self.E == Never
+        else:
             comptime Fn = downcast[Self.F, def(mut Self.A, /, var **kwargs: Self.K) -> Self.R]
             return rebind[Fn](self.function[])(first, **values^)
         # --- end native invocation ---

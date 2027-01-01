@@ -63,53 +63,29 @@ struct _NativeNary3[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^)
 
@@ -134,53 +110,29 @@ struct _NativeNary4[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2, a3) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^)
 
@@ -205,53 +157,29 @@ struct _NativeNary5[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2, a3, a4) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^)
 
@@ -276,53 +204,29 @@ struct _NativeNary6[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2, a3, a4, a5) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^)
 
@@ -347,53 +251,29 @@ struct _NativeNary7[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2, a3, a4, a5, a6) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^)
 
@@ -418,53 +298,29 @@ struct _NativeNary8[A0: Movable & Deinitable, A1: Movable & Deinitable, A2: Mova
     var function: Pointer[Self.F, Self.o]
     def call(self, var arg: Self.Arg) raises Self.X -> Self.R:
         var (a0, a1, a2, a3, a4, a5, a6, a7) = arg^
+        comptime assert Self.raising or Self.X == Never
         comptime if conforms_to(Self.R, RegisterPassable):
             comptime Out = downcast[Self.R, RegisterPassable & Deinitable]
-            comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> Out:
-                return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^)))
-            elif Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin -> Out:
+            comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin -> Out:
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^)))
             elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> Out:
-                comptime assert Self.X == Never
                 return rebind_var[Self.R](rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> Out](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^)))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin:
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
-            return rebind_var[Self.R](None)
-        comptime if Self.R == type_of(None) and not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin:
-            comptime assert Self.X == Never
-            _ = rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
-            return rebind_var[Self.R](None)
-        comptime if Self.raising and Self.X == Never and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> Self.R:
-            return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Never thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
         comptime if Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) raises Self.X thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
-        comptime if not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> Self.R:
-            comptime assert Self.X == Never
+        elif not Self.raising and Self.F == def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> Self.R:
             return rebind[def(var _NativeOwnedArg[Self.A0], var _NativeOwnedArg[Self.A1], var _NativeOwnedArg[Self.A2], var _NativeOwnedArg[Self.A3], var _NativeOwnedArg[Self.A4], var _NativeOwnedArg[Self.A5], var _NativeOwnedArg[Self.A6], var _NativeOwnedArg[Self.A7]) thin -> Self.R](self.function[])(rebind_var[_NativeOwnedArg[Self.A0]](a0^), rebind_var[_NativeOwnedArg[Self.A1]](a1^), rebind_var[_NativeOwnedArg[Self.A2]](a2^), rebind_var[_NativeOwnedArg[Self.A3]](a3^), rebind_var[_NativeOwnedArg[Self.A4]](a4^), rebind_var[_NativeOwnedArg[Self.A5]](a5^), rebind_var[_NativeOwnedArg[Self.A6]](a6^), rebind_var[_NativeOwnedArg[Self.A7]](a7^))
-        comptime if Self.R == type_of(None) and Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Never]
-            _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
-            return rebind_var[Self.R](None)
-        elif Self.R == type_of(None) and Self.raising:
+        comptime if Self.R == type_of(None) and Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Self.X]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
             return rebind_var[Self.R](None)
         elif Self.R == type_of(None) and not Self.raising:
-            comptime assert Self.X == Never
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7)]
             _ = rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
             return rebind_var[Self.R](None)
-        elif Self.raising and Self.X == Never:
-            comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Never -> Self.R]
-            return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
         elif Self.raising:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) raises Self.X -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
-        elif True:
-            comptime assert Self.X == Never
+        else:
             comptime Fn = downcast[Self.F, def(var Self.A0, var Self.A1, var Self.A2, var Self.A3, var Self.A4, var Self.A5, var Self.A6, var Self.A7) -> Self.R]
             return rebind[Fn](self.function[])(a0^, a1^, a2^, a3^, a4^, a5^, a6^, a7^)
 

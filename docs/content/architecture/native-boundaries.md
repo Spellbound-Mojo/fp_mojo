@@ -196,6 +196,115 @@ These digests identify the local reports and device logs in `.cache/p254`.
 | `final/run-result.log` | `3db0190ebdbc55f0565602df06d17efb2018ee8247038236a5d62c9232fc858e` |
 | `final/native-result.log` | `f0e65b9da071c450e529cb45f80cb71cd364d43b946ce4dae8b70cc73c58804d` |
 
+### Pass 255 and the next invocation reductions
+
+At `ce98bea`, the three files that invoke native callbacks contain
+9,671 lines. Each new combination of register arguments repeats
+branches for effects and return values. Admission already supplies
+the exact callback type, whether it can raise, its error and its
+result. Test how much of that information survives an invocation
+through the pinned Mojo 1.3 compiler.
+
+| Pass | Work and acceptance criteria |
+|---|---|
+| 255 | Compare thin pointers and closures independently. Check implicit no-value returns, explicit `NoneType`, `raises Never`, typed errors and generic forwards. |
+| 256 | Share invocation through the selected result and error types where the native calling convention permits it. Preserve exact pointer comparisons, register evidence and borrowed origins. |
+| 257 | Isolate any remaining no-value register rule. Share it across callers that have the same receiver and ownership contract. Preserve mutable closure state. |
+| 258 | Construct Capture methods from their actual receivers. Remove forced inlining where forwarding, lifetime and optimized client checks permit it. Preserve every declaration. |
+| 259 | Exercise the surviving exceptions and check generated sources against their owners. Compare package size and the same optimized clients on both revisions. |
+| 260 | Verify source and package builds, diagnostics, documentation and native execution on Linux, Apple silicon and a T4. |
+
+Keep the public overload set fixed throughout. The argument tuple
+still transfers each owned slot once, and `_attempt_once` remains the
+only place that converts a callback error to a Result. A failed
+specialization must never retry a callback at runtime.
+
+### Passes 256–259 on Mojo 1.3
+
+Capture still offers distinct overloads for pure functions and
+functions declared with `raises Never`. Once Mojo selects an overload,
+the selected error `E` suffices in `raises E`, including
+when `E` is `Never`. A thin pointer can use `-> R` even when the result
+is `type_of(None)`. This removes both distinctions from the register
+combinations. The generated code still compares the full pointer type.
+A single renderer spells parameter conventions, keyword packs, effects
+and results for Capture and the shared native adapters.
+
+Two experiments established where to keep explicit closure handling.
+
+* A conditional alias over whole function types lost its callable
+  witness. Also, calling a no-value closure as a generic `-> R` failed
+  for the eight-argument client. Closures retain a literal no-value
+  signature, distinct from an explicitly returned `NoneType`.
+* Removing the trivial register specialization broke the ownership and
+  observer clients at O0 and O3. Only a unary no-value closure needs
+  the extra read convention here. The shared renderer supplies that
+  witness after the thin pointer checks. Lazy callbacks keep their
+  mutable receiver.
+
+One-stage `pipe` already knows the callback signature. Calling it
+directly preserved forwarding and destruction order. We removed
+`_call_native_never` and `_call_native_register_void`.
+
+The Capture generator now emits each receiver directly. Removing
+1,929 forced inline annotations preserved the declarations, method
+documentation and bodies of all 2,215 methods in `_capture.mojo`.
+
+### Pass 260 verification
+
+The comparison used `ce98bea` and `30fdcbb` on Mojo 1.3.0. The two
+file groups overlap in `_arguments.mojo`.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Native invocation across `_arguments`, `_nary` and `native` | 9,671 | 5,818 |
+| Capture across `_arguments` and `_capture` | 16,473 | 11,237 |
+| Generated lines across `src` | 45,960 (41.8%) | 40,229 (38.7%) |
+| All Mojo lines across `src` | 109,828 | 104,042 |
+| Precompiled `fp.mojoc` in bytes | 8,054,243 | 7,740,051 |
+
+The four O3 clients from `ce98bea` produced byte-identical
+`.text` sections totaling 137,179 bytes on each build. Allocation counts,
+allocated bytes and frees matched per client. This comparison holds
+client sources fixed, including the keyword client before its extension
+in Pass 259. No runtime speedup is inferred.
+
+Independent stored pointer tests covered 85 layouts with successful
+values, typed failures, implicit no-value returns with `raises Never`
+and explicit `NoneType` returns. The original and revised packages
+and revised source passed all 2,040 checks across O0 and O3.
+
+A stored `raises Never` pointer passed directly as the only stage
+of `pipe` produced the same admission diagnostics on both revisions.
+Passing the declaration directly or using `pipe(value, as_unary(pointer))`
+worked across all six configurations. The simplification preserves
+this distinction.
+
+#### Integrated checks
+
+Linux passed the 1,170 suite checks, 2,961 expected rejections, 123
+tooling tests, strict site build, generated source checks and API
+inventory. The native matrix passed 1,832 runtime and ownership checks
+and 4,240 expected rejections. It overlaps the suite and the rejection
+runner. Each async profile passed 592 documentation checks. A further
+96 async checks passed independent audit. All seven reports used the
+same 4,781 inputs.
+
+Linux ran 49 O3 package clients and four NuMax host configurations
+with Python blocked. It also emitted Metal IR for nine programs and built
+36 SM 75 executables. The 321 Mac archive files and T4 environment
+files matched the verified revision.
+
+Apple silicon passed 204 runs covering 42 host and nine Metal clients
+from source and packages at O0 and O3. The first T4 launch lacked a
+local worker script. After restoring it, all 36 executables passed
+on the same High-RAM Tesla T4. Both devices repeated every run with Python blocked,
+and the Python-dependent control failed on both as expected. The
+temporary Mac directory was removed and T4 release confirmed.
+
+The local report and device log manifest `.cache/p260/checked-final`
+has SHA-256 digest `06ef18957b262af561b0dcbe1bc67449965168897f8825f924e8aeb55f6a1e39`.
+
 ## Generating selected Pipeline methods
 
 `scripts/generate_context.py` constructs the Pipeline and both effect fold

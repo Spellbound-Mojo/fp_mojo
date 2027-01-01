@@ -5,7 +5,7 @@ library value such as a `Partial` or a `Composition`. Each stage's own contract
 fixes its types. `pipeline(value).then(f)` chains stages one call at a time,
 with no stage limit.
 """
-from fp.callables.native import _call_native_never, _Thin1F, NativeUnary
+from fp.callables.native import _Thin1F, NativeUnary
 from std.builtin.variadics import TypeList
 from std.builtin.rebind import rebind_var
 from fp.data import Result
@@ -48,10 +48,7 @@ def pipe[A: Movable, R: Movable, //,
 def pipe[A: Movable, R: Movable, E: AnyType, //,
          F: def(var A) raises E -> R](var value: A, function: F) raises E -> R:
     """Apply one raising stage; its error type is kept."""
-    comptime if E == Never:
-        return _call_native_never[A, R, F](function, value^)
-    else:
-        return function(value^)
+    return function(value^)
 
 
 def pipe[A: Movable & Deinitable, F: Unary](

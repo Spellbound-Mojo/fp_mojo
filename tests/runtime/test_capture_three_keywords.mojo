@@ -32,6 +32,12 @@ def evaluate(var scale: Int, input: Int, var offset: Int, /, var **options: Int)
     return result
 
 
+def observe(mut total: Int, rate: Int, var label: String, /, var **kwargs: Int) raises Never:
+    total += rate * label.byte_length()
+    for term in kwargs.values():
+        total += term
+
+
 def check_pointer() raises:
     # Both owned positions are fixed before the borrowed register input
     # and the register result are matched against the stored pointer.
@@ -42,6 +48,12 @@ def check_pointer() raises:
     assert_equal(ok._ok().value, 24)
     var failed = Capture[Int].take(-3).borrow(x).take(2).kwargs(extra=7).run(f)
     assert_equal(failed._err().value, -6)
+    var total = 1
+    var g: def(mut Int, Int, var String, /, var **kwargs: Int) raises Never thin = observe
+    var done = Capture[Int].mutable(total).borrow(x).take(String("ab")).kwargs(extra=7).run(g)
+    comptime assert type_of(done) == Result[type_of(None), Never]
+    assert_equal(done.is_ok(), True)
+    assert_equal(total, 18)
     assert_equal(x, 5)
 
 

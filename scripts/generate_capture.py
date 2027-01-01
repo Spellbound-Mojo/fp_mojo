@@ -16,6 +16,8 @@ from native_signatures import (
     variants,
     argument,
     factory_pointer,
+    function_signature,
+    pointer_signature,
     native_dispatch,
     native_invocation,
 )
@@ -99,15 +101,6 @@ def unpack(shape, kw):
     return slots, f"        var ({pattern}) = arguments^\n" if slots else ""
 
 
-def sig(shape, kw, payloads, *, thin=False):
-    p = [argument(c, m, thin=thin) for c, m in zip(payloads, shape, strict=True)]
-    if kw:
-        if p:
-            p += ["/"]
-        p += ["var **kwargs: Self.K"]
-    return ", ".join(p)
-
-
 def native(shape, kw):
     header = f"    @staticmethod\n    def _invoke[R: {MD}, E: {MD}, F: {MD}, raising: Bool](var arguments: Self.Values, function: F) raises E -> R:\n"
     types = ["Self." + t for t in ARGUMENT_TYPES[:len(shape)]]
@@ -143,9 +136,11 @@ def native(shape, kw):
     )
 
 
-def transitions(shape, kw):
+def transitions(shape, kw, *, context):
     if kw:
         return ""
+    static = "    @staticmethod\n" if context else ""
+    receiver = "" if context else "deinit self, "
     previous = parameters(shape)
     slots, pattern = unpack(shape, False)
     if slots:
@@ -156,7 +151,7 @@ def transitions(shape, kw):
     if allows_keywords(shape):
         target, expr = construct(shape, True, [*values, "values^"], previous=previous)
         out.append(
-            f"    def kwargs[K: {MD}, //](deinit self, /, var **values: K) -> {target}:\n"
+            f"{static}    def kwargs[K: {MD}, //]({receiver}{'' if context else '/, '}var **values: K) -> {target}:\n"
             f"{pattern}        return {expr}\n\n"
         )
     for mode, (name, origin) in MODES.items():
@@ -169,7 +164,7 @@ def transitions(shape, kw):
         value = "Pointer(to=value)" if origin else "value^"
         target, expr = construct(extended, False, [*values, value], previous=previous)
         out.append(
-            f"    def {name}[{declaration(fresh)}, //](deinit self, {convention} value: {c}) -> {target}:\n"
+            f"{static}    def {name}[{declaration(fresh)}, //]({receiver}{convention} value: {c}) -> {target}:\n"
             f"{pattern}        return {expr}\n\n"
         )
     return "".join(out)
@@ -182,30 +177,44 @@ def builder(shape, kw):
     ]
     stored = storage_type(shape, kw, ", ".join("Self." + name for name in params))
     out += [f"    comptime _Layout = {stored}\n    var _arguments: Self._Layout.Values\n"]
-    inputs = sig(shape, kw, ["Self." + c for c in ARGUMENT_TYPES[:len(shape)]])
-    for kind in (
-        "pure",
-        "raising",
-        "pure_void",
-        "raising_void",
-        "never",
-        "never_void",
-    ):
-        err = "Self.E" if kind in ("raising", "raising_void") else "Never"
-        raised = kind not in ("pure", "pure_void")
-        result = "type_of(None)" if kind.endswith("void") else "R"
-        gen = ([f"R: {MD}"] if not kind.endswith("void") else []) + ["q: ImmOrigin"]
-        effect = " raises " + err if raised else ""
-        typ = f'def({inputs}){effect}' + (
-            "" if kind.endswith("void") else " -> R"
+    return "".join(out) + methods(shape, kw, context=False)
+
+
+def methods(shape, kw, *, context):
+    # The root fixes the error before callback inference. Builders also
+    # transfer their argument tuple. Both use precisely the same overloads.
+    receiver = "self" if context else "deinit self"
+    layout = "_ArgumentsZ" if context else "Self._Layout"
+    values = "Tuple()" if context else "self._arguments^"
+    out = []
+
+    def admit(parameters, callback, result, error, raising, conditions=()):
+        bracket = "[" + ", ".join(parameters) + "]" if parameters else ""
+        where = " where " + " and ".join(conditions) if conditions else ""
+        out.append(
+            f"    def run{bracket}({receiver}, {callback}) -> Result[{result}, {error}]{where}:\n"
+            f"        return _attempt_bound[{result}, {error}, {raising}, {layout}]({values}, function)\n\n"
         )
-        gen += ["//", f"F: {typ}"]
-        arg = "ref[q] function: F"
-        condition = " where Self.E != Never" if kind in ("never", "never_void") else ""
-        bracket = "[" + ", ".join(gen) + "]" if gen else ""
-        out += [
-            f"    def run{bracket}(deinit self, {arg}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raised}, Self._Layout](self._arguments^, function)\n\n"
-        ]
+
+    inputs = ", ".join(argument("Self." + t, mode) for t, mode in zip(ARGUMENT_TYPES, shape))
+    keyword = "Self.K" if kw else None
+    for error, raising, void in (
+        ("Never", False, False),
+        ("Self.E", True, False),
+        ("Never", False, True),
+        ("Self.E", True, True),
+        ("Never", True, False),
+        ("Never", True, True),
+    ):
+        result = "type_of(None)" if void else "R"
+        typ = function_signature(
+            inputs, error=error if raising else None, result=None if void else "R", keyword=keyword,
+        )
+        gen = [] if void else [f"R: {MD}"]
+        gen += ["q: ImmOrigin", "//", f"F: {typ}"]
+        conditions = ("Self.E != Never",) if raising and error == "Never" else ()
+        admit(gen, "ref[q] function: F", result, error, raising, conditions)
+
     # The literal Never specialization resolves the native read/read tie with
     # the selected-error closure signature. It retains the same ABI evidence
     # as inferred-error thin calls, including generic selected error contexts.
@@ -222,21 +231,15 @@ def builder(shape, kw):
                     gen += ["X: " + MD]
                 err = "X" if native_kind == "raising" else "Never"
                 result = "type_of(None)" if void else "R"
-                typ = (
-                    "def(" + sig(shape, kw, abi.payloads, thin=True) + ")"
-                    + (" raises " + err if raising else "")
-                    + " thin"
-                    + ("" if void else " -> R")
+                typ = pointer_signature(
+                    operands, abi, error=err if raising else None, result=None if void else "R",
+                    keyword=keyword,
                 )
                 conditions = list(abi.conditions) + (
                     ["_DefaultErrorAdmits[Self.E, X]"] if native_kind == "raising" else []
                 )
-                condition = " where " + " and ".join(conditions) if conditions else ""
-                bracket = "[" + ", ".join(gen + ["//"]) + "]" if gen else ""
-                out += [
-                    f"    def run{bracket}(deinit self, function: {typ}) -> Result[{result}, {err}]{condition}:\n        return _attempt_bound[{result}, {err}, {raising}, Self._Layout](self._arguments^, function)\n\n"
-                ]
-    out += [transitions(shape, kw)]
+                admit(gen + ["//"] if gen else [], f"function: {typ}", result, err, raising, conditions)
+    out.append(transitions(shape, kw, context=context))
     return "".join(out)
 
 
@@ -244,9 +247,8 @@ header = '''"""Argument-first native capture admission, generated by scripts/gen
 
 Select native errors and bind argument conventions before admitting a callback.
 Borrowed slots retain their origins; consumed slots and keyword packs are owned.
-Native run admission inlines to retain closure storage across generic forwards
-at O0 on Mojo 1.2; callers need no annotation. Each transition builds a native tuple
-using the layout from callables._arguments. The receiver consumes the tuple,
+Each transition builds a native tuple using the layout from
+callables._arguments. The receiver consumes the tuple,
 so native cleanup handles a partially transferred value if the callback raises.
 No allocation or type erasure is added.
 """
@@ -282,26 +284,42 @@ def arguments_source():
     )
 
 
-out += ["struct Capture[E: Movable & Deinitable = Error]:\n"]
-# Reuse zero-builder methods as static admission/factories.
-b = builder((), False)
-start = b.index("    def run[")
-methods = b[start:]
+# Constructing the zero-size context fixes E before native overload selection.
+out += ['''@fieldwise_init
+struct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):
+    """Select native errors, bind arguments, and capture one call as a Result.
 
-methods = (
-    methods.replace("deinit self, ", "")
-    .replace("(deinit self, /, ", "(/, ")
-    .replace("(deinit self)", "()")
-)
-methods = methods.replace("](/, var **values:", "](var **values:")
-methods = methods.replace("Self._Layout", "_ArgumentsZ").replace("self._arguments^", "Tuple()")
-for name in ("run", "kwargs", "borrow", "mutable", "take"):
-    methods = re.sub(
-        r"    def " + name + r"\b", r"    @staticmethod\n    def " + name, methods
-    )
-out += [methods]
-out += ["""    @staticmethod
-    def run[F: ThunkContract & Movable & Deinitable](var function: F) -> Result[F.Out, F.Error]:
+    `Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,
+    argument types and ownership before callback inference. Use `borrow` for
+    shared access, `mutable` for exclusive access, and `take` for consumption.
+    Up to three mixed positional operands can be followed by `kwargs`. `args` binds
+    zero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.
+    An unused bundle destroys its owned arguments without calling anything.
+
+    Construct `Capture[E]()` before direct `run` or `stateful` admission.
+    This fixes E before a native callback is matched. A reusable context such
+    as `var capture = Capture[E]()` also provides `capture.args(...)`,
+    `capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and
+    `capture.kwargs(...)`; it stores no arguments and is reusable after errors.
+
+    Pure functions produce `Result[R, Never]`; raising closures retain E.
+    Raising plain functions keep their own error under the default Error
+    context; any other selected E must match it.
+    No-value callbacks return `Result[None, E]`. Native callbacks are borrowed
+    for the call; library thunk owners are consumed and retain their own error.
+    Thunks use consuming, mutable, then shared receiver priority. Pass
+    `mut_ref(thunk)` to retain a reusable owner and its updated state.
+    Empty keyword packs require K or a typed dictionary. `stateful` owns an
+    explicit state value for repeated calls through a plain native function.
+    Its owner is a mutable unary callable returning Result without raising.
+    Pass mut_ref(owner) to map or traverse while retaining its state, or move
+    owner into the operation. Mapping keeps outcomes; traversal stops on Err.
+
+    Parameters:
+        E: The native closure error type, selected before inference; Error by default.
+    """
+''', methods((), False, context=True)]
+out += ["""    def run[F: ThunkContract & Movable & Deinitable](self, var function: F) -> Result[F.Out, F.Error]:
         return _attempt_once(function^)
 """]
 # Stateful storage uses the same mutable/owned argument bundle. Its native
@@ -338,18 +356,7 @@ for raising in (False, True):
                 gen += ["X: " + MD]
             err = "X" if raising else "Never"
             result = "type_of(None)" if void else "R"
-            args = [
-                argument(t, op.convention, thin=True, known=op.known)
-                for t, op in zip(abi.payloads, operands)
-            ]
-            typ = (
-                "def("
-                + ", ".join(args)
-                + ")"
-                + (" raises X" if raising else "")
-                + " thin"
-                + ("" if void else " -> R")
-            )
+            typ = pointer_signature(operands, abi, error=err if raising else None, result=None if void else "R")
             pointer = factory_pointer(abi)
             conditions = list(pointer.conditions) + (
                 ["_DefaultErrorAdmits[Self.E, X]"] if raising else []
@@ -357,7 +364,7 @@ for raising in (False, True):
             condition = " where " + " and ".join(conditions) if conditions else ""
             gen += [name + ": " + bound for name, bound in pointer.parameters]
             target = f"_Stateful[S, A, {result}, {err}, type_of(function), {raising}]"
-            state_factory += f'    @staticmethod\n    def stateful[{", ".join(gen+['//'])}]({pointer.argument}: {typ}, var state: S) -> {target}{condition}:\n        return {target}(function, state^)\n'
+            state_factory += f'    def stateful[{", ".join(gen+['//'])}](self, {pointer.argument}: {typ}, var state: S) -> {target}{condition}:\n        return {target}(function, state^)\n'
 out += [state_factory]
 for n in range(MAX_OWNED + 1):
     shape = ("o",) * n
@@ -372,45 +379,13 @@ out.insert(1, "from fp.callables.products import _OptionalCell\n\n")
 
 
 def source():
-    text = document("".join(out)).replace(
-        "    def run[", "    @always_inline\n    def run["
-    )
-    # A native callback must never infer the context's E. Mojo leaves metatype
-    # defaults unbound during static overload selection, so direct run/stateful
-    # admission requires an already constructed, zero-size context receiver.
-    start = text.index("struct Capture[")
-    end = text.index("\nstruct _Stateful[", start)
-    root = text[start:end].replace(
-        "struct Capture[E: Movable & Deinitable = Error]:",
-        "@fieldwise_init\nstruct Capture[E: Movable & Deinitable = Error](ImplicitlyCopyable):",
-    )
-    root = re.sub(
-        r"    @staticmethod\n((?:    @always_inline\n)?    def (?:run|stateful)[^\n]*)",
-        r"\1",
-        root,
-    )
-    lines = root.splitlines(keepends=True)
-    for i, line in enumerate(lines):
-        if line.startswith(("    def run", "    def stateful")):
-            pivot = line.index("](") + 2 if "](" in line else line.index("(") + 1
-            lines[i] = line[:pivot] + "self, " + line[pivot:]
-    return (
-        "\n".join(
-            line.rstrip()
-            for line in (text[:start] + "".join(lines) + text[end:]).splitlines()
-        )
-        + "\n"
-    )
+    return "\n".join(line.rstrip() for line in document("".join(out)).splitlines()) + "\n"
 
 
 def document(text):
     """Document every root overload; the private bundle contract is in the guide."""
     pos = text.index("struct Capture[")
     before, public = text[:pos], text[pos:]
-    public = public.replace(
-        "struct Capture[E: Movable & Deinitable = Error]:\n",
-        'struct Capture[E: Movable & Deinitable = Error]:\n    """Select native errors, bind arguments, and capture one call as a Result.\n\n    `Capture[E].mutable(state).take(value^).run(callback)` fixes the error type,\n    argument types and ownership before callback inference. Use `borrow` for\n    shared access, `mutable` for exclusive access, and `take` for consumption.\n    Up to three mixed positional operands can be followed by `kwargs`. `args` binds\n    zero to eight consumed operands, or extend an owned bundle with `take`. The bundle is movable and runs once.\n    An unused bundle destroys its owned arguments without calling anything.\n\n    Construct `Capture[E]()` before direct `run` or `stateful` admission.\n    This fixes E before a native callback is matched. A reusable context such\n    as `var capture = Capture[E]()` also provides `capture.args(...)`,\n    `capture.borrow(...)`, `capture.mutable(...)`, `capture.take(...)` and\n    `capture.kwargs(...)`; it stores no arguments and is reusable after errors.\n\n    Pure functions produce `Result[R, Never]`; raising closures retain E.\n    Raising plain functions keep their own error under the default Error\n    context; any other selected E must match it.\n    No-value callbacks return `Result[None, E]`. Native callbacks are borrowed\n    for the call; library thunk owners are consumed and retain their own error.\n    Thunks use consuming, mutable, then shared receiver priority. Pass\n    `mut_ref(thunk)` to retain a reusable owner and its updated state.\n    Empty keyword packs require K or a typed dictionary. `stateful` owns an\n    explicit state value for repeated calls through a plain native function.\n    Its owner is a mutable unary callable returning Result without raising.\n    Pass mut_ref(owner) to map or traverse while retaining its state, or move\n    owner into the operation. Mapping keeps outcomes; traversal stops on Err.\n\n    Parameters:\n        E: The native closure error type, selected before inference; Error by default.\n    """\n',
-    )
     descriptions = {
         "run": (
             "Call once and retain the exact outcome.",
