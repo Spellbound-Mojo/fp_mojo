@@ -1,4 +1,4 @@
-"""Borrow contiguous tensor slots through the ordinary indexed expression."""
+"""Borrow rank-one tensor slots through the ordinary indexed expression."""
 
 from fp.arrays import Indexed
 from fp.arrays._execution import _Invocation, _Slot
@@ -80,7 +80,7 @@ struct _Inputs[*Xs: TensorLike]:
             return operation.invoke(node, action)
         else:
             ref x = args[i]
-            _vector(x)
+            _vector[False](x)
             var item = Indexed(_tile(x))
             return Self.apply[i+1](_Slot(operation^, Pointer(to=item)), node, action, *args)
 

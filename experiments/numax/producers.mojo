@@ -4,6 +4,9 @@ from fp.algebra import Monoid
 from fp.arrays import Above, ParallelMonoid, add, stage
 from fp.functions import flow
 from fp.numax import indexed
+from layout import TileTensor
+from layout.layout import Layout, row_major
+from std.utils.coord import Coord
 from max.gpu.host import DeviceContext
 from numax.core import TensorView
 from numax.core.tensor import asarray
@@ -70,6 +73,7 @@ def check(ctx: DeviceContext.Unknown) raises:
 
     positions(ctx)
     destinations(ctx)
+    strides(ctx)
     rows(ctx)
 
 
@@ -165,3 +169,24 @@ def destinations(ctx: DeviceContext.Unknown) raises:
         aliased = "disjoint" in String(e)
     assert_true(aliased)
     assert_equal(x.to_host(), values)
+
+
+def strides(ctx: DeviceContext.Unknown) raises:
+    var data: List[Int32] = [3, 99, 7, 99, 5, 99]
+    var x = asarray(Span(data), ctx)
+    var tile = x.tile()
+    # Both views stay inside this six-element owner. The last read
+    # overlaps the destination even though the first three slots do not.
+    var t = TileTensor(tile.unsafe_ptr(), Layout(Coord(3), Coord(2)))
+    var v = TensorView(t, ctx)
+    assert_equal(indexed().map[widen]().run(v).to_host(), [Int64(6), 14, 10])
+    assert_equal(indexed().slice(0, 3, 2).sum().run(v), Int32(8))
+    var tail = TileTensor(tile.unsafe_ptr().unsafe_offset(4), row_major[2]())
+    var target = TensorView(tail, ctx)
+    var rejected = False
+    try:
+        indexed().drop(1).run_into(target, v)
+    except e:
+        rejected = "disjoint" in String(e)
+    assert_true(rejected)
+    assert_equal(x.to_host(), data)

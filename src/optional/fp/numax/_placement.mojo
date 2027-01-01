@@ -50,10 +50,20 @@ def _on_host[*Others: TensorLike](*others: *Others) raises -> Bool:
     return host
 
 
-def _vector[X: TensorLike](x: X) raises:
+def _vector[X: TensorLike, //, contiguous: Bool = True](x: X) raises:
     comptime assert X.rank == 1, "expected a vector"
-    if x.size() > 1 and x.stride_at(0) != 1:
-        raise Error("expected a contiguous vector")
+    if x.size() > 1:
+        comptime if contiguous:
+            if x.stride_at(0) != 1:
+                raise Error("expected a contiguous vector")
+        else:
+            if x.stride_at(0) <= 0:
+                raise Error("expected a positive vector stride")
+
+
+def _equal_vectors[X: TensorLike, Y: TensorLike](left: X, right: Y) raises:
+    if left.size() != right.size():
+        raise Error("numerical zip requires equal lengths")
 
 
 def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises:
@@ -65,13 +75,16 @@ def _destination[O: TensorLike, *Xs: TensorLike](target: O, *inputs: *Xs) raises
         var start = UInt(target.tile().ptr_at_offset(Coord(0)))
         comptime for i in range(Xs.length):
             ref x = inputs[i]
-            _vector(x)
+            _vector[False](x)
             if x.size():
                 var src = UInt(x.tile().ptr_at_offset(Coord(0)))
+                # Include gaps when reserving the physical span. Compare
+                # element offsets without forming an end pointer.
                 var overlap = (
-                    src - start < UInt(target.size()) * UInt(size_of[Scalar[O.dtype]]())
+                    (src - start) // UInt(size_of[Scalar[O.dtype]]()) < UInt(target.size())
                     if start <= src else
-                    start - src < UInt(x.size()) * UInt(size_of[Scalar[Xs[i].dtype]]())
+                    (start - src) // UInt(size_of[Scalar[Xs[i].dtype]]())
+                    <= UInt(x.size() - 1) * UInt(max(1, x.stride_at(0)))
                 )
                 if overlap:
                     raise Error("destination must be disjoint from every input")

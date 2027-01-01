@@ -229,8 +229,10 @@ def tensors(ctx: DeviceContext.Optional = DeviceContext.NoneValue) raises:
 
 
 def _totals(ctx: DeviceContext.Optional) raises:
-    var paired = indexed().map[twice]().zip_with[combine](indexed[1]()).map[twice]().sum()
-    var bound = indexed().map[combine](Float32(-3)).map[twice]().sum()
+    var zipped = indexed().map[twice]().zip_with[combine](indexed[1]()).map[twice]()
+    var paired = zipped.sum()
+    var fixed = indexed().map[combine](Float32(-3)).map[twice]()
+    var bound = fixed.sum()
     for n in [0, 1, 31, 65535, 65536, 65539]:
         var a = List[Float32](length=n, fill=0)
         var b = List[Float32](length=n, fill=0)
@@ -244,6 +246,8 @@ def _totals(ctx: DeviceContext.Optional) raises:
         var x = asarray(Span(a), ctx)
         var owner = asarray(Span(b), ctx)
         var y = TensorView(owner.tile(), owner.context())
+        assert_equal(zipped.run(x, y).to_host(), zipped.run(a, b))
+        assert_equal(fixed.run(x).to_host(), fixed.run(a))
         if n and x.context().api() == "metal" and Int(optimization_level) < 2:
             var rejected = False
             try:

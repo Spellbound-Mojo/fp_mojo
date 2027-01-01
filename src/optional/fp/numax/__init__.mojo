@@ -20,7 +20,7 @@ Example:
 """
 
 from std.sys import simd_width_of
-from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context
+from ._placement import _on_host, _execute, _floating_sum, _vector, _destination, _Context, _equal_vectors
 from ._binding import _Inputs, _run
 from ._read import _write as _write_vector
 from fp.iteration._sources import _IndexedView
@@ -146,7 +146,7 @@ __extension Plan(_Branch):
         """Return a completed vector of projected values on the input context.
 
         For example, `indexed().map[widen]().run(x)` uses the scalar type
-        returned by `widen`. All inputs must be contiguous vectors.
+        returned by `widen`. Use vectors with positive strides.
         """
         return _natural(self, *others)
 
@@ -155,7 +155,7 @@ __extension Plan(_Branch):
 
         With `indexed().map[widen]().run_into(out, x)`, the destination
         element type must match the result of `widen`. The write completes
-        before returning. Every input and the output must be contiguous.
+        before returning. The output must be contiguous.
         """
         _destination(output, *inputs)
 
@@ -342,6 +342,24 @@ struct _BinaryMap[kernel: _Binary, Capture: Copyable & Deinitable](_Specializabl
         self.run_into(result, x)
         return result^
 
+    # NuMax's completing numerical map needs a static layout. At a
+    # runtime length, specialize once and reuse the typed vector walk.
+    def run[X: TensorLike, Y: TensorLike](self, left: X, right: Y) raises -> Dynamic[X.dtype, 1] where (
+        Self._Zip and _Dense[X] and _Dense[Y] and X.dtype == Y.dtype
+        and X.rank == 1 and Y.rank == 1
+        and not (X.LayoutType.all_dims_known and Y.LayoutType.all_dims_known)
+    ):
+        """Complete a numerical zip when either vector has a runtime length."""
+        _equal_vectors(left, right)
+        return rebind_var[Dynamic[X.dtype, 1]](self.specialize[Scalar[X.dtype]]().run(left, right))
+
+    def run[X: TensorLike](self, x: X) raises -> Dynamic[X.dtype, 1] where (
+        Self.Capture == Scalar[X.dtype] and _Dense[X] and X.rank == 1
+        and not X.LayoutType.all_dims_known
+    ):
+        """Complete a scalar broadcast on a vector of runtime length."""
+        return rebind_var[Dynamic[X.dtype, 1]](self.specialize[Scalar[X.dtype]]().run(x))
+
     def run_into[d: DType, L: TensorLayout](
         self, mut output: Tensor[d, L], left: Tensor[d, L], right: Tensor[d, L],
     ) raises where Self._Zip and _Writable[d, L]:
@@ -384,8 +402,7 @@ struct _BinarySum[kernel: _Binary, Capture: Copyable & Deinitable](Copyable):
     ):
         """Reduce two floating vectors on their shared context."""
         _vector(right)
-        if left.size() != right.size():
-            raise Error("numerical zip requires equal lengths")
+        _equal_vectors(left, right)
         var rhs = right.tile()
 
         # As in NuMax dot, the coordinate is global even in a tail
