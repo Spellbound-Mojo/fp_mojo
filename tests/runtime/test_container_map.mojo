@@ -4,7 +4,7 @@ from std.hash import DefaultHashBuilder, DefaultComptimeHasher, Hasher, HasherBu
 from fp._internal.native_collections import _empty_dict_like
 from std.memory import ArcPointer
 from std.testing import assert_equal
-from fp.functions import pipeline, pipeline_values, Pipeline
+from fp.functions import pipeline, Pipeline
 from fp.iteration import iterated, collect_list
 from fp.callables import as_unary, MutableUnary, OnceUnary
 from fp.algebra import ListFamily, OptionalFamily
@@ -90,11 +90,11 @@ def container_hash_state() raises:
     var values = Dict[String, Int, ContainerHashState](state=ContainerHashState(37))
     values["b"] = 2
     values["a"] = 3
-    var mapped = pipeline_values(values^).map(container_square).get()
+    var mapped = pipeline(values^).values().map(container_square).get()
     assert_equal(mapped.hasher().seed, 37)
     assert_equal(mapped["b"], 4)
     assert_equal(mapped["a"], 9)
-    var filtered = pipeline_values(mapped^).filter(lambda (value: Int) -> Bool: value > 5).get()
+    var filtered = pipeline(mapped^).values().filter(lambda (value: Int) -> Bool: value > 5).get()
     assert_equal(filtered.hasher().seed, 37)
     assert_equal(filtered["a"], 9)
     assert_equal(collect_list(filtered^), ["a"])
@@ -165,13 +165,13 @@ def container_shapes() raises:
     dict["b"] = 2
     dict["a"] = 1
     dict["b"] = 3
-    var mapped_dict = pipeline_values(dict^).map(container_text).get()
+    var mapped_dict = pipeline(dict^).values().map(container_text).get()
     comptime assert type_of(mapped_dict) == Dict[String, String, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(mapped_dict["b"], "3")
     assert_equal(collect_list(mapped_dict^), ["b", "a"])
     var kw = StringDict[Int]()
     kw["x"] = 4
-    var mapped_kw = pipeline_values(kw^).map(container_text).get()
+    var mapped_kw = pipeline(kw^).values().map(container_text).get()
     comptime assert type_of(mapped_kw) == StringDict[String]
     assert_equal(mapped_kw["x"], "4")
     var once = pipeline(Optional(2)).map(ContainerMapOnce()).get()
@@ -234,7 +234,7 @@ def container_cleanup() raises:
     dict["c"] = ContainerMapItem(2, drops)
     dict["d"] = ContainerMapItem(3, drops)
     try:
-        _ = pipeline_values(dict^).map(container_checked).get()
+        _ = pipeline(dict^).values().map(container_checked).get()
     except error:
         comptime assert type_of(error) == ContainerMapFailure
         caught = True
@@ -277,7 +277,7 @@ def container_more_cleanup() raises:
     dict[ContainerMapKey(8, keys)] = ContainerMapItem(2, drops)
     var caught = False
     try:
-        _ = pipeline_values(dict^).map(container_checked).get()
+        _ = pipeline(dict^).values().map(container_checked).get()
     except error:
         comptime assert type_of(error) == ContainerMapFailure
         caught = True
@@ -314,7 +314,7 @@ def container_more_cleanup() raises:
     kw["b"] = ContainerMapItem(2, drops)
     caught = False
     try:
-        _ = pipeline_values(kw^).map(container_checked).get()
+        _ = pipeline(kw^).values().map(container_checked).get()
     except error:
         comptime assert type_of(error) == ContainerMapFailure
         caught = True

@@ -293,7 +293,7 @@ preserves the native error selected by `.raising[MyError]()`.
 `pipeline(array^)` keeps its whole-value behavior until `.elements()` is called,
 and any value that is not a recognized container, such as a Dict, a number or
 your own struct, is one Identity payload.
-Use `pipeline_values(dictionary^)` for dictionary values and `iterated(values^)`
+Use `pipeline(dictionary^).values()` for dictionary values and `iterated(values^)`
 for lazy processing. Generic code can still name a family explicitly, as in
 `pipeline[ArrayFamily[N]](values^)`.
 

@@ -517,6 +517,23 @@ struct Pipeline[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable = N
         """
         return Pipeline[_ArrayFamily[N], Self.V, Self.E](self.value^)
 
+    def values[T: Movable & Deinitable, K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](deinit self) -> Pipeline[_DictFamily[K, T, H], Self.V, Self.E] where Self.V == Dict[K, T, H]:
+        """Select dictionary values, preserving keys, insertion order and hash-builder state.
+
+        Parameters:
+            T: The carrier payload type.
+            K: The native dictionary key type.
+            H: The native dictionary hasher type, preserved by transformations.
+
+        Returns:
+            The pipeline containing the operation result, retaining its selected native error.
+        """
+        return Pipeline[_DictFamily[K, T, H], Self.V, Self.E](self.value^)
+
+    def values[T: Movable & Deinitable](deinit self) -> Pipeline[_StringDictFamily[T], Self.V, Self.E] where Self.V == StringDict[T]:
+        """Select StringDict values while preserving keys and insertion order."""
+        return Pipeline[_StringDictFamily[T], Self.V, Self.E](self.value^)
+
     @always_inline
     def attempt(deinit self) raises AttemptContract[_Recovery[Self.I], Self.V].Error -> Pipeline[Self.I, AttemptContract[_Recovery[Self.I], Self.V].Out, Self.E] where conforms_to(Self.I, ErrorRecovery) and AttemptContract[_Recovery[Self.I], Self.V].Compatible:
         """Materialize recoverable stored outcomes; the selected family retains timing and cancellation.
@@ -10869,25 +10886,3 @@ def pipeline[V: Movable & Deinitable](var value: V) -> Pipeline[FamilyOf[V], V]:
         The pipeline over the value's family, with no native error selected.
     """
     return Pipeline[FamilyOf[V], V](value^)
-
-
-def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:
-    """Select dictionary values, preserving keys, hash-builder state and insertion order.
-
-    Parameters:
-        K: The native dictionary key type.
-        A: The accumulator type, inferred from the initial value and preserved by every step.
-        H: The copyable native hash-builder type; transformations copy its state.
-
-    Args:
-        value: The carrier, consumed.
-
-    Returns:
-        The pipeline containing the operation result, retaining its selected native error.
-    """
-    return Pipeline[_DictFamily[K, A, H], Dict[K, A, H]](value^)
-
-
-def pipeline_values[A: Movable & Deinitable](var value: StringDict[A]) -> Pipeline[_StringDictFamily[A], StringDict[A]]:
-    """Select StringDict values; transformations retain its keys and native type."""
-    return Pipeline[_StringDictFamily[A], StringDict[A]](value^)

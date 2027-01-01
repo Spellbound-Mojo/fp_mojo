@@ -38,3 +38,11 @@ Indexed operations must respect explicit regrouping permission. An ordered
 iterator sum still adds in order. Keep native MAX and NuMax optional and all
 library execution Python-free. No convenience operation may insert device
 transfers or waits.
+
+## Migration
+
+For both native dictionaries, change `pipeline_values(d^)` to
+`pipeline(d^).values()`. A chain can now select the values of a dictionary
+returned by `.then(build)` without extracting the dictionary first.
+Use `from fp import indexed` for host jobs. Import the same declaration
+from `fp_numax` when its numerical extensions are needed.

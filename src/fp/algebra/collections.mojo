@@ -1,7 +1,7 @@
 """Native collection adapters for container-preserving pipeline mapping and filtering.
 
 Sequence families support explicit public selection. Dict and StringDict do
-not expose their value parameter through a trait: pipeline_values infers it
+not expose their value parameter through a trait: .values() infers it
 once, then operation family projections rebind it after type-changing maps.
 Traversal, callback receivers and native error propagation keep their existing
 owners; only construction and insertion differ between containers here.

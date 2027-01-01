@@ -47,7 +47,7 @@ from fp.callables.products import MappedPair
 from .products import first, second, Split, split, Merge, merge
 from .partial import Partial, partial
 
-from .context import Pipeline, pipeline, pipeline_values
+from .context import Pipeline, pipeline
 
 from ._recovery import OrElseContract
 from ._outcomes import RedeemContract, RedeemWithContract

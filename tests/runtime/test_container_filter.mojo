@@ -5,7 +5,7 @@ from std.collections import Deque, LinkedList, StringDict
 from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal
-from fp.functions import pipeline, pipeline_values, Pipeline
+from fp.functions import pipeline, Pipeline
 from fp.iteration import collect_list, iterated
 from fp.algebra import Filterable, ListFamily, OptionalFamily, filter
 from fp.callables import BorrowCallable
@@ -116,7 +116,7 @@ def filter_shapes() raises:
     dict["b"] = 2
     dict["a"] = -1
     dict["c"] = 4
-    var kept_dict = pipeline_values(dict^).filter(counted).get()
+    var kept_dict = pipeline(dict^).values().filter(counted).get()
     comptime assert type_of(kept_dict) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(kept_dict["b"], 2)
     assert_equal(kept_dict["c"], 4)
@@ -124,7 +124,7 @@ def filter_shapes() raises:
     var kw = StringDict[Int]()
     kw["yes"] = 1
     kw["no"] = 0
-    var kept_kw = pipeline_values(kw^).filter(filter_positive).get()
+    var kept_kw = pipeline(kw^).values().filter(filter_positive).get()
     comptime assert type_of(kept_kw) == StringDict[Int]
     assert_equal(len(kept_kw), 1)
     assert_equal(kept_kw["yes"], 1)
@@ -176,11 +176,11 @@ def filter_library_and_deferred() raises:
     assert_equal(collect_list(pipeline(linked^).filter(ContainerFilterPredicate(calls)).get()), [1])
     var dict = Dict[String, Int]()
     dict["a"] = 1
-    var kept_dict = pipeline_values(dict^).filter(ContainerFilterPredicate(calls)).get()
+    var kept_dict = pipeline(dict^).values().filter(ContainerFilterPredicate(calls)).get()
     assert_equal(kept_dict["a"], 1)
     var kw = StringDict[Int]()
     kw["a"] = 1
-    var kept_kw = pipeline_values(kw^).filter(ContainerFilterPredicate(calls)).get()
+    var kept_kw = pipeline(kw^).values().filter(ContainerFilterPredicate(calls)).get()
     assert_equal(kept_kw["a"], 1)
     var kept = pipeline(Optional(1)).filter(ContainerFilterPredicate(calls)).get()
     assert_equal(kept.take(), 1)
@@ -219,7 +219,7 @@ def filter_moves() raises:
     dict[ContainerMapKey(0, keys)] = ContainerMapItem(0, drops)
     dict[ContainerMapKey(1, keys)] = ContainerMapItem(1, drops)
     dict[ContainerMapKey(2, keys)] = ContainerMapItem(2, drops)
-    var kept_dict = pipeline_values(dict^).raising[Error]().filter(keep).get()
+    var kept_dict = pipeline(dict^).values().raising[Error]().filter(keep).get()
     assert_equal(drops[], 1)
     assert_equal(keys[], 1)
     assert_equal(len(kept_dict), 2)
@@ -309,7 +309,7 @@ def filter_errors() raises:
     dict[ContainerMapKey(2, keys)] = ContainerMapItem(2, drops)
     dict[ContainerMapKey(3, keys)] = ContainerMapItem(3, drops)
     try:
-        _ = pipeline_values(dict^).raising[ContainerFilterFailure]().filter(fail).get()
+        _ = pipeline(dict^).values().raising[ContainerFilterFailure]().filter(fail).get()
     except error:
         comptime assert type_of(error) == ContainerFilterFailure
     assert_equal(drops[], 3)
@@ -319,7 +319,7 @@ def filter_errors() raises:
     kw["a"] = ContainerMapItem(1, drops)
     kw["b"] = ContainerMapItem(2, drops)
     try:
-        _ = pipeline_values(kw^).raising[ContainerFilterFailure]().filter(fail).get()
+        _ = pipeline(kw^).values().raising[ContainerFilterFailure]().filter(fail).get()
     except error:
         comptime assert type_of(error) == ContainerFilterFailure
     assert_equal(drops[], 2)

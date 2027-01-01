@@ -95,7 +95,7 @@ Keep temporary clients, isolation directories and raw logs under
    graph with the existing module-layer tooling. Identify clients of
    `_consume`, `_map_accumulate`, `_indexed`, `_Carry` and the pack readers.
    Distinguish a direct call from a transitive import.
-2. Trace `pipeline_values` through `generate_context.py`, `_FoldSource`
+2. Trace `.values()` through `generate_context.py`, `_FoldSource`
    and the target fold. The generator currently selects `BOUND` for
    library borrowing predicates and `FOLD` for native predicates. Check
    `any_effect`, `all_effect` and `find_effect` with both forms and a
@@ -450,7 +450,7 @@ synchronization and transfers. Recheck surprising results for
 | Changed owner | Direct check | Downstream check |
 |---|---|---|
 | `_consume`, `_map_accumulate` | Fold a partially consumed source | List bind, filtered fold and failing Result traversal |
-| `_fold_source` | Move dictionary entries | `pipeline_values` search and reduction |
+| `_fold_source` | Move dictionary entries | `.values()` search and reduction |
 | `_bind_loop` | Live and settled branches | `tail_rec_m`, State traversal and effectful search |
 | `_indexed`, `_Carry` | Counted recurrence | Batched prefix and heterogeneous scan |
 | Pack scheduling | Dense write with a tail | Guarded count, compact and mapped zip reduction |

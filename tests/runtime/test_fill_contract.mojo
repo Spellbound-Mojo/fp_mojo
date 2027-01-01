@@ -1,6 +1,6 @@
 """Structural contracts retain exact families, construction errors and deferred runs."""
 from fp.algebra import ListFamily, OptionalFamily, ResultFamily
-from fp.functions import pipeline,pipeline_values
+from fp.functions import pipeline
 from fp.data import Result,Ok
 from fp.effects import Reader,run
 from algebra_support.fill_contracts import filled,continued,discarded,refilled,Failing
@@ -29,7 +29,7 @@ def main() raises:
     _=run[R](empty^,0)
     var dictionary=Dict[String,Int]()
     dictionary["key"]=1
-    var selected=refilled(pipeline_values(dictionary^).raising[Int](),String("new"))
+    var selected=refilled(pipeline(dictionary^).values().raising[Int](),String("new"))
     comptime assert type_of(selected).E==Int
     assert_equal(selected^.map(length).get()["key"],3)
     var code=0

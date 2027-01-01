@@ -1818,7 +1818,7 @@ would not reduce for a symbolic `G`, breaking generic wrappers.
   that inference crashes Mojo 1.2 on a closure with an invalid convention (see
   the closure probe above). Pipeline closures use the selected error instead.
   Pipeline covers every Piped method, has no stage limit, and
-  `pipeline_values` covers Dict and StringDict values. Pipeline selects the
+  `.values()` covers Dict and StringDict values. Pipeline selects the
   family at construction, so per-call family brackets move to
   `pipeline[F](value)`, and per-call error hints become one `.raising[E]()`.
 - **`fp.combinators`** was removed. It only re-exported `fp.iteration`

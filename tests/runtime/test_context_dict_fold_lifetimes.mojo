@@ -5,7 +5,7 @@ from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false
 
 from fp.effects import Reader, run
-from fp.functions import pipeline_values
+from fp.functions import pipeline
 from fp.iteration import any, count, fold, group_by
 from test_container_map import ContainerMapItem, ContainerMapKey
 
@@ -24,7 +24,7 @@ def first_match() raises:
     def select(var item: ContainerMapItem) {keys, trace} -> Optional[ContainerMapItem]:
         trace[].append(keys[])
         return Optional(item^)
-    var found = pipeline_values(entries(keys, drops)).find_map(select).get()
+    var found = pipeline(entries(keys, drops)).values().find_map(select).get()
     assert_equal(trace[], [3])
     assert_equal(drops[], 2)
     assert_equal(found.value().value, 1)
@@ -39,7 +39,7 @@ def deferred() raises:
     def later(item: ContainerMapItem) {calls} -> Reader[Int].Pure[Bool]:
         calls[] += 1
         return Reader[Int].pure(item.value == 2)
-    var pending = pipeline_values(entries(keys, drops)).find_effect(later).get()
+    var pending = pipeline(entries(keys, drops)).values().find_effect(later).get()
     assert_equal(keys[], 3)
     assert_equal(drops[], 0)
     assert_equal(calls[], 0)
@@ -50,7 +50,7 @@ def deferred() raises:
     _ = found^
     assert_equal(drops[], 3)
 
-    var bound = pipeline_values(entries(keys, drops)).fold_effect(0)
+    var bound = pipeline(entries(keys, drops)).values().fold_effect(0)
     assert_equal(keys[], 6)
     assert_equal(drops[], 3)
     _ = bound^
@@ -66,7 +66,7 @@ def failure() raises:
         return total + item.value
     var code = 0
     try:
-        _ = pipeline_values(entries(keys, drops)).raising[Int]().fold_left(fail, 0).get()
+        _ = pipeline(entries(keys, drops)).values().raising[Int]().fold_left(fail, 0).get()
     except error:
         comptime assert type_of(error) == Int
         code = error
@@ -85,7 +85,7 @@ def composed() raises:
         seen[].append(item.value)
         return item.value == 2
 
-    var answers = pipeline_values(entries(keys, drops)).raising[Int]().fold(
+    var answers = pipeline(entries(keys, drops)).values().raising[Int]().fold(
         any(is_second) & count[ContainerMapItem]()
     ).get()
     assert_equal(answers[0], True)
@@ -120,6 +120,6 @@ def main() raises:
     table["a"] = ContainerMapItem(1, drops)
     def absent(var item: ContainerMapItem) -> Optional[Int]:
         return None
-    assert_false(pipeline_values(table^).find_map(absent).get())
+    assert_false(pipeline(table^).values().find_map(absent).get())
     assert_equal(drops[], 2)
-    assert_equal(pipeline_values(StringDict[Int]()).sum().get(), 0)
+    assert_equal(pipeline(StringDict[Int]()).values().sum().get(), 0)

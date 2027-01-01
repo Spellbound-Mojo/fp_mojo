@@ -327,15 +327,15 @@ for a complete chain and generic forwarding conventions.
 | `fold_effect`, `any_effect`, `all_effect`, `find_effect` | Owned iterable sources, iterators and explicitly selected dictionary values | Monad target |
 | `if_effect` | List, Optional, Result containing Bool | Monad |
 
-Use `pipeline_values(dictionary^)` to transform, fold or search the values
+Use `pipeline(dictionary^).values()` to transform, fold or search the values
 of a Dict or StringDict in insertion order. Transformations keep the keys
 and hasher. Folds and searches move all values into a temporary List before
 calling your predicate or step. Array effectful reductions also use a
 temporary List.
 
 If you used a library predicate or a borrowed callable view to search keys
-with `pipeline_values`, switch to `pipeline(dict^)` for native Dict key
-iteration. With `pipeline_values`, every predicate must accept the value type,
+with `.values()`, switch to `pipeline(dict^)` for native Dict key
+iteration. With `.values()`, every predicate must accept the value type,
 including when the key has a different type.
 
 Deques retain bounds and storage policy. Arrays retain length for mapping.

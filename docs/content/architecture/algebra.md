@@ -107,7 +107,7 @@ effects, eager stages have their specified separate call order instead.
    A pattern such as `var (value, state) = pair^` transfers both fields,
    even when neither type supports copying. For a dictionary entry,
    `_internal.native_collections._take_entry` receives both fields from
-   `deinit_with` and returns one owned tuple. For `pipeline_values` folds,
+   `deinit_with` and returns one owned tuple. For `.values()` folds,
    `_map_accumulate` applies `reap_value()` and appends each value to a
    List reserved for the full dictionary. The `take_items()` cursor borrows
    its dictionary, so it cannot escape into a deferred fold. Even an eager

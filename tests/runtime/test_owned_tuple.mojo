@@ -1,6 +1,6 @@
 """Tuple attachment infers move-only values through single-call families."""
 from fp.data import Result, Ok, Err
-from fp.functions import pipeline, pipeline_values
+from fp.functions import pipeline
 from fp.algebra import ResultFamily, OptionalFamily
 from fp.effects import Reader, run
 from std.testing import assert_equal
@@ -48,7 +48,7 @@ def main() raises:
     assert_equal(pipeline(List[Int]([1, 2])).tuple_right(3).get(), [(1, 3), (2, 3)])
     var dictionary = Dict[String, Int]()
     dictionary["key"] = 2
-    var selected_dictionary = pipeline_values(dictionary^).raising[Int]().tuple_right(3)
+    var selected_dictionary = pipeline(dictionary^).values().raising[Int]().tuple_right(3)
     comptime assert type_of(selected_dictionary).E == Int
     assert_equal(selected_dictionary^.get()["key"], (2, 3))
     var failed = pipeline(Result[Int, String](Err(String("kept")))).tuple_left(Box(16)).get()

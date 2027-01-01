@@ -3,7 +3,7 @@
 `from fp import ...` covers everyday code with one import:
 
 - Chains: `pipeline(value)` for eager chains over a value or carrier,
-  `pipeline_values(dict)` for dictionary values, `iterated(source)` for lazy
+  `indexed()` for independent positions, `iterated(source)` for lazy
   sequences, and `flow`/`partial` to build functions to call later.
 - Results: `Result`, `Ok`, `Err`, and `Capture` to turn a raising call into a
   `Result`.
@@ -23,7 +23,8 @@ the lazy form.
 """
 
 from fp.matching import `match`, rewrite, when
-from fp.functions import pipeline, pipeline_values, flow, partial
+from fp.functions import pipeline, flow, partial
+from fp.arrays import indexed
 from fp.iteration import iterated, fold_map, combine_all, sum_by, find_map
 from fp.data import Result, Ok, Err, Capture
 from fp.algebra import map, filter, flat_map, traverse, sequence

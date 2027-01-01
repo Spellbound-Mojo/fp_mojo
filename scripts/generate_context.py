@@ -14,26 +14,16 @@ from operation_specs import TERMINALS, TRAVERSALS, SEQUENCING, EFFECT_REDUCTIONS
 from dataclasses import dataclass
 
 
-@dataclass(frozen=True)
-class Carrier:
-    """A native sequence shape and its family, as `elements()` selects them."""
-    name: str
-    shape: str
-    family: str
-    parameters: tuple[str, ...] = ()
-
-    def value(self, element):
-        return self.shape.format(element=element)
-
-    def instance(self, element):
-        return self.family.format(element=element)
-
-
-# Explicit element selection for Array only: FamilyOf recognizes every other
-# sequence, but Mojo cannot read an Array's length from a generic type, so
-# its family is selected here, where the signature infers N.
-SEQUENCE_CARRIERS = (
-    Carrier('Array', 'Array[{element}, N]', '_ArrayFamily[N]', ('N: Int',)),
+# Infer the missing native shape parameters at the selection boundary.
+# A dictionary stays a whole value until its values are explicitly selected.
+SELECTORS = (
+    ('elements', 'Array[T, N]', '_ArrayFamily[N]', 'N: Int',
+     'Select Array element operations without naming a family.'),
+    ('values', 'Dict[K, T, H]', '_DictFamily[K, T, H]',
+     'K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable',
+     'Select dictionary values, preserving keys, insertion order and hash-builder state.'),
+    ('values', 'StringDict[T]', '_StringDictFamily[T]', '',
+     'Select StringDict values while preserving keys and insertion order.'),
 )
 
 # Each transformation has one callback implementation; these are only native
@@ -117,13 +107,10 @@ def methods():
     Err = "_Failure[Self.V]"
     Source = f"Result[{T}, {Err}]"
 
-    # Selecting native sequence semantics only moves the existing carrier.
-    # Every following operation keeps its existing family implementation.
-    for carrier in SEQUENCE_CARRIERS:
-        source, family = carrier.value('T'), carrier.instance('T')
-        params = [f'T: {MD}', *carrier.parameters]
-        body.append(f'\n    def elements[{", ".join(params)}](deinit self) -> Pipeline[{family}, Self.V, Self.E] where Self.V == {source}:\n'
-                    '        """Select Array element operations without naming a family."""\n'
+    for name, source, family, extra, summary in SELECTORS:
+        params = f'T: {MD}' + (', ' + extra if extra else '')
+        body.append(f'\n    def {name}[{params}](deinit self) -> Pipeline[{family}, Self.V, Self.E] where Self.V == {source}:\n'
+                    f'        """{summary}"""\n'
                     f'        return Pipeline[{family}, Self.V, Self.E](self.value^)\n')
 
     def callback(mode, kind, payload, arg, second=False, repeatable=False):

@@ -30,10 +30,10 @@ Pass `-I src` when running against a checkout. The root `fp` package re-exports
 the everyday prelude so most files start with one short import:
 
 ```text
-from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter
+from fp import pipeline, iterated, indexed, Result, Ok, Err, Capture, map, filter
 ```
 
-The root prelude also re-exports `pipeline_values`, `flow`, `partial`,
+The root prelude also re-exports `flow`, `partial`,
 `flat_map`, `traverse`, `sequence`, `fold_map`, `combine_all`, `sum_by`,
 `find_map`, canonical monoids (`StringMonoid`, `ListMonoid`, `IntSumMonoid`,
 `IntProductMonoid`), `Accumulate`, `ValidationFamily`, `match`, `when`, and

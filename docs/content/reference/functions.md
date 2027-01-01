@@ -6,7 +6,7 @@ and partial application (`partial`).
 
 ```text
 from fp.functions import (
-    pipeline, pipeline_values, pipe, flow, compose, partial, kleisli,
+    pipeline, pipe, flow, compose, partial, kleisli,
     flip, identity, first, second, split, merge, tupled, untupled,
 )
 ```
@@ -20,7 +20,7 @@ for when to pass a function, closure, `partial`, `flow`, or `kleisli`.
 | What you want to do | Use |
 |---|---|
 | Chain any number of eager stages over a value, container, or effect | [`pipeline`](#pipeline), [`Pipeline`](#Pipeline) |
-| Transform values of a `Dict` or `StringDict` while keeping keys & order | [`pipeline_values`](#pipeline_values) |
+| Transform values of a `Dict` or `StringDict` while keeping keys & order | `.values()` |
 | Pass a value through 2 to 8 plain functions in one expression | [`pipe`](#pipe) |
 | Build a reusable function chain (left-to-right or right-to-left) | [`flow`](#flow), [`compose`](#compose) |
 | Bind leading positional arguments of a plain function | [`partial`](#partial) |
@@ -38,7 +38,7 @@ for when to pass a function, closure, `partial`, `flow`, or `kleisli`.
 | `List`, `Optional`, `Result`, `Deque`, `LinkedList`, `NonEmptyList` | Its element family | Transforms payloads inside the container |
 | `Reader`, `State`, `Writer`, `IO` recipe | Its declared effect family | Defers the transformation inside the recipe |
 | `Array` | `Identity` until `.elements()` | Call `pipeline(arr^).elements().map(f)` for element mapping |
-| `Dict` / `StringDict` | `Identity` (or `pipeline_values(d^)`) | `pipeline_values` maps values while preserving keys & insertion order |
+| `Dict` / `StringDict` | `Identity` (or `pipeline(d^).values()`) | `.values()` maps values while preserving keys & insertion order |
 | Any other struct or scalar | `IdentityFamily` | Applies `f` once to the whole value |
 
 For list literals, give the element type explicitly:
@@ -74,7 +74,7 @@ explicitly: `pipeline[Family](value)`.
 
 ### Transform dictionary values in place
 
-`pipeline_values(dict^)` maps, filters, and folds dictionary values while
+`pipeline(dict^).values()` maps, filters, and folds dictionary values while
 keeping keys, key order, and hasher intact (even for move-only keys and values):
 
 <!-- example: docs/examples/dictionary_values.mojo -->

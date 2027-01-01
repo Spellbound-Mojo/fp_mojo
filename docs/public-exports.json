@@ -18552,6 +18552,16 @@
       "signature": "def value_or[R: Movable & Deinitable, X: Movable & Deinitable](deinit self, on_err: def(var _NativeOwnedArg[_Failure[Self.V]]) raises X thin -> R) raises X -> _Success[Self.V] where conforms_to(Self.V, _ResultType) and Self.V == Result[_Success[Self.V], _Failure[Self.V]] and _CommonErrorCompatible[Self.E, X] and R == _Success[Self.V]:"
      }
     ],
+    "values": [
+     {
+      "sha256": "42ed7292882e72c51844f4a8a0911c5ca304caf281b477d974dcdf2c952fd0a7",
+      "signature": "def values[T: Movable & Deinitable, K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](deinit self) -> Pipeline[_DictFamily[K, T, H], Self.V, Self.E] where Self.V == Dict[K, T, H]:"
+     },
+     {
+      "sha256": "15278a60fedcfaeae011bc01dc7f946db9f5252b2662ab763358703918017645",
+      "signature": "def values[T: Movable & Deinitable](deinit self) -> Pipeline[_StringDictFamily[T], Self.V, Self.E] where Self.V == StringDict[T]:"
+     }
+    ],
     "void": [
      {
       "sha256": "35206b73d9c010f798b8faf0235545931f5852423775ed5c06f94f6cbe934f9d",
@@ -20080,20 +20090,6 @@
     {
      "sha256": "b646035eb530d22b1a33531a439538ecd956f4d1d4665a74fc29b67164b13fa4",
      "signature": "def pipeline[V: Movable & Deinitable](var value: V) -> Pipeline[FamilyOf[V], V]:"
-    }
-   ],
-   "provider": "functions/context"
-  },
-  "functions.pipeline_values": {
-   "kind": "function",
-   "overloads": [
-    {
-     "sha256": "0ce3043e80f72808c749af5a1622c1ca040037e9d2e301d7b267590b80b3657f",
-     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]:"
-    },
-    {
-     "sha256": "c4b873248600a8773a593ccc0d5b0149aba60e2c591ab2c7c41c3337edd3ce78",
-     "signature": "def pipeline_values[A: Movable & Deinitable](var value: StringDict[A]) -> Pipeline[_StringDictFamily[A], StringDict[A]]:"
     }
    ],
    "provider": "functions/context"

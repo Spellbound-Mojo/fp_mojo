@@ -1,5 +1,5 @@
 """One partial predicate works across lazy prefixes and eager family filtering."""
-from fp.functions import partial, pipeline, pipeline_values
+from fp.functions import partial, pipeline
 from fp.iteration import iterated, filter, filter_not, take_while, drop_while, collect_list
 from fp.algebra import ListFamily, filter as family_filter, filter_not as family_filter_not
 from std.testing import assert_equal, assert_true
@@ -41,7 +41,7 @@ def main() raises:
     var table = Dict[String, Int]()
     table["a"] = 1
     table["b"] = 4
-    var selected = pipeline_values(table^).filter(predicate).get()
+    var selected = pipeline(table^).values().filter(predicate).get()
     comptime assert type_of(selected) == Dict[String, Int]
     assert_equal(len(selected), 1)
     assert_equal(selected["a"], 1)

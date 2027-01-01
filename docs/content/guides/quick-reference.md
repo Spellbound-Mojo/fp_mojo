@@ -7,10 +7,10 @@ error contracts, and edge cases, follow the links to each package reference.
 
 ```text
 # Everyday prelude from root `fp`
-from fp import pipeline, iterated, Result, Ok, Err, Capture, map, filter, traverse
+from fp import pipeline, iterated, indexed, Result, Ok, Err, Capture, map, filter, traverse
 
 # Reusable independent array work
-from fp.arrays import Above, Count, Executor, add, indexed
+from fp.arrays import Above, Count, Executor, add
 
 # Exhaustive pattern matching
 import fp  # fp.match(...), fp.rewrite(...), fp.when[...]
@@ -31,7 +31,7 @@ from fp.effects.async_runtime import (
 | Square each integer | `pipeline(xs^).map(lambda (x) -> Int: x * x).get()` |
 | Pipeline over a list literal | `pipeline[List[Int]]([1, 2, 3]).map(fn).get()` |
 | Map fixed-size `Array` elements | `pipeline(arr^).elements().map(fn).get()` |
-| Map `Dict` / `StringDict` values (keeping keys) | `pipeline_values(d^).map(fn).get()` |
+| Map `Dict` / `StringDict` values (keeping keys) | `pipeline(d^).values().map(fn).get()` |
 | Transform the whole container (not its elements) | `pipeline(xs^).then(summarize).get()` |
 | Use a raising native closure in a pipeline | `pipeline(x).raising[MyError]().then(closure).get()` |
 | Short 2–8 stage function chain in one call | `pipe(x, parse, twice, format)` |

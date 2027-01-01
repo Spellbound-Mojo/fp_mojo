@@ -133,7 +133,7 @@ pixi run -e docs docs-serve
 
 | Package | Purpose |
 |---|---|
-| `fp.functions` | `pipeline`, `pipeline_values`, `pipe`, `flow`, `compose`, `partial`, `kleisli` |
+| `fp.functions` | `pipeline`, `pipe`, `flow`, `compose`, `partial`, `kleisli` |
 | `fp.iteration` | Lazy `iterated(...)` chains, folds, scans, `partition`, `align`, effectful traversals |
 | `fp.data` | `Result`, `Ok`, `Err`, `Capture`, `NonEmptyList`, `Ior`, `ControlFlow` |
 | `fp.control` | Functional `while_loop`, `fori_loop`, and carry/output `scan` |

@@ -14,7 +14,7 @@ If you are upgrading from FP Mojo 1.0.0–1.0.1 (or older `Piped` / `attempt` co
 
 | Removed / older API | Current replacement |
 |---|---|
-| `piped(value)` / `Piped` | `pipeline(value)` (and `pipeline_values(dict^)` for `Dict`/`StringDict` values) |
+| `piped(value)` / `Piped` | `pipeline(value)` (and `pipeline(dict^).values()` for `Dict`/`StringDict` values) |
 | Per-method family (`.map[Family](f)`) | Select once at the start: `pipeline[Family](value).map(f)` |
 | Per-stage error hints (`[R=R, X=E]`) | Call `.raising[E]()` once before the first raising closure |
 | `fold_effect[G](step, initial)` | `fold_effect(initial).run(step)` (or `fold_effect[G](initial).run(step)`) |

@@ -4,7 +4,7 @@ from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal, assert_false, assert_true
 from std.builtin.rebind import rebind_var
-from fp.functions import pipeline, pipeline_values, Pipeline
+from fp.functions import pipeline, Pipeline
 from fp.iteration import iterated, collect_list
 from fp.iteration import fill, compact, sum, sum_by, traverse, sequence, find_map
 from fp.algebra import OptionalFamily, ListFamily, IdentityFamily, StringMonoid, Monoid, FunctorFilter, filter_map as family_filter_map
@@ -127,13 +127,13 @@ def expansion_transforms() raises:
     var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict['b'] = 2
     dict['a'] = 3
-    var changed = pipeline_values(dict^).fill(4).get()
+    var changed = pipeline(dict^).values().fill(4).get()
     comptime assert type_of(changed) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(changed['a'], 4)
     assert_equal(collect_list(changed^), ['b', 'a'])
     var kw = StringDict[Int]()
     kw['x'] = 1
-    assert_equal(pipeline_values(kw^).fill(2).get()['x'], 2)
+    assert_equal(pipeline(kw^).values().fill(2).get()['x'], 2)
     var bad = Result[Int, String](Err(String('bad')))
     assert_equal(pipeline(bad^).fill(3).get()._take_err(), 'bad')
     var good = Result[Int, String](Ok(4))
@@ -167,14 +167,14 @@ def expansion_selection() raises:
     var dict = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     dict['b'] = 1
     dict['a'] = 3
-    var selected = pipeline_values(dict^).filter_map(expansion_select).get()
+    var selected = pipeline(dict^).values().filter_map(expansion_select).get()
     comptime assert type_of(selected) == Dict[String, String, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(selected['a'], '3')
     assert_equal(collect_list(selected^), ['a'])
     var kw = StringDict[Int]()
     kw['x'] = 1
     kw['y'] = 2
-    var ks = pipeline_values(kw^).filter_map(expansion_select).get()
+    var ks = pipeline(kw^).values().filter_map(expansion_select).get()
     assert_equal(len(ks), 1)
     assert_equal(ks['y'], '2')
     assert_false(pipeline(Optional(1)).filter_map(expansion_select).get())
@@ -261,10 +261,10 @@ def expansion_reductions() raises:
     var vectors: List[SIMD[DType.float32, 2]] = [SIMD[DType.float32, 2](1, 2), SIMD[DType.float32, 2](3, 4)]
     assert_equal(iterated(vectors^).sum(), SIMD[DType.float32, 2](4, 6))
     var dict: Dict[String, Int] = {'a': 2, 'b': 3}
-    assert_equal(pipeline_values(dict^).sum().get(), 5)
+    assert_equal(pipeline(dict^).values().sum().get(), 5)
     var kw = StringDict[Int]()
     kw['a'] = 4
-    assert_equal(pipeline_values(kw^).sum_by(expansion_square).get(), 16)
+    assert_equal(pipeline(kw^).values().sum_by(expansion_square).get(), 16)
     var array: Array[Int, 2] = [2, 3]
     assert_equal(pipeline(array^).elements().sum().get(), 5)
 
@@ -314,7 +314,7 @@ def expansion_ownership() raises:
     def expansion_keep_item(var x: ContainerMapItem) -> Optional[ContainerMapItem]:
         if x.value == 2: return Optional(x^)
         return None
-    var kept = pipeline_values(dict^).filter_map(expansion_keep_item).get()
+    var kept = pipeline(dict^).values().filter_map(expansion_keep_item).get()
     assert_equal(keys[], 1)
     assert_equal(values[], 1)
     _ = kept^

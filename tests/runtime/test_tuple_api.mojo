@@ -1,7 +1,7 @@
 """Direct and generic pairing infer types and preserve errors and continuation."""
 from fp.data import Result, Ok, Err
 from fp.algebra import OptionalFamily, ListFamily, ResultFamily
-from fp.functions import pipeline, pipeline_values
+from fp.functions import pipeline
 from fp.effects import Reader, run
 from algebra_support.tuple_contracts import attached_left, attached_right, continued, reattached
 from algebra_support.fill_contracts import Failing
@@ -62,7 +62,7 @@ def main() raises:
     assert_equal(continued[OptionalFamily](Optional(1), 9).map(sum_pair).get().value(), 10)
     var dictionary = Dict[String, Int]()
     dictionary["key"] = 1
-    var selected = reattached(pipeline_values(dictionary^).raising[Int](), 7)
+    var selected = reattached(pipeline(dictionary^).values().raising[Int](), 7)
     comptime assert type_of(selected).E == Int
     assert_equal(selected^.map(sum_pair).get()["key"], 8)
     var stored = attached_right[ResultFamily[String]](Result[Int, String](Err(String("kept"))), Box(1))

@@ -9,16 +9,16 @@ Start with how you need to read the data.
 - **`indexed`** describes independent positions. Use `indexed(xs)` to
   borrow a list or span now, or `indexed()` to supply inputs later.
 
-Import `pipeline` and `iterated` from `fp`, and `indexed` from `fp.arrays`.
+Import `pipeline`, `iterated` and `indexed` from `fp`.
 For generic floating-point maps on NuMax tensors, import the same `indexed`
 from `fp_numax` to enable its numerical overloads.
 
 | What you want to do | Start with | Finish with |
 |---|---|---|
 | Transform or recover one `Result` | Direct `Result` methods (`map`, `flat_map`, `recover`, `fill`, `void`) | `get_or`, `get_or_else`, `value_or`, `to_optional`, or `raise_on_err` |
-| Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` (or `pipeline_values(dict^)`) | `.get()`, `.run(...)`, or a value terminal (`.fold`, `.get_or`, `.raise_on_err`) |
+| Chain eager steps over a collection, `Optional`, `Result`, or effect | `pipeline(value)` (or `pipeline(dict^).values()`) | `.get()`, `.run(...)`, or a value terminal (`.fold`, `.get_or`, `.raise_on_err`) |
 | Stream a sequence lazily without intermediate lists | `iterated(source)` | `.to_list()`, `.fold_left`, `.sum_by`, `.find`, or a `for` loop |
-| Reuse independent operations on lists | `indexed()` from `fp.arrays` | `job.run(xs)` |
+| Reuse independent operations on lists | `indexed()` from `fp` | `job.run(xs)` |
 | Read a borrowed list or span directly | `indexed(xs)` | `.at(i)` |
 | Queue work on resident MAX tensors | `executor.submit(job, xs)` | `executor.read(result)` or `executor.finish()` |
 | Catch a raising Mojo call into a `Result` | `Capture[E]` (`.args`, `.borrow`, `.mutable`, `.take`, `.kwargs`) | `.run(callback)` |
@@ -44,7 +44,7 @@ Switch to `pipeline(result^)` when you need multi-operand combination (`map_n`,
 - **`pipeline(values^)` (eager):** Runs each stage completely before starting
   the next. `List`, `Optional`, `Result`, `Deque`, `LinkedList`, and
   `NonEmptyList` select their element family automatically; `Array` uses
-  `.elements()`, and `Dict` uses `pipeline_values(d^)`. List literals need an
+  `.elements()`, and `Dict` uses `pipeline(d^).values()`. List literals need an
   explicit type: `pipeline[List[Int]]([1, 2])`. Use `.then(fn)` when you want to
   transform the whole container rather than its elements.
 - **`iterated(values^)` (lazy):** Pulls one element at a time on demand—ideal

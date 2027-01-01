@@ -1,5 +1,5 @@
 """Pipeline(value) selection: `pipeline` picks a family from the value's type, in concrete and generic code."""
-from fp.functions import pipeline, pipeline_values
+from fp.functions import pipeline
 from fp.algebra import FamilyOf, ListFamily, OptionalFamily, IdentityFamily, NonEmptyListFamily, DequeFamily, LinkedListFamily
 from fp.algebra.contracts import MapContract
 from fp.callables import UnaryContract, as_unary
@@ -47,7 +47,7 @@ def main() raises:
     var table = Dict[String, Int]()
     table["a"] = 1
     comptime assert type_of(pipeline(table.copy())).I == IdentityFamily
-    assert_equal(pipeline_values(table^).sum().get(), 1)
+    assert_equal(pipeline(table^).values().sum().get(), 1)
     # Literals take their type in the bracket; explicit families still work.
     assert_equal(pipeline[List[Int]]([1, 2]).map(twice).get(), List[Int]([2, 4]))
     assert_equal(pipeline[ListFamily](List[Int]([5])).map(twice).get()[0], 10)

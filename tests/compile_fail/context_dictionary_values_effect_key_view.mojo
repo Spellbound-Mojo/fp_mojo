@@ -1,5 +1,5 @@
 # error: no matching method in call to 'any_effect'
-from fp.functions import partial, pipeline_values
+from fp.functions import partial, pipeline
 
 
 def above(limit: Int, value: Int) -> Optional[Bool]:
@@ -8,4 +8,4 @@ def above(limit: Int, value: Int) -> Optional[Bool]:
 
 def main():
     var predicate = partial(above, 5)
-    _ = pipeline_values(Dict[Int, String]()).any_effect(predicate).get()
+    _ = pipeline(Dict[Int, String]()).values().any_effect(predicate).get()

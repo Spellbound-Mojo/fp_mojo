@@ -184393,6 +184393,66 @@
       "summary": "Return the success value or consume the error to produce a fallback."
      }
     ],
+    "values": [
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "The carrier payload type.",
+        "inferred": false,
+        "name": "T",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The native dictionary key type.",
+        "inferred": false,
+        "name": "K",
+        "type": "KeyElement & Deinitable",
+        "variadic": false
+       },
+       {
+        "description": "The native dictionary hasher type, preserved by transformations.",
+        "inferred": false,
+        "name": "H",
+        "type": "HasherBuilder & Copyable & Defaultable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "The pipeline containing the operation result, retaining its selected native error.",
+       "type": "Pipeline[_DictFamily[K, T, H], Self.V, Self.E]"
+      },
+      "signature": "def values[T: Movable & Deinitable, K: KeyElement & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](deinit self) -> Pipeline[_DictFamily[K, T, H], Self.V, Self.E] where Self.V == Dict[K, T, H]",
+      "summary": "Select dictionary values, preserving keys, insertion order and hash-builder state."
+     },
+     {
+      "args": [],
+      "description": "",
+      "error": "",
+      "parameters": [
+       {
+        "description": "",
+        "inferred": false,
+        "name": "T",
+        "type": "Movable & Deinitable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "",
+       "type": "Pipeline[_StringDictFamily[T], Self.V, Self.E]"
+      },
+      "signature": "def values[T: Movable & Deinitable](deinit self) -> Pipeline[_StringDictFamily[T], Self.V, Self.E] where Self.V == StringDict[T]",
+      "summary": "Select StringDict values while preserving keys and insertion order."
+     }
+    ],
     "void": [
      {
       "args": [],
@@ -210077,88 +210137,6 @@
      },
      "signature": "def pipeline[V: Movable & Deinitable](var value: V) -> Pipeline[FamilyOf[V], V]",
      "summary": "Start a chain on a value, selecting its family from its type."
-    }
-   ],
-   "provider": "functions/context",
-   "summary": ""
-  },
-  "functions.pipeline_values": {
-   "description": "",
-   "kind": "function",
-   "overloads": [
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "The carrier, consumed.",
-       "name": "value",
-       "type": "Dict[K, A, H]",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "The native dictionary key type.",
-       "inferred": false,
-       "name": "K",
-       "type": "KeyElement & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The accumulator type, inferred from the initial value and preserved by every step.",
-       "inferred": false,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      },
-      {
-       "description": "The copyable native hash-builder type; transformations copy its state.",
-       "inferred": false,
-       "name": "H",
-       "type": "HasherBuilder & Copyable & Defaultable & Deinitable",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "The pipeline containing the operation result, retaining its selected native error.",
-      "type": "Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]"
-     },
-     "signature": "def pipeline_values[K: KeyElement & Deinitable, A: Movable & Deinitable, H: HasherBuilder & Copyable & Defaultable & Deinitable](var value: Dict[K, A, H]) -> Pipeline[_DictFamily[K, A, H], Dict[K, A, H]]",
-     "summary": "Select dictionary values, preserving keys, hash-builder state and insertion order."
-    },
-    {
-     "args": [
-      {
-       "convention": "var",
-       "description": "",
-       "name": "value",
-       "type": "StringDict[A]",
-       "variadic": false
-      }
-     ],
-     "description": "",
-     "error": "",
-     "parameters": [
-      {
-       "description": "",
-       "inferred": false,
-       "name": "A",
-       "type": "Movable & Deinitable",
-       "variadic": false
-      }
-     ],
-     "raises": false,
-     "raises_doc": "",
-     "returns": {
-      "doc": "",
-      "type": "Pipeline[_StringDictFamily[A], StringDict[A]]"
-     },
-     "signature": "def pipeline_values[A: Movable & Deinitable](var value: StringDict[A]) -> Pipeline[_StringDictFamily[A], StringDict[A]]",
-     "summary": "Select StringDict values; transformations retain its keys and native type."
     }
    ],
    "provider": "functions/context",

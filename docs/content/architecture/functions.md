@@ -487,7 +487,7 @@ operation objects, runtime registries or dispatch tokens.
 
 `Pipeline.map(f)` maps these native containers. List, Optional, Result, Deque,
 LinkedList and NonEmptyList are inferred; `.elements()` selects Array elements, and
-`pipeline_values(dictionary^)` selects Dict and StringDict values:
+`pipeline(dictionary^).values()` selects Dict and StringDict values:
 
 | Input | Output | Retained context |
 |---|---|---|
@@ -688,7 +688,7 @@ reuse the existing pull, error and cleanup loop. Sum uses private native Int and
 SIMD monoids; vector widths use Mojo's SIMDLength parameter, preserving native
 inference without a numeric type registry.
 
-`pipeline_values(dictionary^)` selects the same source for native predicates,
+`pipeline(dictionary^).values()` selects the same source for native predicates,
 library callbacks and borrowed callable views. The generator uses
 `_FoldSource` for admission, result and error types, then calls
 `_fold_source` once. A seeded `fold_effect(initial)` already owns that
@@ -737,7 +737,7 @@ encodings could not recover native container parameters. A combined constraint
 also failed to infer a Dict's key and non-default hasher. The removed Piped
 surface therefore generated per-carrier native signatures. Pipeline instead
 carries the family as a type parameter selected once at construction, and
-`pipeline_values` selects dictionary values explicitly.
+`.values()` selects dictionary values explicitly.
 
 ## Kleisli composition
 

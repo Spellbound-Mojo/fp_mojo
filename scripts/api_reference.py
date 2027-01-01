@@ -98,7 +98,6 @@ _PRIVATE_REPLACEMENTS = (
 # Readable conceptual signatures for heavily overloaded dispatchers and Tier 1 APIs.
 CONCEPTUAL_SIGNATURES = {
     'functions.pipeline': 'pipeline(value) -> Pipeline[Family, V]  |  pipeline[Family](value)',
-    'functions.pipeline_values': 'pipeline_values(dict) -> Pipeline[DictValues, V]',
     'functions.pipe': 'pipe(value, f1, f2, ..., fn) raises -> Out',
     'functions.flow': 'flow(f1, f2, ..., fn) -> Composition',
     'functions.compose': 'compose(fn, ..., f2, f1) -> Composition',
@@ -184,7 +183,7 @@ PACKAGE_LAYOUT = {
                 'Split', 'Merge', 'OrElseContract', 'RedeemContract', 'RedeemWithContract',
             ]),
         ],
-        'key_functions': ['pipeline', 'pipeline_values', 'pipe', 'flow', 'compose', 'partial', 'kleisli'],
+        'key_functions': ['pipeline', 'pipe', 'flow', 'compose', 'partial', 'kleisli'],
         'function_groups': [
             ('Adapting & combining functions', [
                 'flip', 'identity', 'first', 'second', 'split', 'merge', 'tupled', 'untupled',

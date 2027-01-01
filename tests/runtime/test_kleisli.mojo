@@ -1,5 +1,5 @@
 """Kleisli reuses native family semantics and preserves callback receivers."""
-from fp.functions import kleisli, pipeline, pipeline_values
+from fp.functions import kleisli, pipeline
 from fp.iteration import iterated, map as iterator_map, flat_map as iterator_flat_map, traverse as iterator_traverse
 from fp.algebra import flat_map, traverse
 from std.collections import Array, Deque, LinkedList, Dict, StringDict
@@ -197,10 +197,10 @@ def k_container_shapes() raises:
     assert_equal(iterated(pipeline[LinkedListFamily](linked^).map(chain).get()).to_list(), ["8"])
     var dictionary = Dict[String, Int]()
     dictionary["a"] = 5
-    assert_equal(pipeline_values(dictionary^).map(chain).get()["a"], "10")
+    assert_equal(pipeline(dictionary^).values().map(chain).get()["a"], "10")
     var strings = StringDict[Int]()
     strings["b"] = 6
-    assert_equal(pipeline_values(strings^).map(chain).get()["b"], "12")
+    assert_equal(pipeline(strings^).values().map(chain).get()["b"], "12")
     var optional = pipeline(Optional(7)).map(chain).get()
     assert_equal(optional.take(), "14")
     assert_equal(pipeline(Result[Int, String](Ok(8))).map(chain).get().raise_on_err(), "16")

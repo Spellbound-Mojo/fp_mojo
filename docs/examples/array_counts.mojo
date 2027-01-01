@@ -1,4 +1,4 @@
-from fp.arrays import indexed
+from fp import indexed
 
 
 def above(var x: Int32, var limit: Int32) -> Bool:

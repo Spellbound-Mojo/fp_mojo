@@ -6,7 +6,7 @@ from std.testing import assert_equal
 from fp.algebra import Functor
 from fp.algebra.contracts import MapContract
 from fp.callables import UnaryContract
-from fp.functions import pipeline, pipeline_values, Pipeline, Identity
+from fp.functions import pipeline, Pipeline, Identity
 from fp.iteration import collect_list
 from test_container_map import ContainerMapItem, ContainerMapKey, ContainerMapFailure
 
@@ -25,12 +25,25 @@ def forward[I: Functor, V: Movable & Deinitable, E: Movable & Deinitable, F: Una
 ) raises MapContract[I, V, F].Error -> Pipeline[MapContract[I, V, F].Family, MapContract[I, V, F].Out, E] where MapContract[I, V, F].Compatible:
     return stage^.map(function^)
 
+def single(var n: Int) -> Dict[String, Int]:
+    var result = Dict[String, Int]()
+    result["x"] = n
+    return result^
+
 def main() raises:
+    var offset = 3
+    def shifted(var n: Int) raises Int {offset} -> Int:
+        if n < 0:
+            raise n
+        return n + offset
+
+    var chain = pipeline(4).then(single).raising[Int]().values()
+    assert_equal(chain^.map(shifted).get()["x"], 7)
     var values = Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]()
     values["b"] = 42
     values["a"] = 0
     values["c"] = 7
-    var stage = pipeline_values(values^).map(label).map(size).filter(positive).filter_not(negative)
+    var stage = pipeline(values^).values().map(label).map(size).filter(positive).filter_not(negative)
     var result = forward(stage^, Identity[Int]()).get()
     comptime assert type_of(result) == Dict[String, Int, DefaultHashBuilder[DefaultComptimeHasher]]
     assert_equal(result["b"], 2)
@@ -38,18 +51,18 @@ def main() raises:
     var selected = Dict[String, Int]()
     selected["keep"] = 42
     selected["drop"] = -1
-    var kept = pipeline_values(selected^).filter_map(present).pair_with(borrowed_size).map(pair_size).get()
+    var kept = pipeline(selected^).values().filter_map(present).pair_with(borrowed_size).map(pair_size).get()
     assert_equal(len(kept), 1)
     assert_equal(kept["keep"], 2)
     var nested = StringDict[Optional[Int]]()
     nested["keep"] = Optional(42)
     nested["drop"] = None
-    var compacted = pipeline_values(nested^).compact().map(label).tuple_right(9).map(first).get()
+    var compacted = pipeline(nested^).values().compact().map(label).tuple_right(9).map(first).get()
     comptime assert type_of(compacted) == StringDict[String]
     assert_equal(compacted["keep"], "42")
     assert_equal(len(compacted), 1)
     var empty = StringDict[Int]()
-    var empty_result = pipeline_values(empty^).filter_map(present).map(size).get()
+    var empty_result = pipeline(empty^).values().filter_map(present).map(size).get()
     comptime assert type_of(empty_result) == StringDict[Int]
     assert_equal(len(empty_result), 0)
     var original = Dict[String, Int]()
@@ -69,7 +82,7 @@ def ownership() raises:
     values[ContainerMapKey(3, keys)] = ContainerMapItem(3, payloads)
     var code = 0
     try:
-        _ = pipeline_values(values^).raising[ContainerMapFailure]().map(checked).map(label).get()
+        _ = pipeline(values^).values().raising[ContainerMapFailure]().map(checked).map(label).get()
     except error:
         comptime assert type_of(error) == ContainerMapFailure
         code = error.at
@@ -78,7 +91,7 @@ def ownership() raises:
     assert_equal(payloads[], 3)
     var other = StringDict[ContainerMapItem]()
     other["x"] = ContainerMapItem(1, payloads)
-    var mapped = pipeline_values(other^).map(extract).map(label).get()
+    var mapped = pipeline(other^).values().map(extract).map(label).get()
     assert_equal(mapped["x"], "1")
     assert_equal(payloads[], 4)
 
@@ -93,7 +106,7 @@ def origins(owner: List[Int]) raises:
     def view(var value: Int) {owner} -> View: return Span(owner)
     var values = Dict[String, Int]()
     values["view"] = 1
-    var mapped = pipeline_values(values^).map(view)
+    var mapped = pipeline(values^).values().map(view)
     var result = forward(mapped^, Identity[View]()).get()
     comptime assert type_of(result) == Dict[String, View]
     assert_equal(result["view"].unsafe_ptr() == Span(owner).unsafe_ptr(), True)

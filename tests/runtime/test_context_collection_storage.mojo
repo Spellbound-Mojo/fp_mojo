@@ -4,7 +4,7 @@ from std.hash import DefaultHashBuilder, DefaultComptimeHasher
 from std.memory import ArcPointer
 from std.testing import assert_equal
 from fp._internal.native_collections import _empty_deque_like, _take_string_dict, _string_dict_from_native
-from fp.functions import pipeline_values
+from fp.functions import pipeline
 
 @fieldwise_init
 struct StorageItem(Movable):
@@ -69,7 +69,7 @@ def failure() raises:
         if value.value == 2: raise 702
         return StorageItem(value.value, output_drops)
     var code = 0
-    try: _ = pipeline_values(source^).raising[Int]().map(checked).get()
+    try: _ = pipeline(source^).values().raising[Int]().map(checked).get()
     except error: code = error
     assert_equal(code, 702)
     assert_equal(input_drops[], 3)

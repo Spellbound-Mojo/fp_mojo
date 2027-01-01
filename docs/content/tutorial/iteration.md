@@ -183,7 +183,7 @@ native error and stops the fold. Combined errors must be identical or
 `Never` on one side.
 
 Use `pipeline(xs^).fold(consumer^).get()` inside a pipeline.
-`pipeline_values(table^).fold(consumer^)` applies the same consumer
+`pipeline(table^).values().fold(consumer^)` applies the same consumer
 to dictionary values in insertion order. Dictionary preparation moves
 out all values before the first callback, even for a short search.
 
