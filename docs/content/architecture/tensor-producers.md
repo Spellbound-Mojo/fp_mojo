@@ -694,3 +694,59 @@ client separately from the larger vector suite.
   binaries. Both tensor clients passed from source and bytecode at
   `-O0` and `-O3`. The other two runs checked a 65,539-column axis
   reduction and a guarded division with an opaque predicate.
+
+## Composing producers and consumers, passes 345–360
+
+A new operation needs a new execution implementation only when composing
+the existing operations cannot preserve its semantics. Check the meaning
+of the composition first, then decide where to bind storage. A composed
+operation is device-compatible when its executed components are
+device-compatible and its representation preserves their native guarantees.
+
+### Equivalences and boundaries
+
+For ordered consumption, feeding a map into a fold has the same effect
+as adapting the consumer with `contramap`. Filtering before a fold
+corresponds to the consumer's `filter`, and returning an optional
+corresponds to `filter_map`. The consumer decides when it is done.
+Taking two **after** filtering therefore takes the first two matches
+in each original row. A paired consumer reads a position once while
+either branch needs it and finishes each branch once. A partition
+routes the borrowed item to one branch. These transformations do not
+authorize regrouping an arbitrary fold.
+
+An ordered monoid can instead lift each miss to its identity. The
+existing prefix then retains every position, even in reverse or exclusive
+order. A compacted selection changes positions and cannot replace that
+operation. A count can discard its final projection. A dot product or
+sum of squared differences is a numerical zip followed by a sum.
+Numerical reassociation requires a separate contract from an ordered
+fold, including empty inputs and floating-point edge cases.
+
+### Implementation and acceptance plan
+
+| Pass | Existing owner and proposed change | Required checks |
+|---|---|---|
+| 345 | Trace the equivalences above through indexed plans, folds and tensor targets. | Identify the owner of traversal, result storage, short-circuiting and validation before editing. |
+| 346 | Share row dimensions between explicit vector requests and inferred matrices. | Reject invalid vector partitions and preserve both dimensions of empty matrices. |
+| 347 | Bind numerical producers through their existing typed specialization when a downstream operation supplies the type. | Compare inferred and explicit forms, including a zip. Preserve queued unary calls. |
+| 348 | Feed guarded reads to the ordinary row fold through its optional input adapter. | Check empty rows, independent stopping and a partial projection. |
+| 349 | Retain the original optional-producing operation through selection. | Avoid recomputing the optional within a read. Keep count independent of the final projection. |
+| 350 | Expose the verified guarded fold on vectors and matrices. | Compare host and tensor results for sparse, empty and all-matching rows. |
+| 351 | Reuse the guarded contribution for prefixes. | Check nonzero identities, order, reverse and exclusive outputs. |
+| 352 | Share scalar and product writes with the existing fork target. | Preserve disjoint scalar buffers, completion, mixed dtypes and explicit shared storage. |
+| 353 | Write paired row results with that machinery. | Verify independent demand, distinct output types and one result per row. |
+| 354 | Probe nested products and partitions. | Preserve native host types. Require a storage representation for every tensor leaf. |
+| 355 | Express axis broadcast as a right-hand coordinate transform. | Check both axes on rectangular matrices, wrong lengths, empty dimensions and context mismatches. |
+| 356 | Describe numerical reductions once and use NuMax operations where their contracts match. | Check empty inputs, NaNs, infinities, types and explicit outputs. |
+| 357 | Infer numerical axis specialization from the tensor. | Compare bare, mapped and zipped matrices with explicitly typed jobs. |
+| 358 | Investigate mean and paired statistics as compositions. | Check rounding, denominator, empty slices and absence of extra host transfers. |
+| 359 | Audit allocations, repeated work and specialization cost. | Trace the reads and launches for each new form. Remove superseded paths and check negative cases. |
+| 360 | Qualify the retained surface and publish examples and limits. | Test source and package clients on Linux CPU, Apple Metal and NVIDIA CUDA, check Python-free execution, exports and site. |
+
+The target example is row normalization. Reduce axis 1, then use those
+resident totals as the right operand of a matrix zip. The right index is
+the row for axis 1 and the column for axis 0. Preserve existing singleton
+broadcast and ordinary zip length rules. Never divide a linear index by
+a zero width. Any unsupported composition must fail before a device
+write, without copying data back to retry it on the CPU.
