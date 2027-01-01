@@ -13,6 +13,7 @@ from std.builtin.rebind import downcast, rebind_var
 from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
 from ._matrix import _RowShape
+from ._results import _Product, _Column, _Destination
 from ._ordered import _Ordered
 from ._scan import _FoldEach
 from ._selection import _matches, _project, _count
@@ -67,9 +68,8 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 
 @fieldwise_init
 struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action):
-    comptime A = _ScalarDType[Self.L.Out]
-    comptime B = _ScalarDType[Self.R.Out]
-    comptime Out = Tuple[Dynamic[Self.A, 1], Dynamic[Self.B, 1]]
+    comptime Storage = _Product[_Column[Self.L.Out], _Column[Self.R.Out]]
+    comptime Out = Self.Storage.Out
     var left: Self.L
     var right: Self.R
 
@@ -90,19 +90,16 @@ struct _Fork[L: Unary & Copyable, R: Unary & Copyable, expensive: Bool](_Action)
         var pair = merge(self.left.copy(), self.right.copy())
         comptime assert V.Element == type_of(pair).Arg and type_of(pair).Error == Never
         var both = _map_independent(view.copy(), pair^)
-        var left = empty_dyn[Self.A, 1](len(view), ctx=ctx)
-        var right = empty_dyn[Self.B, 1](len(view), ctx=ctx)
-        var a = left.tile()
-        var b = right.tile()
 
-        def write[T: _IndexedView](i: Int, src: T) {var a, var b}:
-            var pair = rebind_var[Tuple[Scalar[Self.A], Scalar[Self.B]]](src._read(i))
-            a[i] = pair[0]
-            b[i] = pair[1]
+        def output[D: _Destination](var dst: D) raises {imm}:
+            def write[T: _IndexedView](i: Int, src: T) {var dst}:
+                comptime assert T.Element == D.Value
+                dst.put(i, rebind_var[D.Value](src._read(i)))
 
-        _each_read[gpu](ctx, len(view), both, write)
-        ctx.synchronize()
-        return (left^, right^)
+            _each_read[gpu](ctx, len(view), both, write)
+            ctx.synchronize()
+
+        return Self.Storage.allocate(ctx, len(view), output)
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural, _PairTargets):
