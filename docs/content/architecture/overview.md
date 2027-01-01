@@ -291,6 +291,30 @@ unary and binary adapters in `fp.callables._static`. They keep the
 function in a compile-time parameter and implement the ordinary `Unary`
 and `Binary` protocols. Arrays still own scalar binding and range facts.
 
+### How Mojo infers a callback
+
+`iterated(xs^).map(twice)` and `iterated(xs^).map(stage[twice]())` can
+produce the same values with different storage. In Mojo 1.3 the first
+call selected a thin pointer overload. Two functions with the same
+signature produced the same iterator type. In the second call, the
+function is part of the stage type. A stateless stage occupied zero bytes
+on the Linux host. A stage bound to an `Int64` occupied eight bytes.
+
+A generic parameter `F: def(var A) -> R` also preserved a named function
+as a zero-size closure in an isolated factory. That factory rejected a
+stored thin pointer. Passing a runtime parameter to `stage[f]()` failed
+even in an always-inlined function. Keep explicit support for runtime
+pointers, captured state and typed errors.
+
+**Syntax experiment.** In a separate build, `Iter.map[twice]()`,
+`Iter.scan_left[add](seed)` and `Iter.zip_with[sub](other)` forwarded to
+their existing methods with `stage[fn]()`. The resulting iterator types
+matched exactly. The experiment accepted move-only inputs, preserved the
+seed on empty input and rejected a raising mapper, a captured function
+and a mismatched step. These spellings are candidates for a future API.
+For now, use `iterated(xs^).map(stage[twice]())`. Array plans already
+support `.map[twice]()`.
+
 ### When a Metal kernel needs a static stage
 
 For custom kernels on an A18 Pro, use `-O3` with Mojo 1.3, the
