@@ -220,8 +220,7 @@ changed the outcome even when the arithmetic stayed the same.
 Replacing each plain function in the failing column with a noncapturing
 lambda reproduced the other three failures. Both GPUs passed
 `as_unary` with a closure capturing a scalar, `fold_left` with a plain
-function and guarded `Result` matching. Inspect the shared invocation
-code in `fp.callables` before changing any individual algorithm.
+function and guarded `Result` matching.
 
 Two further checks extended the regular `scripts/verify_device.py` clients.
 Both GPUs produced the expected results.
@@ -233,10 +232,55 @@ Both GPUs produced the expected results.
   environment read with a lifted writer. The check compared the integer
   log and the returned value separately.
 
+### How callback storage affects Metal
+
+A second set of 32 checks isolated callback storage. All passed on the
+Linux CPU and T4. On the A18 Pro, the outcome tracked whether the
+compiled kernel stored a function address in memory. We inspected the
+Apple intermediate representation (AIR) emitted on Linux for `apple-m2`.
+For seven representative cases we also compiled on the Mac and confirmed
+that the instructions matched.
+
+| What the kernel did with a function address | A18 Pro result |
+|---|---|
+| Stored it in memory (`store ptr @…` in AIR) | All 13 failed at pipeline creation |
+| No such store remained | All 19 passed |
+
+Only four failing kernels contained an indirect call. The smallest
+reproduction used no FP imports. It put `twice` into
+`Optional[def(var Int) thin -> Int]` and tested only whether the optional
+held a value. Metal rejected the kernel even though it never called
+`twice`. A numeric optional passed, as did the same function in a local
+variable, a direct struct field and a tuple. This isolates a storage
+pattern on the tested configuration. It does not establish a general
+Metal restriction on functions or optionals.
+
+Three paths use the same `callables.products._OptionalCell` alias for
+native `Optional`, with different lifetime requirements.
+
+| Path | Where the callback lives | What the storage must preserve |
+|---|---|---|
+| `as_unary`, `as_binary`, algebraic `map` and `Pipeline.then` with plain functions | `NativeUnary` or `NativeBinary` in `callables.native` | Borrow the exact function with its original lifetime, or move it out once via `into_function()`. |
+| Lazy `map` and `scan_left` | An inline optional in `iteration.adapters` | Keep the callback and its state alive across pulls. These adapters fill the slot once and borrow it thereafter. |
+| `flow` and `compose` | A tuple of optional stages built by `callables.products._owned_cells` | A one-shot stage can move out independently. Other stages must still be destroyed correctly on early exit. |
+
+The first two paths introduced this storage to preserve native function
+types on Mojo 1.2. Small checks with direct fields passed on 1.3. Before
+extending that result to the library, check generic callers, captured
+owners, borrows, conditional copying and typed errors. Keep the ability
+to empty individual slots in compositions and paired folds.
+
+For a known pure function, `fp.arrays.stage` already keeps the function
+in a compile-time parameter. Both GPUs passed the checks using that
+form for `map[IdentityFamily]`, lazy `map`, `scan_left`, `Pipeline.then`
+and `flow`. In the two-stage composition, wrapping only the first function
+left a function-address store for the second and Metal still failed.
+
 ### What to verify next
 
-- **Callbacks.** Recheck the three pairs on an M2 Max with Xcode's Metal
-  toolchain. Compare the completed outputs as well as compilation.
+- **Callbacks.** Recheck the native optional, direct field and static
+  stage on an M2 Max with Xcode's Metal toolchain. Compare the completed
+  outputs as well as compilation.
 - **Traversal.** Check a fixed-size array and a resumable iterator against
   the same range fold. Compare pull counts when one branch finishes early.
   Keep the shared traversal in `iteration._terminal`.

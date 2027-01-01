@@ -60,9 +60,11 @@ inputs on the target GPU and compare the results.
 **Metal users.** On an A18 Pro with Mojo 1.3 and the `apple-m2` target,
 both direct kernel examples below compiled, but Metal failed to create
 the compute pipeline. The [tensor jobs above](#path-1-run-fpnumax-plans-on-a-gpu-devicecontext)
-worked on that machine. For a custom kernel, check the
-[callback examples in the compatibility audit](../architecture/overview.md#device-checks)
-before choosing how to pass a function.
+worked on that machine. For a custom kernel with known pure functions,
+import `stage` from `fp.arrays` and wrap each function. For example,
+`flow(stage[twice](), stage[increment]())(x)` passed on both the A18 Pro
+and the T4. See [how callback storage affects Metal](../architecture/overview.md#how-callback-storage-affects-metal)
+for the cases tested.
 
 ### Step 1: Write one allocation-free shared core
 
