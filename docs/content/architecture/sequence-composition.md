@@ -111,3 +111,151 @@ for CUDA locally and distinguish compilation from NVIDIA execution.
 Record the result of each family, including removed probes and the
 specific condition needed to revisit a boundary. Commit on main and
 integrate remote main before pushing.
+
+## Implementation record
+
+The [composition audit](composition-audit.md#results-of-passes-399421)
+maps the public calls to their owners. For example code, use
+`docs/examples/array_job.mojo`, `docs/examples/array_rows.mojo`,
+`experiments/numax/sequence_jobs.mojo` and
+`experiments/numax/segment_jobs.mojo`.
+
+### Selected positions and searches, passes 400–404
+
+A filtered job exposes `then(job)`. It binds the sequence of accepted
+values to input zero of an ordinary vector job. This gives slices,
+logical numbering, zips and forks one set of rules. It also lets a
+downstream job use a second input without reserving more slot numbers.
+A list or span first collects the values. A tensor keeps the position
+owner alive until the downstream job completes. Its projection therefore
+remains available as a read. This saves a full projected vector, though a
+repeated access can repeat the projection.
+
+A search after a guard combines the tests and uses the ordinary
+first-position reduction. The end of a strict slice still has to fit the
+available sequence. An empty selection cannot justify a nonempty slice.
+The clients exercise both fork policies, a borrowed span, an empty second
+input, a positive physical stride, mixed placement and a division that
+would be invalid before the guard.
+
+### Product storage and ordering, passes 405–408
+
+The column allocator lends a buffer to each branch under its real
+origin. A field can be read back during prefix propagation. A finishing
+destination can stay write-only. The same allocator supplies independent
+layouts to final states and emissions. A native tuple stays local to an
+invocation. Each stored scalar has its own tensor.
+
+A fork branch may return a scalar or a scalar pair, including on a matrix.
+An ordered product monoid can use a pair for scratch, prefixes and totals.
+This requires a lawful explicit parallel witness. An arbitrary pair of
+folds still runs in order. A seeded scan can take two contiguous seed
+columns and emit two scalar fields of different types. Either state or
+emission can also be scalar. The scan visits each original position once.
+
+The 1,031-item prefix test combines the first nonzero value with an
+independent sum. It checks propagation through more than one level.
+A reverse column scan checks that the step receives the correct seed
+and writes to its original coordinate. Empty columns preserve both seed
+fields. A mismatched second seed must fail, even if the first fits.
+
+### Coordinates and derived queries, passes 409–416
+
+`axis=0` visits a column in increasing row order. `axis=1` keeps the
+original row behavior. One permutation suffices for ordered totals, both
+phases of prefix propagation, independent folds, scan emissions and
+matrix transpose. A rank-preserving slice delegates its rectangular
+copy to NuMax. A flatten uses the same linear read as an ordinary map.
+Chaining checks combined length once. Alignment uses each view's checked
+optional lookup. It can combine unequal lengths without allocating pad
+values or reading past the shorter side.
+
+Dense endpoints check length before a one-element read. Membership,
+conditional counts and mapped reductions build existing jobs. Host key
+extrema delegate to the iterator reductions. The initial tensor prototype
+used NuMax's native argument reductions. On the A18 Pro at `-O0`,
+maximizing the squared key of `[-2, 4, 2, -4, 3]` incorrectly returned
+`-2`. The shipped tensor implementation uses the ordered product tree.
+It combines a logical position and key with the library's existing
+`_KeyedExtremum` semigroup. A missing position supplies the identity.
+No key value is reserved. The order contract requires finite floating
+keys. The tree can regroup adjacent intervals while preserving earlier
+ties. It reads the winning item only after checking for absence.
+
+### Segments, passes 417–420
+
+| Operation | How the result size is found | Where work and storage go |
+|---|---|---|
+| Partition | Two independent stable selections | Tests may run repeatedly. A `Result` classifier keeps its payload local until an optional projection selects the branch. |
+| Runs | Compact flags for the first item and every change from its predecessor | Each result reads its first key and the distance to the next boundary or the input end. |
+| Expansion | Read the last inclusive `Int64` prefix of checked sizes | NuMax cumulative sum and right-sided `searchsorted` give the source index. The preceding prefix gives the local offset. No emitter runs for a zero length. |
+| Groups | Find runs in stable key order | Sort original run heads to recover first-seen order. Each interval calls the same range fold as an ordinary row, including its own stopping state. |
+
+The expansion input and output lengths must fit `Int32`. A negative
+size contributes one more than the maximum permitted output length.
+Even if every item is invalid the sum fits `Int64`. This rejects negative
+lengths and excessive output before allocating the output while reading
+just one total. A long test places a zero and a double emission on
+opposite sides of a block boundary.
+
+For 1,031 items containing the key 2 at positions 0, 1,024 and 1,030,
+the pinned CPU sort led to keys `[1, 2]` instead of `[2, 1]`. The CPU
+ordering now uses the standard sort with original position as a
+tie-breaker. NuMax's device sort already compares that pair. The test
+also stops after two items per key. This catches a permutation that
+restores key order but scrambles equal-key values.
+
+### Boundaries for future changes
+
+- `then` accepts a vector job with an ordinary result. A seeded scan has
+  a separate seed argument. Keep its existing guard semantics. Any
+  expansion of this contract needs a way to supply and validate the
+  additional seeds before binding.
+- A map returning an opaque nested tuple still lacks a verified generic
+  result type in Mojo 1.3. Use a fork with known branches. Reconsider
+  arbitrary nesting when generic clients can unpack and read each field
+  from both source and package imports. A destination for a product
+  would also have to validate every column and cross-column alias.
+- Axis folds, prefixes, scans and transpose target contiguous matrices.
+  Higher ranks support flattening and strict axis slicing. A wider
+  permutation must validate the full output shape and every axis,
+  including equal products with different extents.
+- Tensor grouping accepts an integral key and a scalar fold result.
+  Supporting other keys requires an ordering consistent with equality on
+  both paths. Tensor expansion needs an explicit nonnegative size and an
+  independent emitter. Host dictionaries, unsized iterators, raising
+  callbacks and scheduling stay with their existing owners.
+
+### Implementation cost
+
+From `8019034` through `5cc154f`, the source tree gained 1,329 lines
+net. Of those, 451 are docstrings, 201 are other blank lines, 30 are
+comments and 647 are declarations or implementation. The diff adds
+one explicit loop over tensor dimensions for slice bounds. It adds
+no new traversal loop over elements and no new device kernel.
+
+### Qualification, pass 421
+
+Checks used Mojo 1.3.0 and the locked NuMax 0.5.0 environment. The
+Linux workstation compiled and ran the core package. The runtime suite
+passed 1,189 checks, the diagnostic suite rejected all 2,987 fixtures,
+and all 127 tooling tests passed. Both standalone array examples passed
+from source and bytecode at `-O0` and `-O3`. The public inventory, API
+JSON and docstrings were checked separately.
+
+The integrated build covered 18 Linux client configurations in the
+Python-free execution environment and 12 CUDA builds for `sm_75`.
+The sequence and segment clients were rebuilt from both source and
+bytecode after the extrema change. All 100 device rejection checks
+passed. CUDA compilation was local. No NVIDIA runtime was used.
+
+The M2 went offline before testing. The A18 Pro ran the ARM package
+client and the Metal clients with the native toolchain. The tests
+include a 1,031-row column prefix, repeated keys spanning sort blocks,
+zero-size expansion segments, guarded projection, paired seeds, mixed
+contexts and empty shapes. The targeted regression for a tied maximum
+passed at `-O0` and `-O3` after switching to the ordered product.
+The complete packaged sequence client passed at all four optimization
+levels. The segment client passed at `-O0` and `-O3`. Both also passed
+from source at `-O3`. These checks include the expected refusals for
+operations outside their supported Metal optimization levels.
