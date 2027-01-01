@@ -1,6 +1,10 @@
 """Specialize a reusable computation against the caller's native input types."""
 
-from std.builtin.rebind import rebind_var
+from std.builtin.rebind import rebind_var, downcast
+from fp.iteration._views import _Pointwise, _UnaryMap
+from fp.iteration._sources import _IndexedView
+from fp.iteration._view_facts import _facts
+from fp.iteration._selection_plan import _Membership
 from fp.callables._static import _ScalarFields
 from fp.iteration._selection import _Guarded, _SelectionRule
 from fp._internal.errors import _propagate_error
@@ -126,10 +130,37 @@ struct _Zip[N: _Node, R: _Node, F: Binary & Copyable](_Node):
         return self.left._bind[*Bs](args).zip_with(self.right._bind[*Bs](args), self.stage.copy())
 
 
+# Evidence belongs to the final map, and only to its own algebra. Another
+# map, or reducing the same values under another monoid, loses the proof.
+trait _GuardTerms(Unary):
+    def _none[P: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool: ...
+
+
+trait _IdentityTerms:
+    def _identities[P: ParallelMonoid](self) -> Bool: ...
+
+
+__extension _Pointwise(_IdentityTerms):
+    def _identities[P: ParallelMonoid](self) -> Bool:
+        comptime if conforms_to(Self.S, _GuardTerms):
+            comptime F = downcast[Self.S, _GuardTerms]
+            comptime assert Self == _UnaryMap[Self.V, F]
+            return rebind[F](self.operands)._none[P](self.source)
+        else:
+            return False
+
+
+def _identity_only[V: _IndexedView, //, P: ParallelMonoid](view: V) -> Bool:
+    comptime if conforms_to(V, _IdentityTerms):
+        return rebind[downcast[V, _IdentityTerms]](view)._identities[P]()
+    else:
+        return False
+
+
 @fieldwise_init
 struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: ParallelMonoid,
                      R: _SelectionRule = _Guarded[Test, Projection]](
-    Unary, Copyable, _ScalarFields where conforms_to(R, _ScalarFields),
+    _GuardTerms, Copyable, _ScalarFields where conforms_to(R, _ScalarFields),
 ):
     # Use the selection's guarded read. Rejected positions contribute the
     # algebra's own identity, so the normal ordered reduction can consume
@@ -137,6 +168,12 @@ struct _Contribution[Test: Unary & Copyable, Projection: Unary & Copyable, P: Pa
     comptime Arg = Scalar[Self.R.Input]
     comptime Out = Scalar[Self.R.Output]
     var rule: Self.R
+
+    def _none[M: ParallelMonoid, V: _IndexedView](self, source: V) -> Bool:
+        comptime if M == Self.P:
+            return _Membership.for_rule(len(source), self.rule, _facts(source)).rejects_all()
+        else:
+            return False
 
     @inline(.always)
     def call(self, var x: Self.Arg) -> Self.Out:

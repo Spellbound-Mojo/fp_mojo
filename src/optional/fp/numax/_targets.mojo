@@ -14,7 +14,7 @@ from ._binding import _run, _Inputs, _Action, _Writer
 from ._placement import _Context, _destination
 from ._ordered import _Ordered
 from ._scan import _FoldEach
-from ._selection import _indices, _project, _count
+from ._selection import _matches, _project, _count
 from ._read import _dense
 
 
@@ -42,9 +42,9 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
 
     def run[gpu: Bool, V: _IndexedView & Copyable](self, ctx: _Context, view: V) raises -> Self.Out:
         comptime if Self.compact:
-            var indices = _indices[gpu](ctx, view, self.predicate)
-            var result = empty_dyn[_ScalarDType[Self.F.Out], 1](indices.size(), ctx=ctx)
-            _project[gpu](ctx, view, indices, self.projection, result)
+            var matches = _matches[gpu](ctx, view, self.predicate, self.projection)
+            var result = empty_dyn[_ScalarDType[Self.F.Out], 1](matches.size, ctx=ctx)
+            _project[gpu](ctx, view, matches, self.projection, result)
             return rebind_var[Self.Out](result^)
         else:
             return _count[gpu](ctx, view, self.predicate, self.projection)
@@ -55,9 +55,9 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action,
         comptime assert Self.compact
         # As for a host span, reserve the worst case before testing any item.
         _require_slots(len(view), out.size())
-        var indices = _indices[gpu](ctx, view, self.predicate)
-        _project[gpu](ctx, view, indices, self.projection, out)
-        return indices.size()
+        var matches = _matches[gpu](ctx, view, self.predicate, self.projection)
+        _project[gpu](ctx, view, matches, self.projection, out)
+        return matches.size
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural):

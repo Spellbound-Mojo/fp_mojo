@@ -1,5 +1,6 @@
 """Ordered scalar monoids over indexed NuMax vectors."""
 
+from fp.arrays._plan import _identity_only
 from fp.arrays._terminals import _width, _position
 from fp.arrays.terminals import _require_reduction
 from fp._internal.levels import LevelLayout, _MaxPositions
@@ -22,7 +23,7 @@ comptime _Group = 32
 def _ordered[
     V: _IndexedView & Copyable, O: TensorLike, //, gpu: Bool, d: DType, P: ParallelMonoid,
     prefixes: Bool, reverse: Bool = False, exclusive: Bool = False,
-](ctx: _Context, view: V, rows: Int, width: Int, mut totals: O) raises -> Dynamic[d, 1]:
+](ctx: _Context, view: V, rows: Int, var width: Int, mut totals: O) raises -> Dynamic[d, 1]:
     _check_parallel[P]()
     comptime T = Scalar[d]
     comptime K = _Combine[P.Algebra]
@@ -42,6 +43,10 @@ def _ordered[
         else:
             return rebind_var[T](_combine_as[Never, K](a^, b^))
 
+    # Keep all validation and the existing identity write for empty rows.
+    comptime if not prefixes:
+        if _identity_only[P](view):
+            width = 0
     var plan = LevelLayout[_Group, _MaxPositions, False](width)
     var output = empty_dyn[d, 1](len(view) if prefixes else 0, ctx=ctx)
     var scratch = empty_dyn[d, 1](max(1, plan.rows * rows), ctx=ctx)

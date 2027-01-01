@@ -88,6 +88,9 @@ def check(ctx: DeviceContext.Unknown) raises:
     var none = indexed().filter(Above(Int32.max)).map[ratio]()
     assert_equal(kept.run(known).to_host(), [Int64(60), 40, 30])
     assert_equal(none.run(known).size(), 0)
+    assert_equal(indexed().filter(Above(Int32.max)).map[ratio]().sum().run(known), Int64(0))
+    var rejected = indexed().filter(Above(Int32.max)).map[ratio]().sum()
+    assert_equal(rejected.run(items), Int64(0))
     var sentinel: List[Int64] = [-1, -2, -3, -4]
     var out = asarray(Span(sentinel), ctx)
     assert_equal(none.run_into(out, known), 0)

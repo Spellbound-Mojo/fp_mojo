@@ -80,22 +80,40 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable,
     return Int(_sum[gpu](mask, identity))
 
 
-def _indices[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
-    ctx: _Context, view: V, predicate: P,
-) raises -> Dynamic[.int64, 1]:
-    _check_size(len(view))
+@fieldwise_init
+struct _Matches:
+    var size: Int
+    # A uniform decision needs no storage. Otherwise keep the packed
+    # indices alive until the gather has completed on the same context.
+    var positions: Optional[Dynamic[.int64, 1]]
+
+
+def _matches[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool](
+    ctx: _Context, view: V, predicate: P, projection: F,
+) raises -> _Matches:
+    var known = _known(view, predicate, projection)
+    if known and (known.value() == 0 or known.value() == len(view)):
+        return _Matches(known.value(), None)
     var mask = _mask[gpu](ctx, view, predicate)
-    return nonzero[gpu=gpu](mask)
+    var indices = nonzero[gpu=gpu](mask)
+    var n = indices.size()
+    return _Matches(n, Optional(indices^))
 
 
 def _project[
     V: _IndexedView & Copyable, F: Unary & Copyable, O: TensorLike, //, gpu: Bool,
-](ctx: _Context, view: V, indices: Dynamic[.int64, 1], projection: F, mut out: O) raises:
+](ctx: _Context, view: V, matches: _Matches, projection: F, mut out: O) raises:
     comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
     comptime assert V.Element == F.Arg and F.Error == Never
+    if not matches.size:
+        return
+    if not matches.positions:
+        var direct = _map_independent(view.copy(), projection.copy())
+        _write[gpu](ctx, direct, out)
+        return
     # NuMax guarantees in-range ascending positions. Reindex before
     # applying the projection so rejected inputs never reach it.
-    var positions = _map_independent(_tile(indices), _stage[_index]())
+    var positions = _map_independent(_tile(matches.positions.value()), _stage[_index]())
     var selected = _Reindexed(view.copy(), positions^)
     var projected = _map_independent(selected^, projection.copy())
     _write[gpu](ctx, projected, out)

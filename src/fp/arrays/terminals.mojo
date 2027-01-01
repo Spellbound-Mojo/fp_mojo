@@ -23,6 +23,7 @@ from fp.iteration._view_terminals import _indexed_combine
 from ._terminals import Count, Compact, Dense, Reduction, Prefix, Scan, _position, _width, _require_slots
 from ._expression import Expression
 from fp.iteration._cpu_selection import _CPU
+from ._plan import _identity_only
 from .indexed import Indexed, Selection, _borrow
 
 
@@ -101,6 +102,8 @@ def _reduce[V: _IndexedView, P: ParallelMonoid](
     # The request boundary has enforced its empty-input contract.
     _check_parallel[P]()
     try:
+        if _identity_only[P](job._binding._view):
+            return P.Algebra.empty()
         comptime if _NativeScalar[V.Element]:
             comptime dtype = _ScalarDType[V.Element]
             comptime width = _pack_width[V, dtype]()
