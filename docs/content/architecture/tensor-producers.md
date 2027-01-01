@@ -560,3 +560,20 @@ captures a tensor owner or silently transfers data.
   release, except for the already documented queued numerical unary map.
   None of these changes allows implicit CPU fallback, a new scheduler or
   a dependency on Python at execution time.
+
+### Local product state and tensor storage
+
+A row consumer can use `combine_all[ProductMonoid[A, B]]()` with
+`contramap` to form contributions and `map` to finish each answer once.
+The ordered test accumulates an `Int32` sum and an `Int` count this way.
+Both fields stay local to the fold. A scalar answer can cross the tensor
+boundary even when the partial state has two different types.
+
+Regrouping needs a separate argument. The product law checks every split
+of a sample against the paired sum and count. Applying `take(1)` separately
+to each part would count two first elements. Neither a general `Fold`
+nor its finalizer therefore supplies permission to regroup. The parallel
+prefix algorithm also needs scratch storage for each partial state.
+Keep that algorithm restricted to native scalar storage and the explicit
+parallel monoid contract. The ordered row fold already handles the local
+pair without a second storage format.

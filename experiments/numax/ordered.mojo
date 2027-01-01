@@ -4,9 +4,9 @@ from max.gpu.host import DeviceContext
 from numax.core.tensor import asarray, Static
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
-from fp.algebra import Monoid, SIMDSumMonoid
+from fp.algebra import IntSumMonoid, Monoid, ProductMonoid, SIMDSumMonoid
 from fp.arrays import ParallelMonoid, add, stage
-from fp.iteration import sum, count
+from fp.iteration import sum, count, combine_all
 from fp.numax import indexed
 
 
@@ -120,6 +120,19 @@ def finish(var pair: Tuple[Int32, Int]) -> Int32:
     return pair[0] * 10 + Int32(pair[1])
 
 
+comptime Pair = ProductMonoid[SIMDSumMonoid[.int32, 1], IntSumMonoid]
+
+
+def contribution(x: Int32) -> Tuple[Int32, Int]:
+    return (x, 1)
+
+
+def aggregate() -> type_of(
+    combine_all[Pair]().contramap(contribution).map(stage[finish]())
+):
+    return combine_all[Pair]().contramap(contribution).map(stage[finish]())
+
+
 def summary() -> type_of((first_only() & count[Int32]()).map(stage[finish]())):
     return (first_only() & count[Int32]()).map(stage[finish]())
 
@@ -148,6 +161,12 @@ def folds(ctx: DeviceContext.Unknown) raises:
     assert_true(result.context() == ctx)
     assert_equal(result.to_host(), [Int32(23), 53])
     assert_equal(combined.run(empty).to_host(), [Int32(0), 0])
+    # Pair state is local to one ordered fold. Only the finalized scalar
+    # crosses the tensor boundary, even for a row with no contributions.
+    var product = indexed().fold_rows[aggregate](2)
+    assert_equal(product.run(values), [Int32(63), 153])
+    assert_equal(product.run(x).to_host(), [Int32(63), 153])
+    assert_equal(product.run(empty).to_host(), [Int32(0), 0])
     # The next item of either row would divide by zero.
     var raw: List[Int32] = [5, 0, 6, 0]
     var source = asarray(Span(raw), ctx)
