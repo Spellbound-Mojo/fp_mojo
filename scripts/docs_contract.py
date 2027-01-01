@@ -8,7 +8,7 @@ from pathlib import Path
 from export_contract import audit_exports
 from fp_tools.runtime import ROOT
 from module_layout import PUBLIC_PACKAGES, split_public_name
-from api_reference import PACKAGE_LAYOUT, package_markdown, documentation_owners
+from api_reference import PACKAGE_LAYOUT, api_index, documentation_owners, package_markdown, package_page_stem
 
 CONTENT = ROOT / 'docs/content'
 EXAMPLES = ROOT / 'docs/examples'
@@ -52,12 +52,16 @@ def source_markdown(key, page):
 
 def package_page(package, page):
     def page_of(owner, name):
-        return relative(page, f'reference/{owner}.md') + '#' + name
+        return relative(page, f'reference/{package_page_stem(owner)}.md') + '#' + name
     def source_of(provider):
         return relative(page, f'downloads/src/fp/{provider}.mojo')
     def example_of(path):
         return relative(page, 'downloads/' + path)
     return package_markdown(package, data('api.json'), page_of, source_of, example_of)
+
+
+def api_index_json():
+    return json.dumps(api_index(data('api.json')), separators=(',', ':'))
 
 
 def render_markdown(text, page):

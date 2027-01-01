@@ -165,7 +165,22 @@ def audit_site(site, prefix='/'):
         if any(kind == 'api' for kind, _ in DIRECTIVE.findall(page.read_text())):
             location = page.relative_to(CONTENT).with_suffix('').as_posix() + '/'
             assert location in indexed, f'Unindexed API topic: {location}'
-    return dict(html_pages=len(pages), local_targets=checked, search_documents=len(search['docs']))
+    api_idx_file = site / 'assets/api-index.json'
+    assert api_idx_file.is_file(), 'Missing generated assets/api-index.json'
+    api_idx = json.loads(api_idx_file.read_text())
+    assert len(api_idx) > 0, 'Empty assets/api-index.json'
+    for sym in api_idx:
+        url = urlsplit(sym['url'])
+        target = (site / unquote(url.path)).resolve()
+        if target.is_dir():
+            target = target / 'index.html'
+        assert target in pages, f'API index missing page: {sym["url"]}'
+        assert unquote(url.fragment) in pages[target].ids, f'API index missing anchor: {sym["url"]}'
+        for field in ('signature', 'summary'):
+            leak = PRIVATE_RENDERED.search(sym.get(field, ''))
+            assert not leak, f'API index leaks `{leak.group(0)}` in {sym["qualified"]} {field}'
+    return dict(html_pages=len(pages), local_targets=checked, search_documents=len(search['docs']),
+                api_index_symbols=len(api_idx))
 
 
 def main():

@@ -1,13 +1,30 @@
 # Combinators
 
-Named methods remove wrapper lambdas and intermediate type aliases from
-collection pipelines. `Pipeline` keeps eager results in the chain; `Iter` keeps
-transformations lazy and returns terminal results directly. Import the direct
-functions from `fp.iteration`, and `if_effect` from `fp.algebra`.
+Named collection and effect combinators shared by `Pipeline` (eager chains),
+`Iter` (lazy chains), and free functions in [`fp.iteration`](iteration.md) and
+[`fp.algebra`](algebra.md). Select a family with `pipeline[Family](value)` when
+it cannot be inferred; every following method uses that selection.
 
-The table uses `Pipeline` spellings. Select a family with `pipeline[Family](value)`
-when it cannot be inferred; each following operation uses that selection.
-For lazy signatures, see the [iteration reference](iteration.md).
+## Quick lookup
+
+| What you want to do | `Pipeline` / `Iter` methods |
+|---|---|
+| **Transform & reshape payloads** | `.map`, `.fill`, `.replace`, `.void`, `.tuple_left`, `.tuple_right`, `.pair_with`, `.tap_each`, `.tap` |
+| **Filter & unwrap `Optional`s** | `.filter`, `.filter_not`, `.filter_map`, `.compact` |
+| **Fold, reduce, sum & extrema** | `.fold_left`, `.fold_map`, `.combine_all`, `.sum`, `.sum_by`, `.min_by`, `.max_by`, `.find_map` |
+| **Sequence dependent effects** | `.flat_map`, `.flatten`, `.flat_tap`, `.flat_pair_with`, `.followed_by`, `.before` ([details](#sequence-dependent-effects)) |
+| **Combine independent effects** | `.map2`, `.map_n`, `.product`, `.product_n`, `.product_l`, `.product_r`, `.ap` ([details](#combine-and-inspect-effects)) |
+| **Traverse, filter & search in effects** | `.traverse`, `.traverse_void`, `.traverse_tap`, `.sequence`, `.flat_traverse`, `.traverse_filter`, `.filter_effect`, `.fold_effect`, `.any_effect`, `.all_effect`, `.find_effect`, `.if_effect` ([details](#flatten-and-filter-effects)) |
+| **Recover & observe stored errors** | `.recover`, `.recover_if`, `.or_else`, `.or_else_if`, `.map_err`, `.map_both`, `.tap_err`, `.flat_tap_err`, `.ensure`, `.redeem`, `.redeem_with`, `.attempt_tap` ([details](#recover-a-selected-error-layer)) |
+| **Accumulate independent validation errors** | `.accumulate_errors().map_n`, `.accumulate_errors().product_n`, `.par_traverse`, `.par_sequence` ([details](#accumulate-independent-validation-errors)) |
+
+For direct calls, put the source last for value-first helpers (`fill(value, source^)`,
+`replace(old, new, source^)`) and first for reductions (`sum_by(source^, project)`,
+`fold_map[Monoid](source^, project)`). `tap` operates on the whole `Pipeline`
+value. For lazy signatures, see [`fp.iteration`](iteration.md).
+
+<details class="api-examples" markdown="1">
+<summary>Complete 55-method combinator glossary</summary>
 
 | Method | Meaning |
 |---|---|
@@ -60,12 +77,7 @@ For lazy signatures, see the [iteration reference](iteration.md).
 | `.or_else(handler)` | Replace the selected stored error with another effect |
 | `.if_effect(on_true, on_false)` | Select a zero-argument effect factory from an effectful Bool |
 
-For direct calls, put the source last: `fill(value, source^)`,
-`replace(old, new, source^)`, `sum_by(source^, project)` or
-`fold_map[Monoid](source^, project)`. Operations without a runtime argument take
-only the source, such as `compact(source^)` and `sum(source^)`. `tap` is a
-whole-value `Pipeline` method. Direct traversal, like `Iter.traverse`, gathers a
-`List` inside the chosen effect.
+</details>
 
 ## Recover a selected error layer
 

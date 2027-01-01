@@ -1,21 +1,45 @@
 # API reference
 
-This reference covers the public API on `main` for Mojo 1.3.0. Every package
-page opens with a quick-lookup table, core usage rules, and runnable examples,
-followed by its types and functions grouped by task. Core types and key
-functions include short examples. Choose **Full program** below a snippet
-to get the tested Mojo file with its imports and setup.
+Look up any type, method, or function in FP Mojo on `main` (Mojo 1.3.0). Each
+package page puts its quick lookup and essential rules at the top, followed by
+an in-page symbol filter, core types, key functions, and click-to-expand tables
+with full signatures, arguments, and inline examples.
 
-New to FP Mojo? Start with the [Quick reference](../guides/quick-reference.md)
-for everyday patterns, [Choose an API](../start/choosing-api.md) to pick the
-right entry point, or the [Tutorials](../tutorial/index.md) for a hands-on
-walkthrough.
+## Find any symbol
+
+<div id="api-finder" class="api-finder">
+  <input id="api-finder-query" type="search" placeholder="Jump to any type, method, or function (e.g. pipeline, iterated, flat_map, Capture, TestControl, tail_rec_m)…" aria-label="Find any API symbol" autocomplete="off">
+  <div class="api-finder-chips" role="group" aria-label="Filter by package">
+    <button type="button" class="api-chip active" data-pkg-filter="all">all</button>
+    <button type="button" class="api-chip" data-pkg-filter="functions">functions</button>
+    <button type="button" class="api-chip" data-pkg-filter="iteration">iteration</button>
+    <button type="button" class="api-chip" data-pkg-filter="arrays">arrays</button>
+    <button type="button" class="api-chip" data-pkg-filter="data">data</button>
+    <button type="button" class="api-chip" data-pkg-filter="control">control</button>
+    <button type="button" class="api-chip" data-pkg-filter="adt">adt</button>
+    <button type="button" class="api-chip" data-pkg-filter="matching">matching</button>
+    <button type="button" class="api-chip" data-pkg-filter="effects.async_runtime">async_runtime</button>
+    <button type="button" class="api-chip" data-pkg-filter="effects">effects</button>
+    <button type="button" class="api-chip" data-pkg-filter="algebra">algebra</button>
+    <button type="button" class="api-chip" data-pkg-filter="callables">callables</button>
+    <button type="button" class="api-chip" data-pkg-filter="algebra.contracts">contracts</button>
+    <button type="button" class="api-chip" data-pkg-filter="effects.async_runtime.protocols">protocols</button>
+  </div>
+  <div id="api-finder-status" aria-live="polite">Loading symbol index…</div>
+  <div id="api-finder-results" class="api-finder-results"></div>
+</div>
+
+On any package reference page, use the filter box above **Core types** to narrow
+types, methods, and functions in place, and click any row to expand its full
+arguments, return contract, additional overloads, and example.
+
+New to FP Mojo? Start with the [Quick reference](../guides/quick-reference.md),
+[Choose an API](../start/choosing-api.md), or the [Tutorials](../tutorial/index.md).
 
 ## Packages
 
 Import each symbol from the package that owns it, or import everyday names
-directly from the root `fp` prelude (see
-[Import from source](../start/installation.md#import-from-source)).
+directly from the [root `fp` prelude](#root-fp-prelude).
 
 ### Everyday core
 
@@ -23,7 +47,7 @@ directly from the root `fp` prelude (see
 |---|---|
 | [`fp.functions`](functions.md) | Fluent `pipeline`, eager `pipe`, `flow`, `compose`, `partial`, and `kleisli` |
 | [`fp.iteration`](iteration.md) | Zero-allocation lazy `iterated(...)` chains, folds, reductions, scans, and searches |
-| [`fp.arrays`](arrays.md) | Reusable jobs, executor placement, borrowed spans and queued MAX operations |
+| [`fp.arrays`](arrays.md) | Reusable `indexed()` jobs, executor placement, borrowed spans, and shared terminals |
 | [`fp.data`](data.md) | `Result`, `Ior`, `NonEmptyList`, `ControlFlow`, and `Capture` for catching raised errors |
 | [`fp.control`](control-flow.md) | Functional loops (`while_loop`, `fori_loop`) and carry/output `scan` |
 | [`fp.adt`](adt.md) | Stack-allocated sum types (`Choice`), shared recursive trees (`Node`), and DAG traversals |
@@ -43,7 +67,7 @@ directly from the root `fp` prelude (see
 |---|---|
 | [`fp.algebra`](algebra.md) | `Functor`, `Applicative`, `Monad`, `Traversable`, `ApplicativeError`, `Semigroup`, `Monoid`, and native container families |
 | [`fp.callables`](callables.md) | Callable traits (`Unary`, `Binary`, `Thunk`, `BorrowCallable`), `as_unary`, `as_binary`, `shared_ref`, and `mut_ref` |
-| [`fp.algebra.contracts`](algebra.contracts.md) | Compile-time operation contracts (`MapContract`, `TraverseContract`, etc.) for writing [generic wrappers](../guides/generic-wrappers.md) |
+| [`fp.algebra.contracts`](algebra.contracts.md) | Compile-time operation contracts (`MapContract`, `TraverseContract`, …) for writing [generic wrappers](../guides/generic-wrappers.md) |
 | [Combinators reference](combinators.md) | Side-by-side guide to named collection and effect combinators shared by `Pipeline`, `Iter`, and `fp.iteration` |
 
 ## Root `fp` prelude

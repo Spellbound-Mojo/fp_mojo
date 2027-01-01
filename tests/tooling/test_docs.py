@@ -128,6 +128,19 @@ class DocumentationContractTests(unittest.TestCase):
         self.assertNotIn('_CarrierCompatible', cleaned)
         self.assertNotIn('self', cleaned)
 
+    def test_expandable_api_rows_and_symbol_index(self):
+        rendered_data = docs_contract.package_page('data', 'reference/data.md')
+        self.assertIn('data-api-toolbar', rendered_data)
+        self.assertIn('<details class="api-row" id="Result.map"', rendered_data)
+        rendered_iter = docs_contract.package_page('iteration', 'reference/iteration.md')
+        self.assertIn('<details class="api-row" id="find"', rendered_iter)
+        index = api_reference.api_index(docs_contract.data('api.json'))
+        by_qual = {s['qualified']: s for s in index}
+        self.assertIn('fp.data.Result.map', by_qual)
+        self.assertEqual(by_qual['fp.data.Result.map']['url'], 'reference/data/#Result.map')
+        self.assertIn('fp.control.while_loop', by_qual)
+        self.assertEqual(by_qual['fp.control.while_loop']['url'], 'reference/control-flow/#while_loop')
+
     def test_policy_checks_pass_on_repo(self):
         import check_docs
         result = check_docs.audit_policy(site=None)

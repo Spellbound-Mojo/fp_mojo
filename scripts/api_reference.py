@@ -22,6 +22,12 @@ from module_layout import split_public_name
 
 WIDTH = 80
 SECTIONS = ('Limitations',)
+PACKAGE_PAGE_STEM = {'control': 'control-flow'}
+
+
+def package_page_stem(package: str) -> str:
+    """Markdown/URL stem under `reference/` for a public package."""
+    return PACKAGE_PAGE_STEM.get(package, package)
 
 _DUNDERS = frozenset({
     '__init__', '__call__', '__iter__', '__next__', '__len__', '__bool__',
@@ -619,6 +625,7 @@ def _strip_private_calls(text: str) -> str:
     out = _collapse_contract_projections(text)
     for pat, repl in _PRIVATE_REPLACEMENTS:
         out = pat.sub(repl, out)
+    out = _collapse_contract_projections(out)
 
     # Simplify `downcast[expr, Trait]` -> `Trait` when expr has private helpers.
     while 'downcast[' in out:
@@ -915,12 +922,17 @@ def split_description(text: str) -> tuple[str, str]:
     return '\n'.join(body).strip(), textwrap.dedent('\n'.join(limits)).strip()
 
 
+_PARAM_CALL = re.compile(r'(?<![`\[(])\b([A-Za-z]\w*\[[^\]\n]+\]\([^)\n]+\))')
+
+
 def _clean_prose(text: str) -> str:
-    """Clean `Self.` and leaked private identifiers in docstring prose."""
+    """Clean `Self.`, leaked private identifiers, and unbackticked Mojo `[T](...)` calls."""
     if not text:
         return ''
     text = plain(text)
-    return _strip_private_calls(text)
+    text = _strip_private_calls(text)
+    parts = re.split(r'(`[^`]*`)', text)
+    return ''.join(p if i % 2 else _PARAM_CALL.sub(r'`\1`', p) for i, p in enumerate(parts))
 
 
 def documented(overload: dict) -> bool:
@@ -961,6 +973,17 @@ def _md_escape_cell(text: str) -> str:
     return text.replace('|', '\\|').replace('\n', ' ').strip()
 
 
+def _inline_md(text: str) -> str:
+    """Render inline backtick code spans inside HTML summary elements safely."""
+    escaped = html.escape(text.replace('\n', ' ').strip())
+    return re.sub(r'`([^`]+)`', r'<code>\1</code>', escaped)
+
+
+def _attr_search(*parts: str) -> str:
+    joined = ' '.join(p.strip().lower() for p in parts if p and p.strip())
+    return html.escape(re.sub(r'\s+', ' ', joined), quote=True)
+
+
 def _slug(title: str) -> str:
     return re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
 
@@ -969,11 +992,11 @@ def _signature_block(text: str) -> list[str]:
     return ['<div class="api-signature" markdown="1">', '', '```mojo', text, '```', '', '</div>', '']
 
 
-def _introduction(summary: str, entry: dict, example_of) -> list[str]:
+def _introduction(summary: str, entry: dict, example_of, *, include_summary: bool = True) -> list[str]:
     """Render the code verbatim. Only prose needs signature cleanup."""
     description, limits = split_description(entry.get('description', ''))
     out = []
-    for text in (summary, description):
+    for text in ((summary, description) if include_summary else (description,)):
         if text:
             out += [_clean_prose(text), '']
     if example := entry.get('example'):
@@ -1043,6 +1066,12 @@ def _distinct_cleaned_overloads(overloads: list[dict], *, compact: bool, drop_se
     return unique[:limit], len(overloads)
 
 
+def _has_example(entry_or_overloads) -> bool:
+    if isinstance(entry_or_overloads, list):
+        return any('example' in o for o in entry_or_overloads)
+    return 'example' in entry_or_overloads or any('example' in o for o in entry_or_overloads.get('overloads', ()))
+
+
 def heading(level: int, title: str, anchor: str, css_class: str = 'api-name') -> list[str]:
     cls = f' .{css_class}' if css_class else ''
     escaped = title.replace('_', '\\_')
@@ -1050,20 +1079,9 @@ def heading(level: int, title: str, anchor: str, css_class: str = 'api-name') ->
             else f'{"#" * level} {title} {{ #{anchor}{cls} }}', '']
 
 
-def _key_function_markdown(full_key: str, name: str, overloads: list[dict], source: str, example_of) -> list[str]:
-    """Render a Tier 1 flagship function with clean conceptual signature and concise sections."""
-    primary = _best_primary(full_key, overloads)
-    summary = SUMMARY_OVERRIDES.get(full_key, primary.get('summary', ''))
-    conceptual = CONCEPTUAL_SIGNATURES.get(full_key)
-    sig = conceptual or display_signature(primary['signature'])
-
-    out = [f'### `{name}` {{ #{name} .api-name }}', '']
-    if source:
-        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
-    out += _signature_block(sig)
-    out += _introduction(summary, primary, example_of)
-
-    # Show only explicit compile-time parameters (or documented ones without private noise).
+def _callable_sections(primary: dict, example_of, *, summary: str = '', include_summary: bool = True) -> list[str]:
+    """Render description, example, limitations, parameters, arguments, returns, and raises."""
+    out = _introduction(summary, primary, example_of, include_summary=include_summary)
     explicit_params = [p for p in primary.get('parameters', []) if not p.get('inferred') and not p['name'].startswith('_')]
     out += _list_block('Parameters', explicit_params, _parameter_item)
     out += _list_block('Arguments', primary.get('args', []), _argument_item)
@@ -1076,6 +1094,46 @@ def _key_function_markdown(full_key: str, name: str, overloads: list[dict], sour
         line = _typed_line(primary.get('error', ''), primary.get('raises_doc', ''))
         if line:
             out += ['**Raises**', '', line, '']
+    return out
+
+
+def _additional_overloads_inline(overloads: list[dict], primary_sig: str, *, drop_self: bool, limit: int = 5) -> list[str]:
+    """Render representative additional overloads inside an expanded API row."""
+    distinct, total = _distinct_cleaned_overloads(overloads, compact=True, drop_self=drop_self, limit=limit + 1)
+    others = [(sig, desc) for sig, desc in distinct if sig != primary_sig][:limit]
+    if not others:
+        return []
+    out = ['**Additional overloads**', '']
+    for sig, desc in others:
+        if desc:
+            out += [desc, '']
+        out += ['```mojo', sig, '```', '']
+    if total > len(others) + 1:
+        out += [
+            f'<p class="api-overload-note">Showing {len(others) + 1} representative forms out of {total} compiler overloads (native functions, closures, and library callables share the same contract).</p>',
+            '',
+        ]
+    return out
+
+
+def _key_function_markdown(full_key: str, name: str, overloads: list[dict], source: str, example_of) -> list[str]:
+    """Render a Tier 1 flagship function with clean conceptual signature and concise sections."""
+    primary = _best_primary(full_key, overloads)
+    summary = SUMMARY_OVERRIDES.get(full_key, primary.get('summary', ''))
+    conceptual = CONCEPTUAL_SIGNATURES.get(full_key)
+    sig = conceptual or display_signature(primary['signature'])
+    search_attr = _attr_search(name, full_key, summary)
+
+    out = [
+        f'<section class="api-entry" markdown="1" data-api-section data-api-name="{html.escape(name.lower(), quote=True)}" data-api-search="{search_attr}">',
+        '',
+        f'### `{name}` {{ #{name} .api-name }}',
+        '',
+    ]
+    if source:
+        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
+    out += _signature_block(sig)
+    out += _callable_sections(primary, example_of, summary=summary, include_summary=True)
 
     # Add a single collapsed drawer only if there are genuinely distinct alternative forms.
     distinct, total = _distinct_cleaned_overloads(overloads, compact=True, drop_self=False, limit=6)
@@ -1091,28 +1149,43 @@ def _key_function_markdown(full_key: str, name: str, overloads: list[dict], sour
             f'<details class="api-overloads"><summary>Call forms ({total} compiler overloads)</summary>',
             rows, note, '</details>', '',
         ]
+    out += ['</section>', '']
     return out
 
 
-def _method_table_rows(type_name_: str, methods: list[tuple[str, list[dict]]]) -> tuple[list[str], list[tuple[str, list[tuple[str, str]], int]]]:
-    """Render compact 3-column rows for methods and collect any distinct overload drawers."""
-    rows = [
-        '| Method | Signature | Description |',
-        '|---|---|---|',
+def _expandable_method_table(type_name_: str, methods: list[tuple[str, list[dict]]], example_of) -> list[str]:
+    """Render a click-to-expand `.api-table` of struct/trait methods."""
+    out = [
+        '<div class="api-table" markdown="1" data-api-table>',
+        '<div class="api-table-head"><span>Method</span><span>Signature</span><span>Description</span></div>',
     ]
-    drawers: list[tuple[str, list[tuple[str, str]], int]] = []
     for mname, overloads in methods:
-        primary = _best_primary(f'{type_name_}.{mname}', overloads)
-        sig = display_signature(primary['signature'], compact=True, drop_self=True)
-        distinct, total = _distinct_cleaned_overloads(overloads, compact=True, drop_self=True, limit=4)
-        extra_badge = f' *(+{total - 1} overload{"s" if total - 1 > 1 else ""})*' if total > 1 else ''
-        summary = _md_escape_cell(_clean_prose(primary.get('summary', '')))
-        anchor = f'<span id="{type_name_}.{mname}" class="api-anchor"></span>'
-        rows.append(f'| {anchor}`{mname}` | `{_md_escape_cell(sig)}`{extra_badge} | {summary} |')
-        if len(distinct) > 1:
-            drawers.append((mname, distinct, total))
-    rows.append('')
-    return rows, drawers
+        anchor_id = f'{type_name_}.{mname}'
+        primary = _best_primary(anchor_id, overloads)
+        compact_sig = display_signature(primary['signature'], compact=True, drop_self=True)
+        full_sig = display_signature(primary['signature'], compact=False, drop_self=False)
+        summary = _clean_prose(primary.get('summary', ''))
+        total = len(overloads)
+        ov_badge = f' <span class="api-ov-count">(+{total - 1} overload{"s" if total - 1 > 1 else ""})</span>' if total > 1 else ''
+        ex_badge = '<span class="api-badge" title="Includes usage example">example</span>' if _has_example(overloads) else ''
+        search_attr = _attr_search(type_name_, anchor_id, mname, compact_sig, summary)
+
+        out += [
+            f'<details class="api-row" id="{html.escape(anchor_id, quote=True)}" markdown="1" data-api-item data-api-name="{html.escape(mname.lower(), quote=True)}" data-api-search="{search_attr}">',
+            f'<summary class="api-row-summary">'
+            f'<span class="api-col-name"><code>{html.escape(mname)}</code>{ex_badge}</span>'
+            f'<span class="api-col-sig"><code>{html.escape(compact_sig)}</code></span>'
+            f'<span class="api-col-desc">{_inline_md(summary)}{ov_badge}</span>'
+            f'</summary>',
+            '<div class="api-row-body" markdown="1">',
+            '',
+        ]
+        out += _signature_block(full_sig)
+        out += _callable_sections(primary, example_of, include_summary=False)
+        out += _additional_overloads_inline(overloads, compact_sig, drop_self=True)
+        out += [f'<p class="api-row-meta" markdown="span">[Permalink](#{anchor_id})</p>', '', '</div>', '</details>']
+    out += ['</div>', '']
+    return out
 
 
 def _ordered_methods(methods_dict: dict[str, list[dict]]) -> list[tuple[str, list[dict]]]:
@@ -1126,19 +1199,12 @@ def _ordered_methods(methods_dict: dict[str, list[dict]]) -> list[tuple[str, lis
     return items
 
 
-def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, example_of) -> list[str]:
-    """Render a Core struct/trait/alias with compact tables and one optional overload drawer."""
-    out = [f'### `{name}` {{ #{name} .api-name }}', '']
-    if source:
-        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
-    out += _signature_block(display_signature(entry['signature']))
-    out += _introduction(entry.get('summary', ''), entry, example_of)
-
-    # Explicit type parameters
+def _type_details_blocks(entry: dict) -> list[str]:
+    """Render type parameters, fields, public aliases, and traits for a struct/trait/alias."""
+    out: list[str] = []
     explicit_params = [p for p in entry.get('parameters', []) if not p.get('inferred') and not p['name'].startswith('_')]
     out += _list_block('Parameters', explicit_params, _parameter_item)
 
-    # Fields table
     fields = [f for f in entry.get('fields', []) if not f['name'].startswith('_')]
     if fields:
         out += ['**Fields**', '', '| Field | Type | Description |', '|---|---|---|']
@@ -1148,7 +1214,6 @@ def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, exam
             out.append(f'| `{f["name"]}` | `{ft}` | {fd} |' if ft else f'| `{f["name"]}` | | {fd} |')
         out.append('')
 
-    # Public aliases (filter compiler/iterator plumbing)
     skip_aliases = {'IteratorType', 'IteratorOwnedType', 'Element'}
     aliases = [a for a in entry.get('aliases', []) if not a['name'].startswith('_') and a['name'] not in skip_aliases]
     documented_aliases = [a for a in aliases if a.get('description')]
@@ -1159,16 +1224,30 @@ def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, exam
             out.append(f'| `{a["name"]}` | {_md_escape_cell(_clean_prose(a.get("description", "")))} |')
         out.append('')
 
-    # Some families expose many inferred type aliases without a description.
-    # Keep their names discoverable without a table of blank descriptions.
     names = [f'`{a["name"]}`' for a in aliases if not a.get('description')]
     if names:
         out += ['<details markdown="1"><summary>Additional aliases</summary>', '',
                 ', '.join(names), '', '</details>', '']
+    return out
 
-    # Methods table(s) — grouped for large flagship structs, flat for compact types
+
+def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, example_of) -> list[str]:
+    """Render a Core struct/trait/alias with expandable method tables."""
     methods_dict = entry.get('methods', {})
-    all_drawers: list[tuple[str, list[tuple[str, str]], int]] = []
+    search_attr = _attr_search(name, full_key, entry.get('summary', ''), ' '.join(sorted(methods_dict)))
+    out = [
+        f'<section class="api-entry" markdown="1" data-api-section data-api-name="{html.escape(name.lower(), quote=True)}" data-api-search="{search_attr}">',
+        '',
+        f'### `{name}` {{ #{name} .api-name }}',
+        '',
+    ]
+    if source:
+        out += [f'<p class="api-source" markdown="span">{source}</p>', '']
+    out += _signature_block(display_signature(entry['signature']))
+    out += _introduction(entry.get('summary', ''), entry, example_of)
+    out += _type_details_blocks(entry)
+
+    # Expandable methods table(s) — grouped for large flagship structs, flat for compact types
     if methods_dict:
         groups = METHOD_GROUPS.get(full_key)
         if groups:
@@ -1178,74 +1257,119 @@ def _core_type_markdown(full_key: str, name: str, entry: dict, source: str, exam
                 if not present:
                     continue
                 used.update(m for m, _ in present)
-                out += [f'#### {gtitle}', '']
-                rows, drawers = _method_table_rows(name, present)
-                out += rows
-                all_drawers.extend(drawers)
+                out += ['<div class="api-subgroup" markdown="1" data-api-subgroup>', '', f'#### {gtitle}', '']
+                out += _expandable_method_table(name, present, example_of)
+                out += ['</div>', '']
             remaining = [(m, methods_dict[m]) for m in sorted(methods_dict) if m not in used]
             if remaining:
-                out += ['#### Other methods', '']
-                rows, drawers = _method_table_rows(name, remaining)
-                out += rows
-                all_drawers.extend(drawers)
+                out += ['<div class="api-subgroup" markdown="1" data-api-subgroup>', '', '#### Other methods', '']
+                out += _expandable_method_table(name, remaining, example_of)
+                out += ['</div>', '']
         else:
-            rows, drawers = _method_table_rows(name, _ordered_methods(methods_dict))
-            out += ['**Methods**', ''] + rows
-            all_drawers.extend(drawers)
-
-    # Single collapsed overload drawer per type (capped so pages stay light)
-    if all_drawers:
-        parts = []
-        for mname, distinct, total in all_drawers[:20]:
-            sig_lines = '\n'.join(html.escape(sig) for sig, _ in distinct)
-            parts.append(f'<p><strong><code>{html.escape(mname)}</code></strong> ({total} overloads)</p><pre><code>{sig_lines}</code></pre>')
-        if len(all_drawers) > 20:
-            parts.append(f'<p class="api-overload-note">…and {len(all_drawers) - 20} more overloaded methods; see the source link above for full compiler dispatch signatures.</p>')
-        out += [
-            f'<details class="api-overloads"><summary>Additional method call forms ({len(all_drawers)} overloaded methods)</summary>',
-            '\n'.join(parts),
-            '</details>', '',
-        ]
+            out += ['**Methods**', '']
+            out += _expandable_method_table(name, _ordered_methods(methods_dict), example_of)
 
     # Clean Traits footer
     public_traits = [t for t in entry.get('traits', []) if not t.startswith('_') and t not in _UBIQUITOUS_TRAITS]
     if public_traits:
         out += ['<p class="api-traits"><strong>Implements:</strong> ' + ', '.join(f'<code>{html.escape(t)}</code>' for t in public_traits) + '</p>', '']
 
+    out += ['</section>', '']
     return out
 
 
-def _compact_type_table(title: str, names: list[str], own: dict[str, dict], source_of) -> list[str]:
+def _compact_type_table(title: str, package: str, names: list[str], own: dict[str, dict], source_of, example_of) -> list[str]:
     present = [(n, own[n]) for n in names if n in own]
     if not present:
         return []
-    out = [f'### {title} {{ #api-{_slug(title)} }}', '', '| Name | Kind | Description |', '|---|---|---|']
+    out = [
+        '<section class="api-group" markdown="1" data-api-group>',
+        '',
+        f'### {title} {{ #api-{_slug(title)} }}',
+        '',
+        '<div class="api-table" markdown="1" data-api-table>',
+        '<div class="api-table-head"><span>Name</span><span>Kind</span><span>Description</span></div>',
+    ]
     for name, entry in present:
-        # Embed stable anchors for the type and all its public methods.
-        anchors = f'<span id="{name}" class="api-anchor"></span>'
-        for mname in sorted(entry.get('methods', {})):
-            anchors += f'<span id="{name}.{mname}" class="api-anchor"></span>'
-        summary = _md_escape_cell(_clean_prose(entry.get('summary', '')))
+        summary = _clean_prose(entry.get('summary', ''))
         kind = entry['kind']
-        src = f' ([src]({source_of(entry["provider"])}))' if source_of else ''
-        out.append(f'| {anchors}`{name}` | {kind} | {summary}{src} |')
-    out.append('')
+        methods_dict = entry.get('methods', {})
+        method_note = f' <span class="api-ov-count">({len(methods_dict)} method{"s" if len(methods_dict) != 1 else ""})</span>' if methods_dict else ''
+        ex_badge = '<span class="api-badge" title="Includes usage example">example</span>' if _has_example(entry) else ''
+        search_attr = _attr_search(package, name, kind, summary, ' '.join(sorted(methods_dict)))
+
+        out += [
+            f'<details class="api-row" id="{html.escape(name, quote=True)}" markdown="1" data-api-item data-api-name="{html.escape(name.lower(), quote=True)}" data-api-search="{search_attr}">',
+            f'<summary class="api-row-summary">'
+            f'<span class="api-col-name"><code>{html.escape(name)}</code>{ex_badge}</span>'
+            f'<span class="api-col-sig"><span class="api-kind">{html.escape(kind)}</span></span>'
+            f'<span class="api-col-desc">{_inline_md(summary)}{method_note}</span>'
+            f'</summary>',
+            '<div class="api-row-body" markdown="1">',
+            '',
+        ]
+        out += _signature_block(display_signature(entry['signature']))
+        out += _introduction(summary, entry, example_of, include_summary=False)
+        out += _type_details_blocks(entry)
+        if methods_dict:
+            out += ['**Methods**', '', '| Method | Signature | Description |', '|---|---|---|']
+            for mname, ovs in _ordered_methods(methods_dict):
+                primary = _best_primary(f'{name}.{mname}', ovs)
+                msig = display_signature(primary['signature'], compact=True, drop_self=True)
+                msum = _md_escape_cell(_clean_prose(primary.get('summary', '')))
+                extra = f' *(+{len(ovs) - 1})*' if len(ovs) > 1 else ''
+                anchor = f'<span id="{name}.{mname}" class="api-anchor"></span>'
+                out.append(f'| {anchor}`{mname}` | `{_md_escape_cell(msig)}`{extra} | {msum} |')
+            out.append('')
+        public_traits = [t for t in entry.get('traits', []) if not t.startswith('_') and t not in _UBIQUITOUS_TRAITS]
+        if public_traits:
+            out += ['<p class="api-traits"><strong>Implements:</strong> ' + ', '.join(f'<code>{html.escape(t)}</code>' for t in public_traits) + '</p>', '']
+        src_link = f' · Source: [`fp/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
+        out += [f'<p class="api-row-meta" markdown="span">[Permalink](#{name}){src_link}</p>', '', '</div>', '</details>']
+    out += ['</div>', '', '</section>', '']
     return out
 
 
-def _function_table(title: str, package: str, names: list[str], own: dict[str, dict]) -> list[str]:
+def _function_table(title: str, package: str, names: list[str], own: dict[str, dict], source_of, example_of) -> list[str]:
     present = [(n, own[n]) for n in names if n in own]
     if not present:
         return []
-    out = [f'### {title} {{ #api-{_slug(title)} }}', '', '| Function | Signature | What it does |', '|---|---|---|']
+    out = [
+        '<section class="api-group" markdown="1" data-api-group>',
+        '',
+        f'### {title} {{ #api-{_slug(title)} }}',
+        '',
+        '<div class="api-table" markdown="1" data-api-table>',
+        '<div class="api-table-head"><span>Function</span><span>Signature</span><span>What it does</span></div>',
+    ]
     for name, entry in present:
         full_key = f'{package}.{name}'
         overloads = entry['overloads']
-        sig = CONCEPTUAL_SIGNATURES.get(full_key) or display_signature(_best_primary(full_key, overloads)['signature'], compact=True)
-        summary = _md_escape_cell(_summary_for(full_key, entry))
-        anchor = f'<span id="{name}" class="api-anchor"></span>'
-        out.append(f'| {anchor}`{name}` | `{_md_escape_cell(sig)}` | {summary} |')
-    out.append('')
+        primary = _best_primary(full_key, overloads)
+        compact_sig = CONCEPTUAL_SIGNATURES.get(full_key) or display_signature(primary['signature'], compact=True)
+        full_sig = CONCEPTUAL_SIGNATURES.get(full_key) or display_signature(primary['signature'], compact=False)
+        summary = _summary_for(full_key, entry)
+        total = len(overloads)
+        ov_badge = f' <span class="api-ov-count">(+{total - 1} overload{"s" if total - 1 > 1 else ""})</span>' if total > 1 else ''
+        ex_badge = '<span class="api-badge" title="Includes usage example">example</span>' if _has_example(overloads) else ''
+        search_attr = _attr_search(package, name, compact_sig, summary)
+
+        out += [
+            f'<details class="api-row" id="{html.escape(name, quote=True)}" markdown="1" data-api-item data-api-name="{html.escape(name.lower(), quote=True)}" data-api-search="{search_attr}">',
+            f'<summary class="api-row-summary">'
+            f'<span class="api-col-name"><code>{html.escape(name)}</code>{ex_badge}</span>'
+            f'<span class="api-col-sig"><code>{html.escape(compact_sig)}</code></span>'
+            f'<span class="api-col-desc">{_inline_md(summary)}{ov_badge}</span>'
+            f'</summary>',
+            '<div class="api-row-body" markdown="1">',
+            '',
+        ]
+        out += _signature_block(full_sig)
+        out += _callable_sections(primary, example_of, include_summary=False)
+        out += _additional_overloads_inline(overloads, compact_sig, drop_self=False)
+        src_link = f' · Source: [`fp/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
+        out += [f'<p class="api-row-meta" markdown="span">[Permalink](#{name}){src_link}</p>', '', '</div>', '</details>']
+    out += ['</div>', '', '</section>', '']
     return out
 
 
@@ -1264,8 +1388,60 @@ def documentation_owners(api: dict) -> dict[str, str]:
     return owners
 
 
+def api_index(api: dict) -> list[dict]:
+    """Build the flat JSON symbol index for the global API Symbol Finder."""
+    owners = documentation_owners(api)
+    items: list[dict] = []
+    for full, entry in sorted(api['entries'].items()):
+        package, name = split_public_name(full, api['packages'])
+        if owners[full] != package:
+            continue
+        stem = package_page_stem(package)
+        if entry['kind'] == 'function':
+            overloads = entry['overloads']
+            primary = _best_primary(full, overloads)
+            sig = CONCEPTUAL_SIGNATURES.get(full) or display_signature(primary['signature'], compact=True)
+            items.append(dict(
+                name=name,
+                qualified=f'fp.{package}.{name}',
+                package=package,
+                kind='function',
+                signature=sig,
+                summary=_summary_for(full, entry),
+                url=f'reference/{stem}/#{name}',
+                hasExample=_has_example(overloads),
+            ))
+            continue
+
+        sig = display_signature(entry['signature'])
+        items.append(dict(
+            name=name,
+            qualified=f'fp.{package}.{name}',
+            package=package,
+            kind=entry['kind'],
+            signature=sig,
+            summary=_summary_for(full, entry),
+            url=f'reference/{stem}/#{name}',
+            hasExample=_has_example(entry),
+        ))
+        for mname, ovs in _ordered_methods(entry.get('methods', {})):
+            primary = _best_primary(f'{name}.{mname}', ovs)
+            msig = display_signature(primary['signature'], compact=True, drop_self=True)
+            items.append(dict(
+                name=f'{name}.{mname}',
+                qualified=f'fp.{package}.{name}.{mname}',
+                package=package,
+                kind='method',
+                signature=msig,
+                summary=_clean_prose(primary.get('summary', '')),
+                url=f'reference/{stem}/#{name}.{mname}',
+                hasExample=_has_example(ovs),
+            ))
+    return items
+
+
 def package_markdown(package: str, api: dict, page_of, source_of=None, example_of=None) -> str:
-    """Render a package's generated API reference: Core types -> Key functions -> Task tables."""
+    """Render a package's generated API reference: Toolbar -> Core types -> Key functions -> Task tables."""
     entries = {
         split_public_name(full, api['packages'])[1]: entry
         for full, entry in api['entries'].items()
@@ -1281,13 +1457,22 @@ def package_markdown(package: str, api: dict, page_of, source_of=None, example_o
     key_func_names = [n for n in layout.get('key_functions', []) if n in own and own[n]['kind'] == 'function']
     func_groups = layout.get('function_groups', [])
 
-    out: list[str] = []
+    out: list[str] = [
+        '<div class="api-toolbar" data-api-toolbar>',
+        f'<input type="search" class="api-filter" placeholder="Filter symbols in fp.{package}…" aria-label="Filter symbols in fp.{package}" autocomplete="off">',
+        '<span class="api-filter-count" aria-live="polite"></span>',
+        '<button type="button" class="api-toggle-all" data-expanded="false">Expand all details</button>',
+        '</div>',
+        '',
+    ]
 
-    # 1. Core types (dedicated ### entries) + compact type tables
+    # 1. Core types (dedicated ### entries) + expandable supporting-type tables
     type_entries = {n: e for n, e in own.items() if e['kind'] != 'function'}
     used_types: set[str] = set()
     if type_entries:
         out += ['## Core types { #api-types }', '']
+        if not core_type_names:
+            out += ['Click any row to expand its signature, parameters, and methods.', '']
         for name in core_type_names:
             used_types.add(name)
             entry = own[name]
@@ -1296,10 +1481,10 @@ def package_markdown(package: str, api: dict, page_of, source_of=None, example_o
         for gtitle, gnames in type_groups:
             present = [n for n in gnames if n in type_entries and n not in used_types]
             used_types.update(present)
-            out += _compact_type_table(gtitle, present, own, source_of)
+            out += _compact_type_table(gtitle, package, present, own, source_of, example_of)
         remaining_types = sorted(n for n in type_entries if n not in used_types)
         if remaining_types:
-            out += _compact_type_table('Other types', remaining_types, own, source_of)
+            out += _compact_type_table('Other types', package, remaining_types, own, source_of, example_of)
 
     # 2. Key functions (dedicated Tier 1 ### entries)
     func_entries = {n: e for n, e in own.items() if e['kind'] == 'function'}
@@ -1312,17 +1497,20 @@ def package_markdown(package: str, api: dict, page_of, source_of=None, example_o
             src = f'Source: [`fp/{entry["provider"]}.mojo`]({source_of(entry["provider"])})' if source_of else ''
             out += _key_function_markdown(f'{package}.{name}', name, entry['overloads'], src, example_of)
 
-    # 3. Task-grouped function tables (with guaranteed fallback)
+    # 3. Task-grouped expandable function tables (with guaranteed fallback)
     remaining_before_tables = [n for n in func_entries if n not in used_funcs]
     if remaining_before_tables:
-        out += ['## Function reference { #api-functions }', '']
+        out += [
+            '## Function reference { #api-functions }', '',
+            'Click any function row to expand its full signature, arguments, and additional call forms.', '',
+        ]
         for gtitle, gnames in func_groups:
             present = [n for n in gnames if n in func_entries and n not in used_funcs]
             used_funcs.update(present)
-            out += _function_table(gtitle, package, present, own)
+            out += _function_table(gtitle, package, present, own, source_of, example_of)
         leftover_funcs = sorted(n for n in func_entries if n not in used_funcs)
         if leftover_funcs:
-            out += _function_table('Other functions', package, leftover_funcs, own)
+            out += _function_table('Other functions', package, leftover_funcs, own, source_of, example_of)
 
     # 4. Re-exports grouped by owning package
     if reexports:
