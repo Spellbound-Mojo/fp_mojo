@@ -19067,6 +19067,7 @@
     "UnaryContract",
     "_Comparison",
     "_LaneOp",
+    "_MembershipTest",
     "_ScalarFields",
     "_TransfersIntFacts"
    ]
@@ -19218,6 +19219,7 @@
     "UnaryContract",
     "_Comparison",
     "_LaneOp",
+    "_MembershipTest",
     "_ScalarFields",
     "_TransfersIntFacts"
    ]
@@ -20687,10 +20689,44 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reusable Boolean reduction.",
-       "type": "_Truth[_Map[Self.N, type_of(_stage[p]())], False]"
+       "type": "_Truth[Self.N, type_of(_stage[p]()), False]"
       },
-      "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]",
+      "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[Self.N, type_of(_stage[p]()), False]",
       "summary": "Return whether a pure, total predicate accepts every item."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total Boolean test on the plan's elements.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       }
+      ],
+      "description": "All positions may be read. An empty input gives True.",
+      "error": "",
+      "example": {
+       "code": "var all_positive = indexed().all(Above(Int32(0)))\nassert_equal(all_positive.run(xs), False)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "A copyable unary stage.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable Boolean reduction.",
+       "type": "_Truth[Self.N, P, False]"
+      },
+      "signature": "def all[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, False]",
+      "summary": "Test whether a reusable predicate accepts every item."
      }
     ],
     "any": [
@@ -20722,10 +20758,44 @@
       "raises_doc": "",
       "returns": {
        "doc": "A reusable Boolean reduction.",
-       "type": "_Truth[_Map[Self.N, type_of(_stage[p]())], True]"
+       "type": "_Truth[Self.N, type_of(_stage[p]()), True]"
       },
-      "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]",
+      "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool](deinit self,) -> _Truth[Self.N, type_of(_stage[p]()), True]",
       "summary": "Return whether a pure, total predicate accepts at least one item."
+     },
+     {
+      "args": [
+       {
+        "convention": "var",
+        "description": "A pure, total Boolean test on the plan's elements.",
+        "name": "predicate",
+        "type": "P",
+        "variadic": false
+       }
+      ],
+      "description": "All positions may be read. An empty input gives False.",
+      "error": "",
+      "example": {
+       "code": "var has_positive = indexed().any(Above(Int32(0)))\nassert_equal(has_positive.run(xs), True)",
+       "path": "docs/examples/array_job.mojo"
+      },
+      "parameters": [
+       {
+        "description": "A copyable unary stage.",
+        "inferred": false,
+        "name": "P",
+        "type": "Unary & Copyable",
+        "variadic": false
+       }
+      ],
+      "raises": false,
+      "raises_doc": "",
+      "returns": {
+       "doc": "A reusable Boolean reduction.",
+       "type": "_Truth[Self.N, P, True]"
+      },
+      "signature": "def any[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, True]",
+      "summary": "Test whether a reusable predicate accepts at least one item."
      }
     ],
     "bind": [
@@ -20958,10 +21028,17 @@
         "variadic": false
        },
        {
-        "description": "A compile-time function creating one consumer per row.",
+        "description": "A compile-time factory creating fresh consumer state.",
         "inferred": false,
         "name": "make_consumer",
         "type": "def() thin -> C",
+        "variadic": false
+       },
+       {
+        "description": "Optional matching ParallelMonoid for a monoid fold with\n    pure, repeatable stages and factory. An ordered tensor reduction\n    may regroup neighboring inputs. Each row finishes once.",
+        "inferred": false,
+        "name": "parallel",
+        "type": "AnyType",
         "variadic": false
        }
       ],
@@ -20969,9 +21046,9 @@
       "raises_doc": "",
       "returns": {
        "doc": "One result per row. Paired consumers keep their native tuples on the host.",
-       "type": "_Rows[Self.N, _FoldRows[C, make_consumer]]"
+       "type": "_Rows[Self.N, _FoldRows[C, make_consumer, parallel]]"
       },
-      "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C](deinit self, rows: Int,) -> _Rows[Self.N, _FoldRows[C, make_consumer]]",
+      "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType](deinit self, rows: Int,) -> _Rows[Self.N, _FoldRows[C, make_consumer, parallel]]",
       "summary": "Fold each equal-length row in order with a fresh consumer."
      }
     ],

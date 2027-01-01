@@ -6,13 +6,14 @@ but can discard `f`. Add another filter after the map and that filter
 may need `f` on every accepted input. The same rule should decide what
 a CPU loop calls and what a GPU launch must carry.
 
-**Next priority.** Share the decision about membership, accepted values
-and contributions across [indexed consumers](#one-guard-three-uses).
-Then connect [composable folds](#2-derive-reductions-from-eligible-folds)
-to the existing ordered reduction machinery. The [design principles](principles.md#cpu-and-gpu-compatibility)
-apply to the components a job actually executes.
+**Current result.** Reusable predicates and static functions share a
+[Boolean job](#1-share-predicate-decisions-before-selecting-a-terminal).
+Eligible [row folds](#2-derive-reductions-from-eligible-folds) can use
+the existing ordered tree with explicit permission. The
+[design principles](principles.md#cpu-and-gpu-compatibility) apply to
+the components a job actually executes.
 
-| Finding at `dc6541e` | What follows |
+| Finding | What follows |
 |---|---|
 | [Borrowed Result folds](#result-branches) now share one dispatcher. [Completed searches](#the-stopping-contract) retain their answer. | Both previous findings are resolved. Keep the ownership and stopping tests. |
 | [Products](#products-and-observable-call-order) have many native signatures but few execution rules. | Count independent decisions before trying to remove overloads. |
@@ -27,14 +28,14 @@ neither LLVM correctness nor universal device compatibility.
 
 ## What the inventory counts
 
-At `dc6541e`, the [core API](../reference/index.md) covers 13 namespaces.
+After pass 386, the [core API](../reference/index.md) covers 13 namespaces.
 The export inventory lists 334 types, traits and aliases, 259 free
 functions and 904 qualified methods. The **1,163 operation names** have
-4,605 signature entries at 4,571 distinct source locations. Re-exports of
+4,607 signature entries at 4,573 distinct source locations. Re-exports of
 `as_unary`, `as_binary` and four `Interruption` methods account for the
 difference.
 
-The table groups the **1,831 entries across 101 operation names** whose
+The table groups the **1,833 entries across 101 operation names** whose
 initial call, construction or branch was checked. Groups are disjoint.
 One entry may specialize to several execution paths.
 
@@ -46,7 +47,7 @@ One entry may specialize to several execution paths.
 | `Result.fold`, `fold_owned` and the six conditional or two-handler transformations below | 8 | 160 |
 | Free `iteration.partition` | 1 | 7 |
 | [Three sets of combinators](#how-much-execution-is-shared) on three surfaces | 63 | 349 |
-| [Methods declared on `arrays.Plan`](#indexed-jobs) | 19 | 24 |
+| [Methods declared on `arrays.Plan`](#indexed-jobs) | 19 | 26 |
 
 The inventory includes trait requirements. It excludes the optional
 [NuMax extension](../reference/numax.md) and omits some operations
@@ -196,7 +197,7 @@ duplicate at the public boundary would be premature.
 | `ensure` | 99 use `_flat_map_as`, 99 call the carrier method. | 15 adapters forward to the remaining form, which uses `_conditional_result`. |
 | `recover_if`, `or_else_if` | For each, 72 call the algebra helper and 72 call the carrier method. | For each, seven forward and nine call `_conditional_result` directly. |
 | `map_both` | 64 call `_map_both`, 64 call the carrier method. | All 16 call `_result_both`. |
-| `redeem`, `redeem_with` | For each, 64 use `_selected_redeem` and 60 call `_IntrinsicOutcome.apply` directly. | All 16 of each call `_result_both`. |
+| `redeem`, `redeem_with` | For each, 64 use `_selected_redeem` and 60 call the carrier method directly. | All 16 of each call `_result_both`. |
 
 `_selected_redeem` itself calls the selected policy. For an intrinsic
 result that policy already calls the carrier's method. A family can
@@ -306,7 +307,7 @@ Preserving the answer does not license an extra callback.
 
 ## Indexed jobs
 
-The 19 methods declared directly on `arrays.Plan` have 24 signatures.
+The 19 methods declared directly on `arrays.Plan` have 26 signatures.
 An ordinary typed plan binds to indexed views. The tensor extension
 borrows tiles on the input context. Both use the same node for a
 logical operation. A numerical `FloatLike`
@@ -319,7 +320,7 @@ scalar type.
 | `take`, `drop`, `slice` | 3 | Build `_Slice`. A strict slice checks its own domain even when a later operation discards everything. |
 | `map`, `zip_with`, `broadcast` | 6 | Build `_Map` or `_Zip`, adapt a static callback or mark the right operand as a singleton. |
 | `filter`, `filter_map` | 3 | Build `_Query` with a predicate and projection, or adapt a static optional stage first. |
-| `any`, `all`, `sum` | 3 | Map a predicate to flags and combine with Boolean algebra, or bind the integral addition algebra when the dtype is known. |
+| `any`, `all`, `sum` | 5 | Map a predicate to flags and combine with Boolean algebra, or bind the integral addition algebra when the dtype is known. |
 | `combine_all`, `reduce`, `prefix`, `fold_rows`, `scan` | 5 | Store a request with `_Rows`. The target supplies the concrete consumer when the job runs. |
 | `fork` | 2 | Choose the default sharing policy or record both branches and an explicit storage choice. |
 
@@ -354,7 +355,7 @@ can justify a per-row shortcut.
 | Operation | Canonical formulation | Boundary to keep |
 |---|---|---|
 | Singleton and axis broadcasts | Zip with a reindexed right operand. `_at_positions` binds repeated or matrix coordinates. | Check vector extent and matrix layout before reading. A vector slot cannot also supply a positional matrix. |
-| Row folds | `_FoldRows._at` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
+| Ordinary row folds | `_FoldRows._at` calls ordinary `fold` over a mapped or filtered range of positions. Both host and tensor row jobs use it. | Fresh consumer per row. Check demand before reading. An optional input accepted by the consumer stays intact. |
 | Seeded scans | `arrays.terminals._scan_row` drives a transition via `_internal.loops._indexed` on host and tensor inputs. | The caller owns the carry and destination. Reverse traversal preserves emission coordinates. |
 | Ordered totals and prefixes | The host prefix supplies a monoid step to the scan. The tensor tree combines adjacent summaries. Axis 0 reindexes reads by column. | A total needs no full prefix output. A parallel witness allows regrouping within its domain, never arbitrary permutation. |
 | Pair outputs | Vector maps and forks share `_dense` and `_fill`. Paired row folds and maps both use `_Column`, `_Product` and field writes. | Each native scalar has its own resident vector. A fork marked expensive still stores its shared input once. |
@@ -393,150 +394,136 @@ Two boundaries matter when simplifying these routes.
   This initialization can raise even when the family defers the callbacks.
   Deferring the entire computation would change error timing.
 
-## Next unification targets
+## What the unification passes changed
 
-These are proposals for library work. Start with existing calls and
-require each change to remove an independent decision or let an
-existing composition run safely on another target. Keep a separate
-implementation when a native signature, ownership rule or measured
-cost justifies it.
+Count decisions at the point where work happens. These seven changes
+reuse existing operations. A new spelling contributes no new traversal.
 
 ### 1. Share predicate decisions before selecting a terminal
 
-Trace one predicate from `arrays._jobs._Query` through
-`_Membership.for_rule`, tensor `_known`, vector `_mask`, axis counts and
-`Plan._truth`. Today they share pieces of the proof or flag encoding,
-but each consumer constructs its own route to the answer.
+A lane operation and a selection rule both supply a `_MembershipTest`.
+The binding in `iteration._selection_views` pairs it with the current
+domain. The logical proof sees only the length, value facts and test.
+An unused projection never has to be copied or invoked to obtain that
+evidence. The array plan still validates its source and stages first.
 
-- Derive membership from the bound read domain and the last required
-  predicate. Keep the original output validation before dropping an
-  unused map. Reuse existing facts without a preliminary scan.
-- Given an already proven count `k` on a domain of length `n`, derive
-  `any` from `k > 0` and `all` from `k == n`. With unknown membership,
-  keep the existing Boolean reduction. Do not allocate a count mask
-  just to answer a Boolean. Opaque predicates may supply no facts.
-- Reuse the zero-or-one contribution for vector masks and axis counts
-  where the target accepts it. Keep the exact count range check, SIMD
-  safety for mixed lanes and the Metal launch checks.
-
-**Acceptance.** Compare empty, uniform, mixed, sliced and broadcast
-inputs against a scalar reference. Include a partial projection, a
-later predicate that needs it and a host-only map that a count skips.
-A global count must never substitute for per-axis evidence.
-`Iter.any` and `Iter.all` must still stop pulling immediately.
+For an exact count `k` in a bound vector of length `n`, `any` returns
+`k > 0` and `all` returns `k == n`. An unknown count goes through the
+Boolean monoid. Static functions and reusable predicates construct the
+same job. A vector mask, axis count and Boolean reduction now use one
+indicator map. Only the mask consumer needs a packed selection. No
+whole-vector count substitutes for the counts of distinct rows.
+[Iterator searches](#the-stopping-contract) retain their stopping rules.
 
 ### 2. Derive reductions from eligible folds
 
-A row consumer built from `combine_all`, `contramap`, `filter` and a
-final `map` can describe the same computation as a guarded producer
-followed by an ordered total. Today `_FoldRows._at` runs the consumer
-sequentially within each row. An explicit `combine_all[P]` request can
-use the tensor reduction tree.
+Use `indexed().fold_rows[make, parallel=Add](rows)` when `Add` witnesses
+the **actual monoid** of a repeatable consumer. Omit `rows` for a matrix.
+The host keeps the ordered consumer as the reference computation. On
+a tensor the same job composes three existing operations.
 
-Start with a user-defined monoid for which the caller has supplied a
-`ParallelMonoid` witness. Check whether the existing consumer structure
-can expose three operations without inspecting callback bodies.
+1. An independent map starts the consumer and steps it on one item.
+   A guarded miss contributes the initial state. The consumer's own
+   `contramap`, `filter` and `filter_map` still decide what reaches the fold.
+2. The ordered tree combines adjacent states. Scratch stores scalar
+   states, with no materialized vector of contributions.
+3. The final destination applies `finish` exactly once per row, including
+   an empty row. Its scalar output type may differ from the state type.
 
-1. Produce one contribution per position. Test the guard first and
-   contribute the identity on a miss.
-2. Combine adjacent summaries in order with the witnessed algebra.
-3. Apply the final transformation once to the combined answer,
-   including the identity for an empty row.
+`_Transformed` identifies wrappers that preserve the child's accumulator
+and demand. Following these wrappers must lead to `_Monoidal[P.Algebra]`.
+A limit, arbitrary update, product or different algebra fails admission.
+The witness and consumer must be non-raising. The caller promises purity,
+repeatable factory calls and defined arithmetic for every regrouping.
 
-Require pure, total, independently readable inputs and stages, trivial
-intermediate ownership, legal storage and explicit evidence for all
-regrouping. A non-raising callback alone proves none of these.
-Keep ordinary `Fold` semantics when evidence is missing. If exposing
-the evidence needs a new public call, review that contract first.
-
-**Acceptance.** In `tests/laws/test_fold_regrouping.mojo`, summing
-squares of even inputs from 0 through 6 and adding one gives 57.
-Finalizing both halves before combining gives 58. Taking the first
-item independently in both halves also changes the answer. Compare
-every adjacent split, a noncommutative monoid and an empty row.
-Never infer a parallel reduction from `take`, arbitrary state updates
-or floating addition alone.
+The example in `experiments/numax/coordinate_jobs.mojo` squares even
+inputs from 0 through 6 and adds one to the final sum. It yields 57.
+Finishing two halves independently would give 58. The
+`tests/laws/test_fold_regrouping.mojo` checks adjacent splits.
+`experiments/numax/ordered.mojo` checks first-nonzero order across
+group boundaries up to 1,027 items per row.
 
 ### 3. Make stage preparation follow the expression
 
-`functions.Composition` supplies the ordered stages. The tensor adapter
-in `fp.numax._operand` still has to walk and rebuild several kinds of
-callable. Check which stages can use the ordinary native field encoder
-directly. For the remainder, reuse `_with_operand` and `_prepare_pair`
-for the children and let each parent retain its own apply rule.
-An eager chain and a short-circuiting guard have different rules even
-when both contain two children.
-
-**Acceptance.** Use a user-defined parameter record inside a flipped
-binary head, a unary tail and a guarded pair. Compare direct calls,
-host jobs and tensor jobs. Test an unused host-only final stage and
-a required host-only stage separately. Keep the direct field borrow
-in `MappedPair` unless the captured-value regression at Metal `-O0`
-is ruled out. No second set of GPU versions of user functions is needed.
+`_After` stores the two child operations. Its guarded form, `_And`, passes
+the original scalar to the right child only when the left test succeeds.
+The ordinary form passes the left result. Both forms encode compatible
+fields directly and share one preparation rule for nested stages.
+`Composition` still supplies logical order. A binary head still consumes
+a local pair. The [native argument boundary](static-callables.md) keeps
+the direct field borrow that preserves captured values on Metal.
 
 ### 4. Derive result storage from product structure once
 
-A paired consumer carries its tree through `_FormOf` and `_ResultForm`.
-A vector map returning a pair discovers two scalar dtypes through
-`_PairResult` and `_Storage`. A fork already knows both branch types.
-All three eventually use the same field writer. Investigate whether
-a structurally known producer such as `merge` can supply that same
-result form directly, leaving tuple inspection only for an opaque
-callback whose sole evidence is its return type.
+`_Vectors` supplies scalar columns and pairs of columns for consumers,
+forks and mapped results. A fork gives `_dense` its known storage directly.
+The expensive form stores the shared producer once before evaluating
+the branches. Each column retains its own mutable origin.
 
-**Acceptance.** Preserve inferred result types for generic callers,
-independent mutable origins, empty outputs and the storage guarantee
-of `fork[True]`. Check a mixed-dtype pair and a nested paired fold.
-Nested mapped pairs remain a separate capability decision. A result
-writer cannot by itself provide readable product scratch for a
-parallel reduction.
+For a generic mapped result, including a `merge` after type erasure to
+the view's element type, Mojo 1.3 cannot unpack a tuple through a
+deferred associated storage type. The tuple extension therefore still
+extracts two native dtypes. Nested consumer products keep their known
+structure. A nested mapped tuple or product scratch for the parallel
+tree would need a separate storage contract.
 
 ### 5. Unify the contribution to a numerical reduction
 
-A generic vector sum or product can feed a contribution to NuMax
-directly. A projected axis statistic currently writes a resident tile
-first. Trace both from the same typed producer. Use a native NuMax
-operation when its layout, algebra and completion contract fits.
-If an operation requires a tile, keep the explicit temporary and
-measure it. Preserve the queued generic unary map and the completing
-typed terminals.
+Generic unary maps, zips and broadcasts share a sum constructor.
+NuMax's vector reduction takes a contribution directly. Its axis
+operations take a tile. An axis sum, including an integral count, now
+uses the same axis dispatch, empty-shape handling and completion point
+as the other matrix statistics. Ordinary unary maps still queue work.
 
-**Acceptance.** Compare typed and inferred calls on static and dynamic
-shapes. Count launches and intermediate bytes for the row-deviation
-example. Check ordered first-nonzero, integer range, non-finite extrema,
-empty slices and `ddof`. A tree reduction needs explicit permission to
-regroup. Keep arbitrary folds sequential within each row.
+For the two-by-three `Float32` deviation example, the source requests
+three computational launches on a GPU. NuMax computes row means with
+Welford, a single indexed map subtracts and squares, then NuMax sums
+the projected tile. That tile holds six scalars, or **24 bytes**.
+The two means use 8 more bytes. NuMax's mean also allocates an 8-byte
+variance vector internally. This accounting follows call sites and
+logical extents. It excludes allocation, initialization and internal
+MAX work. It is not a hardware trace.
 
 ### 6. Share the transition where ownership allows it
 
-`control.fori_loop`, `control.scan`, indexed combination and array row
-scans already use `_internal.loops._indexed`. Compare
-`control.scan._scan_step` with `arrays.terminals._scan_row` at the
-point where a step returns the next carry and an emission. Investigate
-sharing that transition while retaining the distinct source and
-destination operations. A consumed list can transfer move-only items.
-A tensor read borrows storage. A fallible scan must clean up partially
-constructed output.
+`_OrderedTerms` owns identity and operand order for guarded misses,
+host prefixes and the tensor tree. Reverse traversal still places the
+new item on the left. A change to this law now reaches both targets.
 
-**Acceptance.** Check reverse order, empty inputs, unequal carry and
-emission types, typed failure and destruction order. Retain the two
-adapters if sharing would introduce a copy, allocation or extra read.
-The [stopping contract](#the-stopping-contract) still governs consumers
-that can stop before the next item.
+The native scan adapters retain direct calls for plain and raising
+functions. A shared out-of-line invocation lost a move-only capture's
+updates under full unrolling at `-O3`. The step missed its second-call
+error in `tests/ownership/test_control_flow.mojo`. Keep the native
+raising bridge inline. The two scan drivers already share `_indexed`
+and `_Carry.replace`. A consumed list can transfer move-only inputs
+and unwind a partial list on error. An indexed row reads its source
+and writes at a coordinate. Keeping the adapters preserves these
+different ownership, emission and error contracts.
 
 ### 7. Extend the audit beyond array jobs
 
-Start with the [family and carrier routes](#where-family-selection-still-matters)
-for `ensure` and selective recovery. Compare their common domain with a
-custom family that defers callbacks. Then trace flat matching, recursive
-visits and effects. Keep local branch selection separate from recursive
-worklists, memoization and the host scheduler.
+The generator now lets 120 intrinsic redemption overloads call
+the corresponding carrier method directly. It uses the same rule as
+other two-handler transformations. The selected family still controls
+deferred execution. For `ensure` and selective recovery the common
+decision is already in `_guard_owned`. Only the chosen continuation
+receives the payload. A rejected value alone demands error construction.
+Inlining an eager carrier into a family continuation could move that
+construction to an earlier time.
 
-For each remaining public name, record its reference expression, the
-owner of each decision, the native boundary and one counterexample to
-an unsafe rewrite. Reuse the [operation descriptions](#how-much-execution-is-shared)
-and declaration inventory. Track how many independent implementations
-remain after the change as well as how many signatures were reviewed.
+## Next unification targets
+
+- **Trace one more product boundary.** Determine whether a known
+  `merge` can pass its two branch types all the way to `_dense` as a
+  fork does. Require generic callers to unpack the result before
+  specialization. Reject a second family of product writers.
+- **Compare owned and borrowed matching.** Trace flat matching and
+  selective recovery through one decision table. A rejected branch
+  must neither consume a retained subject nor construct an unused error.
+- **Separate the local step from its scheduler.** Check which pure
+  steps in recursive visits and deferred effects can reuse existing
+  call and fold operations. Preserve the worklist, memoization,
+  cancellation and cleanup rules of each host driver.
 
 ## How to check a proposed rewrite
 

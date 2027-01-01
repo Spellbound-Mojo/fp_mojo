@@ -271,7 +271,7 @@ tangent one, squaring and extracting the tangent gave `[-6, 0, 10]` for
 
 ### Row folds and the Metal optimization check
 
-`fold_rows` uses the ordinary lazy map and fold over the positions of each
+By default `fold_rows` uses the ordinary lazy map and fold over the positions of each
 row. Each factory call creates fresh state. A consumer that takes one
 item from each row of `[5, 0, 6, 0]` after the map `120 // x` gives
 `[24, 20]`. Neither zero reaches the division. Pairing that consumer
@@ -415,6 +415,11 @@ would have matched. The allocating form still uses the exact number
 of matches. See the [destination table](../reference/numax.md#writing-into-an-existing-tensor).
 
 ### Regrouping transformed folds
+
+The [parallel row fold](../reference/numax.md#parallel-row-folds)
+implements these laws for a scalar monoid and state-preserving
+transformations. See the [composition audit](composition-audit.md#2-derive-reductions-from-eligible-folds)
+for admission, execution and counterexamples.
 
 An input transformation can run independently on each position only
 when it is pure, total and independent of previous visits. A filter can

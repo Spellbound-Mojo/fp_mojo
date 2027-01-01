@@ -394,7 +394,8 @@ struct Plan[N: _Node](_Steps):
 
         Examples:
             ```mojo
-            assert_equal(indexed().any(Above(Int32(0))).run(xs), True)
+            var has_positive = indexed().any(Above(Int32(0)))
+            assert_equal(has_positive.run(xs), True)
             ```
 
         See also:
@@ -443,7 +444,8 @@ struct Plan[N: _Node](_Steps):
 
         Examples:
             ```mojo
-            assert_equal(indexed().all(Above(Int32(0))).run(xs), False)
+            var all_positive = indexed().all(Above(Int32(0)))
+            assert_equal(all_positive.run(xs), False)
             ```
 
         See also:

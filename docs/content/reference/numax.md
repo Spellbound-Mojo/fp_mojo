@@ -323,6 +323,34 @@ can stop before the next read, including any upstream maps. Empty rows
 still call `start` and `finish`. Use `-O3` for row folds on Metal,
 including empty rows.
 
+### Parallel row folds
+
+Choose `parallel=` only when adjacent groups can be combined in order
+without changing the answer. For example, reuse `OrderedFirst` above.
+
+```text
+from fp.iteration import combine_all
+
+def first() -> type_of(combine_all[First]()):
+    return combine_all[First]()
+
+var job = indexed().fold_rows[first, parallel=OrderedFirst](2)
+var totals = job.run(x)
+```
+
+For a matrix, omit the row count. For a vector you can also use
+`job.run_into(out, x)`. Both tensor forms complete before returning.
+The same vector job on a list or span uses the ordinary ordered fold.
+
+The witness must name the exact monoid behind `combine_all` or `sum`.
+You can compose `contramap`, `filter`, `filter_map` and a final `map`.
+All stages and the factory must be pure, repeatable and non-raising.
+A tensor may call the factory for each position and again to finish.
+Misses contribute the identity. Final mappings run once per row, even
+on empty rows. The accumulator and result must each fit one native
+scalar. Limits, arbitrary updates and paired consumers keep the ordinary
+row fold. Metal requires `-O3` for both forms.
+
 ### Fold matching values together
 
 For `[0, 7, 3, 0, 0, 5]`, the following job returns sums `[10, 5]`
@@ -484,7 +512,10 @@ tensor on the same context. No matrix statistic reads a host scalar.
 ## Guarded selection and counts
 
 Use `indexed().any[positive]().run(x)` or `indexed().all[positive]().run(x)`
-to test a vector and read one Boolean. The predicate must be pure,
+to test a vector and read one Boolean. You can also pass a predicate
+object with `indexed().any(Above(Int32(0))).run(x)` or the corresponding
+`all` call. A proven count can settle the answer without reading any
+elements. The predicate must be pure,
 non-raising and defined for every input. Every element may be tested.
 Empty vectors give `False` for `any` and `True` for `all`.
 

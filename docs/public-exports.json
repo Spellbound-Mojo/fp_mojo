@@ -11916,14 +11916,22 @@
         ],
         "any": [
           {
-            "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], True]:",
-            "sha256": "68f1fdea36c7b1e494d5501f6637139a8f7818b1bfc4fb00a1cefd2bb95ef160"
+            "signature": "def any[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[Self.N, type_of(_stage[p]()), True]:",
+            "sha256": "a91769ca20a9699179d25f0f5d65e46a87f5af13270c58de1329f029c4f2a8c6"
+          },
+          {
+            "signature": "def any[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, True]:",
+            "sha256": "1a9ad83a7cc5e737fa435fbd741d0cd0c9dc638001c920639307015fe1960fdc"
           }
         ],
         "all": [
           {
-            "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[_Map[Self.N, type_of(_stage[p]())], False]:",
-            "sha256": "38840b451cb6463c92cf01d2c2636cd2ce8affc8411b2805fec67779b6860469"
+            "signature": "def all[A: Movable & Deinitable, //, p: def(var A) thin -> Bool]( deinit self, ) -> _Truth[Self.N, type_of(_stage[p]()), False]:",
+            "sha256": "2aceaf0e0e98cc62fd0ab0c5372f3a8752afa5ba78e17faa63bc1c8cc052cd86"
+          },
+          {
+            "signature": "def all[P: Unary & Copyable](deinit self, var predicate: P) -> _Truth[Self.N, P, False]:",
+            "sha256": "6afc44324ed3b5abcfb86a961ac505742b7c60145538de129ec7a9e6bdca0257"
           }
         ],
         "sum": [
@@ -11952,8 +11960,8 @@
         ],
         "fold_rows": [
           {
-            "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C]( deinit self, rows: Int, ) -> _Rows[Self.N, _FoldRows[C, make_consumer]]:",
-            "sha256": "3b830870026a497eb614f951bd49fbea6a46f2db75ffa32d70dcea7aeda074d6"
+            "signature": "def fold_rows[C: Fold, //, make_consumer: def() thin -> C, parallel: AnyType = NoneType]( deinit self, rows: Int, ) -> _Rows[Self.N, _FoldRows[C, make_consumer, parallel]]:",
+            "sha256": "4fde57cebfd4e816271470c0a27cec673231f6fd2f86fcb98d7244120dc4dcb4"
           }
         ],
         "scan": [

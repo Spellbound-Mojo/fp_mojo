@@ -84,3 +84,12 @@ def main() raises:
     assert_true(failed)
     assert_equal(proofs[], 8)
     assert_equal(reads[], 0)
+
+    # Each query binds the proof to this map. Neither uniform decision
+    # should visit an element, even though the predicate itself is valid.
+    var never = indexed().map(Profile(proofs, reads)).any(Above(Int16(2046)))
+    var always = indexed().map(Profile(proofs, reads)).all(Above(Int16(-1)))
+    assert_true(not never.run(xs))
+    assert_true(always.run(xs))
+    assert_equal(proofs[], 10)
+    assert_equal(reads[], 0)

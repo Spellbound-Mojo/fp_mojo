@@ -52,6 +52,7 @@ from fp.arrays import (
   first input's length. This also works with [an existing tensor result](numax.md#reuse-a-one-element-result).
 - **Boolean queries.** Use `indexed().any[above_zero]().run(xs)` to check
   whether any item is positive. Use `.all[above_zero]()` for every item.
+  A reusable predicate works too, as in `indexed().any(Above(Int32(0)))`.
   On empty inputs these return `False` and `True`, respectively. A pure,
   total predicate may run at every position. Use [iteration](iteration.md)
   when later reads must stop after the answer is known.
@@ -93,7 +94,9 @@ from fp.arrays import (
   visits only matches within the original row. A prefix keeps every
   position, using the monoid identity on misses. Pair consumers with
   `&` to return a native tuple of scalars per row. Each branch can stop
-  early. Use a pure, non-raising factory and consumer. See the
+  early. Use a pure, non-raising factory and consumer. A matching
+  [parallel witness](numax.md#parallel-row-folds) can allow tensor
+  execution to regroup adjacent inputs. Host folds stay ordered. See the
   [row fold example](numax.md#ordered-reductions-prefixes-and-scans)
   for the same job on a tensor.
 - **Reusing storage & host SIMD:** `job.run_into(output, xs)` writes into a
