@@ -153,3 +153,18 @@ def folds(ctx: DeviceContext.Unknown) raises:
     var source = asarray(Span(raw), ctx)
     var guarded = indexed().map[quotient]().fold_rows[first_only](2)
     assert_equal(guarded.run(source).to_host(), [Int32(24), 20])
+    # Only the right branch is live on the zeros. Moving the projection
+    # above the pair would also divide on the right branch's inputs.
+    var independent = indexed().fold_rows[head_and_size](2)
+    assert_equal(independent.run(raw), [Int32(242), 202])
+    assert_equal(independent.run(source).to_host(), [Int32(242), 202])
+
+
+def reciprocal(x: Int32) -> Int32:
+    return quotient(x)
+
+
+def head_and_size() -> type_of(
+    (first_only().contramap(reciprocal) & count[Int32]()).map(stage[finish]())
+):
+    return (first_only().contramap(reciprocal) & count[Int32]()).map(stage[finish]())

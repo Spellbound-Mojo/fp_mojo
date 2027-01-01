@@ -6,7 +6,7 @@ from std.builtin.device_passable import DevicePassable, DeviceTypeEncoder
 from std.memory import MutOpaquePointer
 from std.testing import assert_equal, assert_true
 from std.sys.compile import optimization_level
-from fp.arrays import Above, add, stage
+from fp.arrays import Above, AtLeast, add, stage, positive_quotient
 from fp.functions import compose, flow
 from fp.callables import Unary
 from fp.numax import indexed
@@ -121,6 +121,9 @@ def check(ctx: DeviceContext.Unknown) raises:
                 rejected = String("-O", minimum) in String(e)
             assert_true(rejected)
             continue
+        var bounded = indexed().map(positive_quotient(Int32(120)))
+        assert_equal(bounded^.filter(Above(Int32(120))).count().run(x), 0)
+        assert_equal(indexed().filter(AtLeast(Int32.min)).count().run(x), n)
         assert_equal(shifted^.count().run(x), len(expected))
         assert_equal(selected^.count().run(x), len(kept))
         # The final projection would trap and cannot be a GPU operand.

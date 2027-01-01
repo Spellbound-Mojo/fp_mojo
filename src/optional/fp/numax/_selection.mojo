@@ -4,7 +4,10 @@ from fp.callables.protocols import Unary
 from fp.callables._static import _stage
 from fp.iteration._sources import _IndexedView
 from fp.iteration._views import _Reindexed, _map_independent
-from fp.iteration._properties import _NativeScalar, _ScalarDType
+from fp.iteration._properties import _NativeScalar, _ScalarDType, _FactInteger
+from fp.iteration._selection import _guarded, _ValidGuard
+from fp.iteration._selection_plan import _Membership
+from fp.iteration._view_facts import _facts
 from numax.core import nonzero
 from numax.core.rowwise import RowCoord
 from numax.core.tensor import Dynamic
@@ -22,19 +25,22 @@ def _index(var position: Int64) -> Int:
     return Int(position)
 
 
+def _check_size(n: Int) raises:
+    if n > Int(Int32.max):
+        raise Error("selection exceeds the native count range")
+
+
 def _mask[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
     ctx: _Context, view: V, predicate: P,
 ) raises -> Dynamic[.int32, 1]:
     comptime assert V.Element == P.Arg and P.Error == Never and P.Out == Bool
-    if len(view) > Int(Int32.max):
-        raise Error("selection exceeds the native count range")
     var matches = _map_independent(view.copy(), predicate.copy())
     var flags = _map_independent(matches^, _stage[_flag]())
     return rebind_var[Dynamic[.int32, 1]](_dense[gpu](ctx, flags))
 
 
-def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
-    ctx: _Context, view: V, predicate: P,
+def _count[V: _IndexedView & Copyable, P: Unary & Copyable, F: Unary & Copyable, //, gpu: Bool](
+    ctx: _Context, view: V, predicate: P, identity_stage: F,
 ) raises -> Int:
     # NuMax 0.5 reduce_all on Metal can return
     # zero at O0, and at O1 from the first two-pass input size onward.
@@ -44,6 +50,15 @@ def _count[V: _IndexedView & Copyable, P: Unary & Copyable, //, gpu: Bool](
         comptime if _MetalBelow[gpu, 1]:
             if len(view):
                 raise Error("nonempty guarded count on Metal requires at least -O1")
+    _check_size(len(view))
+    # The logical job has already removed the final projection. The
+    # host's membership proof uses metadata only, even for device views.
+    comptime if _FactInteger[V.Element] and _NativeScalar[V.Element]:
+        comptime assert _ValidGuard[P, F]
+        var rule = _guarded(predicate.copy(), identity_stage.copy())
+        var known = _Membership.for_rule(len(view), rule, _facts(view)).count()
+        if known:
+            return known.value()
     var mask = _mask[gpu](ctx, view, predicate)
 
     # count_nonzero would allocate and fill another flag vector on GPU.
@@ -61,6 +76,7 @@ def _compact[
 ) raises -> Dynamic[_ScalarDType[F.Out], 1]:
     comptime assert _NativeScalar[F.Out], "selection requires a scalar projection"
     comptime assert V.Element == F.Arg and F.Error == Never
+    _check_size(len(view))
     var mask = _mask[gpu](ctx, view, predicate)
     var indices = nonzero[gpu=gpu](mask)
     # NuMax guarantees in-range ascending positions. Reindex before

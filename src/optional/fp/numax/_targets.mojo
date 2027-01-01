@@ -44,7 +44,7 @@ struct _Select[P: Unary & Copyable, F: Unary & Copyable, compact: Bool](_Action)
         comptime if Self.compact:
             return _compact[gpu](ctx, view, self.predicate, self.projection)
         else:
-            return _count[gpu](ctx, view, self.predicate)
+            return _count[gpu](ctx, view, self.predicate, self.projection)
 
 
 struct _Targets[N: _Node, *Xs: TensorLike](_Natural):
